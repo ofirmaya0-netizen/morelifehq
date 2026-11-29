@@ -5,13 +5,13 @@ import { store, backupStore, pool, touchContacts } from './store.mjs';
 import { json, fail, now, str, body, istToday } from './util.mjs';
 import { resetMigrate } from './migrations.mjs';
 
-// Not in a backup: counters and caches that rebuild themselves, the session signing key, one-time links, and page-view hits.
-const SKIP = ['rate/', 'cache/', 'config/', 'setup/', 'hits/', 'meta/contactsStamp'];
+// Not in a backup: counters and caches that rebuild themselves, the session signing key, one-time links, access keys, and page-view hits.
+const SKIP = ['rate/', 'cache/', 'config/', 'setup/', 'hits/', 'meta/contactsStamp', 'apikeys/', 'apikeyHash/'];
 const BIN = ['images/', 'files/'];
 const isBin = (k) => BIN.some((p) => k.startsWith(p)), skipped = (k) => SKIP.some((p) => k.startsWith(p));
 // A restore leaves these as they are today: the record of actions is never rolled back, and an old backup must not
 // hand access back to someone who has since been removed from the team.
-const KEEP_ON_RESTORE = ['audit/', 'users/', 'userEmail/'], kept = (k) => KEEP_ON_RESTORE.some((p) => k.startsWith(p));
+const KEEP_ON_RESTORE = ['audit/', 'users/', 'userEmail/', 'apikeys/', 'apikeyHash/'], kept = (k) => KEEP_ON_RESTORE.some((p) => k.startsWith(p));
 const KEEP_DAILY = 30, KEEP_MONTHLY = 12, KEEP_OTHER = 10, BIN_PER_RUN = 25;
 const KIND = { auto: 'Otomatik', manual: 'Elle', 'pre-restore': 'Geri yükleme öncesi' };
 const istDay = (iso) => new Date(Date.parse(iso) + 3 * 3600 * 1000).toISOString().slice(0, 10);
