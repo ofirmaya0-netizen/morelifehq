@@ -37,7 +37,7 @@ export function allowed(u, m, parts) {
   const a = parts[0], r = u.role;
   if (a === 'session' || a === 'me') return true;
   if (r === 'owner') return true;
-  if (a === 'team' || a === 'backups') return false;
+  if (a === 'team' || a === 'backups' || a === 'keys') return false;
   if (r === 'manager') return true;
   if (r === 'viewer') return m === 'GET' && !HIDDEN_FROM_VIEWER.includes(a);
   if (a === 'summary') return m === 'GET';
@@ -119,6 +119,12 @@ export async function describe(s, parts, m, b, j) {
     if (p2 === 'files') return [del ? 'Dosyayı sildi' : 'Dosya yükledi', t, (j.file && j.file.name) || ''];
     if (del) return ['Booking’i sildi', (j.deleted && j.deleted.artist) || ''];
     return [j.stageChanged ? 'Booking durumunu değiştirdi' : 'Booking’i düzenledi', t, j.stageChanged ? j.stageChanged : ''];
+  }
+  if (a === 'keys') {
+    const k = j.key || j.deleted || {};
+    if (!p1) return ['Erişim anahtarı oluşturdu', k.name || '', k.roleLabel || ''];
+    if (del) return ['Erişim anahtarını sildi', k.name || ''];
+    return ['active' in b ? (b.active ? 'Erişim anahtarını açtı' : 'Erişim anahtarını kapattı') : 'Erişim anahtarını düzenledi', k.name || '', k.roleLabel || ''];
   }
   if (a === 'team') {
     const t = (j.member && j.member.name) || '';

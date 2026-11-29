@@ -1,11 +1,12 @@
 /* Ekip & kayıt: kimler girebilir, hangi rolle; ve kim neyi yaptı */
 (function () {
   var H = HQ, e = H.esc, F = H.field;
-  function tabs(cur) { return H.me.role === 'owner' ? '<div class="tabs" role="tablist">' + [['uyeler', 'Ekip'], ['kayit', 'İşlem kaydı']].map(function (t) { return '<button type="button" role="tab" aria-selected="' + (t[0] === cur) + '" data-nav="view=ekip&tab=' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>' : ''; }
+  function tabs(cur) { return H.me.role === 'owner' ? '<div class="tabs" role="tablist">' + [['uyeler', 'Ekip'], ['anahtarlar', 'Erişim anahtarları'], ['kayit', 'İşlem kaydı']].map(function (t) { return '<button type="button" role="tab" aria-selected="' + (t[0] === cur) + '" data-nav="view=ekip&tab=' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>' : ''; }
 
   H.views.ekip = async function (main) {
     var owner = H.me.role === 'owner';
     if (!owner || H.q().get('tab') === 'kayit') return log(main);
+    if (H.q().get('tab') === 'anahtarlar') return keys(main);
     var d;
     async function load() { d = await H.api('team'); draw(); }
     function status(m) { return !m.active ? H.pill('archived', 'Erişim kapalı') : m.hasPassword ? H.pill('ok', 'Aktif') : m.linkExpiresAt ? H.pill('warn', 'Şifresini belirlemedi') : H.pill('bad', 'Linkin süresi doldu'); }
@@ -45,9 +46,47 @@
     await load();
   };
 
+  /* Erişim anahtarları: Jarvis gibi kendi programlarının HQ’yu tarayıcısız kullanması */
+  async function keys(main) {
+    var d;
+    async function load() { d = await H.api('keys'); draw(); }
+    function draw() {
+      main.innerHTML = H.head({ title: 'Ekip & kayıt', sub: 'Kendi asistanınızın (ör. Jarvis) HQ’yu sizin adınıza kullanması için anahtarlar. Her anahtarın bir yetkisi vardır; yaptığı her değişiklik işlem kaydına anahtarın adıyla yazılır.', acts: '<button class="btn pri" type="button" id="k-new">' + H.ico('plus') + 'Anahtar oluştur</button>' }) + tabs('anahtarlar') +
+        '<div class="split"><div class="card flat"><div class="list">' + d.keys.map(function (k) {
+          return '<div class="item"><span class="av">' + H.initials(k.name) + '</span><div class="main"><span class="t">' + e(k.name) + '</span><span class="mute small">mlhq_…' + e(k.hint) + ' · ' + (k.lastUsedAt ? 'son kullanım ' + H.fmtTime(k.lastUsedAt) : 'henüz kullanılmadı') + '</span></div><div class="acts">' + (k.active ? H.pill('ok', 'Açık') : H.pill('archived', 'Kapalı')) +
+            '<label class="sr" for="kr-' + k.id + '">Yetki</label><select id="kr-' + k.id + '" data-krole="' + k.id + '" style="width:auto;min-height:36px">' + d.roles.map(function (r) { return '<option value="' + r.key + '"' + (r.key === k.role ? ' selected' : '') + '>' + e(r.label) + '</option>'; }).join('') + '</select>' +
+            '<button class="btn sm ghost" type="button" data-kact="' + k.id + '">' + (k.active ? 'Kapat' : 'Aç') + '</button><button class="btn sm ghost" type="button" data-kdel="' + k.id + '">Sil</button></div></div>';
+        }).join('') + '</div>' + (d.keys.length ? '' : '<p class="mute small" style="padding:18px">Henüz anahtar yok. Jarvis için bir tane oluşturun; anahtarı Jarvis’in ayarlarına siz yapıştırırsınız.</p>') + '</div>' +
+        '<div class="card"><h2 class="h2" style="margin-bottom:12px">Nasıl çalışır</h2><ul class="dots"><li>Anahtar yalnızca oluşturulduğu anda bir kez gösterilir; HQ’da saklanmaz, sonradan okunamaz.</li><li>Kaybolursa ya da şüphelenirseniz kapatın ya da silin: anında geçersiz olur.</li><li>Anahtarlar ekibi, yedekleri ve diğer anahtarları yönetemez.</li><li>Adres: <span class="url">' + e(location.origin + d.base) + '</span></li></ul>' +
+        '<h2 class="h2" style="margin:18px 0 12px">Yetkiler</h2><dl class="roles">' + d.roles.map(function (r) { return '<dt>' + e(r.label) + '</dt><dd>' + e(r.text) + '</dd>'; }).join('') + '</dl></div></div>';
+    }
+    function add() {
+      var dr = H.drawer({ title: 'Anahtar oluştur', body: '<form class="form" id="kf">' + F({ name: 'name', label: 'Ad', required: 1, full: 1, max: 60, value: 'Jarvis', hint: 'İşlem kaydında bu adla görünür.' }) +
+        '<fieldset class="f full pick"><legend class="lab">Yetki</legend>' + d.roles.map(function (r) { return '<label><input type="radio" name="role" value="' + r.key + '"' + (r.key === 'viewer' ? ' checked' : '') + '><span><b>' + e(r.label) + '</b><small>' + e(r.text) + '</small></span></label>'; }).join('') + '</fieldset><p class="msg bad f full" role="alert"></p></form>', foot: '<button class="btn pri" type="submit" form="kf">Oluştur</button>' });
+      dr.querySelector('#kf').onsubmit = async function (x) {
+        x.preventDefault(); var btn = dr.querySelector('button[type=submit]'), v = { name: this.querySelector('[name=name]').value, role: (this.querySelector('[name=role]:checked') || {}).value };
+        H.busy(btn, 1);
+        try {
+          var r = await H.api('keys', 'POST', v); H.closeLayer(); await load();
+          H.modal({ title: 'Anahtar hazır: şimdi kopyalayın', ok: 'Kopyaladım', cancel: '', body: '<p class="mute"><b style="color:var(--ink)">' + e(r.key.name) + '</b> anahtarı. Bunu yalnızca asistanınızın ayarlarına yapıştırın; sohbete, e-postaya ya da başka bir yere yazmayın.</p><input readonly value="' + e(r.secret) + '" onfocus="this.select()" aria-label="Erişim anahtarı"><button class="btn" type="button" data-copy="' + e(r.secret) + '" data-copied="Anahtar kopyalandı">' + H.ico('copy') + 'Anahtarı kopyala</button><p class="small dim">Bu pencereyi kapatınca anahtar bir daha gösterilmez; gerekirse yenisini oluşturursunuz.</p>' });
+        } catch (err) { this.querySelector('.msg').textContent = err.message; H.busy(btn, 0); }
+      };
+    }
+    main.onchange = async function (x) { var s = x.target.closest('[data-krole]'); if (!s) return; try { await H.api('keys/' + s.getAttribute('data-krole'), 'PUT', { role: s.value }); H.toast('Yetki değişti; hemen geçerli', 'ok'); await load(); } catch (err) { H.toast(err.message, 'bad'); await load(); } };
+    main.onclick = async function (x) {
+      var one = function (a) { var el = x.target.closest('[' + a + ']'); return el && d.keys.filter(function (k) { return k.id === el.getAttribute(a); })[0]; }, k;
+      try {
+        if (x.target.closest('#k-new')) add();
+        else if ((k = one('data-kact'))) { if (!k.active || await H.modal({ title: 'Anahtar kapatılsın mı?', text: k.name + ' HQ’ya hemen erişemez olur. Yeniden açabilirsiniz.', ok: 'Kapat', danger: 1 })) { await H.api('keys/' + k.id, 'PUT', { active: !k.active }); H.toast(k.active ? 'Anahtar kapatıldı' : 'Anahtar açıldı', 'ok'); await load(); } }
+        else if ((k = one('data-kdel'))) { if (await H.modal({ title: 'Anahtar silinsin mi?', text: k.name + ' bu anahtarla bir daha giremez. İşlem kaydındaki geçmiş satırları kalır.', ok: 'Sil', danger: 1 })) { await H.api('keys/' + k.id, 'DELETE', {}); H.toast('Anahtar silindi', 'ok'); await load(); } }
+      } catch (err) { H.toast(err.message, 'bad'); }
+    };
+    await load();
+  }
+
   async function log(main) {
     var st = { uid: H.q().get('kisi') || '', rows: [], next: null }, people = [];
-    if (H.me.role === 'owner') { try { var t = await H.api('team'); people = [['owner', 'Sahip']].concat(t.members.map(function (m) { return [m.id, m.name]; })); } catch (x) {} }
+    if (H.me.role === 'owner') { try { var t = await H.api('team'); people = [['owner', 'Sahip']].concat(t.members.map(function (m) { return [m.id, m.name]; })); var ks = await H.api('keys'); people = people.concat(ks.keys.map(function (k) { return ['key:' + k.id, k.name + ' (anahtar)']; })); } catch (x) {} }
     async function load(more) { var r = await H.api('audit?' + (st.uid ? 'uid=' + encodeURIComponent(st.uid) + '&' : '') + (more && st.next ? 'before=' + encodeURIComponent(st.next) : '')); st.rows = more ? st.rows.concat(r.entries) : r.entries; st.next = r.next; draw(); }
     function draw() {
       var day = '';

@@ -3,6 +3,7 @@
 import { store, all, setDeployContext, storeName, flushDirty } from './lib/store.mjs';
 import { missingConfig, initSecret, checkLogin, verifyPassword, sessionCookie, clearCookie, sameOrigin, token, id, hash } from './lib/auth.mjs';
 import { currentUser, ownerUser, findMember, allowed, screens, ROLES, logAudit, describe, auditRoute, teamRoute, setupRoute, meRoute } from './lib/team.mjs';
+import { bearer, keyUser, keysRoute } from './lib/apikeys.mjs';
 import { bookingsRoute, bookingAlerts } from './lib/bookings.mjs';
 import { backupsRoute } from './lib/backup.mjs';
 import { pnlRoute } from './lib/pnl.mjs';
@@ -340,9 +341,15 @@ async function adminApi(req, ctx, parts, url) {
     if (await limited('setup/' + hash(ipOf(req, ctx)), 20, 900)) return fail(429, 'Çok fazla deneme. 15 dakika sonra tekrar deneyin.');
     return setupRoute(req, url, s);
   }
-  const me = await currentUser(req, s);
+  // A program with an access key (see apikeys.mjs) or a person with a browser session. A request that carries a key is
+  // judged by the key alone; the same-origin rule protects cookies, which a key request does not use.
+  const key = bearer(req);
+  if (key && await limited('key/' + hash(ipOf(req, ctx)), 600, 60)) return fail(429, 'Çok fazla istek. Bir dakika sonra tekrar deneyin.');
+  const me = key ? await keyUser(s, key) : await currentUser(req, s);
+  if (!me && key) { if (await limited('keybad/' + hash(ipOf(req, ctx)), 10, 900)) return fail(429, 'Çok fazla deneme. 15 dakika sonra tekrar deneyin.'); return fail(401, 'Erişim anahtarı geçersiz ya da kapatılmış.'); }
   if (!me) return fail(401, 'Giriş gerekli.');
-  if (m !== 'GET' && !sameOrigin(req)) return fail(403, 'İstek reddedildi.');
+  if (!key && m !== 'GET' && !sameOrigin(req)) return fail(403, 'İstek reddedildi.');
+  if (me.viaKey && ['keys', 'team', 'backups', 'me'].includes(parts[0])) return fail(403, 'Erişim anahtarları bu bölüme giremez.');
   if (!allowed(me, m, parts)) return fail(403, 'Bu işlem için yetkiniz yok (' + ROLES[me.role].label + ').');
   // Every change is written to the record of actions with the person who made it.
   const copy = m === 'GET' ? null : req.clone(), res = await adminRoutes(req, ctx, parts, url, s, me);
@@ -357,6 +364,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
   if (parts[0] === 'session') return json({ email: me.email, name: me.name, role: me.role, roleLabel: ROLES[me.role].label, screens: screens(me.role), readOnly: me.role === 'viewer', store: storeName() });
   if (parts[0] === 'me') return meRoute(req, parts, s, me);
   if (parts[0] === 'team') return teamRoute(req, parts, s);
+  if (parts[0] === 'keys') return keysRoute(req, parts, s);
   if (parts[0] === 'audit' && m === 'GET') return auditRoute(url, s);
   if (parts[0] === 'bookings') return bookingsRoute(req, parts, url, s, me);
   if (parts[0] === 'backups') return backupsRoute(req, parts, url, s, me);
