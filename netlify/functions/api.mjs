@@ -21,7 +21,7 @@ import { waStatus, waSettings, sendPassWa, sendTableWa, sendGuestNamesWa, guestN
 import { waHook, inboxRoute, unreadThreads } from './lib/inbox.mjs';
 import { APP_HTML, LOGIN_HTML, DOOR_HTML } from './lib/hq-html.mjs';
 import { LEGACY_EVENTS } from './lib/legacy-events.mjs';
-import { venuePublic, venueAdmin, inviteOk, venueOfInvite } from './lib/venue.mjs';
+import { venuePublic, venueAdmin, inviteOk, venueOfInvite, pickState } from './lib/venue.mjs';
 
 export const config = { path: ['/', '/events/*', '/invite', '/sitemap.xml', '/robots.txt', '/door', '/pay/*', '/tickets', '/tickets/*', '/hq', '/hq/*', '/api/hq/*', '/api/public/*', '/api/door/*'] };
 
@@ -101,6 +101,13 @@ async function publicApi(req, ctx, parts, url) {
     const evs = (await all('events/')).filter((e) => e.status === 'published' && e.live && (!e.live.date || (e.live.endDate || e.live.date) >= istToday()));
     return json({ events: evs.map((e) => ({ id: e.id, title: e.live.title, date: e.live.date || '' })).sort((a, b) => (a.date || '9').localeCompare(b.date || '9')) }, 200, { 'cache-control': 'no-store' });
   }
+  // The floor plan of one event for the table page: which tables can still be picked. Shapes and table ids only, no names.
+  if (parts[0] === 'table-plan' && req.method === 'GET') {
+    const e0 = await s.get('events/' + (str(url.searchParams.get('e'), 40).replace(/[^A-Za-z0-9_-]/g, '') || '-'));
+    if (!e0 || e0.status !== 'published' || !e0.live || (e0.live.date && (e0.live.endDate || e0.live.date) < istToday())) return fail(404, 'Not found');
+    const st = await pickState(s, e0);
+    return json(st ? { plan: { name: st.plan.name, w: st.plan.w, h: st.plan.h, shapes: st.plan.shapes }, taken: [...st.taken] } : { plan: null }, 200, { 'cache-control': 'no-store' });
+  }
   if (parts[0] === 'image' && req.method === 'GET') {
     const key = str(parts[1], 60).replace(/[^A-Za-z0-9_-]/g, ''), img = key && await s.getBin('images/' + key);
     if (!img) return fail(404, 'Not found');
@@ -171,6 +178,15 @@ async function publicApi(req, ctx, parts, url) {
     if (kind === 'community' && !q.consent) return fail(400, 'Please tick the consent box to join the list.');
     if (table) { q.phone = intlPhone(q.phone); if (!q.phone) return fail(400, PHONE_HINT); if (q.party < 1) return fail(400, 'Please tell us how many guests.'); }
     if (kind !== 'community' && !table && !q.message) return fail(400, 'Please write a message.');
+    // A table picked on the event's floor plan: it must be a free table of that plan, and one person holds one table per event.
+    const pickId = table && q.eventId ? str(b.tableId, 60) : '';
+    if (pickId) {
+      const st = await pickState(s, await s.get('events/' + q.eventId)), tbl = st && st.plan.shapes.find((x) => x.k === 'table' && x.id === pickId);
+      if (!tbl) return fail(400, 'Please choose a table on the plan.');
+      if (st.holds.some((h) => h.email === q.email)) return fail(409, 'You already have a table on hold for this event. We will be in touch to confirm it.');
+      if (st.taken.has(pickId)) return fail(409, 'That table has just been taken. Please choose another one.', { taken: true });
+      q.pick = tbl.id; q.pickLabel = tbl.label;
+    }
     // one CRM person per e-mail; the form never overwrites what HQ already knows about them
     const hit = await s.get('contactEmail/' + hash(q.email));
     if (hit) { q.contactId = hit.id; const c = await s.get('contacts/' + hit.id); const add = c ? tags.filter((t) => !(c.tags || []).includes(t)) : []; if (add.length) { c.tags = (c.tags || []).concat(add); c.updatedAt = now(); await s.set('contacts/' + c.id, c); } }
@@ -180,6 +196,8 @@ async function publicApi(req, ctx, parts, url) {
       if (normPhone(c.phone).length >= 7 && !(await s.get('contactPhone/' + hash(normPhone(c.phone))))) await s.set('contactPhone/' + hash(normPhone(c.phone)), { id: c.id });
     }
     await s.set('enquiries/' + q.id, q);
+    // two people picking the same table at the same moment: the first one keeps it
+    if (q.pick && (await all('enquiries/')).some((o) => o.id !== q.id && o.kind === 'table' && o.eventId === q.eventId && o.pick === q.pick && !o.table && o.status !== 'done' && (o.createdAt < q.createdAt || (o.createdAt === q.createdAt && o.id < q.id)))) { await s.del('enquiries/' + q.id); return fail(409, 'That table has just been taken. Please choose another one.', { taken: true }); }
     q.notify = await notifyEnquiry(q, url.origin); if (q.notify.status !== 'off') await s.set('enquiries/' + q.id, q);
     return json({ ok: true });
   }
