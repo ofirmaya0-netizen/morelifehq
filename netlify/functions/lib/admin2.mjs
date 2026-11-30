@@ -11,7 +11,7 @@ import { SITE_HTML } from './site-html.mjs';
 import { emailStatus, confirmMail, sendConfirm } from './email.mjs';
 import { waStatus, waSettings, waChannels, waSend, confirmParams, confirmText } from './whatsapp.mjs';
 import { eventSales } from './tickets.mjs';
-import { seatPick } from './venue.mjs';
+import { seatPick, unseatRequest } from './venue.mjs';
 
 /* ---------- CRM ---------- */
 const C_TEXT = { name: 120, email: 200, phone: 40, instagram: 80, company: 120, source: 80, notes: 4000 };
@@ -210,9 +210,21 @@ async function enquiries(req, parts, url, s, me) {
     const mail = preview.mail.on ? await sendConfirm(q, p) : { status: 'off' }, wa = preview.wa.on ? await waSend(s, phone, tpl, p) : { status: 'off' };
     if (mail.status !== 'sent' && wa.status !== 'sent') { if (!q.table) await s.del(claim); return fail(502, 'Onay mesajı gönderilemedi: ' + [mail.error, wa.error].filter(Boolean).join(' · '), { mail, wa }); }
     const first = !q.table;
-    q.table = { status: 'confirmed', ...c, at: now(), by: (me && me.name) || '', mail, wa }; q.status = 'done'; q.updatedAt = now(); await s.set('enquiries/' + q.id, q);
+    delete q.cancelled; q.table = { status: 'confirmed', ...c, at: now(), by: (me && me.name) || '', mail, wa }; q.status = 'done'; q.updatedAt = now(); await s.set('enquiries/' + q.id, q);
     if (first && q.pick && ev && await seatPick(s, ev, q, (me && me.name) || '')) q.table.seated = q.pickLabel || q.pick; // the table the guest picked on the plan
     return json({ enquiry: q, confirmed: true });
+  }
+  // Cancels a table: a confirmed one is no longer a reservation (it leaves the table list, the plan and the venue's page),
+  // one still waiting gives its picked table back. The request stays in Talepler, closed and marked cancelled, and can be
+  // confirmed again later. Nothing is sent to the guest.
+  if (parts[2] === 'cancel' && m === 'POST') {
+    if (q.kind !== 'table') return fail(400, 'Yalnızca masa talepleri iptal edilebilir.');
+    if (!q.table && q.status === 'done') return fail(409, 'Bu talep zaten kapalı.');
+    const was = q.table ? 'confirmed' : 'pending', by = (me && me.name) || '';
+    q.cancelled = { at: now(), by, was, ...(q.table ? { area: q.table.area, party: q.table.party } : {}) };
+    delete q.table; q.status = 'done'; q.updatedAt = now(); await s.set('enquiries/' + q.id, q);
+    if (was === 'confirmed') { await s.del('sent/enq/' + q.id + '/confirm'); if (q.eventId) await unseatRequest(s, q.eventId, q, by); }
+    return json({ enquiry: q, cancelled: true });
   }
   if (m === 'PUT') { const b = await body(req); if ('status' in b) q.status = ['open', 'done'].includes(b.status) ? b.status : 'new'; if ('note' in b) q.note = str(b.note, 2000); q.updatedAt = now(); await s.set('enquiries/' + q.id, q); return json({ enquiry: q }); }
   return fail(405, 'Desteklenmiyor.');

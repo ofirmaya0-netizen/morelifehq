@@ -59,6 +59,12 @@ export async function pickState(s, e0) {
   for (const sh of plan.shapes.filter((x) => x.k === 'table')) if ((rec.tables[sh.id] || []).some((it) => it.type === 'table' && keys.has(it.id))) taken.add(sh.id);
   return { plan, taken, holds };
 }
+// A cancelled table request leaves the plan.
+export async function unseatRequest(s, eventId, q, by) {
+  const rec = await s.get('vassign/' + eventId); if (!rec || !rec.tables) return;
+  for (const k of Object.keys(rec.tables)) { rec.tables[k] = (rec.tables[k] || []).filter((x) => x.id !== 'q-' + q.id); if (!rec.tables[k].length) delete rec.tables[k]; }
+  rec.updatedAt = now(); rec.by = by || ''; await s.set('vassign/' + eventId, rec);
+}
 // A confirmed request goes to the table its guest picked, if that table is still on the plan.
 export async function seatPick(s, e0, q, by) {
   const { plan, rec } = await seatingOf(s, e0), tbl = plan && plan.shapes.find((x) => x.k === 'table' && x.id === q.pick); if (!tbl) return false;
