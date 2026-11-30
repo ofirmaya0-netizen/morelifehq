@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>More Life — Tables</title>
-<meta name="description" content="Request a table at a More Life event: how many guests, backstage or standard.">
+<meta name="description" content="Request a table at a More Life event: see which tables are free and choose yours.">
 <meta name="robots" content="noindex">
 <link rel="canonical" href="https://morelife.events/tables">
 <meta property="og:type" content="website">
@@ -61,7 +61,37 @@
   .done { display: flex; flex-direction: column; gap: 12px; padding: 22px 20px; border-radius: 18px; border: 1px solid var(--line); background: var(--glass); }
   .done h2 { margin: 0; font-size: 24px; font-weight: 500; letter-spacing: -0.03em; }
   .done p { margin: 0; color: var(--muted); }
-  @media (prefers-reduced-motion: reduce) { .opt span { transition: none; } }
+  /* Floor plan: free tables are cream and can be picked, taken ones are dimmed, the chosen one is amber. */
+  .plan { display: flex; flex-direction: column; gap: 10px; }
+  .plan-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -20px; padding: 0 20px; }
+  .plan svg { display: block; width: 100%; min-width: 620px; height: auto; }
+  .swipe { margin: 0; font-size: 13px; color: var(--muted); }
+  @media (min-width: 800px) { .plan-scroll { margin: 0 -160px; padding: 0; overflow: visible; } .swipe { display: none; } }
+  .plan .room { fill: rgba(243, 238, 230, 0.035); stroke: var(--line); }
+  .plan .fx { fill: rgba(243, 238, 230, 0.07); }
+  .plan .fx.bar { fill: rgba(233, 149, 74, 0.2); }
+  .plan .fx.sofa { fill: rgba(243, 238, 230, 0.11); }
+  .plan .fx.carpet { fill: rgba(243, 238, 230, 0.03); }
+  .plan .fxt { fill: var(--muted); font: 500 9px var(--font); letter-spacing: 0.08em; }
+  .plan .tb { cursor: pointer; outline: none; }
+  .plan .tb .top { fill: var(--cream); stroke: transparent; stroke-width: 2; transition: fill .15s ease; }
+  .plan .tb text { fill: var(--night); font: 600 8.5px var(--font); pointer-events: none; }
+  .plan .tb:hover .top, .plan .tb:focus-visible .top { stroke: var(--amber); }
+  .plan .tb.sel .top { fill: var(--amber); stroke: var(--cream); }
+  .plan .tb.off { cursor: not-allowed; }
+  .plan .tb.off .top { fill: rgba(243, 238, 230, 0.06); stroke: rgba(243, 238, 230, 0.22); stroke-width: 1; stroke-dasharray: 3 3; }
+  .plan .tb.off text { fill: rgba(243, 238, 230, 0.32); text-decoration: line-through; }
+  .keys { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); }
+  .keys i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; background: var(--cream); }
+  .keys i.off { background: none; border: 1px dashed rgba(243, 238, 230, 0.4); }
+  .keys i.sel { background: var(--amber); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--glass); color: var(--cream); font: 500 14px var(--font); cursor: pointer; }
+  .chip[aria-pressed=true] { background: var(--amber); border-color: var(--amber); color: var(--night); }
+  .chip[disabled] { opacity: .35; text-decoration: line-through; cursor: not-allowed; }
+  .picked { margin: 0; font-size: 15px; }
+  .picked b { color: var(--amber); }
+  @media (prefers-reduced-motion: reduce) { .opt span, .plan .tb .top { transition: none; } }
 </style>
 </head>
 <body>
@@ -76,7 +106,15 @@
   <form id="tf" novalidate>
     <div class="field" id="ev-wrap" hidden><label for="t-event">Event</label><select id="t-event" name="eventId"><option value="">Choose an event</option></select></div>
     <div class="field"><label id="party-l">Guests</label><div class="step" role="group" aria-labelledby="party-l"><button type="button" id="minus" aria-label="One guest fewer">&minus;</button><output id="party" aria-live="polite">6</output><button type="button" id="plus" aria-label="One guest more">+</button></div></div>
-    <fieldset>
+    <div class="plan" id="plan" hidden>
+      <label id="plan-l" style="font-size:13px;color:var(--muted)">Choose your table</label>
+      <div class="plan-scroll"><div id="plan-svg"></div></div>
+      <p class="swipe">Swipe the plan sideways to see the whole room, or pick from the list below.</p>
+      <div class="keys"><span><i></i>Available</span><span><i class="off"></i>Taken</span><span><i class="sel"></i>Your choice</span></div>
+      <div class="chips" id="plan-chips" role="group" aria-labelledby="plan-l"></div>
+      <p class="picked" id="picked" aria-live="polite"></p>
+    </div>
+    <fieldset id="where">
       <legend>Where</legend>
       <div class="opts">
         <label class="opt"><input type="radio" name="area" value="backstage"><span><b>Backstage</b></span></label>
@@ -96,14 +134,49 @@
 
   <div class="done" id="done" hidden tabindex="-1">
     <h2>Consider it handled.</h2>
-    <p>We will be in touch on WhatsApp or by email to confirm your table.</p>
+    <p id="done-p">We will be in touch on WhatsApp or by email to confirm your table.</p>
     <a class="act" href="/" style="text-decoration:none">Back to More Life</a>
   </div>
 </main>
 <script>
 (function () {
   var f = document.getElementById('tf'), msg = document.getElementById('msg'), send = document.getElementById('send'), out = document.getElementById('party'), sel = document.getElementById('t-event');
-  var q = new URLSearchParams(location.search), n = 6;
+  var q = new URLSearchParams(location.search), n = 6, plan = null, taken = {}, pick = '', label = {};
+  var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var box = document.getElementById('plan'), where = document.getElementById('where'), picked = document.getElementById('picked');
+  function geo(s, cls) { return s.s === 'e' ? '<ellipse class="' + cls + '" cx="' + (s.x + s.w / 2) + '" cy="' + (s.y + s.h / 2) + '" rx="' + s.w / 2 + '" ry="' + s.h / 2 + '"/>' : '<rect class="' + cls + '" x="' + s.x + '" y="' + s.y + '" width="' + s.w + '" height="' + s.h + '" rx="' + (s.s === 'r' ? 10 : 5) + '"/>'; }
+  function txt(s, cls, t) { var cx = s.x + s.w / 2, cy = s.y + s.h / 2, w = t.split(' '), two = w.length > 1 && s.h >= 30 && s.w < 60; return '<text class="' + cls + '" text-anchor="middle" dominant-baseline="central">' + (two ? '<tspan x="' + cx + '" y="' + (cy - 5) + '">' + esc(w[0]) + '</tspan><tspan x="' + cx + '" y="' + (cy + 5) + '">' + esc(w.slice(1).join(' ')) + '</tspan>' : '<tspan x="' + cx + '" y="' + cy + '">' + esc(t) + '</tspan>') + '</text>'; }
+  // The plan of the chosen event, if its venue has one: free tables can be picked, taken ones cannot. Without a plan the page asks "Where" as before.
+  function drawPlan() {
+    var ts = plan ? plan.shapes.filter(function (s) { return s.k === 'table'; }) : [], free = ts.filter(function (s) { return !taken[s.id]; });
+    if (pick && taken[pick]) pick = '';
+    var on = free.length > 0; box.hidden = !on; where.hidden = on;
+    if (!on) { pick = ''; send.textContent = 'Request my table'; return; }
+    document.getElementById('plan-svg').innerHTML = '<svg viewBox="0 0 ' + plan.w + ' ' + plan.h + '" role="group" aria-label="' + esc(plan.name) + ' floor plan">' + plan.shapes.map(function (s) {
+      if (s.c === 'room') return geo(s, 'room');
+      if (s.k === 'fix') return geo(s, 'fx ' + (s.c || '')) + (s.label === 'BAR' || s.label === 'DJ' ? txt(s, 'fxt', s.label) : '');
+      if (s.k !== 'table') return '';
+      var off = !!taken[s.id];
+      return '<g class="tb' + (off ? ' off' : '') + (pick === s.id ? ' sel' : '') + '" data-t="' + esc(s.id) + '"' + (off ? ' aria-hidden="true"' : ' tabindex="0" role="button" aria-pressed="' + (pick === s.id) + '"') + '><title>' + esc(s.label + (off ? ' — taken' : ' — available')) + '</title>' + geo(s, 'top') + txt(s, '', s.label) + '</g>';
+    }).join('') + '</svg>';
+    document.getElementById('plan-chips').innerHTML = ts.slice().sort(function (a, b) { return a.label.localeCompare(b.label, 'en', { numeric: true }); }).map(function (s) { return '<button type="button" class="chip" data-t="' + esc(s.id) + '"' + (taken[s.id] ? ' disabled aria-label="' + esc(s.label) + ', taken"' : ' aria-pressed="' + (pick === s.id) + '"') + '>' + esc(s.label) + '</button>'; }).join('');
+    picked.innerHTML = pick ? 'Your choice: <b>' + esc(label[pick]) + '</b>' : free.length + ' of ' + ts.length + ' tables available. Tap one to choose it.';
+    send.textContent = pick ? 'Request ' + label[pick] : 'Request my table';
+  }
+  function choose(el) { var g = el.closest('[data-t]'); if (!g || !box.contains(g)) return; var t = g.getAttribute('data-t'); if (taken[t]) return; pick = pick === t ? '' : t; msg.textContent = ''; drawPlan(); var c = document.querySelector('#plan-chips [data-t="' + t + '"]'); if (c && el.closest('.chip')) c.focus(); }
+  box.addEventListener('click', function (ev) { choose(ev.target); });
+  box.addEventListener('keydown', function (ev) { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.closest('.tb')) { ev.preventDefault(); choose(ev.target); } });
+  function loadPlan() {
+    var id = sel.value || q.get('e') || ''; plan = null; taken = {}; label = {};
+    if (!id) { drawPlan(); return Promise.resolve(); }
+    return fetch('/api/public/table-plan?e=' + encodeURIComponent(id)).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if ((sel.value || q.get('e') || '') !== id) return;
+      if (j && j.plan) { plan = j.plan; (j.taken || []).forEach(function (t) { taken[t] = 1; }); plan.shapes.forEach(function (s) { if (s.k === 'table') label[s.id] = s.label; }); }
+      drawPlan();
+    }).catch(function () { drawPlan(); });
+  }
+  sel.addEventListener('change', function () { pick = ''; loadPlan(); });
+  loadPlan();
   function mlPhone(cc, raw) { var d = String(raw || '').replace(/[^0-9+]/g, ''); if (!d) return ''; if (/^00/.test(d)) d = '+' + d.slice(2); if (d.charAt(0) !== '+') d = (cc || '+') + d.replace(/^0+/, ''); return /^\+[1-9][0-9]{7,14}$/.test(d) ? d : null; }
   function step(d) { n = Math.max(1, Math.min(60, n + d)); out.textContent = n; }
   document.getElementById('minus').onclick = function () { step(-1); };
@@ -115,6 +188,7 @@
     j.events.forEach(function (e) { var o = document.createElement('option'); o.value = e.id; o.textContent = e.title + (e.date ? ' · ' + e.date.split('-').reverse().join('.') : ''); if (q.get('e') === e.id || j.events.length === 1) o.selected = true; sel.appendChild(o); });
     sel.required = true;
     document.getElementById('ev-wrap').hidden = false;
+    loadPlan();
   }).catch(function () {});
   f.addEventListener('submit', function (ev) {
     ev.preventDefault(); msg.textContent = '';
@@ -122,15 +196,18 @@
     if (!v.name.value.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.email.value.trim())) { msg.textContent = 'Please enter your name and a valid email.'; return; }
     if (sel.required && !sel.value) { msg.textContent = 'Please choose the event.'; sel.focus(); return; }
     var phone = mlPhone(v.cc.value, v.phone.value);
+    if (!box.hidden && !pick) { msg.textContent = 'Please choose a table on the plan.'; box.scrollIntoView({ block: 'center' }); return; }
     if (!phone) { msg.textContent = 'Please enter your phone number with its country code, for example +90 532 123 45 67.'; return; }
+    var mine = !box.hidden ? pick : '', mineLabel = mine ? label[mine] : '';
     send.disabled = true; send.textContent = 'Sending…';
-    fetch('/api/public/enquiries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'table', name: v.name.value, email: v.email.value, phone: phone, party: n, area: v.area.value, eventId: sel.value, message: v.message.value, website: v.website.value, analyticsPath: '/tables' }) })
+    fetch('/api/public/enquiries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'table', name: v.name.value, email: v.email.value, phone: phone, party: n, area: mine ? 'either' : v.area.value, tableId: mine, eventId: sel.value || (mine ? q.get('e') : ''), message: v.message.value, website: v.website.value, analyticsPath: '/tables' }) })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (r) {
-        if (!r.ok) throw new Error(r.j.error || 'Something went wrong. Please try again.');
+        if (!r.ok) { var er = new Error(r.j.error || 'Something went wrong. Please try again.'); er.taken = !!r.j.taken; throw er; }
+        if (mineLabel) document.getElementById('done-p').textContent = mineLabel + ' is on hold for you. We will be in touch on WhatsApp or by email to confirm it.';
         f.hidden = true; var d = document.getElementById('done'); d.hidden = false; d.focus(); window.scrollTo(0, 0);
       })
-      .catch(function (e) { msg.textContent = e.message || 'Something went wrong. Please try again.'; send.disabled = false; send.textContent = 'Request my table'; });
+      .catch(function (e) { send.disabled = false; send.textContent = 'Request my table'; if (e.taken) { pick = ''; loadPlan().then(function () { msg.textContent = e.message; box.scrollIntoView({ block: 'center' }); }); } else { drawPlan(); } msg.textContent = e.message || 'Something went wrong. Please try again.'; });
   });
 })();
 </script>

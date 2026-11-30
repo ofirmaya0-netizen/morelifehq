@@ -15,7 +15,7 @@ http.createServer(async (rq, rs) => {
   if (/^\/(hq|api\/(hq|public)|events|invite|door|pay|tickets|api\/door|sitemap\.xml|robots\.txt)(\/|$)/.test(url.pathname) || url.pathname === '/') {
     const chunks = []; for await (const c of rq) chunks.push(c);
     const req = new Request(url, { method: rq.method, headers: rq.headers, body: ['GET', 'HEAD'].includes(rq.method) ? undefined : Buffer.concat(chunks) });
-    const res = await handler(req, { ip: '127.0.0.1' });
+    const res = await handler(req, { ip: req.headers.get('x-test-ip') || '127.0.0.1' });
     const h = {}; res.headers.forEach((v, k) => { h[k] = v; });
     rs.writeHead(res.status, h); rs.end(Buffer.from(await res.arrayBuffer())); return;
   }

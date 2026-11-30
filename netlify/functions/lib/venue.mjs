@@ -49,6 +49,25 @@ async function seatingOf(s, e0) {
   if (plan) { const lab = new Map(plan.shapes.filter((x) => x.k === 'table').map((x) => [x.id, x.label])); for (const [tid, items] of Object.entries(rec.tables || {})) if (lab.has(tid)) for (const it of items || []) if (it.type === 'table') at.set(it.type + ':' + it.id, lab.get(tid)); }
   return { plan, rec, at };
 }
+// A table a guest picked on the table page (/tables?e=…) is on hold from the moment it is asked for until HQ confirms the
+// request (it is then seated there) or closes it (the table is free again): `enquiries/<id>.pick` = plan table id.
+const holdsOf = (enquiries, eventId) => enquiries.filter((q) => q.kind === 'table' && q.eventId === eventId && q.pick && !q.table && q.status !== 'done');
+// What the table page may know: the plan, and which tables cannot be picked (a reservation sits there, or one is on hold). No names.
+export async function pickState(s, e0) {
+  const { plan, rec } = await seatingOf(s, e0); if (!plan) return null;
+  const enq = await all('enquiries/'), keys = new Set((await detail(e0, enq, true)).tables.map((t) => t.key)), holds = holdsOf(enq, e0.id), taken = new Set(holds.map((q) => q.pick));
+  for (const sh of plan.shapes.filter((x) => x.k === 'table')) if ((rec.tables[sh.id] || []).some((it) => it.type === 'table' && keys.has(it.id))) taken.add(sh.id);
+  return { plan, taken, holds };
+}
+// A confirmed request goes to the table its guest picked, if that table is still on the plan.
+export async function seatPick(s, e0, q, by) {
+  const { plan, rec } = await seatingOf(s, e0), tbl = plan && plan.shapes.find((x) => x.k === 'table' && x.id === q.pick); if (!tbl) return false;
+  rec.tables = rec.tables || {};
+  for (const k of Object.keys(rec.tables)) rec.tables[k] = (rec.tables[k] || []).filter((x) => x.type === 'table' && x.id !== 'q-' + q.id);
+  (rec.tables[tbl.id] = rec.tables[tbl.id] || []).push({ type: 'table', id: 'q-' + q.id });
+  for (const k of Object.keys(rec.tables)) if (!rec.tables[k].length) delete rec.tables[k];
+  rec.updatedAt = now(); rec.by = by || ''; await s.set('vassign/' + e0.id, rec); return true;
+}
 async function detail(e0, enquiries, hq) {
   const seat = await seatingOf(await store(), e0);
   const rsAll = await all('rsvps/' + e0.id + '/'), rs = rsAll.filter((r) => r.status === 'approved'), ts = await eventTickets(e0.id);
@@ -136,11 +155,12 @@ export async function venueAdmin(req, s, url, me, sub) {
     if (!e0) return fail(404, 'Etkinlik bulunamadı.');
     const view = async (extra) => {
       const { plan, rec } = await seatingOf(s, e0); if (!plan) return json({ plan: null, venue: (e0.live || e0).venue || '' });
-      const d = await detail(e0, await all('enquiries/'), true);
+      const enq = await all('enquiries/'), d = await detail(e0, enq, true), holds = {};
+      for (const q of holdsOf(enq, e0.id)) if (plan.shapes.some((x) => x.k === 'table' && x.id === q.pick)) (holds[q.pick] = holds[q.pick] || []).push({ id: q.id, name: q.name, people: q.party || 1 });
       const opts = d.tables.map((t) => ({ type: 'table', id: t.key, name: t.name, people: t.people, src: t.manual ? 'Elle eklenen' : t.request ? 'Onaylı masa talebi' : 'Satın alındı', ...(t.note ? { note: t.note } : {}) }));
       const byKey = new Map(opts.map((o) => [o.type + ':' + o.id, o])), assign = {};
       for (const sh of plan.shapes.filter((x) => x.k === 'table')) assign[sh.id] = (rec.tables[sh.id] || []).map((it) => byKey.get(it.type + ':' + it.id)).filter(Boolean);
-      return json({ plan: { name: plan.name, w: plan.w, h: plan.h, shapes: plan.shapes }, venue: (e0.live || e0).venue || '', assign, options: opts.sort((x, y) => x.name.localeCompare(y.name, 'tr')), ...(extra || {}) });
+      return json({ plan: { name: plan.name, w: plan.w, h: plan.h, shapes: plan.shapes }, venue: (e0.live || e0).venue || '', assign, holds, options: opts.sort((x, y) => x.name.localeCompare(y.name, 'tr')), ...(extra || {}) });
     };
     if (m === 'GET') return view();
     if (m !== 'PUT') return fail(405, 'Method not allowed');
