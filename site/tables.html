@@ -62,7 +62,7 @@
   .done h2 { margin: 0; font-size: 24px; font-weight: 500; letter-spacing: -0.03em; }
   .done p { margin: 0; color: var(--muted); }
   /* Floor plan. No drawing of furniture: the room is a few quiet shapes, the tables are the only thing that reads.
-     Two looks while the choice is open: glass (default) and line (?look=line). */
+     Frosted glass: translucent tables on a glass card, the chosen one in cream with an amber glow. */
   .plan { display: flex; flex-direction: column; gap: 14px; }
   .plan-card { margin: 0 -8px; }
   @media (min-width: 800px) { .plan-card { margin: 0 -170px; } }
@@ -95,22 +95,6 @@
   .glass .tb.sel text { fill: var(--night); }
   .glass .tb.off .top { fill: rgba(0, 0, 0, 0.22); stroke: rgba(255, 255, 255, 0.07); }
   .glass .tb.off text { fill: rgba(243, 238, 230, 0.2); }
-  /* line */
-  .line .room { fill: none; stroke: rgba(243, 238, 230, 0.2); stroke-width: 0.8; }
-  .line .fx { fill: none; stroke: rgba(243, 238, 230, 0.2); stroke-width: 0.8; }
-  .line .fx.rug { stroke: rgba(243, 238, 230, 0.1); stroke-dasharray: 2 4; }
-  .line .fx.door { fill: rgba(243, 238, 230, 0.2); stroke: none; }
-  .line .seam { stroke: rgba(243, 238, 230, 0.2); stroke-width: 0.8; }
-  .line .stool, .line .deck { fill: none; stroke: rgba(243, 238, 230, 0.22); stroke-width: 0.8; }
-  .line .deck.dot { fill: var(--cream); stroke: none; }
-  .line .tb .top { fill: rgba(243, 238, 230, 0.04); stroke: var(--cream); stroke-width: 0.9; }
-  .line .tb text { fill: var(--cream); }
-  .line .tb:not(.off):hover .top { fill: rgba(243, 238, 230, 0.14); }
-  .line .tb.sel .top { fill: var(--cream); }
-  .line .tb.sel .ring { stroke: var(--cream); }
-  .line .tb.sel text { fill: var(--night); }
-  .line .tb.off .top { fill: none; stroke: rgba(243, 238, 230, 0.13); }
-  .line .tb.off text { fill: rgba(243, 238, 230, 0.18); }
   .keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; font-size: 12px; letter-spacing: 0.02em; color: var(--muted); }
   .keys i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; border: 1px solid rgba(243, 238, 230, 0.7); background: rgba(243, 238, 230, 0.16); }
   .keys i.off { border-color: rgba(243, 238, 230, 0.18); background: none; }
@@ -170,7 +154,7 @@
   var box = document.getElementById('plan'), where = document.getElementById('where'), picked = document.getElementById('picked');
   // ---- drawing the room: a few quiet shapes for orientation (bar, DJ, sofas, entrance), and the tables ----
   var narrow = window.matchMedia('(max-width: 799px)');
-  box.classList.add(q.get('look') === 'line' ? 'line' : 'glass');
+  box.classList.add('glass');
   function geo(s, cls, rx) { return s.s === 'e' ? '<ellipse class="' + cls + '" cx="' + (s.x + s.w / 2) + '" cy="' + (s.y + s.h / 2) + '" rx="' + s.w / 2 + '" ry="' + s.h / 2 + '"/>' : '<rect class="' + cls + '" x="' + s.x + '" y="' + s.y + '" width="' + s.w + '" height="' + s.h + '" rx="' + rx + '"/>'; }
   function lines(s, rows) { var cx = s.x + s.w / 2, cy = s.y + s.h / 2, gap = 10.5, y0 = cy - (rows.length - 1) * gap / 2 + (rows.length > 1 ? -1.5 : 0); return '<text text-anchor="middle" dominant-baseline="central">' + rows.map(function (r, i) { return '<tspan class="' + r[1] + '" x="' + cx + '" y="' + (y0 + i * gap) + '">' + esc(r[0]) + '</tspan>'; }).join('') + '</text>'; }
   function tableText(s) { var w = s.label.split(' '), rest = w.slice(1).join(' '); return w.length > 1 && s.h >= 30 ? lines(s, [[w[0].toUpperCase(), 'cap'], [rest, /^\d+$/.test(rest) ? 'num' : 'word']]) : lines(s, [[s.label, 'word']]); }
