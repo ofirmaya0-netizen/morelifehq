@@ -87,6 +87,7 @@ export async function describe(s, parts, m, b, j) {
     if (p2 === 'bulk') return b.dryRun ? null : [j.count + ' başvuruyu ' + (DECISION[b.decision] || b.decision), t, j.guests + ' kişi'];
     const who = (j.rsvp && j.rsvp.name) || '';
     if (p3 === 'decision') return ['Başvuruyu ' + (DECISION[b.decision] || b.decision), who, t];
+    if (p3 === 'details') return ['Misafir bilgilerini düzenledi', who, t];
     if (p3 === 'send-table') return ['Masa linkini gönderdi', who, t];
     if (p3 === 'send-guest-names') return ['Misafir isimlerini WhatsApp’tan sordu', who, t];
     if (p3 === 'guest-names') return ['Misafir isimlerini kaydetti', who, t];
@@ -105,6 +106,7 @@ export async function describe(s, parts, m, b, j) {
   if (a === 'tasks') return [del ? 'Görevi sildi' : put ? (b.status === 'done' ? 'Görevi bitirdi' : 'Görevi düzenledi') : 'Görev ekledi', (j.task && j.task.title) || ''];
   if (a === 'enquiries' && p2 === 'confirm') return b.dryRun || !j.enquiry ? null : ['Masayı onayladı', j.enquiry.name, [j.enquiry.eventTitle, j.enquiry.table.party + ' kişi', [j.enquiry.table.mail.status === 'sent' ? 'e-posta' : '', j.enquiry.table.wa.status === 'sent' ? 'WhatsApp' : ''].filter(Boolean).join(' + ')].filter(Boolean).join(' · ')];
   if (a === 'enquiries' && p2 === 'cancel') return !j.enquiry ? null : [j.enquiry.cancelled.was === 'confirmed' ? 'Masayı iptal etti' : 'Masa talebini iptal etti', j.enquiry.name, [j.enquiry.eventTitle, j.enquiry.pickLabel].filter(Boolean).join(' · ')];
+  if (a === 'enquiries' && p2 === 'restore') return !j.enquiry ? null : ['Masa iptalini geri aldı', j.enquiry.name, [j.enquiry.eventTitle, j.enquiry.pickLabel].filter(Boolean).join(' · ')];
   if (a === 'enquiries') return ['Talebi güncelledi', (j.enquiry && j.enquiry.name) || '', b.status ? 'durum: ' + b.status : ''];
   if (a === 'site') return [p2 === 'publish' ? 'Ana sayfayı yayınladı' : p2 === 'rollback' ? 'Ana sayfayı önceki sürüme döndürdü' : 'Ana sayfa taslağını düzenledi', ''];
   if (a === 'seo') return ['SEO varsayılanlarını düzenledi', ''];

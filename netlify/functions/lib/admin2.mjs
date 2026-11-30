@@ -11,7 +11,7 @@ import { SITE_HTML } from './site-html.mjs';
 import { emailStatus, confirmMail, sendConfirm } from './email.mjs';
 import { waStatus, waSettings, waChannels, waSend, confirmParams, confirmText } from './whatsapp.mjs';
 import { eventSales } from './tickets.mjs';
-import { seatPick, unseatRequest } from './venue.mjs';
+import { seatPick, unseatRequest, planFor } from './venue.mjs';
 
 /* ---------- CRM ---------- */
 const C_TEXT = { name: 120, email: 200, phone: 40, instagram: 80, company: 120, source: 80, notes: 4000 };
@@ -221,12 +221,47 @@ async function enquiries(req, parts, url, s, me) {
     if (q.kind !== 'table') return fail(400, 'Yalnızca masa talepleri iptal edilebilir.');
     if (!q.table && q.status === 'done') return fail(409, 'Bu talep zaten kapalı.');
     const was = q.table ? 'confirmed' : 'pending', by = (me && me.name) || '';
-    q.cancelled = { at: now(), by, was, ...(q.table ? { area: q.table.area, party: q.table.party } : {}) };
+    q.cancelled = { at: now(), by, was, ...(q.table ? { area: q.table.area, party: q.table.party, table: q.table } : {}) };
     delete q.table; q.status = 'done'; q.updatedAt = now(); await s.set('enquiries/' + q.id, q);
     if (was === 'confirmed') { await s.del('sent/enq/' + q.id + '/confirm'); if (q.eventId) await unseatRequest(s, q.eventId, q, by); }
     return json({ enquiry: q, cancelled: true });
   }
-  if (m === 'PUT') { const b = await body(req); if ('status' in b) q.status = ['open', 'done'].includes(b.status) ? b.status : 'new'; if ('note' in b) q.note = str(b.note, 2000); q.updatedAt = now(); await s.set('enquiries/' + q.id, q); return json({ enquiry: q }); }
+  // Takes a cancellation back: a table that was confirmed is a reservation again (and back at its table on the plan), one
+  // that was waiting waits again and holds the table its guest picked. Nothing is sent to the guest.
+  if (parts[2] === 'restore' && m === 'POST') {
+    if (q.kind !== 'table' || !q.cancelled || q.table) return fail(409, 'Bu talepte geri alınacak bir iptal yok.');
+    const c = q.cancelled, ev = q.eventId ? await s.get('events/' + q.eventId) : null; delete q.cancelled;
+    if (c.was === 'confirmed' && c.table) { q.table = c.table; q.status = 'done'; await s.create('sent/enq/' + q.id + '/confirm', { at: now() }); } else q.status = 'new';
+    q.updatedAt = now(); await s.set('enquiries/' + q.id, q);
+    if (q.table && q.pick && ev) await seatPick(s, ev, q, (me && me.name) || '');
+    return json({ enquiry: q, restored: true });
+  }
+  if (m === 'PUT') {
+    const b = await body(req);
+    // A table request can be corrected field by field: who it is for, how to reach them, how many, which table.
+    let moved = false;
+    if (q.kind === 'table') {
+      const name = 'name' in b ? str(b.name, 120).trim() : q.name, email = 'email' in b ? normEmail(b.email) : q.email, raw = 'phone' in b ? str(b.phone, 40).trim() : q.phone || '', phone = raw ? intlPhone(raw) : '';
+      if (!name) return fail(400, 'Ad boş olamaz.');
+      if (!emailOk(email)) return fail(400, 'Geçerli bir e-posta girin.');
+      if ('phone' in b && raw && !phone) return fail(400, 'Telefon ülke koduyla yazılmalı, örneğin +90 532 123 45 67.');
+      let tbl = null; const pick = 'pick' in b ? str(b.pick, 60) : q.pick || '';
+      if (pick && pick !== (q.pick || '')) {
+        const ev = q.eventId ? await s.get('events/' + q.eventId) : null, plan = ev ? await planFor(s, (ev.live || ev).venue) : null;
+        tbl = plan && plan.shapes.find((x) => x.k === 'table' && x.id === pick); if (!tbl) return fail(400, 'Planda böyle bir masa yok.');
+      }
+      q.name = name; q.email = email; if ('phone' in b) q.phone = phone;
+      if ('party' in b) { q.party = int(b.party, 1, 200, q.party || 1); if (q.table) q.table.party = q.party; }
+      if ('area' in b && ['backstage', 'standard', 'either'].includes(b.area)) { q.area = b.area; if (q.table && b.area !== 'either') q.table.area = b.area; }
+      if (tbl) { q.pick = tbl.id; q.pickLabel = tbl.label; moved = true; }
+      else if ('pick' in b && !pick && q.pick) { delete q.pick; delete q.pickLabel; moved = true; }
+    }
+    if ('status' in b) q.status = ['open', 'done'].includes(b.status) ? b.status : 'new'; if ('note' in b) q.note = str(b.note, 2000);
+    q.updatedAt = now(); await s.set('enquiries/' + q.id, q);
+    // a confirmed reservation follows its table on the plan
+    if (moved && q.table && q.eventId) { const ev = await s.get('events/' + q.eventId); if (ev) { if (q.pick) await seatPick(s, ev, q, (me && me.name) || ''); else await unseatRequest(s, q.eventId, q, (me && me.name) || ''); } }
+    return json({ enquiry: q });
+  }
   return fail(405, 'Desteklenmiyor.');
 }
 
