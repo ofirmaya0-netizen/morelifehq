@@ -19,10 +19,10 @@ try:
     st,j,_=a.req(P+'?event='+other['id']); ok('a venue without a plan has none', st==200 and j['plan'] is None, j)
     st,j,_=a.req(P+'?event='+e1['id']); ts=[s for s in j['plan']['shapes'] if s['k']=='table']
     ok('Alice has its plan whatever the spelling of the venue', st==200 and j['plan']['name']=='Alice Club' and a.req(P+'?event='+e2['id'])[1]['plan']['name']=='Alice Club')
-    ok('the tables: Table 1–8, Sol, Sağ, Back 1–5, Sedir 1–6 and Son, Paris', sorted(s['label'] for s in ts)==sorted(['Table 1','Table 2','Table 3','Table 4','Table 5','Table 6','Table 7','Table 8','Table Sol','Table Sağ','Back 1','Back 2','Back 3','Back 4','Back 5','Sedir 1','Sedir 2','Sedir 3','Sedir 4','Sedir 5','Sedir 6','Sedir Son','Paris']) and len({s['id'] for s in ts})==23, [s['label'] for s in ts])
-    ok('Kabin is drawn but is not a table; the bar and the DJ booth are scenery', {s['label'] for s in j['plan']['shapes'] if s['k']=='seat'}=={'Kabin'} and {s['label'] for s in j['plan']['shapes'] if s['k']=='fix' and s['label']}>={'BAR','DJ','Konsol'})
+    ok('the tables: Table 1–8, Sol, Sağ, Back 1–5, Sedir 1–6 and Son, Paris, Kabin', sorted(s['label'] for s in ts)==sorted(['Kabin','Table 1','Table 2','Table 3','Table 4','Table 5','Table 6','Table 7','Table 8','Table Sol','Table Sağ','Back 1','Back 2','Back 3','Back 4','Back 5','Sedir 1','Sedir 2','Sedir 3','Sedir 4','Sedir 5','Sedir 6','Sedir Son','Paris']) and len({s['id'] for s in ts})==24, [s['label'] for s in ts])
+    ok('Kabin, in front of the DJ, is a table too; the bar and the DJ booth are scenery', {s['label'] for s in j['plan']['shapes'] if s['k']=='seat'}==set() and {s['label'] for s in j['plan']['shapes'] if s['k']=='fix' and s['label']}>={'BAR','DJ','Konsol'})
     ok('every shape lies inside the drawing', all(0<=s['x'] and 0<=s['y'] and s['x']+s['w']<=j['plan']['w']+1 and s['y']+s['h']<=j['plan']['h']+1 for s in j['plan']['shapes']))
-    ok('nobody is seated, nobody to seat yet', all(v==[] for v in j['assign'].values()) and len(j['assign'])==23 and j['options']==[])
+    ok('nobody is seated, nobody to seat yet', all(v==[] for v in j['assign'].values()) and len(j['assign'])==24 and j['options']==[])
 
     for n,em,pl in [('Ada Yılmaz','ada@x.com',2),('Cem Bekleyen','cem@x.com',1)]: anon.req('/api/public/rsvp','POST',{'slug':e1['slug'],'name':n,'email':em,'plus':pl,'consent':True})
     rs={r['email']:r for r in a.req('/api/hq/rsvps/'+e1['id'])[1]['rsvps']}; a.req('/api/hq/rsvps/'+e1['id']+'/'+rs['ada@x.com']['id']+'/decision','POST',{'decision':'approved'})
@@ -34,7 +34,7 @@ try:
     ok('a confirmed table request is a reservation too', sk['src']=='Onaylı masa talebi' and sk['people']==5 and len(j['options'])==3, j['options'])
     put=lambda **b: a.req(P,'PUT',dict({'event':e1['id']},**b)); T=lambda k: {'type':'table','id':k}
     ok('a guest cannot be seated on the plan, approved or not', put(table='table-1',add={'type':'rsvp','id':rs['ada@x.com']['id']})[0]==400 and put(table='table-1',add={'type':'rsvp','id':rs['cem@x.com']['id']})[0]==400)
-    ok('must be a table of the plan and a reservation of this event', put(table='kabin',add=T(mk))[0]==404 and put(table='table-1',add=T('m-nope'))[0]==404 and put(table='table-1')[0]==400)
+    ok('must be a table of the plan and a reservation of this event', put(table='bar',add=T(mk))[0]==404 and put(table='table-1',add=T('m-nope'))[0]==404 and put(table='table-1')[0]==400)
     st,j,_=put(table='table-3',add=T(mk)); ok('a reservation is seated', st==200 and [(o['name'],o['people']) for o in j['assign']['table-3']]==[('Kerem Öztürk',6)], j['assign'])
     st,j,_=put(table='table-3',add=T(bk)); ok('two reservations can share a table', [o['name'] for o in j['assign']['table-3']]==['Kerem Öztürk','Bora Kaya'])
     st,j,_=put(table='sedir-3',add=T(mk)); ok('seating it again moves it; sofa and back tables take reservations like any other', [o['name'] for o in j['assign']['sedir-3']]==['Kerem Öztürk'] and [o['name'] for o in j['assign']['table-3']]==['Bora Kaya'] and put(table='back-2',add=T(sk['id']))[1]['assign']['back-2'][0]['name']=='Selin Talep')
@@ -44,7 +44,7 @@ try:
     tb={t['name']:t for t in a.req(N+'?event='+e1['id'])[1]['tables']}; ok('the table list carries the plan table instead of the hand-typed number', tb['Kerem Öztürk']['label']=='Sedir 3' and tb['Kerem Öztürk']['placed'] is True and tb['Kerem Öztürk']['note']=='Doğum günü' and tb['Bora Kaya']['label']=='Table 3' and tb['Selin Talep']['label']=='Back 2', tb)
     key2=a.req('/api/hq/venue-links','POST',{'venue':'ALICE Club'})[1]['link']['url'].split('k=')[1]; pj=anon.req('/api/public/venue?k='+key2)[1]
     ok('the venue sees the plan table on each reservation; guests carry no table', sorted(t['label'] for t in pj['event']['tables'])==['Back 2','Sedir 3','Table 3'] and all('table' not in g for g in pj['event']['guests']), pj['event'])
-    ov={v['venue']:v for v in a.req('/api/hq/venue-links/overview')[1]['venues']}; ok('Mekânlar shows which venues have a plan', ov['ALICE Club']['plan']=={'name':'Alice Club','tables':23} and ov['Some Rooftop']['plan'] is None, ov['ALICE Club'].get('plan'))
+    ov={v['venue']:v for v in a.req('/api/hq/venue-links/overview')[1]['venues']}; ok('Mekânlar shows which venues have a plan', ov['ALICE Club']['plan']=={'name':'Alice Club','tables':24} and ov['Some Rooftop']['plan'] is None, ov['ALICE Club'].get('plan'))
 
     # ---------- removing ----------
     st,j,_=put(remove=T(bk)); ok('removed from the table', st==200 and j['assign']['table-3']==[])

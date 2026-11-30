@@ -1,6 +1,6 @@
 // Floor plans that come with HQ. A venue whose name matches gets the plan without any set-up; a plan saved for the venue
 // in HQ (`vplan/<hash of venue key>`) takes its place. Coordinates are points of the venue's own drawing.
-// k: table (can be given to a party: the Table, Back, Sedir and Paris spots) · seat (drawn but not given out) · fix (walls, bar, sofas) · text.
+// k: table (can be given to a party: the Table, Back, Sedir and Paris spots, and Kabin in front of the DJ) · seat (drawn but not given out) · fix (walls, bar, sofas) · text.
 // s: e ellipse · b box · r rounded box. c: colour role of a fixture.
 export const PLANS = [
   { match: /alice/, name: 'Alice Club', source: 'ALİCE CLUB OTURUM PLANI', w: 740, h: 426, shapes: [
@@ -37,7 +37,7 @@ export const PLANS = [
     {"x": 572.1, "y": 46.1, "w": 72.0, "h": 72.0, "s": "e", "k": "table", "label": "Sedir Son", "id": "sedir-son"},
     {"x": 588.7, "y": 279.2, "w": 72.0, "h": 72.0, "s": "e", "k": "table", "label": "Sedir 1", "id": "sedir-1"},
     {"x": 73.2, "y": 295.1, "w": 47.5, "h": 47.5, "s": "e", "k": "table", "label": "Paris", "id": "paris"},
-    {"x": 203.4, "y": 200.8, "w": 38.2, "h": 38.2, "s": "e", "k": "seat", "label": "Kabin", "id": "kabin"},
+    {"x": 203.4, "y": 200.8, "w": 38.2, "h": 38.2, "s": "e", "k": "table", "label": "Kabin", "id": "kabin"},
     {"x": 598.8, "y": 131.7, "w": 71.3, "h": 25.6, "s": "b", "k": "table", "label": "Sedir 6", "id": "sedir-6"},
     {"x": 598.8, "y": 160.3, "w": 71.3, "h": 25.6, "s": "b", "k": "table", "label": "Sedir 5", "id": "sedir-5"},
     {"x": 598.8, "y": 188.8, "w": 71.3, "h": 25.6, "s": "b", "k": "table", "label": "Sedir 4", "id": "sedir-4"},

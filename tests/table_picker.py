@@ -20,7 +20,7 @@ try:
     enq=lambda: {x['email']:x for x in a.req('/api/hq/enquiries')[1]['enquiries'] if x['kind']=='table'}
 
     st,j,_=anon.req(PP+e1['id']); ts=[s for s in j['plan']['shapes'] if s['k']=='table']
-    ok('the public plan: the venue plan, every table free, no login needed', st==200 and j['plan']['name']=='Alice Club' and len(ts)==23 and j['taken']==[], j.get('taken'))
+    ok('the public plan: the venue plan, every table free, no login needed', st==200 and j['plan']['name']=='Alice Club' and len(ts)==24 and j['taken']==[], j.get('taken'))
     ok('a venue without a plan, a draft and an unknown event', anon.req(PP+roof['id'])[1]=={'plan':None} and anon.req(PP+draft['id'])[0]==404 and anon.req(PP+'nope')[0]==404 and anon.req('/api/public/table-plan')[0]==404)
 
     # ---------- a reservation seated in HQ closes the table ----------
@@ -28,7 +28,7 @@ try:
     st,j,_=anon.req(PP+e1['id']); ok('a seated table is taken; nobody is named', j['taken']==['table-3'] and 'Kerem' not in json.dumps(j), j['taken'])
     ok('the other event at the same venue is untouched', anon.req(PP+e2['id'])[1]['taken']==[])
     st,j,_=ask('Late Guest','late@x.com','table-3'); ok('a taken table cannot be picked', st==409 and j.get('taken') is True and 'late@x.com' not in enq(), (st,j))
-    ok('must be a table of the plan', ask('X Y','x@x.com','kabin')[0]==400 and ask('X Y','x@x.com','nope')[0]==400 and 'x@x.com' not in enq())
+    ok('must be a table of the plan', ask('X Y','x@x.com','bar')[0]==400 and ask('X Y','x@x.com','nope')[0]==400 and 'x@x.com' not in enq())
 
     # ---------- picking ----------
     st,j,_=ask('Selin Talep','selin@x.com','sedir-3',party=5); q=enq()['selin@x.com']
