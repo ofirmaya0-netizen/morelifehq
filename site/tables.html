@@ -62,28 +62,36 @@
   .done h2 { margin: 0; font-size: 24px; font-weight: 500; letter-spacing: -0.03em; }
   .done p { margin: 0; color: var(--muted); }
   /* Floor plan: free tables are cream and can be picked, taken ones are dimmed, the chosen one is amber. */
-  .plan { display: flex; flex-direction: column; gap: 10px; }
-  .plan-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -20px; padding: 0 20px; }
-  .plan svg { display: block; width: 100%; min-width: 620px; height: auto; }
-  .swipe { margin: 0; font-size: 13px; color: var(--muted); }
-  @media (min-width: 800px) { .plan-scroll { margin: 0 -160px; padding: 0; overflow: visible; } .swipe { display: none; } }
-  .plan .room { fill: rgba(243, 238, 230, 0.035); stroke: var(--line); }
-  .plan .fx { fill: rgba(243, 238, 230, 0.07); }
-  .plan .fx.bar { fill: rgba(233, 149, 74, 0.2); }
-  .plan .fx.sofa { fill: rgba(243, 238, 230, 0.11); }
-  .plan .fx.carpet { fill: rgba(243, 238, 230, 0.03); }
-  .plan .fxt { fill: var(--muted); font: 500 9px var(--font); letter-spacing: 0.08em; }
+  /* Floor plan: drawn as a room (bar, booth, sofas, light), upright on a phone and wide on a desktop. Free tables are cream, taken ones sink into the floor, the chosen one glows amber. */
+  .plan { display: flex; flex-direction: column; gap: 12px; }
+  .plan-scroll { margin: 0 -8px; }
+  @media (min-width: 800px) { .plan-scroll { margin: 0 -170px; } }
+  .plan svg { display: block; width: 100%; height: auto; border-radius: 22px; box-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.9), 0 0 0 1px var(--line); }
+  .plan .seam { stroke: rgba(0, 0, 0, 0.32); stroke-width: 1; }
+  .plan .stool { fill: #2a211d; stroke: rgba(243, 238, 230, 0.28); stroke-width: 0.8; }
+  .plan .fxt { fill: rgba(243, 238, 230, 0.62); font: 600 8px var(--font); letter-spacing: 0.22em; }
+  .plan .beam { animation: beam 7s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 0; }
+  .plan .pulse { animation: pulse 2.7s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+  @keyframes beam { from { opacity: .45; transform: rotate(-3deg); } to { opacity: 1; transform: rotate(3deg); } }
+  @keyframes pulse { from { opacity: .7; transform: scale(.6); } to { opacity: 0; transform: scale(2.6); } }
   .plan .tb { cursor: pointer; outline: none; }
-  .plan .tb .top { fill: var(--cream); stroke: transparent; stroke-width: 2; transition: fill .15s ease; }
-  .plan .tb text { fill: var(--night); font: 600 8.5px var(--font); pointer-events: none; }
-  .plan .tb:hover .top, .plan .tb:focus-visible .top { stroke: var(--amber); }
-  .plan .tb.sel .top { fill: var(--amber); stroke: var(--cream); }
+  .plan .tb .top { stroke: rgba(255, 255, 255, 0.6); stroke-width: 0.8; transition: transform .16s ease; transform-box: fill-box; transform-origin: center; }
+  .plan .tb .ring { fill: none; stroke: transparent; stroke-width: 1.4; }
+  .plan .tb text { fill: #1a1412; pointer-events: none; font-family: var(--font); }
+  .plan .tb .cap { font-size: 5.6px; font-weight: 600; letter-spacing: 0.16em; opacity: .62; }
+  .plan .tb .num { font-size: 13px; font-weight: 600; letter-spacing: -0.02em; }
+  .plan .tb .word { font-size: 9px; font-weight: 600; }
+  .plan .tb:not(.off):hover .top, .plan .tb:focus-visible .top { transform: scale(1.08); }
+  .plan .tb:focus-visible .ring { stroke: var(--cream); }
+  .plan .tb.sel .top { stroke: #fff; stroke-width: 1.2; transform: scale(1.08); }
+  .plan .tb.sel .ring { stroke: var(--amber); stroke-dasharray: 3 3; animation: spin 9s linear infinite; transform-box: fill-box; transform-origin: center; }
+  @keyframes spin { to { transform: rotate(360deg); } }
   .plan .tb.off { cursor: not-allowed; }
-  .plan .tb.off .top { fill: rgba(243, 238, 230, 0.06); stroke: rgba(243, 238, 230, 0.22); stroke-width: 1; stroke-dasharray: 3 3; }
-  .plan .tb.off text { fill: rgba(243, 238, 230, 0.32); text-decoration: line-through; }
+  .plan .tb.off .top { fill: rgba(14, 11, 10, 0.55); stroke: rgba(243, 238, 230, 0.16); }
+  .plan .tb.off text { fill: rgba(243, 238, 230, 0.3); }
   .keys { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); }
   .keys i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; background: var(--cream); }
-  .keys i.off { background: none; border: 1px dashed rgba(243, 238, 230, 0.4); }
+  .keys i.off { background: rgba(14, 11, 10, 0.55); border: 1px solid rgba(243, 238, 230, 0.25); }
   .keys i.sel { background: var(--amber); }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
   .chip { height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--glass); color: var(--cream); font: 500 14px var(--font); cursor: pointer; }
@@ -91,7 +99,7 @@
   .chip[disabled] { opacity: .35; text-decoration: line-through; cursor: not-allowed; }
   .picked { margin: 0; font-size: 15px; }
   .picked b { color: var(--amber); }
-  @media (prefers-reduced-motion: reduce) { .opt span, .plan .tb .top { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .opt span, .plan .tb .top { transition: none; } .plan .beam, .plan .pulse, .plan .tb.sel .ring { animation: none; } }
 </style>
 </head>
 <body>
@@ -109,7 +117,6 @@
     <div class="plan" id="plan" hidden>
       <label id="plan-l" style="font-size:13px;color:var(--muted)">Choose your table</label>
       <div class="plan-scroll"><div id="plan-svg"></div></div>
-      <p class="swipe">Swipe the plan sideways to see the whole room, or pick from the list below.</p>
       <div class="keys"><span><i></i>Available</span><span><i class="off"></i>Taken</span><span><i class="sel"></i>Your choice</span></div>
       <div class="chips" id="plan-chips" role="group" aria-labelledby="plan-l"></div>
       <p class="picked" id="picked" aria-live="polite"></p>
@@ -144,21 +151,64 @@
   var q = new URLSearchParams(location.search), n = 6, plan = null, taken = {}, pick = '', label = {};
   var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   var box = document.getElementById('plan'), where = document.getElementById('where'), picked = document.getElementById('picked');
-  function geo(s, cls) { return s.s === 'e' ? '<ellipse class="' + cls + '" cx="' + (s.x + s.w / 2) + '" cy="' + (s.y + s.h / 2) + '" rx="' + s.w / 2 + '" ry="' + s.h / 2 + '"/>' : '<rect class="' + cls + '" x="' + s.x + '" y="' + s.y + '" width="' + s.w + '" height="' + s.h + '" rx="' + (s.s === 'r' ? 10 : 5) + '"/>'; }
-  function txt(s, cls, t) { var cx = s.x + s.w / 2, cy = s.y + s.h / 2, w = t.split(' '), two = w.length > 1 && s.h >= 30 && s.w < 60; return '<text class="' + cls + '" text-anchor="middle" dominant-baseline="central">' + (two ? '<tspan x="' + cx + '" y="' + (cy - 5) + '">' + esc(w[0]) + '</tspan><tspan x="' + cx + '" y="' + (cy + 5) + '">' + esc(w.slice(1).join(' ')) + '</tspan>' : '<tspan x="' + cx + '" y="' + cy + '">' + esc(t) + '</tspan>') + '</text>'; }
+  // ---- drawing the room ----
+  var DEFS = '<defs>' +
+    '<radialGradient id="pRoom" cx="50%" cy="45%" r="80%"><stop offset="0" stop-color="#2a1d17"/><stop offset="1" stop-color="#100c0a"/></radialGradient>' +
+    '<radialGradient id="pFloor" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#e9954a" stop-opacity=".22"/><stop offset="1" stop-color="#e9954a" stop-opacity="0"/></radialGradient>' +
+    '<linearGradient id="pBar" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a8642a"/><stop offset="1" stop-color="#5a3113"/></linearGradient>' +
+    '<linearGradient id="pSofa" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6b574b"/><stop offset="1" stop-color="#3d312b"/></linearGradient>' +
+    '<linearGradient id="pWood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b7146"/><stop offset="1" stop-color="#5b4a2e"/></linearGradient>' +
+    '<radialGradient id="pFree" cx="38%" cy="30%" r="85%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d8cdbd"/></radialGradient>' +
+    '<radialGradient id="pSel" cx="38%" cy="30%" r="85%"><stop offset="0" stop-color="#ffc98a"/><stop offset="1" stop-color="#d9772a"/></radialGradient>' +
+    '<radialGradient id="pCol" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#5a504c"/><stop offset="1" stop-color="#231d1b"/></radialGradient>' +
+    '<radialGradient id="pVig" cx="50%" cy="50%" r="75%"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".6"/></radialGradient>' +
+    '<linearGradient id="pBeam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3eee6" stop-opacity=".13"/><stop offset="1" stop-color="#f3eee6" stop-opacity="0"/></linearGradient>' +
+    '<pattern id="pGrid" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".6" fill="rgba(243,238,230,.08)"/></pattern>' +
+    '<pattern id="pRug" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="rgba(243,238,230,.04)"/><line x1="0" y1="0" x2="0" y2="6" stroke="rgba(243,238,230,.05)" stroke-width="1.2"/></pattern>' +
+    '<filter id="pShadow" x="-40%" y="-40%" width="180%" height="190%"><feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#000" flood-opacity=".6"/></filter>' +
+    '<filter id="pGlow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="6" result="b"/><feFlood flood-color="#e9954a" flood-opacity=".85"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>';
+  var FILL = { carpet: 'url(#pRug)', sofa: 'url(#pSofa)', dark: '#2a2321', bar: 'url(#pBar)', wood: 'url(#pWood)', door: 'rgba(243,238,230,.3)', bistro: '#9a8e6e' };
+  var narrow = window.matchMedia('(max-width: 799px)');
+  function geo(s, attrs, rx) { return s.s === 'e' ? '<ellipse cx="' + (s.x + s.w / 2) + '" cy="' + (s.y + s.h / 2) + '" rx="' + s.w / 2 + '" ry="' + s.h / 2 + '"' + attrs + '/>' : '<rect x="' + s.x + '" y="' + s.y + '" width="' + s.w + '" height="' + s.h + '" rx="' + (rx != null ? rx : s.s === 'r' ? 12 : 5) + '"' + attrs + '/>'; }
+  function lines(s, rows) { var cx = s.x + s.w / 2, cy = s.y + s.h / 2, gap = 11, y0 = cy - (rows.length - 1) * gap / 2 + (rows.length > 1 ? -1.5 : 0); return '<text text-anchor="middle" dominant-baseline="central">' + rows.map(function (r, i) { return '<tspan class="' + r[1] + '" x="' + cx + '" y="' + (y0 + i * gap) + '">' + esc(r[0]) + '</tspan>'; }).join('') + '</text>'; }
+  function tableText(s) { var w = s.label.split(' '), rest = w.slice(1).join(' '); return w.length > 1 && s.h >= 30 ? lines(s, [[w[0].toUpperCase(), 'cap'], [rest, /^\d+$/.test(rest) ? 'num' : 'word']]) : lines(s, [[s.label, 'word']]); }
+  function seams(s) { var out = '', hz = s.w > s.h, len = hz ? s.w : s.h, n = Math.max(2, Math.round(len / 26)); for (var i = 1; i < n; i++) { var t = len / n * i; out += hz ? '<line class="seam" x1="' + (s.x + t) + '" y1="' + (s.y + 2) + '" x2="' + (s.x + t) + '" y2="' + (s.y + s.h - 2) + '"/>' : '<line class="seam" x1="' + (s.x + 2) + '" y1="' + (s.y + t) + '" x2="' + (s.x + s.w - 2) + '" y2="' + (s.y + t) + '"/>'; } return out; }
+  function stools(s, W, H) { var out = '', hz = s.w > s.h, len = hz ? s.w : s.h, n = Math.floor(len / 30); for (var i = 0; i < n; i++) { var t = 22 + i * ((len - 44) / (n - 1)); out += hz ? '<circle class="stool" cx="' + (s.x + t).toFixed(1) + '" cy="' + (s.y + s.h / 2 < H / 2 ? s.y + s.h + 9 : s.y - 9) + '" r="4.2"/>' : '<circle class="stool" cx="' + (s.x + s.w / 2 < W / 2 ? s.x + s.w + 9 : s.x - 9) + '" cy="' + (s.y + t).toFixed(1) + '" r="4.2"/>'; } return out; }
+  function booth(s) { var cx = s.x + s.w / 2, cy = s.y + s.h / 2, hz = s.w > s.h, d = 22, deck = function (x, y) { return '<circle cx="' + x + '" cy="' + y + '" r="9" fill="#17110f" stroke="rgba(243,238,230,.38)"/><circle cx="' + x + '" cy="' + y + '" r="2" fill="#e9954a"/>'; }; return [0, 1, 2].map(function (i) { return '<circle class="pulse" style="animation-delay:' + i * 0.9 + 's" cx="' + cx + '" cy="' + cy + '" r="10" fill="none" stroke="#e9954a" stroke-width="1"/>'; }).join('') + (hz ? deck(cx - d, cy) + deck(cx + d, cy) : deck(cx, cy - d) + deck(cx, cy + d)); }
+  function planSvg() {
+    // a phone gets the room turned upright (a quarter turn), so every table is large enough to tap without scrolling sideways
+    var up = narrow.matches, W = up ? plan.h : plan.w, H = up ? plan.w : plan.h;
+    var shapes = plan.shapes.map(function (s) { return up ? Object.assign({}, s, { x: plan.h - s.y - s.h, y: s.x, w: s.h, h: s.w }) : s; });
+    var room = shapes.filter(function (s) { return s.c === 'room'; })[0], ts = shapes.filter(function (s) { return s.k === 'table'; });
+    var cx = ts.reduce(function (n, s) { return n + s.x + s.w / 2; }, 0) / (ts.length || 1), cy = ts.reduce(function (n, s) { return n + s.y + s.h / 2; }, 0) / (ts.length || 1);
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="group" aria-label="' + esc(plan.name) + ' floor plan">' + DEFS + '<rect width="' + W + '" height="' + H + '" fill="#0b0908"/>' +
+      (room ? geo(room, ' fill="url(#pRoom)" stroke="rgba(243,238,230,.3)" stroke-width="1.2"', 16) + geo(room, ' fill="url(#pGrid)"', 16) : '') +
+      '<ellipse cx="' + cx + '" cy="' + cy + '" rx="' + W * 0.34 + '" ry="' + H * 0.34 + '" fill="url(#pFloor)"/>' +
+      [-0.14, 0, 0.14].map(function (o) { var x = cx + o * W, y = cy - H * 0.28, y2 = cy + H * 0.3; return '<polygon class="beam" points="' + (x - 7) + ',' + y + ' ' + (x + 7) + ',' + y + ' ' + (x + 40 + o * 110) + ',' + y2 + ' ' + (x - 40 + o * 110) + ',' + y2 + '" fill="url(#pBeam)"/>'; }).join('') +
+      shapes.map(function (s) {
+        if (s.c === 'room' || s.k === 'text') return '';
+        if (s.k === 'seat') return geo(s, ' fill="#2b2321" stroke="rgba(243,238,230,.18)" stroke-width=".8"', 7);
+        if (s.k === 'fix') {
+          var big = Math.max(s.w, s.h) > 200, col = s.c === 'dark' && s.s === 'e';
+          var out = geo(s, ' fill="' + (col ? 'url(#pCol)' : FILL[s.c] || FILL.dark) + '"' + (s.c === 'bar' || col ? ' filter="url(#pShadow)" stroke="rgba(255,255,255,.14)"' : s.c === 'sofa' ? ' stroke="rgba(0,0,0,.35)"' : s.c === 'carpet' ? ' stroke="rgba(243,238,230,.06)"' : ''), s.c === 'carpet' ? 12 : s.c === 'sofa' ? 7 : null);
+          if (s.c === 'sofa') out += seams(s);
+          if (s.c === 'bar' && big) out += stools(s, W, H);
+          if (s.label === 'DJ') out += booth(s);
+          else if (s.label === 'BAR') out += '<text class="fxt" text-anchor="middle" dominant-baseline="central" x="' + (s.x + s.w / 2) + '" y="' + (s.y + s.h / 2) + '"' + (s.h > s.w ? ' transform="rotate(-90 ' + (s.x + s.w / 2) + ' ' + (s.y + s.h / 2) + ')"' : '') + '>BAR</text>';
+          return out;
+        }
+        var off = !!taken[s.id], on = pick === s.id;
+        return '<g class="tb' + (off ? ' off' : '') + (on ? ' sel' : '') + '" data-t="' + esc(s.id) + '"' + (off ? ' aria-hidden="true"' : ' tabindex="0" role="button" aria-pressed="' + on + '"') + '><title>' + esc(s.label + (off ? ' — taken' : ' — available')) + '</title>' +
+          '<ellipse class="ring" cx="' + (s.x + s.w / 2) + '" cy="' + (s.y + s.h / 2) + '" rx="' + (s.w / 2 + 6) + '" ry="' + (s.h / 2 + 6) + '"/>' + geo(s, ' class="top"' + (off ? '' : ' fill="url(#' + (on ? 'pSel' : 'pFree') + ')" filter="url(#' + (on ? 'pGlow' : 'pShadow') + ')"'), 8) + tableText(s) + '</g>';
+      }).join('') + (room ? geo(room, ' fill="url(#pVig)" pointer-events="none"', 16) : '') + '</svg>';
+  }
   // The plan of the chosen event, if its venue has one: free tables can be picked, taken ones cannot. Without a plan the page asks "Where" as before.
   function drawPlan() {
     var ts = plan ? plan.shapes.filter(function (s) { return s.k === 'table'; }) : [], free = ts.filter(function (s) { return !taken[s.id]; });
     if (pick && taken[pick]) pick = '';
     var on = free.length > 0; box.hidden = !on; where.hidden = on;
     if (!on) { pick = ''; send.textContent = 'Request my table'; return; }
-    document.getElementById('plan-svg').innerHTML = '<svg viewBox="0 0 ' + plan.w + ' ' + plan.h + '" role="group" aria-label="' + esc(plan.name) + ' floor plan">' + plan.shapes.map(function (s) {
-      if (s.c === 'room') return geo(s, 'room');
-      if (s.k === 'fix') return geo(s, 'fx ' + (s.c || '')) + (s.label === 'BAR' || s.label === 'DJ' ? txt(s, 'fxt', s.label) : '');
-      if (s.k !== 'table') return '';
-      var off = !!taken[s.id];
-      return '<g class="tb' + (off ? ' off' : '') + (pick === s.id ? ' sel' : '') + '" data-t="' + esc(s.id) + '"' + (off ? ' aria-hidden="true"' : ' tabindex="0" role="button" aria-pressed="' + (pick === s.id) + '"') + '><title>' + esc(s.label + (off ? ' — taken' : ' — available')) + '</title>' + geo(s, 'top') + txt(s, '', s.label) + '</g>';
-    }).join('') + '</svg>';
+    document.getElementById('plan-svg').innerHTML = planSvg();
     document.getElementById('plan-chips').innerHTML = ts.slice().sort(function (a, b) { return a.label.localeCompare(b.label, 'en', { numeric: true }); }).map(function (s) { return '<button type="button" class="chip" data-t="' + esc(s.id) + '"' + (taken[s.id] ? ' disabled aria-label="' + esc(s.label) + ', taken"' : ' aria-pressed="' + (pick === s.id) + '"') + '>' + esc(s.label) + '</button>'; }).join('');
     picked.innerHTML = pick ? 'Your choice: <b>' + esc(label[pick]) + '</b>' : free.length + ' of ' + ts.length + ' tables available. Tap one to choose it.';
     send.textContent = pick ? 'Request ' + label[pick] : 'Request my table';
@@ -176,6 +226,7 @@
     }).catch(function () { drawPlan(); });
   }
   sel.addEventListener('change', function () { pick = ''; loadPlan(); });
+  narrow.addEventListener('change', function () { if (plan) drawPlan(); });
   loadPlan();
   function mlPhone(cc, raw) { var d = String(raw || '').replace(/[^0-9+]/g, ''); if (!d) return ''; if (/^00/.test(d)) d = '+' + d.slice(2); if (d.charAt(0) !== '+') d = (cc || '+') + d.replace(/^0+/, ''); return /^\+[1-9][0-9]{7,14}$/.test(d) ? d : null; }
   function step(d) { n = Math.max(1, Math.min(60, n + d)); out.textContent = n; }
