@@ -542,6 +542,17 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     }
     // The host changes how many people a guest brings (the form's own limit does not bind the host). For an approved
     // guest the event's capacity is checked like at approval; places given back go to the waiting list.
+    // The guest's own details, corrected by the team (a mistyped number, a name as the venue should read it). One guest per
+    // e-mail per event: the address cannot be one another guest of the event already uses.
+    if (parts[3] === 'details' && m === 'PUT') {
+      const b = await body(req), name = str(b.name, 120).trim(), email = normEmail(b.email), raw = str(b.phone, 40).trim(), phone = raw ? intlPhone(raw) : '';
+      if (!name) return fail(400, 'Ad boş olamaz.');
+      if (!emailOk(email)) return fail(400, 'Geçerli bir e-posta girin.');
+      if (raw && !phone) return fail(400, 'Telefon ülke koduyla yazılmalı, örneğin +90 532 123 45 67.');
+      if (email !== r.email) { if (!(await s.create('rsvpEmail/' + e.id + '/' + hash(email), { id: r.id }))) return fail(409, 'Bu e-postayla bu etkinlikte başka bir başvuru var.'); await s.del('rsvpEmail/' + e.id + '/' + hash(r.email)); }
+      r.name = name; r.email = email; r.phone = phone; r.editedAt = now(); r.editedBy = me.name; await s.set('rsvps/' + e.id + '/' + r.id, r);
+      return json({ rsvp: r });
+    }
     if (parts[3] === 'guests' && m === 'PUT') {
       const b = await body(req), plus = parseInt(b.plus, 10);
       if (!(plus >= 0 && plus <= 50)) return fail(400, 'Misafir sayısı 0 ile 50 arasında olmalı.');
