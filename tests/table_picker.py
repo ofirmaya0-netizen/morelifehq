@@ -54,7 +54,7 @@ try:
     a.req('/api/hq/enquiries/'+d['id'],'PUT',{'status':'done'}); ok('closing the request without confirming frees the table', 'paris' not in anon.req(PP+e1['id'])[1]['taken'] and ask('Next Guest','next@x.com','paris')[0]==200)
 
     # ---------- pages ----------
-    st,h,_=anon.req('/tables',raw=True); ok('the table page carries the picker', st==200 and 'table-plan' in h and 'plan-chips' in h and 'tableId' in h and 'Choose your table' in h)
+    st,h,_=anon.req('/tables',raw=True); ok('the table page carries the picker', st==200 and 'table-plan' in h and 'plan-svg' in h and 'tableId' in h and 'Choose your table' in h)
     st,h,_=a.req('/hq',raw=True); ok('HQ bundle: the link, the waiting state and the picked table', 'Masa seçim linki' in h and 'fpHold' in h and 'Plandan seçti' in h and 'onay bekliyor' in h)
 finally:
     srv.terminate()
