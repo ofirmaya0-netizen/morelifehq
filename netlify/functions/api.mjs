@@ -4,7 +4,8 @@ import { store, all, setDeployContext, storeName, flushDirty } from './lib/store
 import { missingConfig, initSecret, checkLogin, verifyPassword, sessionCookie, clearCookie, sameOrigin, token, id, hash } from './lib/auth.mjs';
 import { currentUser, ownerUser, findMember, allowed, screens, ROLES, logAudit, describe, auditRoute, teamRoute, setupRoute, meRoute } from './lib/team.mjs';
 import { bearer, keyUser, keysRoute } from './lib/apikeys.mjs';
-import { bookingsRoute, bookingAlerts } from './lib/bookings.mjs';
+import { bookingsRoute, bookingAlerts, stageLabel } from './lib/bookings.mjs';
+import { runBookingChecks } from './lib/bookingcheck.mjs';
 import { runDaySheets } from './lib/advance.mjs';
 import { backupsRoute } from './lib/backup.mjs';
 import { pnlRoute } from './lib/pnl.mjs';
@@ -488,7 +489,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
   }
 
   // The same run the schedule makes in production; here so it can be tried on a preview.
-  if (parts[0] === 'automation' && parts[1] === 'run' && m === 'POST') return json({ ...(await runSchedule(s, url.origin)), daySheets: ['owner', 'manager'].includes(me.role) ? await runDaySheets(s) : null });
+  if (parts[0] === 'automation' && parts[1] === 'run' && m === 'POST') return json({ ...(await runSchedule(s, url.origin)), daySheets: ['owner', 'manager'].includes(me.role) ? await runDaySheets(s) : null, bookingChecks: ['owner', 'manager'].includes(me.role) ? await runBookingChecks(s, stageLabel) : null });
   if (parts[0] === 'rsvps.csv') {
     const e = await s.get('events/' + str(url.searchParams.get('event'), 40)); if (!e) return fail(404, 'Etkinlik bulunamadı.');
     const st = url.searchParams.get('status') || '', q = (url.searchParams.get('q') || '').toLocaleLowerCase('tr');

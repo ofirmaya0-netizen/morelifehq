@@ -120,6 +120,7 @@ export async function describe(s, parts, m, b, j) {
     if (!p1) return ['Booking oluşturdu', t];
     if (p2 === 'payments') { const pay = j.payment || {}; return [del ? 'Ödeme satırını sildi' : !p3 ? 'Ödeme satırı ekledi' : 'paid' in b ? (b.paid ? 'Ödemeyi ödendi işaretledi' : 'Ödeme işaretini geri aldı') : 'Ödeme satırını düzenledi', t, [pay.label, pay.amount != null ? pay.amount + ' ' + pay.currency : ''].filter(Boolean).join(' · ')]; }
     if (p2 === 'files') return [del ? 'Dosyayı sildi' : 'Dosya yükledi', t, (j.file && j.file.name) || ''];
+    if (p2 === 'check-notice') return ['Booking kontrol bildirimini gönderdi', t, (j.check && j.check.to) || ''];
     if (p2 === 'advance') {
       if (p3 === 'send') return ['Day sheet’i gönderdi', t, j.sent ? j.sent.to.concat(j.sent.cc).join(', ') : ''];
       if (p3 === 'flights') return [del ? 'Uçuşu sildi' : p4 ? 'Uçuşu düzenledi' : 'Uçuş ekledi', t, j.flight ? [j.flight.no, j.flight.from + ' → ' + j.flight.to, j.flight.date].join(' · ') : ''];

@@ -17,6 +17,12 @@
       if (s === 'sent') return H.note('ok', '<b>Day sheet gönderildi</b> (sürüm ' + last.version + ', ' + H.fmtTime(last.at) + '): ' + people(last) + '.');
       return H.note('warn', '<b>Gönderildikten sonra değişiklik yapıldı.</b> Sanatçıdaki kopya eski (sürüm ' + last.version + ', ' + H.fmtTime(last.at) + '). Güncel hali kendiliğinden gitmez; hazır olduğunda “Güncel halini gönder”e basın.' + (a.missing.length ? ' Önce eksikleri tamamlayın.' : '') + err);
     }
+    function check() {
+      var c = b.check; if (!c || c.state === 'none') return '';
+      var who = e(c.to || 'Kontrol eden kişi'), stop = c.missing.length ? ' <span style="color:var(--warn)">Şu an gidemez; Ayarlar › WhatsApp’ta eksik: ' + e(c.missing.join(', ')) + '.</span>' : '', err = c.error ? ' <span style="color:var(--bad)">Son deneme: ' + e(c.error.error) + '.</span>' : '';
+      var line = c.state === 'sent' ? who + '’e kontrol bildirimi WhatsApp’tan gitti (' + H.fmtTime(c.sent.at) + ', gösteriye ' + e(c.sent.days) + ' gün kala).' : c.state === 'due' ? who + '’e kontrol bildirimi sıradaki turda (10:00’dan sonra) WhatsApp’tan gidecek.' + stop + err : 'Gösteriden 15 gün önce, ' + H.fmtDate(c.on) + ' günü ' + who + '’e WhatsApp’tan kontrol bildirimi gidecek.' + stop;
+      return '<div class="row between" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)"><p class="small mute" style="flex:1 1 260px">' + line + '</p>' + (c.missing.length ? '' : '<button class="btn sm ghost" type="button" id="adv-check">' + (c.state === 'sent' ? 'Yeniden gönder' : 'Şimdi gönder') + '</button>') + '</div>';
+    }
     function flightRow(f) {
       return '<div class="item"><div class="main"><span class="t">' + e(f.no) + ' <span class="num-t" style="font-weight:500">' + e(f.from) + ' ' + e(f.dep) + ' → ' + e(f.to) + (f.arr ? ' ' + e(f.arr) : '') + '</span></span><span class="mute small">' + [f.dir === 'out' ? 'Dönüş' : 'Geliş', H.fmtDate(f.date), e(f.airline), e(f.passenger), f.pnr ? 'PNR ' + e(f.pnr) : ''].filter(Boolean).join(' · ') + '</span></div><div class="acts"><button class="btn sm ghost" type="button" data-fedit="' + f.id + '">Düzenle</button><button class="btn sm ghost" type="button" data-fdel2="' + f.id + '" aria-label="Uçuşu sil">Sil</button></div></div>';
     }
@@ -33,7 +39,7 @@
         (a.state !== 'none' ? '<a class="btn" href="/api/hq/' + base + '/daysheet.pdf">' + H.ico('down') + 'PDF’i gör</a>' : '') + (canSend ? '<button class="btn pri" type="button" id="adv-send">' + H.ico('mail') + sendLabel + '</button>' : '') + '</div></div>' +
         '<div class="card" id="adv-status">' + status() + '<div class="row" style="margin-top:12px;gap:6px">' + a.checks.map(function (c) { return '<span class="pill plain ' + (c.ok ? 'ok' : 'warn') + '">' + (c.ok ? '✓ ' : '') + e(c.label) + '</span>'; }).join('') + '</div>' +
         flag('auto', 'Tamamlanınca kendiliğinden gönder', 'Kapalıyken day sheet yalnızca siz gönderdiğinizde gider.') +
-        (a.sent.length > 1 ? '<p class="small dim" style="margin-top:12px">Önceki gönderimler: ' + a.sent.slice(0, -1).map(function (s) { return 'sürüm ' + s.version + ' · ' + H.fmtTime(s.at) + ' · ' + e(s.by); }).join(' — ') + '</p>' : '') + '</div>' +
+        (a.sent.length > 1 ? '<p class="small dim" style="margin-top:12px">Önceki gönderimler: ' + a.sent.slice(0, -1).map(function (s) { return 'sürüm ' + s.version + ' · ' + H.fmtTime(s.at) + ' · ' + e(s.by); }).join(' — ') + '</p>' : '') + check() + '</div>' +
         '<div class="grid g2" style="margin-top:14px;align-items:start">' +
 
         '<div class="card" id="adv-flights"><div class="row between" style="margin-bottom:4px"><h2 class="h2">Uçuşlar</h2><button class="btn sm" type="button" id="adv-fnew">' + H.ico('plus') + 'Uçuş ekle</button></div>' +
@@ -73,10 +79,11 @@
     };
     root.onclick = async function (x) {
       var t = x.target, fe = t.closest('[data-fedit]'), fd = t.closest('[data-fdel2]'), te = t.closest('[data-tedit]'), td = t.closest('[data-tdel]');
-      if (!(fe || fd || te || td || t.closest('#adv-fnew,#adv-tnew,#adv-send'))) return;
+      if (!(fe || fd || te || td || t.closest('#adv-fnew,#adv-tnew,#adv-send,#adv-check'))) return;
       x.stopPropagation();
       try {
-        if (t.closest('#adv-fnew')) flightForm(null);
+        if (t.closest('#adv-check')) { if (await H.modal({ title: 'Kontrol bildirimi gönderilsin mi?', text: (b.check.to || 'Kontrol eden kişi') + ' bu booking’in güncel durumunu WhatsApp’tan alır.', ok: 'Gönder' })) took(await H.api('bookings/' + id + '/check-notice', 'POST', {}), 'Bildirim gönderildi'); }
+        else if (t.closest('#adv-fnew')) flightForm(null);
         else if (fe) flightForm(a.flights.filter(function (f) { return f.id === fe.getAttribute('data-fedit'); })[0]);
         else if (t.closest('#adv-tnew')) transferForm(null);
         else if (te) transferForm(a.transfers.filter(function (f) { return f.id === te.getAttribute('data-tedit'); })[0]);

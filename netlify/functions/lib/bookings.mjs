@@ -4,9 +4,11 @@ import { all } from './store.mjs';
 import { id } from './auth.mjs';
 import { json, fail, now, str, emailOk, normEmail, body, istToday } from './util.mjs';
 import { advanceView, advanceRoute, touchAdvance, logisticsAlert } from './advance.mjs';
+import { checkSetup, checkView, sendCheck, checkParams, checkText } from './bookingcheck.mjs';
 
 export const STAGES = [['offer', 'Teklif'], ['confirmed', 'Onay'], ['contract', 'Kontrat'], ['deposit', 'Depozito'], ['balance', 'Bakiye'], ['cancelled', 'Olmadı']];
-const STAGE_KEYS = STAGES.map((x) => x[0]), ORDER = (k) => STAGE_KEYS.indexOf(k), stageLabel = (k) => (STAGES.find((x) => x[0] === k) || [])[1] || k;
+const STAGE_KEYS = STAGES.map((x) => x[0]), ORDER = (k) => STAGE_KEYS.indexOf(k);
+export const stageLabel = (k) => (STAGES.find((x) => x[0] === k) || [])[1] || k;
 export const CURRENCIES = ['EUR', 'USD', 'GBP', 'TRY'];
 const PAY_KINDS = ['deposit', 'balance', 'other'], FILE_KINDS = ['contract', 'rider', 'offer', 'invoice', 'other'];
 const FILE_TYPES = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx', 'application/msword': 'doc', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx' };
@@ -74,52 +76,64 @@ export async function bookingAlerts(days = 14) {
 
 export async function bookingsRoute(req, parts, url, s, me) {
   const m = req.method, save = async (k) => { touchAdvance(k); k.updatedAt = now(); await s.set('bookings/' + k.id, k); };
+  // every answer carries where the 15-day WhatsApp check stands; a booking without its own date uses its event's
+  const chk = await checkSetup(s), evDate = new Map();
+  const V = (x) => ({ ...bookingView(x), check: checkView(x, x.date || evDate.get(x.eventId) || '', chk) });
   const eventRef = async (k) => { const e = k.eventId && await s.get('events/' + k.eventId); return e ? { id: e.id, title: e.title, date: e.date, venue: e.venue, city: e.city, status: e.status } : null; };
   if (!parts[1] && m === 'GET') {
-    const evs = (await all('events/')).filter((e) => e.status !== 'archived').sort((a, b) => (b.date || '').localeCompare(a.date || '')), byId = new Map(evs.map((e) => [e.id, e]));
-    const list = (await all('bookings/')).map((k) => ({ ...bookingView(k), eventTitle: (byId.get(k.eventId) || {}).title || '', files: (k.files || []).length }));
+    const evs = (await all('events/')).filter((e) => e.status !== 'archived').sort((a, b) => (b.date || '').localeCompare(a.date || '')), byId = new Map(evs.map((e) => [e.id, e])); for (const e of evs) evDate.set(e.id, e.date || '');
+    const list = (await all('bookings/')).map((k) => ({ ...V(k), eventTitle: (byId.get(k.eventId) || {}).title || '', files: (k.files || []).length }));
     return json({ bookings: list.sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || a.artist.localeCompare(b.artist, 'tr')), stages: STAGES.map(([key, label]) => ({ key, label })), currencies: CURRENCIES,
       events: evs.map((e) => ({ id: e.id, title: e.title, date: e.date, artist: e.artist || '', venue: e.venue || '', city: e.city || '' })) });
   }
   if (!parts[1] && m === 'POST') {
     const r = bookingInput(await body(req), { artist: '', agency: '', agent: '', agentEmail: '', venue: '', city: '', date: '', offerExpires: '', eventId: '', currency: 'EUR', fee: null, feeNote: '', notes: '' }); if (r.error) return fail(400, r.error);
     const k = r.booking, stage = k.stage || 'offer'; delete k.stage;
-    if (k.eventId && !(await s.get('events/' + k.eventId))) return fail(400, 'Etkinlik bulunamadı.');
+    if (k.eventId) { const ev = await s.get('events/' + k.eventId); if (!ev) return fail(400, 'Etkinlik bulunamadı.'); evDate.set(ev.id, ev.date || ''); }
     Object.assign(k, { id: id(), payments: [], files: [], history: [], createdAt: now(), createdBy: me.name }); setStage(k, stage, me); await save(k);
-    return json({ booking: bookingView(k) }, 201);
+    return json({ booking: V(k) }, 201);
   }
   const k = await s.get('bookings/' + parts[1]); if (!k) return fail(404, 'Booking bulunamadı.');
+  if (k.eventId && !k.date) evDate.set(k.eventId, ((await s.get('events/' + k.eventId)) || {}).date || '');
+  if (parts[2] === 'check-notice' && m === 'POST') { // send the check now, also before the 15-day mark or a second time
+    const date = k.date || evDate.get(k.eventId) || '';
+    if (!date) return fail(400, 'Önce gösteri tarihini girin.');
+    if (chk.missing.length) return fail(400, 'Bildirim gönderilemiyor. Ayarlar’da eksik: ' + chk.missing.join(', ') + '.');
+    const d = await sendCheck(s, k, date, chk, stageLabel(k.stage), me.name);
+    if (d.res.status !== 'sent') return fail(502, 'WhatsApp bildirimi gönderilemedi: ' + (d.res.error || 'kabul edilmedi') + '.');
+    return json({ booking: V(d.booking), check: { to: chk.name, text: checkText(d.params) } });
+  }
   if (!parts[2]) {
-    if (m === 'GET') return json({ booking: bookingView(k), event: await eventRef(k), stages: STAGES.map(([key, label]) => ({ key, label })), currencies: CURRENCIES, maxFile: MAX_FILE });
+    if (m === 'GET') return json({ booking: V(k), event: await eventRef(k), stages: STAGES.map(([key, label]) => ({ key, label })), currencies: CURRENCIES, maxFile: MAX_FILE });
     if (m === 'PUT') {
       const b = await body(req), stage = b.stage; delete b.stage;
       const r = bookingInput(b, k); if (r.error) return fail(400, r.error);
       if (stage != null && !STAGE_KEYS.includes(stage)) return fail(400, 'Geçersiz durum.');
-      const n = r.booking; if (n.eventId && n.eventId !== k.eventId && !(await s.get('events/' + n.eventId))) return fail(400, 'Etkinlik bulunamadı.');
+      const n = r.booking; if (n.eventId && n.eventId !== k.eventId) { const ev = await s.get('events/' + n.eventId); if (!ev) return fail(400, 'Etkinlik bulunamadı.'); evDate.set(ev.id, ev.date || ''); }
       const changed = stage != null ? setStage(n, stage, me) : ''; await save(n);
-      return json({ booking: bookingView(n), event: await eventRef(n), stageChanged: changed });
+      return json({ booking: V(n), event: await eventRef(n), stageChanged: changed });
     }
     if (m === 'DELETE') {
       for (const f of k.files || []) await s.delBin('files/' + f.id);
       await s.del('bookings/' + k.id); return json({ ok: true, deleted: { artist: k.artist } });
     }
   }
-  if (parts[2] === 'advance') return advanceRoute(req, parts, s, me, k, save, (x) => bookingView(x));
+  if (parts[2] === 'advance') return advanceRoute(req, parts, s, me, k, save, V);
   if (parts[2] === 'payments') {
     k.payments = k.payments || [];
     if (!parts[3] && m === 'POST') {
       const r = paymentInput(await body(req), { id: id(), label: '', kind: 'other', currency: k.currency, amount: null, due: '', paidAt: '', paidBy: '' }, k); if (r.error) return fail(400, r.error);
       if (k.payments.length >= 30) return fail(400, 'Bir booking’de en fazla 30 ödeme satırı olabilir.');
-      k.payments.push(r.payment); await save(k); return json({ booking: bookingView(k), payment: r.payment }, 201);
+      k.payments.push(r.payment); await save(k); return json({ booking: V(k), payment: r.payment }, 201);
     }
     const i = k.payments.findIndex((p) => p.id === parts[3]); if (i < 0) return fail(404, 'Ödeme satırı bulunamadı.');
     if (m === 'PUT') {
       const b = await body(req), r = paymentInput(b, k.payments[i], k); if (r.error) return fail(400, r.error);
       const p = r.payment; if ('paid' in b) { p.paidAt = b.paid ? (isDate(str(b.paidOn, 10)) ? b.paidOn : istToday()) : ''; p.paidBy = b.paid ? me.name : ''; }
       k.payments[i] = p; const changed = 'paid' in b && b.paid ? advance(k, me) : ''; await save(k);
-      return json({ booking: bookingView(k), payment: p, stageChanged: changed });
+      return json({ booking: V(k), payment: p, stageChanged: changed });
     }
-    if (m === 'DELETE') { const [p] = k.payments.splice(i, 1); await save(k); return json({ booking: bookingView(k), payment: p }); }
+    if (m === 'DELETE') { const [p] = k.payments.splice(i, 1); await save(k); return json({ booking: V(k), payment: p }); }
   }
   if (parts[2] === 'files') {
     k.files = k.files || [];
@@ -131,14 +145,14 @@ export async function bookingsRoute(req, parts, url, s, me) {
       if (k.files.length >= 40) return fail(400, 'Bir booking’de en fazla 40 dosya olabilir.');
       const f = { id: id(), name: str(b.name, 160).replace(/[\\/\r\n"]/g, ' ') || 'dosya.' + FILE_TYPES[type], kind: FILE_KINDS.includes(b.kind) ? b.kind : 'other', type, size: buf.length, at: now(), by: me.name };
       await s.setBin('files/' + f.id, buf, type); k.files.push(f); await save(k);
-      return json({ booking: bookingView(k), file: f }, 201);
+      return json({ booking: V(k), file: f }, 201);
     }
     const f = k.files.find((x) => x.id === parts[3]); if (!f) return fail(404, 'Dosya bulunamadı.');
     if (m === 'GET') { // always a download, never rendered in the HQ origin
       const bin = await s.getBin('files/' + f.id); if (!bin) return fail(404, 'Dosya bulunamadı.');
       return new Response(bin.buf, { headers: { 'content-type': f.type, 'content-disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(f.name), 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' } });
     }
-    if (m === 'DELETE') { await s.delBin('files/' + f.id); k.files = k.files.filter((x) => x.id !== f.id); await save(k); return json({ booking: bookingView(k), file: f }); }
+    if (m === 'DELETE') { await s.delBin('files/' + f.id); k.files = k.files.filter((x) => x.id !== f.id); await save(k); return json({ booking: V(k), file: f }); }
   }
   return fail(404, 'Bulunamadı.');
 }
