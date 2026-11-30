@@ -5,6 +5,7 @@ import { missingConfig, initSecret, checkLogin, verifyPassword, sessionCookie, c
 import { currentUser, ownerUser, findMember, allowed, screens, ROLES, logAudit, describe, auditRoute, teamRoute, setupRoute, meRoute } from './lib/team.mjs';
 import { bearer, keyUser, keysRoute } from './lib/apikeys.mjs';
 import { bookingsRoute, bookingAlerts } from './lib/bookings.mjs';
+import { runDaySheets } from './lib/advance.mjs';
 import { backupsRoute } from './lib/backup.mjs';
 import { pnlRoute } from './lib/pnl.mjs';
 import { ticketsPublic, ticketsAdmin, testPayPage, eventSales, eventTickets, ticketGuest, findTicket, shopOf, emit } from './lib/tickets.mjs';
@@ -410,7 +411,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
       up.push(v);
     }
     const out = { role: me.role, name: me.name, upcoming: up.sort((a, b) => (a.date || '9').localeCompare(b.date || '9')), waiting: waiting.sort((a, b) => (a.oldest || '').localeCompare(b.oldest || '')), pendingRsvps: pending, approvedGuests: approved,
-      newEnquiries: 0, unreadMessages: 0, openTasks: 0, overdueTasks: 0, drafts: 0, tasks: [], unpublished: [], enquiries: [], payments: null, offers: null, activeBookings: null };
+      newEnquiries: 0, unreadMessages: 0, openTasks: 0, overdueTasks: 0, drafts: 0, tasks: [], unpublished: [], enquiries: [], payments: null, offers: null, logistics: null, activeBookings: null };
     if (full) {
       const open = (await all('tasks/')).filter((x) => x.status !== 'done'), enq = (await all('enquiries/')).filter((x) => x.status === 'new').sort((a, b) => b.createdAt.localeCompare(a.createdAt)), title = new Map(evs.map((e) => [e.id, e.title]));
       Object.assign(out, { newEnquiries: enq.length, unreadMessages: await unreadThreads(), openTasks: open.length, overdueTasks: open.filter((x) => x.due && x.due < td).length, drafts: evs.filter((e) => e.status === 'draft').length,
@@ -418,7 +419,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
         unpublished: evs.filter((e) => e.status === 'published' && isDirty(e)).map((e) => ({ id: e.id, title: e.title })),
         enquiries: enq.slice(0, 5).map((q) => ({ id: q.id, name: q.name, kind: q.kindLabel, at: q.createdAt })) });
     }
-    if (money) { const al = await bookingAlerts(14); out.payments = al.payments; out.offers = al.offers; out.activeBookings = al.active; }
+    if (money) { const al = await bookingAlerts(14); out.payments = al.payments; out.offers = al.offers; out.logistics = al.logistics; out.activeBookings = al.active; }
     return json(out);
   }
 
@@ -487,7 +488,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
   }
 
   // The same run the schedule makes in production; here so it can be tried on a preview.
-  if (parts[0] === 'automation' && parts[1] === 'run' && m === 'POST') return json(await runSchedule(s, url.origin));
+  if (parts[0] === 'automation' && parts[1] === 'run' && m === 'POST') return json({ ...(await runSchedule(s, url.origin)), daySheets: ['owner', 'manager'].includes(me.role) ? await runDaySheets(s) : null });
   if (parts[0] === 'rsvps.csv') {
     const e = await s.get('events/' + str(url.searchParams.get('event'), 40)); if (!e) return fail(404, 'Etkinlik bulunamadı.');
     const st = url.searchParams.get('status') || '', q = (url.searchParams.get('q') || '').toLocaleLowerCase('tr');

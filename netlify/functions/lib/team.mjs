@@ -65,7 +65,7 @@ export async function logAudit(s, who, action, target, detail) {
 const DECISION = { approved: 'onayladı', rejected: 'reddetti', waitlist: 'bekleme listesine aldı', cancelled: 'iptal etti', pending: 'beklemeye aldı' };
 // Turns a finished admin request into one line of the log. b: request body, j: response body.
 export async function describe(s, parts, m, b, j) {
-  const [a, p1, p2, p3] = parts, title = async (eid) => { const e = eid && await s.get('events/' + eid); return e ? e.title : ''; };
+  const [a, p1, p2, p3, p4] = parts, title = async (eid) => { const e = eid && await s.get('events/' + eid); return e ? e.title : ''; };
   const del = m === 'DELETE', put = m === 'PUT';
   if (a === 'events') {
     const t = (j.event && j.event.title) || await title(p1);
@@ -120,6 +120,12 @@ export async function describe(s, parts, m, b, j) {
     if (!p1) return ['Booking oluşturdu', t];
     if (p2 === 'payments') { const pay = j.payment || {}; return [del ? 'Ödeme satırını sildi' : !p3 ? 'Ödeme satırı ekledi' : 'paid' in b ? (b.paid ? 'Ödemeyi ödendi işaretledi' : 'Ödeme işaretini geri aldı') : 'Ödeme satırını düzenledi', t, [pay.label, pay.amount != null ? pay.amount + ' ' + pay.currency : ''].filter(Boolean).join(' · ')]; }
     if (p2 === 'files') return [del ? 'Dosyayı sildi' : 'Dosya yükledi', t, (j.file && j.file.name) || ''];
+    if (p2 === 'advance') {
+      if (p3 === 'send') return ['Day sheet’i gönderdi', t, j.sent ? j.sent.to.concat(j.sent.cc).join(', ') : ''];
+      if (p3 === 'flights') return [del ? 'Uçuşu sildi' : p4 ? 'Uçuşu düzenledi' : 'Uçuş ekledi', t, j.flight ? [j.flight.no, j.flight.from + ' → ' + j.flight.to, j.flight.date].join(' · ') : ''];
+      if (p3 === 'transfers') return [del ? 'Transferi sildi' : p4 ? 'Transferi düzenledi' : 'Transfer ekledi', t, j.transfer ? [j.transfer.from + ' → ' + j.transfer.to, j.transfer.date, j.transfer.time].join(' · ') : ''];
+      return ['Lojistik bilgilerini düzenledi', t];
+    }
     if (del) return ['Booking’i sildi', (j.deleted && j.deleted.artist) || ''];
     return [j.stageChanged ? 'Booking durumunu değiştirdi' : 'Booking’i düzenledi', t, j.stageChanged ? j.stageChanged : ''];
   }

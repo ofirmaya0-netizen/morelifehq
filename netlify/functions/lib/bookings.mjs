@@ -3,6 +3,7 @@
 import { all } from './store.mjs';
 import { id } from './auth.mjs';
 import { json, fail, now, str, emailOk, normEmail, body, istToday } from './util.mjs';
+import { advanceView, advanceRoute, touchAdvance, logisticsAlert } from './advance.mjs';
 
 export const STAGES = [['offer', 'Teklif'], ['confirmed', 'Onay'], ['contract', 'Kontrat'], ['deposit', 'Depozito'], ['balance', 'Bakiye'], ['cancelled', 'Olmadı']];
 const STAGE_KEYS = STAGES.map((x) => x[0]), ORDER = (k) => STAGE_KEYS.indexOf(k), stageLabel = (k) => (STAGES.find((x) => x[0] === k) || [])[1] || k;
@@ -53,24 +54,26 @@ function setStage(k, stage, who) {
 export function bookingView(k, td = istToday()) {
   const ps = k.payments || [], open = ps.filter((p) => !p.paidAt).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999')), sum = (list) => { const o = {}; for (const p of list) o[p.currency] = Math.round(((o[p.currency] || 0) + p.amount) * 100) / 100; return o; };
   const planned = sum(ps), mismatch = k.fee != null && ps.length > 0 && (Object.keys(planned).length !== 1 || planned[k.currency] !== k.fee);
-  return { ...k, stageLabel: stageLabel(k.stage), paid: sum(ps.filter((p) => p.paidAt)), unpaid: sum(open), planned, planMismatch: mismatch, nextPayment: open[0] || null, overdue: open.filter((p) => p.due && p.due < td).length,
+  const { adv: _adv, ...rest } = k;
+  return { ...rest, advance: advanceView(k, td), stageLabel: stageLabel(k.stage), paid: sum(ps.filter((p) => p.paidAt)), unpaid: sum(open), planned, planMismatch: mismatch, nextPayment: open[0] || null, overdue: open.filter((p) => p.due && p.due < td).length,
     offerExpired: k.stage === 'offer' && !!k.offerExpires && k.offerExpires < td };
 }
 // Open payments and offers that need a decision soon, for the Özet screen.
 export async function bookingAlerts(days = 14) {
-  const td = istToday(), until = new Date(Date.parse(td) + days * 864e5).toISOString().slice(0, 10), payments = [], offers = [];
+  const td = istToday(), until = new Date(Date.parse(td) + days * 864e5).toISOString().slice(0, 10), payments = [], offers = [], logistics = [];
   let active = 0;
   for (const k of await all('bookings/')) {
     if (k.stage === 'cancelled') continue;
     if (k.stage !== 'balance') active += 1;
+    const lg = logisticsAlert(k, td, until); if (lg) logistics.push(lg);
     for (const p of k.payments || []) if (!p.paidAt && p.due && p.due <= until) payments.push({ bookingId: k.id, artist: k.artist, label: p.label, amount: p.amount, currency: p.currency, due: p.due, late: p.due < td });
     if (k.stage === 'offer' && k.offerExpires && k.offerExpires <= new Date(Date.parse(td) + 3 * 864e5).toISOString().slice(0, 10)) offers.push({ bookingId: k.id, artist: k.artist, agency: k.agency, expires: k.offerExpires, late: k.offerExpires < td });
   }
-  return { active, payments: payments.sort((a, b) => a.due.localeCompare(b.due)), offers: offers.sort((a, b) => a.expires.localeCompare(b.expires)) };
+  return { active, payments: payments.sort((a, b) => a.due.localeCompare(b.due)), offers: offers.sort((a, b) => a.expires.localeCompare(b.expires)), logistics: logistics.sort((a, b) => a.date.localeCompare(b.date)) };
 }
 
 export async function bookingsRoute(req, parts, url, s, me) {
-  const m = req.method, save = async (k) => { k.updatedAt = now(); await s.set('bookings/' + k.id, k); };
+  const m = req.method, save = async (k) => { touchAdvance(k); k.updatedAt = now(); await s.set('bookings/' + k.id, k); };
   const eventRef = async (k) => { const e = k.eventId && await s.get('events/' + k.eventId); return e ? { id: e.id, title: e.title, date: e.date, venue: e.venue, city: e.city, status: e.status } : null; };
   if (!parts[1] && m === 'GET') {
     const evs = (await all('events/')).filter((e) => e.status !== 'archived').sort((a, b) => (b.date || '').localeCompare(a.date || '')), byId = new Map(evs.map((e) => [e.id, e]));
@@ -101,6 +104,7 @@ export async function bookingsRoute(req, parts, url, s, me) {
       await s.del('bookings/' + k.id); return json({ ok: true, deleted: { artist: k.artist } });
     }
   }
+  if (parts[2] === 'advance') return advanceRoute(req, parts, s, me, k, save, (x) => bookingView(x));
   if (parts[2] === 'payments') {
     k.payments = k.payments || [];
     if (!parts[3] && m === 'POST') {

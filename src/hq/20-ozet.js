@@ -16,6 +16,10 @@
     (s.payments || []).forEach(function (p) {
       (p.late ? now : soon).push({ tone: p.late ? 'bad' : 'info', icon: 'coin', title: e(p.artist) + ' · ' + e(p.label) + ' <b class="num-t">' + H.money(p.amount, p.currency) + '</b>', sub: p.late ? 'Vadesi ' + H.inDays(H.daysTo(p.due)) + ' geçti (' + H.fmtDate(p.due) + ')' : 'Vade ' + H.fmtDate(p.due) + ' · ' + H.inDays(H.daysTo(p.due)), nav: 'view=booking&id=' + p.bookingId, go: 'Booking’i aç' });
     });
+    (s.logistics || []).forEach(function (l) {
+      var n = H.daysTo(l.date);
+      (n <= 7 ? now : soon).push({ tone: n <= 3 ? 'bad' : 'warn', icon: 'mic', title: e(l.artist) + (l.state === 'changed' ? ': day sheet değişti, güncel hali gitmedi' : l.missing ? ': lojistikte <b class="num-t">' + l.missing + '</b> eksik var' : ': day sheet henüz gönderilmedi'), sub: 'Gösteri ' + H.fmtDate(l.date) + ' · ' + H.inDays(n), nav: 'view=booking&id=' + l.bookingId, go: 'Booking’i aç' });
+    });
     (s.offers || []).forEach(function (o) {
       now.push({ tone: o.late ? 'bad' : 'warn', icon: 'mic', title: e(o.artist) + ' teklifi yanıt bekliyor', sub: (o.agency ? e(o.agency) + ' · ' : '') + (o.late ? 'Geçerlilik ' + H.fmtDate(o.expires) + ' tarihinde doldu' : 'Geçerlilik ' + H.inDays(H.daysTo(o.expires)) + ' doluyor'), nav: 'view=booking&id=' + o.bookingId, go: 'Booking’i aç' });
     });

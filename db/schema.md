@@ -58,6 +58,7 @@ her birinin açıklaması `db/migrations/` altındadır. Migration'lar ilk istek
 | Key | Content |
 |---|---|
 | `bookings/<id>` | One artist deal: artist, agency, agent, `eventId`, date, venue, `fee` + `currency`, `stage` (`offer` → `confirmed` → `contract` → `deposit` → `balance`, or `cancelled`), `offerExpires`, `payments[]` (label, kind, amount, currency, due, `paidAt`, `paidBy`), `files[]` (metadata), `history[]` of stage changes |
+| `bookings/<id>.adv` | Logistics for the deal, inside the booking record: recipients (`artistEmail`, `managerEmail`, `cc[]`), `flights[]`, `transfers[]`, hotel, show-day times, on-site contact, `skip…` flags, `auto`, `hash` + `changedAt` of what the day sheet prints, and `sent[]` (when, to whom, version, by). The day sheet PDF is built on demand and never stored |
 | `files/<id>` | Booking file (binary). Served only through `/api/hq/bookings/<id>/files/<fileId>` to owner and manager roles, always as a download |
 | `users/<id>` | Team member: name, e-mail, `role` (`manager`, `rsvp`, `door`, `viewer`), `active`, `pass` (scrypt salt + key), `sv` (session version; raising it signs the member out), `setup` (one-time link) |
 | `userEmail/<hash>` | Normalised e-mail → member id (atomic create: one member per e-mail) |

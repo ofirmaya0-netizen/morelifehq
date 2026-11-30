@@ -6,10 +6,11 @@ export const emailStatus = () => ({ connected: !!(process.env.RESEND_API_KEY && 
 
 // EMAIL_FROM may be a bare address (rsvp@morelife.events); the display name is added here.
 const fromHeader = () => { const v = String(process.env.EMAIL_FROM || '').trim(); return /</.test(v) ? v : (process.env.EMAIL_FROM_NAME || 'More Life') + ' <' + v + '>'; };
-async function send(to, subject, html, text, replyTo) {
+// `to` is one address or a list; extra: { cc, attachments: [{ filename, content (base64) }] }
+async function send(to, subject, html, text, replyTo, extra) {
   if (!emailStatus().connected) return { status: 'off' };
   try {
-    const r = await fetch(API(), { method: 'POST', headers: { authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ from: fromHeader(), to: [to], subject, html, text, reply_to: replyTo || undefined }) });
+    const r = await fetch(API(), { method: 'POST', headers: { authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ from: fromHeader(), to: [].concat(to), subject, html, text, reply_to: replyTo || undefined, cc: extra && extra.cc && extra.cc.length ? extra.cc : undefined, attachments: extra && extra.attachments ? extra.attachments : undefined }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) return { status: 'failed', at: new Date().toISOString(), error: String(j.message || j.error || 'HTTP ' + r.status).slice(0, 200) };
     return { status: 'sent', at: new Date().toISOString(), id: String(j.id || '') };
@@ -150,3 +151,16 @@ export function sendMyTickets(to, orders, lang) {
   const html = shell('<h1 style="margin:0 0 14px;font-size:30px;line-height:1.1;font-weight:500">' + (tr ? 'Biletlerin' : 'Your tickets') + '</h1><p style="margin:0 0 14px">' + (tr ? 'Yaklaşan etkinlikler için siparişlerin burada. Bu linkleri kimseyle paylaşma: linke sahip olan biletleri açabilir.' : 'Here are your orders for upcoming events. Keep these links to yourself: whoever has a link can open the tickets.') + '</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0">' + rows + '</table><p style="margin:18px 0 0;font-size:13px;color:#8F867D">' + (tr ? 'Bu e-postayı sen istemediysen bir şey yapmana gerek yok.' : 'If you did not ask for this email, you can ignore it.') + '</p>');
   return send(to, tr ? 'Biletlerin — More Life' : 'Your tickets — More Life', html, orders.map((o) => o.title + ': ' + o.url).join('\n'));
 }
+
+/* ---------- day sheet to the artist and their manager ---------- */
+// k: booking, a: its advance, r: { to, cc }. One mail to everyone, so artist and manager see the same thread; replies come to More Life.
+export function daySheetMail(k, a, updated) {
+  const when = dateEn(k.date), where = [k.venue, k.city].filter(Boolean).join(', '), hi = a.managerEmail && a.managerName ? 'Hi ' + a.managerName.split(/\s+/)[0] + ',' : 'Hi,';
+  const line = 'Attached is the ' + (updated ? 'updated ' : '') + 'day sheet for ' + k.artist + (where ? ' at ' + where : '') + (when ? ' on ' + when : '') + '.' + (updated ? ' It replaces the earlier version.' : '');
+  const facts = [a.setStart ? ['Set', a.setStart + (a.setEnd ? ' – ' + a.setEnd : '')] : null, a.contactName || a.contactPhone ? ['On the day', [a.contactName, a.contactPhone].filter(Boolean).join(' · ')] : null].filter(Boolean);
+  const html = shell('<p style="margin:0 0 6px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#C9C0B5">' + (updated ? 'Updated day sheet' : 'Day sheet') + '</p><h1 style="margin:0 0 14px;font-size:30px;line-height:1.1;font-weight:500">' + esc(k.artist) + '</h1><p style="margin:0 0 4px;color:#C9C0B5">' + esc(when) + '</p><p style="margin:0 0 22px;color:#C9C0B5">' + esc(where) + '</p>' +
+    '<p style="margin:0 0 14px">' + esc(hi) + '</p><p style="margin:0 0 18px">' + esc(line) + ' Flights, transfers, hotel and timings are all in the PDF.</p>' + facts.map((f) => '<p style="margin:0 0 6px"><span style="color:#8F867D">' + f[0] + ':</span> ' + esc(f[1]) + '</p>').join('') + '<p style="margin:18px 0 0;font-size:13px;color:#8F867D">If anything needs to change, reply to this email.</p>');
+  const text = hi + '\n\n' + line + ' Flights, transfers, hotel and timings are all in the PDF.\n\n' + facts.map((f) => f[0] + ': ' + f[1]).join('\n') + (facts.length ? '\n\n' : '') + 'If anything needs to change, reply to this email.\n\nMore Life';
+  return { subject: (updated ? 'Updated day sheet — ' : 'Day sheet — ') + [k.artist, when, where].filter(Boolean).join(' · '), html, text };
+}
+export function sendDaySheet(k, a, r, file, updated) { const m = daySheetMail(k, a, updated); return send(r.to, m.subject, m.html, m.text, process.env.HQ_NOTIFY_EMAIL || process.env.HQ_ADMIN_EMAIL, { cc: r.cc, attachments: [file] }); }
