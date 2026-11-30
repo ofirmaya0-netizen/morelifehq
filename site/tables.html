@@ -81,7 +81,13 @@
   /* glass */
   .glass .plan-card { padding: 10px; border-radius: 30px; border: 1px solid rgba(255, 255, 255, 0.13); background: radial-gradient(ellipse 70% 55% at 50% 48%, rgba(233, 149, 74, 0.2), transparent 70%), linear-gradient(160deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 30px 70px -30px rgba(0, 0, 0, 0.9); -webkit-backdrop-filter: blur(24px) saturate(1.3); backdrop-filter: blur(24px) saturate(1.3); }
   .glass .room { fill: none; stroke: none; }
-  .glass .fx { fill: rgba(255, 255, 255, 0.055); }
+  .glass .fx { fill: rgba(255, 255, 255, 0.07); }
+  .glass .fx.rug { fill: rgba(255, 255, 255, 0.025); }
+  .glass .fx.door { fill: rgba(255, 255, 255, 0.22); }
+  .glass .seam { stroke: rgba(14, 11, 10, 0.5); stroke-width: 1; }
+  .glass .stool { fill: rgba(255, 255, 255, 0.09); stroke: rgba(255, 255, 255, 0.2); stroke-width: 0.6; }
+  .glass .deck { fill: rgba(14, 11, 10, 0.35); stroke: rgba(255, 255, 255, 0.3); stroke-width: 0.7; }
+  .glass .deck.dot { fill: var(--amber); stroke: none; }
   .glass .tb .top { fill: rgba(255, 255, 255, 0.15); stroke: rgba(255, 255, 255, 0.38); stroke-width: 0.7; }
   .glass .tb text { fill: var(--cream); }
   .glass .tb:not(.off):hover .top { fill: rgba(255, 255, 255, 0.24); }
@@ -92,6 +98,11 @@
   /* line */
   .line .room { fill: none; stroke: rgba(243, 238, 230, 0.2); stroke-width: 0.8; }
   .line .fx { fill: none; stroke: rgba(243, 238, 230, 0.2); stroke-width: 0.8; }
+  .line .fx.rug { stroke: rgba(243, 238, 230, 0.1); stroke-dasharray: 2 4; }
+  .line .fx.door { fill: rgba(243, 238, 230, 0.2); stroke: none; }
+  .line .seam { stroke: rgba(243, 238, 230, 0.2); stroke-width: 0.8; }
+  .line .stool, .line .deck { fill: none; stroke: rgba(243, 238, 230, 0.22); stroke-width: 0.8; }
+  .line .deck.dot { fill: var(--cream); stroke: none; }
   .line .tb .top { fill: rgba(243, 238, 230, 0.04); stroke: var(--cream); stroke-width: 0.9; }
   .line .tb text { fill: var(--cream); }
   .line .tb:not(.off):hover .top { fill: rgba(243, 238, 230, 0.14); }
@@ -164,6 +175,10 @@
   function lines(s, rows) { var cx = s.x + s.w / 2, cy = s.y + s.h / 2, gap = 10.5, y0 = cy - (rows.length - 1) * gap / 2 + (rows.length > 1 ? -1.5 : 0); return '<text text-anchor="middle" dominant-baseline="central">' + rows.map(function (r, i) { return '<tspan class="' + r[1] + '" x="' + cx + '" y="' + (y0 + i * gap) + '">' + esc(r[0]) + '</tspan>'; }).join('') + '</text>'; }
   function tableText(s) { var w = s.label.split(' '), rest = w.slice(1).join(' '); return w.length > 1 && s.h >= 30 ? lines(s, [[w[0].toUpperCase(), 'cap'], [rest, /^\d+$/.test(rest) ? 'num' : 'word']]) : lines(s, [[s.label, 'word']]); }
   function zone(s, t) { var cx = s.x + s.w / 2, cy = s.y + s.h / 2; return '<text class="zone" text-anchor="middle" dominant-baseline="central" x="' + cx + '" y="' + cy + '"' + (s.h > s.w * 1.5 ? ' transform="rotate(-90 ' + cx + ' ' + cy + ')"' : '') + '>' + t + '</text>'; }
+  // furniture, in the same quiet line as the rest: cushions on a sofa, stools at the bar, two decks in the booth
+  function seams(s) { var out = '', hz = s.w > s.h, len = hz ? s.w : s.h, n = Math.max(2, Math.round(len / 26)); for (var i = 1; i < n; i++) { var t = len / n * i; out += hz ? '<line class="seam" x1="' + (s.x + t) + '" y1="' + (s.y + 3) + '" x2="' + (s.x + t) + '" y2="' + (s.y + s.h - 3) + '"/>' : '<line class="seam" x1="' + (s.x + 3) + '" y1="' + (s.y + t) + '" x2="' + (s.x + s.w - 3) + '" y2="' + (s.y + t) + '"/>'; } return out; }
+  function stools(s, W, H) { var out = '', hz = s.w > s.h, len = hz ? s.w : s.h, n = Math.floor(len / 30); for (var i = 0; i < n; i++) { var t = 22 + i * ((len - 44) / (n - 1)); out += hz ? '<circle class="stool" cx="' + (s.x + t).toFixed(1) + '" cy="' + (s.y + s.h / 2 < H / 2 ? s.y + s.h + 9 : s.y - 9) + '" r="4"/>' : '<circle class="stool" cx="' + (s.x + s.w / 2 < W / 2 ? s.x + s.w + 9 : s.x - 9) + '" cy="' + (s.y + t).toFixed(1) + '" r="4"/>'; } return out; }
+  function decks(s) { var cx = s.x + s.w / 2, cy = s.y + s.h / 2, hz = s.w > s.h, d = 30, one = function (x, y) { return '<circle class="deck" cx="' + x + '" cy="' + y + '" r="9"/><circle class="deck dot" cx="' + x + '" cy="' + y + '" r="1.6"/>'; }; return hz ? one(cx - d, cy) + one(cx + d, cy) : one(cx, cy - d) + one(cx, cy + d); }
   function planSvg() {
     // a phone gets the room turned upright (a quarter turn): every table is large enough to tap and nothing scrolls sideways
     var up = narrow.matches, W = up ? plan.h : plan.w, H = up ? plan.w : plan.h;
@@ -171,11 +186,14 @@
     return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="group" aria-label="' + esc(plan.name) + ' floor plan">' + shapes.map(function (s) {
       if (s.c === 'room') return geo(s, 'room', 20);
       if (s.k === 'fix') {
-        if (s.c === 'bar') return geo(s, 'fx', Math.min(s.w, s.h) / 2.6) + (s.label === 'BAR' || s.label === 'DJ' ? zone(s, s.label) : '');
-        if (s.c === 'sofa') return geo(s, 'fx', Math.min(s.w, s.h) / 2);
-        if (s.c === 'door' && /giri/i.test(s.label)) return zone(s, 'ENTRANCE');
-        return '';
+        var m = Math.min(s.w, s.h);
+        if (s.c === 'carpet') return geo(s, 'fx rug', 14);
+        if (s.c === 'sofa') return geo(s, 'fx', 7) + seams(s);
+        if (s.c === 'bar') return geo(s, 'fx', m / 4) + (s.label === 'DJ' ? decks(s) : Math.max(s.w, s.h) > 200 ? stools(s, W, H) : '') + (s.label === 'BAR' || s.label === 'DJ' ? zone(s, s.label) : '');
+        if (s.c === 'door') return geo(s, 'fx door', m / 2) + (/giri/i.test(s.label) ? zone(up ? { x: s.x + 16, y: s.y, w: s.w, h: s.h } : { x: s.x, y: s.y - 14, w: s.w, h: s.h }, 'ENTRANCE') : '');
+        return geo(s, 'fx', Math.min(6, m / 2)); // columns, console, cabinet, bistro tables, the shelf behind the bar
       }
+      if (s.k === 'seat') return geo(s, 'fx', 8);
       if (s.k !== 'table') return '';
       var off = !!taken[s.id], on = pick === s.id, r = Math.min(s.w, s.h) / 2;
       return '<g class="tb' + (off ? ' off' : '') + (on ? ' sel' : '') + '" data-t="' + esc(s.id) + '"' + (off ? ' aria-hidden="true"' : ' tabindex="0" role="button" aria-pressed="' + on + '"') + '><title>' + esc(s.label + (off ? ' — taken' : ' — available')) + '</title>' +
