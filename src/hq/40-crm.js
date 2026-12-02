@@ -70,8 +70,8 @@
       var ids = contactIds || Object.keys(sel);
       var names = label || (Object.values(sel).slice(0, 4).join(', ') + (selCount() > 4 ? ' ve ' + (selCount() - 4) + ' kişi daha' : ''));
       var d = await H.api('site').catch(function () { return { events: [] }; });
-      var evs = (d.events || []).filter(function (x) { return !x.date || x.date >= H.today(); });
-      if (!evs.length) { H.toast('Yaklaşan etkinlik yok. Önce etkinliği oluşturun.', 'bad'); return; }
+      var evs = d.events || [];
+      if (!evs.length) { H.toast('Henüz etkinlik yok. Önce etkinliği oluşturun.', 'bad'); return; }
       var pick = evs[0].id, waEl, mailEl;
       var modal = H.modal({
         title: 'Etkinlik linki gönder',
