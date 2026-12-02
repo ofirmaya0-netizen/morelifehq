@@ -32,16 +32,69 @@
       main.innerHTML = H.head({ title: 'CRM', sub: 'Kişiler, etiketler ve etkinlik geçmişi. Başvuru yapan herkes tek bir kişi kartında toplanır.', acts: '<button class="btn pri" type="button" id="c-new">' + H.ico('plus') + 'Kişi ekle</button><label class="btn" for="csv-file">CSV içe aktar</label><input class="sr" id="csv-file" type="file" accept=".csv,text/csv"><a class="btn" href="/api/hq/contacts.csv?' + qs.slice(1) + '">' + H.ico('down') + (qs ? 'Filtreyi dışa aktar (' + d.matched + ')' : 'CSV dışa aktar') + '</a>' }) +
         H.crmTabs('kisiler') +
         '<div class="row" style="margin-bottom:14px"><label class="search"><span class="sr">Ara</span>' + H.ico('search') + '<input id="c-q" type="search" placeholder="İsim, e-posta, telefon, etiket…" value="' + e(st.q) + '"></label><label class="sr" for="c-tag">Etiket</label><select id="c-tag" style="width:auto;min-width:160px"><option value="">Tüm etiketler</option>' + d.tags.map(function (x) { return '<option value="' + e(x.name) + '"' + (x.name === st.tag ? ' selected' : '') + '>' + e(x.name) + ' (' + x.count + ')</option>'; }).join('') + '</select><span class="small dim">' + d.matched + ' / ' + d.total + ' kişi</span></div>' +
-        (r.length ? '<div class="card flat"><div class="scroll"><table><thead><tr><th>Kişi</th><th>İletişim</th><th>Etiketler</th><th>Kaynak</th><th></th></tr></thead><tbody>' + r.map(function (c) {
-          return '<tr class="click" data-open="' + c.id + '" style="cursor:pointer"><td><div class="row" style="flex-wrap:nowrap"><span class="av">' + H.initials(c.name) + '</span><b>' + e(c.name) + '</b></div></td><td class="small mute">' + [c.email, c.phone].filter(Boolean).map(e).join('<br>') + '</td><td>' + (c.tags || []).map(function (x) { return '<span class="pill plain">' + e(x) + '</span>'; }).join(' ') + '</td><td class="small mute">' + e(c.source || '—') + '</td><td class="r"><button class="btn sm" type="button" data-open="' + c.id + '">Aç</button></td></tr>';
-        }).join('') + '</tbody></table></div></div>' + (d.next != null ? '<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" type="button" id="c-more">Sonraki ' + Math.min(PAGE, d.matched - r.length) + ' kişiyi göster</button><span class="small dim">' + r.length + ' / ' + d.matched + '</span></div>' : '') : H.empty('users', d.total ? 'Kişi bulunamadı.' : 'Henüz kişi yok.', d.total ? 'Aramayı ya da etiket filtresini değiştirin.' : 'Kişileri elle ekleyin, CSV’den aktarın ya da başvurularla kendiliğinden oluşsun.'));
+        (r.length ? ‘<div class="card flat"><div class="scroll"><table><thead><tr><th style="width:38px"></th><th>Kişi</th><th>İletişim</th><th>Etiketler</th><th>Kaynak</th><th></th></tr></thead><tbody>’ + r.map(function (c) {
+          return ‘<tr class="click crm-row" data-open="’ + c.id + ‘" data-cid="’ + c.id + ‘" style="cursor:pointer"><td style="width:38px;padding-right:4px" onclick="event.stopPropagation()"><input type="checkbox" class="crm-chk" data-cid="’ + c.id + ‘" data-cname="’ + e(c.name) + ‘" onclick="event.stopPropagation()"></td><td><div class="row" style="flex-wrap:nowrap"><span class="av">’ + H.initials(c.name) + ‘</span><b>’ + e(c.name) + ‘</b></div></td><td class="small mute">’ + [c.email, c.phone].filter(Boolean).map(e).join(‘<br>’) + ‘</td><td>’ + (c.tags || []).map(function (x) { return ‘<span class="pill plain">’ + e(x) + ‘</span>’; }).join(‘ ‘) + ‘</td><td class="small mute">’ + e(c.source || ‘—‘) + ‘</td><td class="r"><button class="btn sm" type="button" data-open="’ + c.id + ‘">Aç</button></td></tr>’;
+        }).join(‘’) + ‘</tbody></table></div></div>’ +
+        ‘<div id="crm-sel-bar" hidden style="position:fixed;bottom:0;left:0;right:0;background:var(--acc);color:#fff;padding:14px 24px;display:flex;align-items:center;gap:14px;z-index:999;box-shadow:0 -2px 16px rgba(0,0,0,.18)"><span id="crm-sel-count" style="flex:1;font-weight:600"></span><button class="btn" id="crm-clear-sel" type="button" style="background:rgba(255,255,255,.18);color:#fff;border:none">Seçimi temizle</button><button class="btn pri" id="crm-send-link" type="button" style="background:#fff;color:var(--acc)">Etkinlik linki gönder</button></div>’ +
+        (d.next != null ? ‘<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" type="button" id="c-more">Sonraki ‘ + Math.min(PAGE, d.matched - r.length) + ‘ kişiyi göster</button><span class="small dim">’ + r.length + ‘ / ‘ + d.matched + ‘</span></div>’ : ‘’) : H.empty(‘users’, d.total ? ‘Kişi bulunamadı.’ : ‘Henüz kişi yok.’, d.total ? ‘Aramayı ya da etiket filtresini değiştirin.’ : ‘Kişileri elle ekleyin, CSV\’den aktarın ya da başvurularla kendiliğinden oluşsun.’));
       var qi = main.querySelector('#c-q'); if (focus) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); }
     }
     await load();
     var timer, oops = function (err) { H.toast(err.message, 'bad'); };
     main.oninput = function (ev) { if (ev.target.id === 'c-q') { st.q = ev.target.value; clearTimeout(timer); timer = setTimeout(function () { load(false, 1).catch(oops); }, 250); } };
-    main.onchange = function (ev) { if (ev.target.id === 'c-tag') { st.tag = ev.target.value; load().catch(oops); } if (ev.target.id === 'csv-file') importCsv(ev.target); };
-    main.onclick = function (ev) { var more = ev.target.closest('#c-more'); if (more) { H.busy(more, 1, 'Yükleniyor…'); load(true).catch(oops); return; } var o = ev.target.closest('[data-open]'); if (o) card(o.getAttribute('data-open')); if (ev.target.closest('#c-new')) card(null); };
+    var sel = {};
+    function selCount() { return Object.keys(sel).length; }
+    function updateBar() {
+      var bar = main.querySelector('#crm-sel-bar'); if (!bar) return;
+      var n = selCount();
+      if (n > 0) { bar.hidden = false; bar.querySelector('#crm-sel-count').textContent = n + ' kişi seçildi'; }
+      else bar.hidden = true;
+    }
+    main.onchange = function (ev) {
+      if (ev.target.id === 'c-tag') { st.tag = ev.target.value; load().catch(oops); }
+      if (ev.target.id === 'csv-file') importCsv(ev.target);
+      if (ev.target.classList.contains('crm-chk')) {
+        var cid = ev.target.dataset.cid, cname = ev.target.dataset.cname;
+        if (ev.target.checked) sel[cid] = cname; else delete sel[cid];
+        updateBar();
+      }
+    };
+    main.onclick = function (ev) {
+      if (ev.target.closest('#crm-send-link')) { sendLinkModal(); return; }
+      if (ev.target.closest('#crm-clear-sel')) { sel = {}; main.querySelectorAll('.crm-chk').forEach(function (x) { x.checked = false; }); updateBar(); return; }
+      var more = ev.target.closest('#c-more'); if (more) { H.busy(more, 1, 'Yükleniyor…'); load(true).catch(oops); return; }
+      var o = ev.target.closest('[data-open]'); if (o && !ev.target.classList.contains('crm-chk')) card(o.getAttribute('data-open'));
+      if (ev.target.closest('#c-new')) card(null);
+    };
+    async function sendLinkModal() {
+      var evs = (await H.api('events').catch(function () { return { events: [] }; })).events || [];
+      var up = evs.filter(function (x) { return !x.date || x.date >= H.today(); });
+      if (!up.length) { H.toast('Yaklaşan etkinlik yok. Önce etkinliği oluşturun.', 'bad'); return; }
+      var names = Object.values(sel).slice(0, 4).join(', ') + (selCount() > 4 ? ' ve ' + (selCount() - 4) + ' kişi daha' : '');
+      var pick = up[0].id, waEl, mailEl;
+      var modal = H.modal({
+        title: 'Etkinlik linki gönder',
+        body: '<p class="small mute" style="margin-bottom:12px">' + H.esc(names) + '</p>' +
+          '<div class="f"><label for="sl-ev">Etkinlik</label><select id="sl-ev">' +
+          up.map(function (x) { return '<option value="' + x.id + '">' + H.esc(x.title) + (x.date ? ' · ' + H.fmtDate(x.date) : '') + '</option>'; }).join('') +
+          '</select></div>' +
+          '<div style="margin-top:12px"><p class="lab" style="margin-bottom:8px">Kanallar</p>' +
+          '<label class="check"><input type="checkbox" id="sl-wa" checked> WhatsApp</label>' +
+          '<label class="check" style="margin-top:8px"><input type="checkbox" id="sl-mail" checked> E-posta</label></div>' +
+          '<p class="small mute" style="margin-top:10px">Her kişiye kişiye özel takip linki gönderilir.</p>',
+        ok: selCount() + ' kişiye gönder'
+      });
+      var evEl = document.getElementById('sl-ev'); if (evEl) evEl.onchange = function () { pick = this.value; };
+      waEl = document.getElementById('sl-wa'); mailEl = document.getElementById('sl-mail');
+      if (!(await modal)) return;
+      var chWa = waEl ? waEl.checked : true, chMail = mailEl ? mailEl.checked : true;
+      if (!chWa && !chMail) { H.toast('En az bir kanal seçin.', 'bad'); return; }
+      try {
+        var res = await H.api('invite-send', 'POST', { eventId: pick, contactIds: Object.keys(sel), channels: { wa: chWa, mail: chMail } });
+        H.toast((res.sent.wa + res.sent.mail) + ' mesaj gönderildi — ' + selCount() + ' kişi', 'ok');
+        sel = {}; main.querySelectorAll('.crm-chk').forEach(function (x) { x.checked = false; }); updateBar();
+      } catch (err) { H.toast(err.message, 'bad'); }
+    }
     if (H.q().get('kisi')) { var k = H.q().get('kisi'); history.replaceState(null, '', '/hq?view=crm'); card(k); }
 
     async function card(id) {
