@@ -91,8 +91,11 @@
       var chWa = waEl ? waEl.checked : true, chMail = mailEl ? mailEl.checked : true;
       if (!chWa && !chMail) { H.toast('En az bir kanal seçin.', 'bad'); return; }
       try {
-        var res = await H.api('invite-send', 'POST', { eventId: pick, contactIds: ids, channels: { wa: chWa, mail: chMail } });
-        H.toast((res.sent.wa + res.sent.mail) + ' mesaj gönderildi — ' + ids.length + ' kişi', 'ok');
+        var res = await H.api('events/' + pick + '/invite-send', 'POST', { contactIds: ids, channels: { wa: chWa, mail: chMail } });
+        var n = res.sent.wa + res.sent.mail, bad = (res.failed || []).length, sk = res.skip ? Object.keys(res.skip).reduce(function (a, k) { return a + (+res.skip[k] || 0); }, 0) : 0;
+        if (bad) H.toast(n + ' mesaj gitti, ' + bad + ' başarısız: ' + res.failed[0].error, 'bad');
+        else if (!n) H.toast('Mesaj gitmedi' + (sk ? ' (' + sk + ' kişi atlandı: telefon/e-posta yok ya da daha önce gönderilmiş)' : ''), 'bad');
+        else H.toast(n + ' mesaj gönderildi — ' + ids.length + ' kişi', 'ok');
         if (!contactIds) { sel = {}; main.querySelectorAll('.crm-chk').forEach(function (x) { x.checked = false; }); updateBar(); }
       } catch (err) { H.toast(err.message, 'bad'); }
     }
