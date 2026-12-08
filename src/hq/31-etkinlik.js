@@ -2,7 +2,7 @@
 (function () {
   var H = HQ, e = H.esc;
   // Seven sections; the ones with several pages get a second row. The `tab` values in links are unchanged.
-  var GROUPS = [['Genel', ['genel', 'public', 'seo', 'gorevler']], ['Davet', ['davet', 'mesajlar']], ['Başvurular', ['basvurular']], ['Masalar', ['masalar']], ['Biletler', ['biletler']], ['Check-in', ['checkin']], ['Kâr/Zarar', ['karzarar']]];
+  var GROUPS = [['Genel', ['genel', 'public', 'seo', 'gorevler']], ['Davet', ['davet', 'mesajlar']], ['Başvurular', ['basvurular']], ['Masalar', ['masalar']], ['Biletler', ['biletler']], ['Check-in', ['checkin']], ['Rapor', ['rapor']], ['Kâr/Zarar', ['karzarar']]];
   var SUB = { genel: 'Bilgiler', public: 'Public sayfa', seo: 'SEO', gorevler: 'Görevler', davet: 'Link ve form', mesajlar: 'Gönderim ve takip' };
   H.views.etkinlik = async function (main) {
     var TABS = GROUPS.filter(function (g) { return g[1][0] !== 'karzarar' || H.can('booking'); }); // money is for the owner and managers
@@ -99,6 +99,7 @@
       saveForm(box.querySelector('#wf'), function (v) { return v; });
     }
     else if (tab === 'masalar') await H.parts.tables(box, id, ev.title);
+    else if (tab === 'rapor') await H.parts.report(box, id);
     else if (tab === 'biletler') await H.parts.tickets(box, id);
     else if (tab === 'karzarar' && H.can('booking')) await H.parts.pnl(box, id);
     else if (tab === 'basvurular') await H.parts.apps(box, id, { f: H.q().get('durum') || (ev.counts.pending ? 'pending' : 'all') });

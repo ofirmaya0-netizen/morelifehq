@@ -10,6 +10,7 @@ import { inTenant, platformStore, storeFor, DEFAULT_TENANT } from './lib/store.m
 import { initSecret, missingConfig } from './lib/auth.mjs';
 import { loadSecrets, primaryUrl, forgetTenants } from './lib/tenant.mjs';
 import { syncBilling } from './lib/billing.mjs';
+import { morningReports } from './lib/insights.mjs';
 
 // One workspace's turn: its own reminders, baskets and backup, against its own store and with its own accounts.
 async function run(rec) {
@@ -18,6 +19,7 @@ async function run(rec) {
   const tag = rec ? rec.slug + ' ' : '', origin = rec ? primaryUrl(rec, '') : SITE_URL();
   try { console.log(tag + 'automation', JSON.stringify(await runSchedule(s, origin))); } catch (err) { console.error(tag + 'automation', err); }
   try { console.log(tag + 'baskets', JSON.stringify(await sweep(s, '', { reconcile: true }))); } catch (err) { console.error(tag + 'sweep', err); }
+  try { const r = await morningReports(s, origin); if (r.sent) console.log(tag + 'reports', JSON.stringify(r)); } catch (err) { console.error(tag + 'reports', err); }
   await flushDirty();
   try { console.log(tag + 'backup', JSON.stringify(await dailyBackup())); } catch (err) { console.error(tag + 'backup', err); } // a failed backup never stops the guest messages
 }

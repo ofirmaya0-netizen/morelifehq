@@ -157,6 +157,26 @@ export async function venueAdmin(req, s, url, me, sub) {
   const m = req.method;
   // Tables for the venue: GET notes?event=<id> → the event's tables with their notes · PUT notes { event, key, note }
   // The floor plan of the event's venue and who sits where: GET plan?event=<id> · PUT plan { event, table, add | remove | clear }
+  // A venue's own floor plan, drawn in HQ: GET plan-edit?venue=<name> · PUT { venue, plan } · DELETE ?venue= (back to the one HQ ships, if any)
+  if (sub === 'plan-edit') {
+    const name = str(m === 'PUT' ? (await req.clone().json().catch(() => ({}))).venue : url.searchParams.get('venue'), 160), key = venueKey(name);
+    if (!key) return fail(400, 'Mekân adı gerekli.');
+    if (m === 'GET') { const p = await planFor(s, name); return json({ venue: name, plan: p ? { name: p.name, w: p.w, h: p.h, shapes: p.shapes } : null, builtin: !!(p && p.builtin) }); }
+    if (me.role !== 'owner' && me.role !== 'manager') return fail(403, 'Planı yalnızca sahip ve yöneticiler düzenler.');
+    if (m === 'DELETE') { await s.del('vplan/' + hash(key)); return json({ ok: true, venue: name }); }
+    if (m !== 'PUT') return fail(405, 'Desteklenmiyor.');
+    const b = await body(req), p = b.plan || {}, num = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round((parseFloat(v) || 0) * 10) / 10)), w = num(p.w, 200, 4000), h = num(p.h, 200, 4000), seen = new Set();
+    if (!Array.isArray(p.shapes) || !p.shapes.length || p.shapes.length > 400) return fail(400, 'Plan en az bir, en çok 400 şekil içermeli.');
+    const shapes = p.shapes.map((x, i) => {
+      const k = ['table', 'seat', 'fix', 'text'].includes(x.k) ? x.k : 'fix', o = { x: num(x.x, -50, w), y: num(x.y, -50, h), w: num(x.w, 4, w), h: num(x.h, 4, h), s: ['e', 'b', 'r'].includes(x.s) ? x.s : 'b', k, label: str(x.label, 30) };
+      if (k === 'fix') o.c = ['room', 'carpet', 'sofa', 'dark', 'bar', 'door', 'wood', 'bistro'].includes(x.c) ? x.c : 'dark';
+      if (k === 'table') { let tid = /^[\w-]{1,24}$/.test(x.id || '') ? x.id : 't' + (i + 1); while (seen.has(tid)) tid += 'x'; seen.add(tid); o.id = tid; if (!o.label) o.label = 'Masa ' + seen.size; } // ids stay the same across saves, so seated tables keep their place
+      return o;
+    });
+    if (!shapes.some((x) => x.k === 'table')) return fail(400, 'Planda en az bir masa olmalı.');
+    const rec = { name: str(p.name, 80) || name, w, h, shapes, updatedAt: now(), by: me.name }; await s.set('vplan/' + hash(key), rec);
+    return json({ ok: true, venue: name, plan: { name: rec.name, w, h, shapes }, tables: seen.size });
+  }
   if (sub === 'plan') {
     const b = m === 'GET' ? null : await body(req), e0 = await s.get('events/' + str(b ? b.event : url.searchParams.get('event'), 40).replace(/[^A-Za-z0-9_-]/g, ''));
     if (!e0) return fail(404, 'Etkinlik bulunamadı.');

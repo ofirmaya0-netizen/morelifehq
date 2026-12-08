@@ -79,6 +79,7 @@ export async function sendInvite(e, c, origin, token) {
   return r;
 }
 const out = (r, m) => send(r.email, m.subject, m.html, m.text);
+export const sendReport = (to, subject, inner, text) => send(to, subject, shell(inner), text);
 export const sendTest = (to) => send(to, brand().name + ' HQ — deneme e-postası', shell('<h1 style="margin:0 0 12px;font-size:24px;font-weight:500">E-posta çalışıyor.</h1><p style="margin:0">Davetler, giriş kartları ve bilet e-postaları misafirlerinize bu görünümle gider.</p>'), 'E-posta çalışıyor.');
 export const sendReminder = (e, r, origin, kind) => out(r, reminderMail(e, r, origin, kind));
 export const sendOffer = (e, r, origin) => out(r, offerMail(e, r, origin));

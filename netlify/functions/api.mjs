@@ -2,8 +2,9 @@
 // (/api/public/*), the gated HQ page (/hq) and the admin API (/api/hq/*). Every admin route passes the same session check.
 import { store, all, setDeployContext, storeName, flushDirty, storeFor, inTenant, tenantId, tenantRec, scope, isLive, DEFAULT_TENANT } from './lib/store.mjs';
 import { resolveTenant, tenantById, loadSecrets, tpl, withHead, brand, brandLogo, screenOn, apiOff, cookieMode, workspaceCookie, cleanHost, tenantHost, conf } from './lib/tenant.mjs';
-import { platformRoute, onboardRoute, workspaceRoute, tenantOfOnboardKey, observedTenant, observerUser, suspendedPage, venueHome, saveTenant } from './lib/platform.mjs';
+import { platformRoute, onboardRoute, workspaceRoute, tenantOfOnboardKey, observedTenant, observerUser, suspendedPage, venueHome, saveTenant, termsPage } from './lib/platform.mjs';
 import { billingState, billingRoute, billingCallback, openWhenLocked } from './lib/billing.mjs';
+import { guestStats, loyal, doorNote, forecast, reportRoute, suggestReply, aiReady } from './lib/insights.mjs';
 import { missingConfig, initSecret, checkLogin, verifyPassword, sessionCookie, clearCookie, sameOrigin, token, id, hash } from './lib/auth.mjs';
 import { currentUser, ownerUser, findMember, allowed, screens, ROLES, logAudit, describe, auditRoute, teamRoute, setupRoute, meRoute } from './lib/team.mjs';
 import { bearer, keyUser, keysRoute } from './lib/apikeys.mjs';
@@ -309,7 +310,7 @@ async function doorApi(req, ctx, parts, url) {
   if (parts[0] === 'checkin' && req.method === 'POST') {
     const b = await body(req), f = await findPass(s, b, e.id);
     if (f.out) return json(f.r ? { ...f.out, rsvp: doorGuest(f.r) } : f.out);
-    const o = await checkIn(s, f.r, !!b.undo, 'Kapı linki', b.at); return json({ ...o, rsvp: doorGuest(o.rsvp) });
+    const o = await checkIn(s, f.r, !!b.undo, 'Kapı linki', b.at); return json({ ...o, rsvp: doorGuest(o.rsvp), ...(o.result === 'ok' && !f.r.ticket ? { note: doorNote(await guestStats(s), f.r) } : {}) });
   }
   return fail(404, 'Bulunamadı.');
 }
@@ -389,7 +390,7 @@ async function adminApi(req, ctx, parts, url) {
 async function adminRoutes(req, ctx, parts, url, s, me) {
   const m = req.method;
   if (parts[0] === 'session') return json({ email: me.email, name: me.name, role: me.role, roleLabel: ROLES[me.role].label, screens: screens(me.role).filter(screenOn), readOnly: me.role === 'viewer' || me.role === 'observer', store: storeName(), preview: !isLive(),
-    workspace: tenantRec() ? { name: tenantRec().name, slug: tenantRec().slug, logo: brand().logo } : null, observing: scope().observer ? tenantRec().name : '', ownerId: tenantRec() ? tenantRec().owner.uid : 'owner', billing: tenantRec() && !scope().observer ? billingState(tenantRec()) : null });
+    workspace: tenantRec() ? { name: tenantRec().name, slug: tenantRec().slug, logo: brand().logo } : null, observing: scope().observer ? tenantRec().name : '', ownerId: tenantRec() ? tenantRec().owner.uid : 'owner', billing: tenantRec() && !scope().observer ? billingState(tenantRec()) : null, ai: aiReady() });
   if (parts[0] === 'billing') return billingRoute(req, parts, url, me, saveTenant);
   if (parts[0] === 'workspace') return workspaceRoute(req, parts, s, me);
   if (parts[0] === 'me') return meRoute(req, parts, s, me);
@@ -400,6 +401,8 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
   if (parts[0] === 'backups') return backupsRoute(req, parts, url, s, me);
   if (parts[0] === 'tickets') return ticketsAdmin(req, parts, url, s, me, ipOf(req, ctx));
   if (parts[0] === 'pnl') return pnlRoute(req, parts, s, me);
+  if (parts[0] === 'events' && parts[1] && parts[2] === 'report' && m === 'GET') return reportRoute(s, parts[1]);
+  if (parts[0] === 'inbox' && parts[1] && parts[2] === 'suggest' && m === 'POST') return suggestReply(req, s, parts[1]);
   if (parts[0] === 'inbox') return inboxRoute(req, parts, url, s, me);
 
   if (parts[0] === 'summary') {
@@ -421,7 +424,8 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
       v.sales = full ? await eventSales(s, e.id) : null; // tickets sold here: count, net revenue and the 7-day pace
       up.push(v);
     }
-    const out = { role: me.role, name: me.name, upcoming: up.sort((a, b) => (a.date || '9').localeCompare(b.date || '9')), waiting: waiting.sort((a, b) => (a.oldest || '').localeCompare(b.oldest || '')), pendingRsvps: pending, approvedGuests: approved,
+    if (full && up.length) { const gs = await guestStats(s); for (const u of up) u.forecast = forecast(gs, u.counts); }
+    const out = { role: me.role, name: me.name, ai: aiReady(), upcoming: up.sort((a, b) => (a.date || '9').localeCompare(b.date || '9')), waiting: waiting.sort((a, b) => (a.oldest || '').localeCompare(b.oldest || '')), pendingRsvps: pending, approvedGuests: approved,
       newEnquiries: 0, unreadMessages: 0, openTasks: 0, overdueTasks: 0, drafts: 0, tasks: [], unpublished: [], enquiries: [], payments: null, offers: null, activeBookings: null };
     if (full) {
       const open = (await all('tasks/')).filter((x) => x.status !== 'done'), enq = (await all('enquiries/')).filter((x) => x.status === 'new').sort((a, b) => b.createdAt.localeCompare(a.createdAt)), title = new Map(evs.map((e) => [e.id, e.title]));
@@ -512,7 +516,8 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     if (!parts[2] && m === 'GET') {
       // the door role gets what a door link gets: approved guests, name and party size only
       if (me.role === 'door') return json({ event: { id: e.id, title: e.title, date: e.date, venue: e.venue, status: e.status, counts: counts(rs) }, rsvps: rs.filter((r) => r.status === 'approved').map((r) => ({ ...doorGuest(r), status: r.status, email: '', phone: '' })), tickets: (await eventTickets(e.id)).map(ticketGuest), email: { connected: false }, whatsapp: { connected: false } });
-      return json({ event: adminEvent(e, rs), rsvps: rs.sort((a, b) => b.createdAt.localeCompare(a.createdAt)), tickets: (await eventTickets(e.id)).map((x) => ({ ...ticketGuest(x), email: x.email })), email: emailStatus(), whatsapp: { ...waStatus(), table: !!(await waSettings(s)).table.projectId, guestNames: !!(await waSettings(s)).guestNames.projectId, guestNamesText: guestNamesText(guestNamesParams(e, { name: 'Ada Yılmaz', guests: 3 })), guestsChanged: !!(await waSettings(s)).guestsChanged.projectId, guestsChangedText: guestsChangedText(guestsChangedParams(e, { name: 'Ada Yılmaz', guests: 4 })) } });
+      const gs = await guestStats(s);
+      return json({ event: adminEvent(e, rs), rsvps: rs.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((r) => ({ ...r, loyal: loyal(gs, r) })), tickets: (await eventTickets(e.id)).map((x) => ({ ...ticketGuest(x), email: x.email })), email: emailStatus(), whatsapp: { ...waStatus(), table: !!(await waSettings(s)).table.projectId, guestNames: !!(await waSettings(s)).guestNames.projectId, guestNamesText: guestNamesText(guestNamesParams(e, { name: 'Ada Yılmaz', guests: 3 })), guestsChanged: !!(await waSettings(s)).guestsChanged.projectId, guestsChangedText: guestsChangedText(guestsChangedParams(e, { name: 'Ada Yılmaz', guests: 4 })) } });
     }
     let freed = false;
     const decide = async (r, dec) => {
@@ -629,6 +634,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     const b = await body(req), f = await findPass(s, b, str(b.eventId, 40));
     if (f.out) return json(f.r ? { ...f.out, rsvp: me.role === 'door' ? doorGuest(f.r) : f.r } : f.out);
     const o = await checkIn(s, f.r, !!b.undo, me.name);
+    if (o.result === 'ok' && !f.r.ticket) o.note = doorNote(await guestStats(s), f.r); // the door sees a regular coming
     return json(me.role === 'door' ? { ...o, rsvp: doorGuest(o.rsvp) } : o);
   }
 
@@ -726,6 +732,7 @@ async function route(req, ctx, url, parts) {
     if (parts[0] === 'api' && parts[1] === 'public' && parts[2] === 'billing' && parts[3] === 'iyzico') return rec ? await billingCallback(req, url, saveTenant) : fail(404, 'Bulunamadı.');
     // An unpaid venue keeps its guest pages and door; its panel shows only the subscription screen.
     if (rec && !watching && parts[0] === 'api' && parts[1] === 'hq' && !openWhenLocked(parts[2]) && billingState(rec).locked) return fail(402, 'Abonelik ödemesi bekleniyor. Panel, ödeme yapılınca yeniden açılır.', { billing: true });
+    if (parts[0] === 'hq' && parts[1] === 'kosullar') return page(await termsPage(), 200, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' });
     if (parts[0] === 'hq' && parts[1] === 'rehber') return page(tpl(GUIDE_HTML), 200, { 'cache-control': 'public, max-age=300', 'x-robots-tag': 'noindex' }); // set-up guide: nothing private in it
     if (parts[0] === 'hq') {
       if (miss.length) return gated('<!doctype html><meta charset="utf-8"><title>More Life HQ</title><body style="font-family:system-ui;background:#0E0B0A;color:#F3EEE6;padding:40px"><h1>HQ henüz yapılandırılmadı</h1><p>Netlify’da şu ortam değişkenlerini tanımlayın: ' + miss.join(', ') + '</p></body>', 503);

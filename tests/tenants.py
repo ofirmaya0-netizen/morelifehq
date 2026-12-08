@@ -155,10 +155,54 @@ try:
     w2=H('bill.test'); st,j,_=w2.req('/api/hq/billing/subscribe','POST',{}); ok('billing: needs a sign-in', st==401, st)
     st,t,_=H('bill.test').req('/hq/rehber',raw=True); ok('set-up guide opens in the venue name', st==200 and 'Bird' in t and 'More Life' not in t)
     st,t,_=H().req('/hq/rehber',raw=True); ok('set-up guide on More Life address', st==200 and 'More Life' in t)
+    # --- guest history, forecast, night report, floor plan, terms (in More Life's own workspace)
+    def ev(title, date):
+        st,j,_=boss.req('/api/hq/events','POST',{'title':title,'date':date,'venue':'Roof Bar','city':'Istanbul','capacity':50}); e=j['event']; st,j,_=boss.req('/api/hq/events/'+e['id']+'/publish','POST',{}); return j['event']
+    def guest(e, name, dec='approved'):
+        st,j,_=H().req('/api/public/rsvp','POST',{'slug':e['slug'],'name':name,'email':name.split()[0].lower()+'@ex.co','consent':True}); assert st==200,(st,j)
+        st,j,_=boss.req('/api/hq/rsvps/'+e['id']); r=[x for x in j['rsvps'] if x['name']==name][0]
+        if dec: st,j,_=boss.req('/api/hq/rsvps/'+e['id']+'/'+r['id']+'/decision','POST',{'decision':dec}); r=j['rsvp']
+        return r
+    today=time.strftime('%Y-%m-%d', time.gmtime(time.time()+3*3600))
+    e1=ev('Roof One', today); e2=ev('Roof Two', today); e3=ev('Roof Three', today)
+    for e in (e1,e2,e3):
+        r=guest(e,'Reggie Regular'); st,j,_=boss.req('/api/hq/checkin','POST',{'eventId':e['id'],'token':r['passToken']}); assert j['result']=='ok',j
+        guest(e,'Nora Noshow')
+    ok('door: first visit is said so', j.get('note')=='İlk gelişi', j.get('note'))
+    # the three nights become the past: their dates are moved back, and the ten-minute history cache is dropped
+    for i,e in enumerate((e1,e2,e3)):
+        st,j,_=boss.req('/api/hq/events/'+e['id'],'PUT',{'date':'2026-11-0'+str(i+1)}); st,j,_=boss.req('/api/hq/events/'+e['id']+'/publish','POST',{}); assert st==200,(st,j)
+    for f in glob.glob(ROOT+'/.data/*guestStats*'): os.remove(f)
+    e4=ev('Roof Four', today); r4=guest(e4,'Reggie Regular',None); n4=guest(e4,'Nora Noshow',None); guest(e4,'Fresh Face',None)
+    st,j,_=boss.req('/api/hq/rsvps/'+e4['id']); L={x['name']:x['loyal'] for x in j['rsvps']}
+    ok('request list: a regular is marked', L['Reggie Regular']['visits']==3 and 'Müdavim' in L['Reggie Regular']['label'] and L['Reggie Regular']['tone']=='ok', L['Reggie Regular'])
+    ok('request list: repeated no-shows are marked', L['Nora Noshow']['noShows']==3 and L['Nora Noshow']['tone']=='bad' and 'gelmedi' in L['Nora Noshow']['label'], L['Nora Noshow'])
+    ok('request list: a first-timer', L['Fresh Face']['label']=='İlk kez', L['Fresh Face'])
+    st,j,_=boss.req('/api/hq/rsvps/'+e4['id']+'/'+r4['id']+'/decision','POST',{'decision':'approved'}); st,j,_=boss.req('/api/hq/checkin','POST',{'eventId':e4['id'],'token':j['rsvp']['passToken']}); ok('door: a regular is announced', j.get('note')=='4. gelişi · müdavim', j.get('note'))
+    st,j,_=boss.req('/api/hq/summary'); f4=[u for u in j['upcoming'] if u['id']==e4['id']][0].get('forecast'); ok('summary: expected attendance', f4 and f4['expected']>=1, f4)
+    st,j,_=boss.req('/api/hq/events/'+e1['id']+'/report'); rp=j['report']
+    ok('night report: who came and who did not', st==200 and rp['total']==1 and rp['guests']['approved']==2 and rp['guests']['noShow']==1 and rp['guests']['rate']==50 and rp['noShows'][0]['name']=='Nora Noshow' and len(rp['hours'])==1, rp)
+    st,j,_=H().req('/api/hq/events/'+e1['id']+'/report'); ok('night report needs a sign-in', st==401, st)
+    plan={'w':800,'h':500,'shapes':[{'x':8,'y':8,'w':784,'h':484,'s':'b','k':'fix','c':'room','label':''},{'x':100,'y':100,'w':44,'h':44,'s':'e','k':'table','label':'VIP 1'},{'x':200,'y':100,'w':44,'h':44,'s':'e','k':'table','label':''},{'x':300,'y':40,'w':220,'h':44,'s':'r','k':'fix','c':'bar','label':'BAR'}]}
+    st,j,_=boss.req('/api/hq/venue-links/plan-edit?venue=Roof%20Bar'); ok('floor plan: none yet', st==200 and j['plan'] is None, j)
+    st,j,_=boss.req('/api/hq/venue-links/plan-edit','PUT',{'venue':'Roof Bar','plan':plan}); ok('floor plan: saved with its tables', st==200 and j['tables']==2, j)
+    st,j,_=boss.req('/api/hq/venue-links/plan?event='+e4['id']); tb=[x for x in j['plan']['shapes'] if x['k']=='table']; ok('floor plan: used by the event at that venue', len(tb)==2 and tb[0]['label']=='VIP 1' and tb[1]['label']=='Masa 2' and tb[0]['id']!=tb[1]['id'], j.get('plan'))
+    st,j,_=boss.req('/api/hq/venue-links/plan-edit','PUT',{'venue':'Roof Bar','plan':{'w':800,'h':500,'shapes':[plan['shapes'][0]]}}); ok('floor plan: needs a table', st==400, j)
+    st,j,_=boss.req('/api/hq/inbox/nokey/suggest','POST',{}); ok('reply draft: off without a key', st==409, j)
+    st,j,_=boss.req('/api/platform/terms'); ok('terms: a draft to start from, nothing published', st==200 and not j['publishedAt'] and 'ŞİRKET UNVANI' in j['draft'], j.get('publishedAt'))
+    st,j2,_=boss.req('/api/platform/terms','PUT',{'text':j['draft']}); ok('terms: placeholders must be filled', st==400, j2)
+    st,j2,_=boss.req('/api/platform/terms','PUT',{'text':j['draft'].replace('[ŞİRKET UNVANI]','Acme A.Ş.').replace('[SÜRE]','30 gün').replace('[ŞEHİR]','İstanbul')}); ok('terms: published', st==200 and j2['version']==1, j2)
+    st,j,_=boss.req('/api/platform/tenants','POST',{'name':'Terms Bar','ownerEmail':'t@terms.test','hosts':'terms.test'}); tk=j['tenant']['onboarding']['url'].split('k=')[1]; tv=H('terms.test')
+    st,j,_=tv.req('/api/public/onboard?k='+tk); ok('terms: onboarding asks for them', j['terms']=={'version':1}, j.get('terms'))
+    st,j,_=tv.req('/api/public/onboard','POST',{'k':tk,'password':'terms-password-1'}); ok('terms: no account without accepting', st==400, j)
+    st,j,_=tv.req('/api/public/onboard','POST',{'k':tk,'password':'terms-password-1','accept':True}); ok('terms: accepted', st==200, j)
+    st,t,_=tv.req('/hq/kosullar',raw=True); ok('terms page', st==200 and 'Acme A.Ş.' in t)
+    st,j,_=boss.req('/api/platform/tenants'); tt=[x for x in j['tenants'] if x['name']=='Terms Bar'][0]; ok('terms: acceptance is on the venue record', tt['terms'] and tt['terms']['version']==1, tt.get('terms'))
+
     # --- a second venue on the preview cookie
     st,j,_=boss.req('/api/platform/tenants','POST',{'name':'Lucca Beach','ownerEmail':'l@lucca.test'}); k2=j['tenant']['onboarding']['url'].split('k=')[1]
     c=H(); st,t,_=c.req('/start?k='+k2,raw=True); ok('preview: onboarding link picks the workspace by cookie', st==200 and c.jar.get('hq_w')=='lucca-beach', c.jar)
-    st,j,_=c.req('/api/public/onboard','POST',{'k':k2,'password':'lucca-password-1'}); st,j,_=c.req('/api/hq/events'); ok('preview: second venue starts empty', st==200 and j['events']==[], j)
+    st,j,_=c.req('/api/public/onboard','POST',{'k':k2,'password':'lucca-password-1','accept':True}); st,j,_=c.req('/api/hq/events'); ok('preview: second venue starts empty', st==200 and j['events']==[], j)
     st,j,_=c.req('/w/-'); st,j,_=c.req('/api/hq/events'); ok('preview: leaving the workspace', st==401, st)
 finally:
     srv.terminate()

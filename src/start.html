@@ -189,12 +189,14 @@ input[readonly]{color:var(--mute)}
       show('invite', 'Misafirin göreceği davet');
       box.innerHTML = '<p class="eye">1 / 5 · Hesap</p><h1>Önce <span class="serif">şifren.</span></h1><p class="lead">Bu hesap ' + esc(S.venue) + ' HQ’nun sahibi. Ekibini birazdan kendi şifreleriyle ekleyeceksin.</p>' +
         '<form class="form" novalidate>' + field({ name: 'name', label: 'Adın', value: S.pre.ownerName, full: 1, attrs: ' autocomplete="name"' }) + field({ name: 'email', label: 'E-posta', type: 'email', value: S.pre.email, full: 1, attrs: ' readonly autocomplete="username"' }) + field({ name: 'password', label: 'Şifre', type: 'password', full: 1, hint: 'En az ' + S.pre.minLength + ' karakter.', attrs: ' autocomplete="new-password" minlength="' + S.pre.minLength + '"' }) +
+        (S.pre.terms ? '<div class="f full"><label class="check"><input type="checkbox" name="accept"><span><a href="/hq/kosullar" target="_blank" rel="noopener" style="color:var(--ink)">Kullanım koşullarını ve veri işleme şartlarını</a> okudum, ' + esc(S.venue) + ' adına kabul ediyorum.</span></label></div>' : '') +
         '<div class="f full"><p class="msg" role="alert"></p><div class="acts" style="margin-top:6px"><button class="btn pri" type="submit">Hesabı oluştur</button></div></div></form>';
       $('form', box).onsubmit = async function (x) {
         x.preventDefault(); var v = vals(), b = $('button[type=submit]', box); say('');
         if (v.password.length < S.pre.minLength) { say('Şifre en az ' + S.pre.minLength + ' karakter olmalı.'); return; }
+        if (S.pre.terms && !v.accept) { say('Devam etmek için koşulları kabul edin.'); return; }
         busy(b, 1, 'Oluşturuluyor…');
-        try { await call('/api/public/onboard', 'POST', { k: key, password: v.password, name: v.name }); S.ws = await hq('workspace'); go('venue'); }
+        try { await call('/api/public/onboard', 'POST', { k: key, password: v.password, name: v.name, accept: !!v.accept }); S.ws = await hq('workspace'); go('venue'); }
         catch (err) { busy(b, 0); if (err.data && err.data.login) { location.href = '/hq'; return; } say(err.message); }
       };
     },

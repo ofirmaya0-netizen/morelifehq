@@ -54,12 +54,15 @@ export async function onboardRoute(req, url, s) {
   if (rec.status === 'suspended') return fail(403, 'Bu hesap şu an kapalı.');
   const hasAccount = !!(rec.owner && rec.owner.uid);
   if (!hasAccount && Date.parse(rec.onboarding.expiresAt) < Date.now()) return fail(410, 'Bu kurulum linkinin süresi doldu. Yeni bir link isteyin.');
-  if (m === 'GET') return json({ venue: rec.name, ownerName: rec.owner.name, email: rec.owner.email, product: PRODUCT(), hasAccount, minLength: MIN_PASSWORD, modules: moduleList(rec).filter((x) => x.on) });
+  const terms = await termsOf();
+  if (m === 'GET') return json({ venue: rec.name, ownerName: rec.owner.name, email: rec.owner.email, product: PRODUCT(), hasAccount, minLength: MIN_PASSWORD, modules: moduleList(rec).filter((x) => x.on), terms: terms.publishedAt ? { version: terms.version } : null });
   if (m !== 'POST') return fail(405, 'Desteklenmiyor.');
   if (hasAccount) return fail(409, 'Hesap zaten kurulmuş. E-posta ve şifrenizle giriş yapın.', { login: true });
   const pw = String(b.password || '');
   if (pw.length < MIN_PASSWORD) return fail(400, 'Şifre en az ' + MIN_PASSWORD + ' karakter olmalı.');
   if (pw.length > 200) return fail(400, 'Şifre çok uzun.');
+  if (terms.publishedAt && b.accept !== true) return fail(400, 'Devam etmek için kullanım koşullarını kabul edin.');
+  if (terms.publishedAt) rec.terms = { version: terms.version, at: now(), by: rec.owner.email };
   const u = { id: id(), name: str(b.name, 80) || rec.owner.name, email: rec.owner.email, role: 'owner', active: true, pass: hashPassword(pw), sv: 1, createdAt: now(), updatedAt: now(), lastLoginAt: now() };
   if (!(await s.create('userEmail/' + hash(u.email), { id: u.id }))) return fail(409, 'Hesap zaten kurulmuş. E-posta ve şifrenizle giriş yapın.', { login: true });
   await s.set('users/' + u.id, u);
@@ -141,7 +144,7 @@ async function stats(rec) {
     return { events: events.length, contacts: contacts.length, team: Math.max(0, users.length - 1), lastActivity: last ? last.slice(6, 30) : '', checklist: await checklist(s, rec) };
   });
 }
-const row = (rec, origin) => ({ id: rec.id, name: rec.name, slug: rec.slug, status: rec.status, statusLabel: STATUS[rec.status] || rec.status, hosts: rec.hosts || [], url: primaryUrl(rec, origin), owner: { name: rec.owner.name, email: rec.owner.email, hasAccount: !!rec.owner.uid }, modules: moduleList(rec), plan: rec.plan || '', note: rec.note || '', createdAt: rec.createdAt, billing: billingAdminView(rec), logo: '', accent: (rec.brand && rec.brand.accent) || '', city: (rec.brand && rec.brand.city) || '',
+const row = (rec, origin) => ({ id: rec.id, name: rec.name, slug: rec.slug, status: rec.status, statusLabel: STATUS[rec.status] || rec.status, hosts: rec.hosts || [], url: primaryUrl(rec, origin), owner: { name: rec.owner.name, email: rec.owner.email, hasAccount: !!rec.owner.uid }, modules: moduleList(rec), plan: rec.plan || '', note: rec.note || '', createdAt: rec.createdAt, terms: rec.terms ? { version: rec.terms.version, at: rec.terms.at } : null, billing: billingAdminView(rec), logo: '', accent: (rec.brand && rec.brand.accent) || '', city: (rec.brand && rec.brand.city) || '',
   onboarding: { url: rec.owner.uid ? '' : onboardUrl(rec, origin), expiresAt: rec.onboarding ? rec.onboarding.expiresAt : '', expired: !rec.owner.uid && !!rec.onboarding && Date.parse(rec.onboarding.expiresAt) < Date.now(), steps: (rec.onboarding && rec.onboarding.steps) || {}, startedAt: (rec.onboarding && rec.onboarding.startedAt) || '', doneAt: (rec.onboarding && rec.onboarding.doneAt) || '' } });
 
 async function setHosts(ps, rec, list) {
@@ -157,6 +160,15 @@ async function setHosts(ps, rec, list) {
 export async function platformRoute(req, parts, url, owner) {
   const ps = await platformStore(), m = req.method, origin = url.origin;
   if (parts[0] === 'me' && m === 'GET') return json({ email: owner.email, name: owner.name, product: PRODUCT(), live: isLive(), cookieMode: cookieMode(), baseDomain: baseDomain(), home: url.host, modules: Object.entries(MODULES).map(([key, x]) => ({ key, label: x.label, text: x.text, core: !!x.core, on: !!(x.core || DEFAULT_MODULES[key]) })), observing: observedTenant(req) });
+  if (parts[0] === 'terms') {
+    if (m === 'GET') return json({ ...(await termsOf()), draft: TERMS_DRAFT });
+    if (m !== 'PUT') return fail(405, 'Desteklenmiyor.');
+    const b = await body(req), text = String(b.text || '').trim().slice(0, 30000), cur = await termsOf();
+    if (text.length < 200) return fail(400, 'Metin çok kısa.');
+    if (/\[[A-ZÇĞİÖŞÜ ]{3,}\]/.test(text)) return fail(400, 'Metinde doldurulmamış alanlar var (köşeli parantez içindekiler).');
+    const rec = { text, version: cur.version + 1, publishedAt: now(), by: owner.email }; await ps.set('settings/terms', rec);
+    return json({ ...rec, draft: TERMS_DRAFT });
+  }
   if (parts[0] === 'observe') {
     if (m === 'DELETE') return json({ ok: true }, 200, { 'set-cookie': obsCookie('', 0) });
     if (m !== 'POST') return fail(405, 'Desteklenmiyor.');
@@ -252,5 +264,49 @@ export const suspendedPage = () => shellPage(brand().name + ' HQ', '<h1 class="g
 export function venueHome(events) {
   const list = events.length ? events.map((e) => '<a class="btn" style="justify-content:space-between;text-align:left;height:auto;padding:16px 18px" href="/events/' + esc(e.slug) + '"><span>' + esc(e.title) + '</span><span style="opacity:.7;font-weight:400">' + esc(e.date || '') + '</span></a>').join('') : '<p style="color:var(--mute)">No public events at the moment.</p>';
   return shellPage(brand().name, '<h1 class="g-title">Coming <span class="serif accent">up.</span></h1><div style="display:flex;flex-direction:column;gap:10px">' + list + '</div>');
+}
+
+/* ---------- terms of use and data processing: written by the platform owner, accepted by each venue's owner ---------- */
+// Nothing is shown to a venue until the platform owner has published a text. The starting text below is a working
+// draft to hand to a lawyer, not legal advice.
+const TERMS_DRAFT = `1. Taraflar ve konu
+Bu koşullar, [ŞİRKET UNVANI] ("Sağlayıcı") ile hizmeti kullanan işletme ("Mekân") arasındadır. Sağlayıcı, Mekân'a misafir listesi, davet, giriş kontrolü, müşteri kayıtları, masa ve bilet yönetimi için çevrim içi bir yazılım hizmeti ("Hizmet") sunar.
+
+2. Hesap ve yetkili kişiler
+Mekân, hesabı açan kişinin kendisini temsile yetkili olduğunu kabul eder. Ekip üyelerinin hesapları ve bu hesaplarla yapılan işlemler Mekân'ın sorumluluğundadır.
+
+3. Ücret ve ödeme
+Hizmet aylık abonelik ücretiyle sunulur. Ücret, deneme süresi ve ödeme yöntemi hesap ekranında gösterilir. Ödeme yapılmadığında, bildirilen ek sürenin sonunda yönetim paneli kapatılır; misafir sayfaları ve kapı girişi açık kalır. Ödenen dönemler için iade yapılmaz.
+
+4. Mekân'ın kendi hesapları
+WhatsApp mesajları Mekân'ın kendi iletişim hesabı üzerinden, bilet ve masa satışları Mekân'ın kendi ödeme kuruluşu hesabı üzerinden yürür. Bu hizmetlerin ücretleri, kuralları ve tahsil edilen tutarlar Mekân ile ilgili sağlayıcı arasındadır. Sağlayıcı tahsil edilen parayı tutmaz.
+
+5. Kişisel veriler
+Misafirlere ait kişisel veriler bakımından Mekân veri sorumlusu, Sağlayıcı veri işleyendir. Mekân; misafirlerini bilgilendirmek, gereken açık rızaları almak ve ticari ileti gönderimine ilişkin kurallara uymakla yükümlüdür. Sağlayıcı verileri yalnızca Hizmet'i sunmak için ve Mekân'ın talimatları doğrultusunda işler.
+
+6. Sağlayıcı'nın erişimi
+Sağlayıcı, destek vermek, sorun gidermek ve Hizmet'in güvenli çalıştığını denetlemek amacıyla Mekân'ın paneline salt okunur olarak erişebilir ve verilerin bir dışa aktarımını alabilir. Bu erişimlerin her biri Mekân'ın işlem kaydında görünür. Sağlayıcı bu verileri kendi pazarlaması için kullanmaz ve üçüncü kişilerle paylaşmaz.
+
+7. Güvenlik ve yedekleme
+Veriler her Mekân için ayrı tutulur. Mekân'ın bağladığı hesapların anahtarları şifreli saklanır. Günlük yedek alınır. Sağlayıcı, öğrendiği bir veri ihlalini gecikmeden Mekân'a bildirir.
+
+8. Kullanım kuralları
+Mekân, Hizmet'i hukuka aykırı içerik, istenmeyen toplu mesaj ya da üçüncü kişilerin haklarını ihlal eden amaçlarla kullanamaz. Bu durumda Sağlayıcı hesabı askıya alabilir.
+
+9. Hizmetin sürekliliği
+Sağlayıcı Hizmet'i kesintisiz sunmak için makul çabayı gösterir; planlı bakım ve üçüncü taraf sağlayıcılardan kaynaklanan kesintiler olabilir. Sağlayıcı'nın sorumluluğu, ilgili olaydan önceki on iki ayda Mekân'ın ödediği abonelik ücretiyle sınırlıdır.
+
+10. Sona erme ve verilerin teslimi
+Taraflardan her biri aboneliği dönem sonu itibarıyla sona erdirebilir. Sona erme hâlinde Mekân, verilerinin bir kopyasını isteyebilir; Sağlayıcı verileri [SÜRE] içinde siler.
+
+11. Değişiklikler
+Sağlayıcı bu koşulları değiştirdiğinde Mekân'a bildirir; değişiklik, bildirimden sonraki dönem başında yürürlüğe girer.
+
+12. Uygulanacak hukuk
+Bu koşullara Türkiye Cumhuriyeti hukuku uygulanır; uyuşmazlıklarda [ŞEHİR] mahkemeleri ve icra daireleri yetkilidir.`;
+export async function termsOf() { const t = (await (await platformStore()).get('settings/terms')) || {}; return { text: t.text || '', version: t.version || 0, publishedAt: t.publishedAt || '' }; }
+export async function termsPage() {
+  const t = await termsOf();
+  return shellPage(brand().name + ' HQ — Kullanım koşulları', '<h1 class="g-title" style="font-size:clamp(28px,6vw,40px)">Kullanım <span class="serif accent">koşulları.</span></h1>' + (t.publishedAt ? '<p style="color:var(--dim);font-size:13px">Sürüm ' + t.version + ' · ' + esc(t.publishedAt.slice(0, 10)) + '</p><div style="white-space:pre-wrap;line-height:1.6;color:var(--mute);font-size:15px">' + esc(t.text) + '</div>' : '<p style="color:var(--mute)">Koşullar henüz yayınlanmadı.</p>'));
 }
 export { STATUS as TENANT_STATUS };

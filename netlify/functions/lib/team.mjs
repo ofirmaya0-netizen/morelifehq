@@ -117,6 +117,7 @@ export async function describe(s, parts, m, b, j) {
   if (a === 'site') return [p2 === 'publish' ? 'Ana sayfayı yayınladı' : p2 === 'rollback' ? 'Ana sayfayı önceki sürüme döndürdü' : 'Ana sayfa taslağını düzenledi', ''];
   if (a === 'seo') return ['SEO varsayılanlarını düzenledi', ''];
   if (a === 'utm') return [del ? 'Kampanya linkini sildi' : 'Kampanya linki oluşturdu', (j.link && j.link.name) || ''];
+  if (a === 'inbox' && p2 === 'suggest') return null;
   if (a === 'inbox') return p1 === 'connect' ? [del ? 'WhatsApp gelen mesaj bağlantısını kaldırdı' : 'WhatsApp gelen mesajlarını bağladı', ''] : p2 === 'reply' ? ['WhatsApp mesajını yanıtladı', (j.thread && (j.thread.name || j.thread.phone)) || ''] : p1 === 'import' && !b.pageToken && b.direction !== 'outgoing' ? ['Geçmiş WhatsApp mesajlarını yükledi', ''] : null;
   if (a === 'whatsapp') return [p1 === 'test' ? 'WhatsApp test mesajı gönderdi' : 'WhatsApp şablonlarını düzenledi', ''];
   if (a === 'automation') return ['Otomasyonu elle çalıştırdı', ''];
@@ -142,6 +143,7 @@ export async function describe(s, parts, m, b, j) {
     if (del) return ['Ekip üyesini sildi', (j.deleted && j.deleted.name) || ''];
     return ['Ekip üyesini düzenledi', t, j.member ? ROLES[j.member.role].label + (j.member.active ? '' : ' · erişim kapalı') : ''];
   }
+  if (a === 'venue-links' && p1 === 'plan-edit') return [del ? 'Kat planını sıfırladı' : 'Kat planını kaydetti', j.venue || '', j.tables ? j.tables + ' masa' : ''];
   if (a === 'venue-links' && p1 === 'plan') return [j.did === 'add' ? 'Masaya oturttu' : j.did === 'clear' ? 'Masayı boşalttı' : 'Masadan kaldırdı', j.eventTitle || '', [j.who, j.tableLabel].filter(Boolean).join(' → ')];
   if (a === 'venue-links' && p1 === 'notes' && (j.added || j.removed || j.edited)) return [j.added ? 'Elle masa ekledi' : j.edited ? 'Elle eklenen masayı düzenledi' : 'Elle eklenen masayı sildi', j.eventTitle || '', j.table ? j.table.name + (j.table.label ? ' · ' + j.table.label : '') + (j.table.people ? ' · ' + j.table.people + ' kişi' : '') : ''];
   if (a === 'venue-links' && p1 === 'notes') return [b.note ? 'Mekân için masa notu yazdı' : 'Mekân için masa notunu sildi', j.eventTitle || '', j.table ? j.table.name + (j.table.label ? ' · ' + j.table.label : '') : ''];

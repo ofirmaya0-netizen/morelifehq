@@ -41,6 +41,7 @@
       var chat = dr.querySelector('#chat'); chat.scrollTop = chat.scrollHeight;
       if (!ro && t.unread) H.api('inbox/' + key + '/read', 'POST', {}).then(H.refreshBadge).catch(function () {});
       var rf = dr.querySelector('#rf');
+      if (rf && H.me.ai) { var ai = document.createElement('button'); ai.type = 'button'; ai.className = 'btn sm'; ai.textContent = 'Taslak öner'; ai.style.marginBottom = '8px'; rf.insertBefore(ai, rf.firstChild); ai.onclick = async function () { var ta = rf.querySelector('textarea, input[name=text], [name]'), msg = dr.querySelector('.msg'); msg.textContent = ''; H.busy(ai, 1, 'Yazılıyor…'); try { var d = await H.api('inbox/' + key + '/suggest', 'POST', {}); if (ta) { ta.value = d.draft; ta.focus(); } } catch (err) { msg.textContent = err.message; } H.busy(ai, 0); }; }
       if (rf) rf.onsubmit = async function (ev) { ev.preventDefault(); var btn = dr.querySelector('button[type=submit]'), msg = dr.querySelector('.msg'); msg.textContent = ''; H.busy(btn, 1, 'Gönderiliyor…'); try { var s = await H.api('inbox/' + key + '/reply', 'POST', H.vals(rf)); chat.insertAdjacentHTML('beforeend', bubbles([s.message])); chat.scrollTop = chat.scrollHeight; rf.reset(); } catch (err) { msg.textContent = err.message; } H.busy(btn, 0); };
     }
   };
