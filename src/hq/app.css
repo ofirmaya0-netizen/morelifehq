@@ -271,7 +271,7 @@ ul.dots{display:flex;flex-direction:column;gap:8px;font-size:14px;color:var(--mu
 .toggles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px 20px;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
 
 /* table plan */
-.plan{position:relative;width:100%;border-radius:14px;border:1px solid var(--line2);background:rgba(0,0,0,.3) center/cover no-repeat;overflow:hidden;touch-action:none;cursor:crosshair}
+.subplan{position:relative;width:100%;border-radius:14px;border:1px solid var(--line2);background:rgba(0,0,0,.3) center/cover no-repeat;overflow:hidden;touch-action:none;cursor:crosshair}
 .plan.ro{cursor:default;max-width:720px}
 .plan .tb{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;justify-content:center;width:46px;height:46px;border-radius:50%;border:2px solid var(--z);background:rgba(12,10,9,.85);color:var(--ink);padding:0;line-height:1;cursor:grab}
 .plan .tb b{font-size:11px;font-weight:600}.plan .tb i{font-style:normal;font-size:10px;color:var(--mute);margin-top:2px}
@@ -368,3 +368,10 @@ body.watching .mbar{bottom:64px}
 .swatches{display:flex;gap:8px;flex-wrap:wrap}.swatches button{width:30px;height:30px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}.swatches button[aria-pressed=true]{border-color:var(--ink)}
 .logo-up{display:flex;align-items:center;gap:14px}.logo-up img{width:56px;height:56px;border-radius:14px;object-fit:contain;background:rgba(243,238,230,.06);border:1px solid var(--line)}
 @media (max-width:640px){.setup{grid-template-columns:1fr}.watch span{font-size:12px}}
+
+/* subscription */
+.billbar{position:sticky;top:0;z-index:70;display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;padding:9px 16px;background:#2A2118;border-bottom:1px solid rgba(242,196,107,.35);color:#F3DFAE;font-size:13.5px;margin-left:var(--side)}
+.billbar.bad{background:#2E1614;border-color:rgba(240,154,140,.45);color:#F6C7BD}
+.subplan{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px;align-items:center}
+.subplan .amt{font-size:34px;font-weight:500;letter-spacing:-.04em;line-height:1}.subplan .amt small{font-size:14px;color:var(--mute);font-weight:400;letter-spacing:0}
+@media (max-width:640px){.subplan{grid-template-columns:1fr}}

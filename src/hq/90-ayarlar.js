@@ -2,6 +2,7 @@
 (function () {
   var H = HQ, e = H.esc;
   H.views.ayarlar = async function (main) {
+    if (H.me.workspace && H.me.billing && H.me.billing.locked) { main.innerHTML = ''; return H.workspaceSettings(main); }
     if (H.me.workspace) { await base(main); main.querySelectorAll('.head, .grid.g2, .sec').forEach(function (n) { var h = n.querySelector('h2'), t = h ? h.textContent : ''; if (n.parentNode === main && t !== 'WhatsApp') n.remove(); }); var wn = main.querySelector('.sec .note'); if (wn) wn.querySelector('div').textContent = 'Önce yukarıdan WhatsApp hattınızı bağlayın; şablon ayarları ve test gönderimi burada açılır.'; var wh = main.querySelector('.sec h2'); if (wh) wh.textContent = 'WhatsApp şablonları'; return H.workspaceSettings(main); }
     return base(main);
   };

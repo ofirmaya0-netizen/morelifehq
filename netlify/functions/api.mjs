@@ -2,7 +2,8 @@
 // (/api/public/*), the gated HQ page (/hq) and the admin API (/api/hq/*). Every admin route passes the same session check.
 import { store, all, setDeployContext, storeName, flushDirty, storeFor, inTenant, tenantId, tenantRec, scope, isLive, DEFAULT_TENANT } from './lib/store.mjs';
 import { resolveTenant, tenantById, loadSecrets, tpl, withHead, brand, brandLogo, screenOn, apiOff, cookieMode, workspaceCookie, cleanHost, tenantHost, conf } from './lib/tenant.mjs';
-import { platformRoute, onboardRoute, workspaceRoute, tenantOfOnboardKey, observedTenant, observerUser, suspendedPage, venueHome } from './lib/platform.mjs';
+import { platformRoute, onboardRoute, workspaceRoute, tenantOfOnboardKey, observedTenant, observerUser, suspendedPage, venueHome, saveTenant } from './lib/platform.mjs';
+import { billingState, billingRoute, billingCallback, openWhenLocked } from './lib/billing.mjs';
 import { missingConfig, initSecret, checkLogin, verifyPassword, sessionCookie, clearCookie, sameOrigin, token, id, hash } from './lib/auth.mjs';
 import { currentUser, ownerUser, findMember, allowed, screens, ROLES, logAudit, describe, auditRoute, teamRoute, setupRoute, meRoute } from './lib/team.mjs';
 import { bearer, keyUser, keysRoute } from './lib/apikeys.mjs';
@@ -21,7 +22,7 @@ import { inviteRoute, personalOf, markPersonal, personalOpen, shareToken, shareU
 import { emailStatus, sendPass, sendTable, passMail, notifyEnquiry } from './lib/email.mjs';
 import { waStatus, waSettings, sendPassWa, sendTableWa, sendGuestNamesWa, guestNamesParams, guestNamesText, sendGuestsChangedWa, guestsChangedParams, guestsChangedText, passParams, invitePreview, passQrPng } from './lib/whatsapp.mjs';
 import { waHook, inboxRoute, unreadThreads } from './lib/inbox.mjs';
-import { APP_HTML, LOGIN_HTML, DOOR_HTML, PLATFORM_HTML, START_HTML, GUEST_PAGES } from './lib/hq-html.mjs';
+import { APP_HTML, LOGIN_HTML, DOOR_HTML, PLATFORM_HTML, START_HTML, GUIDE_HTML, GUEST_PAGES } from './lib/hq-html.mjs';
 import { LEGACY_EVENTS } from './lib/legacy-events.mjs';
 import { venuePublic, venueAdmin, inviteOk, venueOfInvite, pickState } from './lib/venue.mjs';
 
@@ -388,7 +389,8 @@ async function adminApi(req, ctx, parts, url) {
 async function adminRoutes(req, ctx, parts, url, s, me) {
   const m = req.method;
   if (parts[0] === 'session') return json({ email: me.email, name: me.name, role: me.role, roleLabel: ROLES[me.role].label, screens: screens(me.role).filter(screenOn), readOnly: me.role === 'viewer' || me.role === 'observer', store: storeName(), preview: !isLive(),
-    workspace: tenantRec() ? { name: tenantRec().name, slug: tenantRec().slug, logo: brand().logo } : null, observing: scope().observer ? tenantRec().name : '', ownerId: tenantRec() ? tenantRec().owner.uid : 'owner' });
+    workspace: tenantRec() ? { name: tenantRec().name, slug: tenantRec().slug, logo: brand().logo } : null, observing: scope().observer ? tenantRec().name : '', ownerId: tenantRec() ? tenantRec().owner.uid : 'owner', billing: tenantRec() && !scope().observer ? billingState(tenantRec()) : null });
+  if (parts[0] === 'billing') return billingRoute(req, parts, url, me, saveTenant);
   if (parts[0] === 'workspace') return workspaceRoute(req, parts, s, me);
   if (parts[0] === 'me') return meRoute(req, parts, s, me);
   if (parts[0] === 'team') return teamRoute(req, parts, s);
@@ -721,6 +723,10 @@ async function route(req, ctx, url, parts) {
     }
     if (parts.length === 1 && GUEST_PAGES[parts[0]]) return page(tpl(GUEST_PAGES[parts[0]]), 200, { 'cache-control': parts[0] === 'venue' ? 'no-store' : 'public, max-age=0, must-revalidate', ...(parts[0] === 'tables' ? {} : GUEST_HEADERS) });
     if (rec && rec.status === 'suspended' && !watching && (parts[0] === 'hq' || (parts[0] === 'api' && parts[1] === 'hq'))) return parts[0] === 'api' ? fail(403, 'Bu hesap askıda.') : gated(suspendedPage(), 403);
+    if (parts[0] === 'api' && parts[1] === 'public' && parts[2] === 'billing' && parts[3] === 'iyzico') return rec ? await billingCallback(req, url, saveTenant) : fail(404, 'Bulunamadı.');
+    // An unpaid venue keeps its guest pages and door; its panel shows only the subscription screen.
+    if (rec && !watching && parts[0] === 'api' && parts[1] === 'hq' && !openWhenLocked(parts[2]) && billingState(rec).locked) return fail(402, 'Abonelik ödemesi bekleniyor. Panel, ödeme yapılınca yeniden açılır.', { billing: true });
+    if (parts[0] === 'hq' && parts[1] === 'rehber') return page(tpl(GUIDE_HTML), 200, { 'cache-control': 'public, max-age=300', 'x-robots-tag': 'noindex' }); // set-up guide: nothing private in it
     if (parts[0] === 'hq') {
       if (miss.length) return gated('<!doctype html><meta charset="utf-8"><title>More Life HQ</title><body style="font-family:system-ui;background:#0E0B0A;color:#F3EEE6;padding:40px"><h1>HQ henüz yapılandırılmadı</h1><p>Netlify’da şu ortam değişkenlerini tanımlayın: ' + miss.join(', ') + '</p></body>', 503);
       return gated(tpl(!url.searchParams.get('kur') && await currentUser(req, s) ? APP_HTML : LOGIN_HTML), 200);

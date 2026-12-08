@@ -174,6 +174,8 @@ export async function describe(s, parts, m, b, j) {
   }
   if (a === 'pnl') return [j.removed ? 'Kâr/zarar satırını sildi' : j.line ? 'Kâr/zarar satırı kaydetti' : 'Kâr/zarar ayarını düzenledi', j.eventTitle || await title(p1), j.line ? j.line.label + ' · ' + j.line.amount + ' ' + j.line.currency : j.removed ? j.removed.label : ''];
   if (a === 'images' || a === 'me') return null;
+  if (a === 'billing') return p1 === 'cancel' ? ['Aboneliği iptal etti', ''] : p1 === 'subscribe' ? [j.done ? 'Aboneliği başlattı' : 'Abonelik ödemesini başlattı', ''] : null;
+  if (a === 'workspace') return p1 === 'integrations' ? (p2 === 'test' ? null : ['Bağlantı ayarlarını değiştirdi', '', [b.whatsapp ? 'WhatsApp' : '', b.iyzico ? 'iyzico' : '', b.email ? 'e-posta' : ''].filter(Boolean).join(', ')]) : p1 === 'onboarding' ? (b.step === 'finish' ? ['Kurulumu tamamladı', ''] : null) : ['Mekân bilgilerini düzenledi', ''];
   return [m + ' ' + parts.join('/'), ''];
 }
 export async function auditRoute(url, s) {

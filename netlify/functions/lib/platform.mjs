@@ -10,6 +10,7 @@ import { migrate } from './migrations.mjs';
 import { json, fail, now, str, emailOk, normEmail, body, slugify, esc, istToday } from './util.mjs';
 import { MODULES, DEFAULT_MODULES, PRODUCT, cleanName, cleanHost, baseDomain, hostOk, forgetTenants, tenantById, integrationsView, saveSecrets, loadSecrets, cookieMode, cookieOf, primaryUrl, brand, moduleOn, conf } from './tenant.mjs';
 import { waChannels, waStatus } from './whatsapp.mjs';
+import { newBilling, startTrial, billingAdminView, billingAdminPatch, mrr } from './billing.mjs';
 import { emailStatus, sendTest } from './email.mjs';
 
 const T = 'tenants/', ONBOARD_DAYS = 14, MIN_PASSWORD = 10, OBS_TTL = 2 * 3600;
@@ -18,7 +19,7 @@ const STEPS = ['account', 'venue', 'connect', 'team', 'event'];
 
 const modulesIn = (m, base) => Object.fromEntries(Object.keys(MODULES).map((k) => [k, MODULES[k].core ? true : m && k in m ? !!m[k] : !!(base || DEFAULT_MODULES)[k]]));
 const moduleList = (rec) => Object.entries(MODULES).map(([key, m]) => ({ key, label: m.label, text: m.text, core: !!m.core, on: !!(m.core || (rec.modules && rec.modules[key])) }));
-async function saveTenant(rec) { rec.updatedAt = now(); await (await platformStore()).set(T + rec.id, rec); forgetTenants(); if (scope().rec && scope().rec.id === rec.id) scope().rec = rec; return rec; }
+export async function saveTenant(rec) { rec.updatedAt = now(); await (await platformStore()).set(T + rec.id, rec); forgetTenants(); if (scope().rec && scope().rec.id === rec.id) scope().rec = rec; return rec; }
 const inWorkspace = (rec, fn) => inTenant(rec.id, rec, async () => { const s = await storeFor(rec.id); await migrate(s, storeName(rec.id)); await loadSecrets(s); return fn(s); });
 const onboardUrl = (rec, origin) => (rec.onboarding && rec.onboarding.token ? primaryUrl(rec, origin) + '/start?k=' + rec.onboarding.token : '');
 
@@ -62,7 +63,7 @@ export async function onboardRoute(req, url, s) {
   const u = { id: id(), name: str(b.name, 80) || rec.owner.name, email: rec.owner.email, role: 'owner', active: true, pass: hashPassword(pw), sv: 1, createdAt: now(), updatedAt: now(), lastLoginAt: now() };
   if (!(await s.create('userEmail/' + hash(u.email), { id: u.id }))) return fail(409, 'Hesap zaten kurulmuş. E-posta ve şifrenizle giriş yapın.', { login: true });
   await s.set('users/' + u.id, u);
-  rec.owner = { ...rec.owner, name: u.name, uid: u.id }; rec.status = 'onboarding';
+  rec.owner = { ...rec.owner, name: u.name, uid: u.id }; rec.status = 'onboarding'; startTrial(rec);
   rec.onboarding = { ...rec.onboarding, startedAt: now(), steps: { ...(rec.onboarding.steps || {}), account: { state: 'done', at: now() } } };
   await saveTenant(rec);
   await logAudit(s, { id: u.id, name: u.name, email: u.email, role: 'owner' }, 'Hesabını kurdu', rec.name);
@@ -140,7 +141,7 @@ async function stats(rec) {
     return { events: events.length, contacts: contacts.length, team: Math.max(0, users.length - 1), lastActivity: last ? last.slice(6, 30) : '', checklist: await checklist(s, rec) };
   });
 }
-const row = (rec, origin) => ({ id: rec.id, name: rec.name, slug: rec.slug, status: rec.status, statusLabel: STATUS[rec.status] || rec.status, hosts: rec.hosts || [], url: primaryUrl(rec, origin), owner: { name: rec.owner.name, email: rec.owner.email, hasAccount: !!rec.owner.uid }, modules: moduleList(rec), plan: rec.plan || '', note: rec.note || '', createdAt: rec.createdAt, logo: '', accent: (rec.brand && rec.brand.accent) || '', city: (rec.brand && rec.brand.city) || '',
+const row = (rec, origin) => ({ id: rec.id, name: rec.name, slug: rec.slug, status: rec.status, statusLabel: STATUS[rec.status] || rec.status, hosts: rec.hosts || [], url: primaryUrl(rec, origin), owner: { name: rec.owner.name, email: rec.owner.email, hasAccount: !!rec.owner.uid }, modules: moduleList(rec), plan: rec.plan || '', note: rec.note || '', createdAt: rec.createdAt, billing: billingAdminView(rec), logo: '', accent: (rec.brand && rec.brand.accent) || '', city: (rec.brand && rec.brand.city) || '',
   onboarding: { url: rec.owner.uid ? '' : onboardUrl(rec, origin), expiresAt: rec.onboarding ? rec.onboarding.expiresAt : '', expired: !rec.owner.uid && !!rec.onboarding && Date.parse(rec.onboarding.expiresAt) < Date.now(), steps: (rec.onboarding && rec.onboarding.steps) || {}, startedAt: (rec.onboarding && rec.onboarding.startedAt) || '', doneAt: (rec.onboarding && rec.onboarding.doneAt) || '' } });
 
 async function setHosts(ps, rec, list) {
@@ -168,7 +169,7 @@ export async function platformRoute(req, parts, url, owner) {
   if (!parts[1] && m === 'GET') {
     const recs = (await pool(await ps.list(T), 16, (k) => ps.get(k))).filter(Boolean).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
     const out = await pool(recs, 4, async (rec) => { let st = null; try { st = await stats(rec); } catch (err) { console.error('stats', rec.id, err); } return { ...row(rec, origin), stats: st }; });
-    return json({ tenants: out });
+    return json({ tenants: out, mrr: mrr(recs) });
   }
   if (!parts[1] && m === 'POST') {
     const b = await body(req), name = cleanName(b.name), slug = slugify(b.slug || name).slice(0, 40), email = normEmail(b.ownerEmail);
@@ -176,7 +177,7 @@ export async function platformRoute(req, parts, url, owner) {
     if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(slug) || ['www', 'hq', 'api', 'app', 'platform', 'start', 'morelife', 'davet', 'mail', 'kernel', 'admin', 'shop', 'tickets'].includes(slug)) return fail(400, 'Kısa ad yalnızca küçük harf, rakam ve tire içerebilir.');
     if (!emailOk(email)) return fail(400, 'Mekân sahibinin e-postasını yazın.');
     const rec = { id: crypto.randomBytes(6).toString('hex'), slug, name, status: 'invited', modules: modulesIn(b.modules), hosts: [], brand: { accent: '', logoId: '', city: str(b.city, 60), capacity: 0 }, owner: { name: cleanName(b.ownerName) || name, email, uid: '' }, notifyEmail: '', senderName: '',
-      plan: str(b.plan, 80), note: str(b.note, 500), onboarding: { token: token(24), expiresAt: new Date(Date.now() + ONBOARD_DAYS * 864e5).toISOString(), steps: {}, startedAt: '', doneAt: '' }, createdAt: now(), createdBy: owner.email };
+      plan: str(b.plan, 80), note: str(b.note, 500), onboarding: { token: token(24), expiresAt: new Date(Date.now() + ONBOARD_DAYS * 864e5).toISOString(), steps: {}, startedAt: '', doneAt: '' }, billing: newBilling(b), createdAt: now(), createdBy: owner.email };
     if (!cookieMode() && !baseDomain() && !str(b.hosts, 300)) return fail(400, 'Mekânın paneli hangi adreste açılacak? Bir alan adı yazın (ör. ' + slug + '.sizinalanadiniz.com).');
     if (!(await ps.create('tslug/' + slug, { id: rec.id }))) return fail(409, 'Bu kısa ad başka bir mekânda kullanılıyor.');
     const err = await setHosts(ps, rec, b.hosts); if (err) { await ps.del('tslug/' + slug); return fail(400, err); }
@@ -204,6 +205,7 @@ export async function platformRoute(req, parts, url, owner) {
     if ('plan' in b) rec.plan = str(b.plan, 80);
     if ('note' in b) rec.note = str(b.note, 500);
     if ('hosts' in b) { const err = await setHosts(ps, rec, b.hosts); if (err) return fail(400, err); }
+    if (b.billing && typeof b.billing === 'object') { const err = billingAdminPatch(rec, b.billing, owner.name); if (err) return fail(400, err); }
     if ('ownerEmail' in b || 'ownerName' in b) {
       if (rec.owner.uid) return fail(409, 'Sahip hesabını kurdu; e-postası artık buradan değişmez.');
       const e = 'ownerEmail' in b ? normEmail(b.ownerEmail) : rec.owner.email; if (!emailOk(e)) return fail(400, 'Geçerli bir e-posta yazın.');

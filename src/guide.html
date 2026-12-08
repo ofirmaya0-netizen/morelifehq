@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>More Life HQ — WhatsApp kurulum rehberi</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600;700&display=swap">
+<style>
+:root{--bg:#0C0A09;--card:#171311;--ink:#F3EEE6;--mute:#B9B0A6;--dim:#857C74;--line:rgba(243,238,230,.12);--line2:rgba(243,238,230,.24);--acc:#E0705F}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 'Inter Tight',system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--ink)}
+.wrap{max-width:780px;margin:0 auto;padding:28px 20px 96px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;letter-spacing:-.02em;text-decoration:none;margin-bottom:48px}
+.brand img{width:30px;height:30px;border-radius:8px;object-fit:contain}.brand i{font-family:'Instrument Serif',Georgia,serif;font-weight:400;color:var(--acc)}
+h1{margin:0 0 14px;font-size:clamp(36px,6vw,58px);line-height:1.02;font-weight:500;letter-spacing:-.045em}
+h1 i{font-family:'Instrument Serif',Georgia,serif;font-weight:400;color:var(--acc)}
+.lead{color:var(--mute);font-size:18px;max-width:56ch;margin:0 0 30px}
+.toc{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 44px;padding:0;list-style:none}
+.toc a{display:inline-flex;padding:7px 13px;border:1px solid var(--line2);border-radius:999px;font-size:14px;text-decoration:none;color:var(--mute)}
+.toc a:hover{color:var(--ink)}
+section{padding:30px 0;border-top:1px solid var(--line)}
+.n{font-family:'Instrument Serif',Georgia,serif;font-style:italic;color:var(--acc);font-size:22px}
+h2{margin:2px 0 12px;font-size:28px;font-weight:500;letter-spacing:-.03em;line-height:1.15}
+h3{margin:22px 0 8px;font-size:17px;font-weight:600}
+p{margin:0 0 12px}
+ol,ul{margin:0 0 14px;padding-left:22px}li{margin-bottom:7px}
+.mute{color:var(--mute)}
+.box{padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--card);margin:14px 0;font-size:15px}
+.box.warn{border-color:rgba(242,196,107,.35);background:rgba(242,196,107,.07)}
+.box b{font-weight:600}
+code{font:13.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:rgba(243,238,230,.08);padding:2px 6px;border-radius:6px;word-break:break-word}
+.tpl{border:1px solid var(--line);border-radius:14px;background:var(--card);margin:12px 0;overflow:hidden}
+.tpl header{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line)}
+.tpl header b{font-weight:600}.tpl header span{color:var(--mute);font-size:13.5px}
+.tpl pre{margin:0;padding:14px 16px;font:14px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;color:#E9E2D8}
+.tpl footer{padding:10px 16px;border-top:1px solid var(--line);font-size:13.5px;color:var(--mute)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:15px}.kv dt{color:var(--mute)}.kv dd{margin:0}
+.foot{color:var(--dim);font-size:13.5px;margin-top:36px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<a class="brand" href="/hq"><img src="/img/logo.svg" alt=""><span>More Life <i>HQ</i></span></a>
+<h1>WhatsApp’ı <i>bağlamak.</i></h1>
+<p class="lead">Davetler, giriş kartları ve masa mesajları kendi WhatsApp Business hattınızdan gider. Kurulum bir kez yapılır; Meta’nın onay süreleri hariç yaklaşık bir saat sürer.</p>
+<ul class="toc"><li><a href="#hazirlik">Hazırlık</a></li><li><a href="#hesap">Bird hesabı</a></li><li><a href="#numara">Numara</a></li><li><a href="#kanal">WhatsApp kanalı</a></li><li><a href="#sablon">Şablonlar</a></li><li><a href="#anahtar">HQ’ya bağlama</a></li><li><a href="#gelen">Gelen mesajlar</a></li><li><a href="#sorun">Sık sorunlar</a></li><li><a href="#odeme">Ödeme · iyzico</a></li></ul>
+
+<section id="hazirlik"><span class="n">1</span><h2>Başlamadan önce elinizde olması gerekenler</h2>
+<ul>
+<li><b>Meta (Facebook) Business hesabı</b> ve bu hesapta <b>yönetici</b> yetkisi. Yoksa business.facebook.com adresinden ücretsiz açılır.</li>
+<li>İşletmenizin <b>yasal unvanı, adresi</b> ve varsa web sitesi. Meta, işletme doğrulamasında vergi levhası gibi bir belge isteyebilir.</li>
+<li><b>WhatsApp’ta kayıtlı olmayan bir telefon numarası.</b> Bir numara ya telefondaki WhatsApp uygulamasında ya da bu sistemde çalışır; ikisinde birden çalışmaz.</li>
+<li>Bir <b>kredi kartı</b>: Bird’de numara ve mesaj ücretleri ön yüklenen bakiyeden düşer.</li>
+</ul>
+<div class="box">WhatsApp, işletmenin başlattığı her mesajı (davet, giriş kartı) ülkeye göre değişen bir ücretle fiyatlar. Misafir size yazdıktan sonraki 24 saat içinde verdiğiniz yanıtlar bu kapsamda değildir. Güncel fiyatlar Bird panelinde görünür.</div>
+</section>
+
+<section id="hesap"><span class="n">2</span><h2>Bird hesabını açın</h2>
+<ol>
+<li><a href="https://bird.com" target="_blank" rel="noopener">bird.com</a> adresinden işletme e-postanızla kaydolun ve bir <b>workspace</b> oluşturun (adı mekânınızın adı olabilir).</li>
+<li>Faturalandırma bölümünden <b>bakiye yükleyin</b>. İlk kurulum ve denemeler için küçük bir tutar yeterlidir.</li>
+</ol>
+<p class="mute">Bird, WhatsApp’ın resmî iş ortağıdır (BSP). HQ mesajları Bird üzerinden sizin hattınızla gönderir; hesap ve hat size aittir.</p>
+</section>
+
+<section id="numara"><span class="n">3</span><h2>Numarayı seçin</h2>
+<h3>A · Bird’den yeni numara almak (en kolayı)</h3>
+<ol>
+<li>Bird panelinde kanallar bölümünde WhatsApp kurulumunu başlatın ve numara adımında <b>“Buy a number”</b> seçeneğini seçin.</li>
+<li>Ülkeyi seçip listeden bir numara alın. Bird’den alınan numaralar WhatsApp için önceden doğrulanmış gelir; ayrıca SMS kodu girmeniz gerekmez.</li>
+</ol>
+<p class="mute">Her ülkenin numarası satışta olmayabilir. İstediğiniz ülke listede yoksa B seçeneğini kullanın.</p>
+<h3>B · Kendi numaranızı kullanmak</h3>
+<ol>
+<li>Yeni bir hat alın ya da mevcut bir hattı ayırın. Numara SMS ya da sesli arama alabilmelidir.</li>
+<li>Numara telefonda WhatsApp ya da WhatsApp Business uygulamasında kayıtlıysa önce oradan kaldırın: uygulamada <b>Ayarlar → Hesap → Hesabımı sil</b>. Ardından yaklaşık 10 dakika bekleyin.</li>
+<li>Numara adımında <b>“I have my own number”</b> seçeneğini seçin; kurulum sırasında numaraya gelen kodu girersiniz.</li>
+</ol>
+<div class="box warn"><b>Dikkat:</b> “Hesabımı sil” o numaradaki sohbet geçmişini ve grupları siler. Kişisel ya da aktif kullanılan bir numarayı değil, bu iş için ayrılmış bir hattı kullanın.</div>
+</section>
+
+<section id="kanal"><span class="n">4</span><h2>WhatsApp kanalını kurun</h2>
+<ol>
+<li>Bird panelinde kanal yönetimine girin ve <b>WhatsApp</b> için yeni kanal ekleyin (“Install WhatsApp” / “Add new channel”).</li>
+<li>Numaranızı seçin (3. adım).</li>
+<li>Açılan Meta penceresinde Facebook hesabınızla giriş yapın, <b>Business hesabınızı</b> seçin ya da oluşturun ve Bird’e izin verin.</li>
+<li><b>WhatsApp Business profilini</b> oluşturun: görünen ad mekânınızın adı olmalı. Meta, işletmeyle ilgisi olmayan ya da genel kelimelerden oluşan adları reddeder.</li>
+<li>Kendi numaranızı kullanıyorsanız SMS ya da arama ile gelen kodu girin.</li>
+<li>Kurulumu tamamlayın. Kanal listesinde durumun <b>active</b> olduğunu görün.</li>
+</ol>
+<h3>İşletme doğrulaması</h3>
+<p>Kanal kurulunca mesaj gönderebilirsiniz, ancak Meta doğrulanmamış işletmelere düşük bir günlük gönderim sınırı uygular. Yüzlerce kişilik davet gönderecekseniz Meta Business ayarlarından <b>işletme doğrulamasını</b> başlatın; onay birkaç iş günü sürebilir.</p>
+</section>
+
+<section id="sablon"><span class="n">5</span><h2>Mesaj şablonlarını oluşturun</h2>
+<p>WhatsApp’ta işletmenin başlattığı mesajlar yalnızca Meta’nın önceden onayladığı şablonlarla gider. HQ altı şablon kullanır; hepsini kurmak zorunda değilsiniz, yalnızca kullanacağınız mesajları kurun. Bird’de şablonlar bölümünde her biri için yeni şablon oluşturun, <b>değişken adlarını aşağıdaki gibi</b> yazın ve onaya gönderin. Metinleri kendi dilinize ve üslubunuza göre değiştirebilirsiniz; değişken adları aynı kalmalı.</p>
+
+<div class="tpl"><header><b>Giriş kartı</b><span>Başvuru onaylanınca</span></header><pre>Hi {{name}}, you’re on the list for {{event}}.
+{{date}} · {{venue}}
+Your entry pass is in the link. Show the QR at the door.</pre><footer>Buton (URL): <code>https://ADRESİNİZ/pass?t={{token}}</code> · Değişkenler: name, event, date, venue, token</footer></div>
+<div class="tpl"><header><b>Davet</b><span>Bir kitleye davet gönderince</span></header><pre>Hi {{name}}, you’re invited.
+{{title}}
+{{line}}
+{{promo}}</pre><footer>Başlık: görsel, değişken <code>{{image}}</code> · Buton (URL): <code>https://ADRESİNİZ/invite?t={{token}}</code> · Alt yazı: Reply STOP to opt out · Değişkenler: name, title, line, promo, image, token</footer></div>
+<div class="tpl"><header><b>Masa linki</b><span>Onaylı misafire masa planını gönderince</span></header><pre>Hi {{name}}, the floor plan for {{event}} is in the link. Pick your table there.</pre><footer>Buton (URL): <code>https://ADRESİNİZ/tables?e={{eventId}}</code> · Değişkenler: name, event, eventId</footer></div>
+<div class="tpl"><header><b>Masa onayı</b><span>Bir masa talebini onaylayınca</span></header><pre>Hi {{name}}, your table is confirmed.
+{{event}} · {{line}}
+{{table}}, under {{under}}.
+Give your name at the door.</pre><footer>Değişkenler: name, event, line, table, under</footer></div>
+<div class="tpl"><header><b>Misafir isimleri</b><span>Yanında kişi getirenlere isim sorarken</span></header><pre>Hi {{name}}, you’re bringing {{guests}} guest(s) to {{event}}. Please reply with their first and last names.</pre><footer>Değişkenler: name, event, guests</footer></div>
+<div class="tpl"><header><b>Misafir sayısı değişti</b><span>Bir misafirin + sayısını değiştirip haber verince</span></header><pre>Hi {{name}}, your booking for {{event}} is now for {{total}} in total.</pre><footer>Değişkenler: name, event, total</footer></div>
+
+<p>Kategori olarak davet için <b>Marketing</b>, diğerleri için <b>Utility</b> seçin. Onay genellikle birkaç dakika ile bir gün arasında gelir. Onaylanan her şablonun sayfasında iki değer görünür: <b>Project ID</b> ve <b>Published version ID</b>. Bunları bir sonraki adımda HQ’ya yazacaksınız.</p>
+<div class="box"><code>ADRESİNİZ</code> yerine panelinizin adresini yazın; tarayıcıda HQ’yu açtığınızda adres çubuğunda gördüğünüz alan adıdır.</div>
+</section>
+
+<section id="anahtar"><span class="n">6</span><h2>Bird’ü HQ’ya bağlayın</h2>
+<ol>
+<li>Bird’de <b>Settings → Access keys</b> sayfasında yeni bir erişim anahtarı oluşturun. Anahtara kanallar, mesajlar ve şablonlar için yetki veren bir rol bağlayın. Anahtar yalnızca bir kez gösterilir; hemen kopyalayın.</li>
+<li><b>Workspace ID</b>: Bird’de herhangi bir sayfadayken adres çubuğuna bakın; <code>app.bird.com/workspaces/<b>…</b>/</code> arasındaki uzun değer.</li>
+<li>HQ’da <b>Ayarlar → Bağlantılar → WhatsApp</b> bölümüne bu iki değeri yapıştırıp kaydedin, sonra <b>“Bağlantıyı dene”</b>ye basın. Kanalınızın adı görünmeli.</li>
+<li>Aynı ekranda aşağıdaki <b>WhatsApp şablonları</b> bölümüne her şablonun Project ID ve Version ID değerlerini yazıp kaydedin.</li>
+<li><b>Test gönderimi</b> ile kendi numaranıza bir şablon gönderin.</li>
+</ol>
+<p class="mute">Anahtarınız HQ’da şifreli saklanır ve kaydedildikten sonra kimseye gösterilmez.</p>
+</section>
+
+<section id="gelen"><span class="n">7</span><h2>Gelen mesajları HQ’da görün</h2>
+<p>HQ’da <b>Mesajlar</b> ekranını açıp gelen mesaj bağlantısını kurun; Bird hattınıza yazan misafirlerin mesajları HQ’ya düşer ve son mesajdan sonraki 24 saat içinde oradan yanıtlayabilirsiniz. “STOP” yazan misafir CRM’de işaretlenir ve bir daha davet almaz.</p>
+</section>
+
+<section id="sorun"><span class="n">8</span><h2>Sık karşılaşılan sorunlar</h2>
+<dl class="kv">
+<dt>“Bağlantıyı dene” hata veriyor</dt><dd>Anahtarın rolünde kanal yetkisi yoktur ya da Workspace ID eksik kopyalanmıştır.</dd>
+<dt>Kanal bulunamadı</dt><dd>WhatsApp kanalı henüz “active” değildir; 4. adımı tamamlayın.</dd>
+<dt>Mesaj reddedildi</dt><dd>Şablon onaylanmamıştır ya da değişken adları buradakilerle aynı değildir.</dd>
+<dt>Gönderim sınırına takıldı</dt><dd>İşletme doğrulaması bekliyordur; Meta sınırı onaydan sonra yükseltir.</dd>
+<dt>Numara zaten kullanımda</dt><dd>Numara hâlâ WhatsApp uygulamasında kayıtlıdır; oradan silip 10 dakika sonra tekrar deneyin.</dd>
+</dl>
+</section>
+
+<section id="odeme"><span class="n">9</span><h2>Bilet ve masa satışı için iyzico</h2>
+<p>Online satışın parası doğrudan sizin iyzico hesabınıza yatar; HQ kart bilgisi görmez ve parayı tutmaz.</p>
+<ol>
+<li><a href="https://www.iyzico.com" target="_blank" rel="noopener">iyzico.com</a> adresinden işletme başvurusu yapın; şirket belgeleriniz incelenip hesap açılır.</li>
+<li>iyzico panelinde <b>Ayarlar → Firma ayarları</b> altındaki <b>API anahtarı</b> ve <b>güvenlik anahtarını</b> kopyalayın.</li>
+<li>HQ’da <b>Ayarlar → Bağlantılar → Ödeme · iyzico</b> bölümüne yapıştırın. Önce “Canlı ödeme al” kapalıyken sandbox anahtarlarıyla bir deneme satışı yapın, sonra canlı anahtarları girip kutuyu işaretleyin.</li>
+</ol>
+</section>
+
+<p class="foot">Bird ve Meta ekranlarındaki menü adları zamanla değişebilir. Bir adım burada yazdığı gibi görünmüyorsa Bird’ün kendi yardım sayfalarına bakın ya da bize yazın.</p>
+</div>
+</body>
+</html>

@@ -124,6 +124,7 @@ var HQ = (function () {
     if (cleanup) { try { cleanup(); } catch (e) {} cleanup = null; }
     main.onclick = main.onchange = main.oninput = main.onsubmit = null;
     var view = q().get('view'); if (!views[view] || !(can(view) || can(PARENT[view]))) view = 'ozet';
+    if (me.billing && me.billing.locked) view = 'ayarlar'; // an unpaid venue sees only its subscription screen
     shell(view);
     main.innerHTML = '<div class="skel" style="height:44px;width:min(320px,70%);margin-bottom:26px"></div><div class="grid g4"><div class="skel" style="height:118px"></div><div class="skel" style="height:118px"></div><div class="skel" style="height:118px"></div><div class="skel" style="height:118px"></div></div><div class="skel" style="height:220px;margin-top:20px"></div>';
     try { cleanup = (await views[view](main)) || null; window.scrollTo(0, 0); }
@@ -143,12 +144,21 @@ var HQ = (function () {
     b.querySelector('button').onclick = async function () { try { await fetch('/api/platform/observe', { method: 'DELETE', headers: { 'x-hq': '1' } }); } catch (e) {} location.href = '/platform'; };
     document.body.appendChild(b); document.body.classList.add('watching');
   }
+  // Subscription: a slim bar while the trial is ending, a payment is late, or the panel is closed.
+  function billBar(b, owner) {
+    var t = b.locked ? 'Abonelik ödemesi bekleniyor: panel kapalı. Misafir sayfaları ve kapı linki çalışmaya devam ediyor.' : b.state === 'past_due' ? (b.label + ': ' + b.graceLeft + ' gün içinde ödeme yapılmazsa panel kapanır.') : b.state === 'trial' && b.daysLeft <= 5 ? 'Deneme süresi ' + b.daysLeft + ' gün sonra bitiyor.' : b.state === 'ending' ? 'Abonelik iptal edildi; panel ' + b.daysLeft + ' gün daha açık.' : '';
+    if (!t) return;
+    var el = document.createElement('div'); el.className = 'billbar' + (b.locked || b.state === 'past_due' ? ' bad' : '');
+    el.innerHTML = '<span>' + esc(t) + '</span>' + (owner ? '<button class="btn sm" type="button" data-nav="view=ayarlar&sec=billing">Aboneliği aç</button>' : '<span class="small">Hesap sahibine haber verin.</span>');
+    document.body.insertBefore(el, document.body.firstChild); document.body.classList.add('billed');
+  }
   function boot() {
     document.querySelectorAll('[data-ico]').forEach(function (el) { el.outerHTML = ico(el.getAttribute('data-ico')); });
     api('session').then(function (s) {
       me = s; HQ.me = s;
       document.getElementById('who').textContent = (s.role === 'owner' ? s.email : s.name + ' · ' + s.roleLabel) + (s.preview ? ' · preview verisi' : '');
       if (s.observing) watching(s.observing);
+      if (s.billing) billBar(s.billing, s.role === 'owner');
       var pl = document.getElementById('plat'); if (pl && !s.workspace && s.role === 'owner') pl.hidden = false;
       var pw = document.getElementById('ownpw'); if (pw && s.role !== 'owner' && s.role !== 'observer') { pw.hidden = false; pw.onclick = ownPassword; }
       render();

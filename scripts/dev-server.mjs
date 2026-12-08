@@ -16,7 +16,7 @@ http.createServer(async (rq, rs) => {
     const chunks = []; for await (const c of rq) chunks.push(c);
     const req = new Request(url, { method: rq.method, headers: rq.headers, body: ['GET', 'HEAD'].includes(rq.method) ? undefined : Buffer.concat(chunks) });
     const res = await handler(req, { ip: req.headers.get('x-test-ip') || '127.0.0.1' });
-    const h = {}; res.headers.forEach((v, k) => { h[k] = v; });
+    const h = {}; res.headers.forEach((v, k) => { h[k] = v; }); const sc = res.headers.getSetCookie(); if (sc.length) h['set-cookie'] = sc; // every cookie of a response, not only the last
     rs.writeHead(res.status, h); rs.end(Buffer.from(await res.arrayBuffer())); return;
   }
   let p = path.join('site', decodeURIComponent(url.pathname)); if (url.pathname.endsWith('/')) p = path.join(p, 'index.html');

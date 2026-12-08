@@ -8,7 +8,8 @@ import { SITE_URL } from './lib/model.mjs';
 
 import { inTenant, platformStore, storeFor, DEFAULT_TENANT } from './lib/store.mjs';
 import { initSecret, missingConfig } from './lib/auth.mjs';
-import { loadSecrets, primaryUrl } from './lib/tenant.mjs';
+import { loadSecrets, primaryUrl, forgetTenants } from './lib/tenant.mjs';
+import { syncBilling } from './lib/billing.mjs';
 
 // One workspace's turn: its own reminders, baskets and backup, against its own store and with its own accounts.
 async function run(rec) {
@@ -30,6 +31,7 @@ export default async (req, ctx) => {
       const rec = await ps.get(k);
       if (!rec || rec.status === 'suspended' || !rec.owner || !rec.owner.uid) continue;
       try { await inTenant(rec.id, rec, () => run(rec)); } catch (err) { console.error(rec.slug, err); }
+      try { if (await syncBilling(rec)) { await ps.set(k, { ...rec, updatedAt: new Date().toISOString() }); forgetTenants(); } } catch (err) { console.error(rec.slug, 'billing', err); }
     }
   } catch (err) { console.error('workspaces', err); }
   return new Response('ok');
