@@ -17,7 +17,7 @@ async def main():
         await pg.goto(B+'/hq?view=rsvp'); await pg.wait_for_selector('#email')
         await pg.fill('#email','admin@example.com'); await pg.fill('#password','test-password-123'); await pg.click('#go')
         await pg.wait_for_selector('#nav .navi'); ok('login returns to /hq?view=rsvp', 'view=rsvp' in pg.url and (await pg.inner_text('#nav [aria-current=page]')).startswith('Davetler & RSVP'), pg.url)
-        ok('menu sections', [x.strip() for x in await pg.locator('#nav .navi span:not(.ico):not(.cnt)').all_inner_texts()]==['Özet','Etkinlikler','Satışlar','Booking','Davetler & RSVP','CRM','Mesajlar','Talepler','Görevler','Mekânlar','Website','SEO','Marketing','Ekip & kayıt','Yedekler','Ayarlar'], await pg.locator('#nav .navi').all_inner_texts())
+        ok('menu sections', [x.strip() for x in await pg.locator('#nav .navi span:not(.ico):not(.cnt)').all_inner_texts()]==['Özet','Etkinlikler','Satışlar','Booking','Davetler & RSVP','CRM','Mesajlar','Talepler','Görevler','Mekânlar','Sağlık','Website','SEO','Marketing','Ekip & kayıt','Yedekler','Ayarlar'], await pg.locator('#nav .navi').all_inner_texts())
         await pg.wait_for_selector('.empty'); await shot('01-rsvp-empty')
         # create event from the drawer
         await pg.goto(B+'/hq?view=etkinlikler'); await pg.wait_for_selector('#new'); await pg.click('#new'); await pg.wait_for_selector('#nf')
