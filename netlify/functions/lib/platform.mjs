@@ -8,7 +8,7 @@ import { hashPassword, sessionCookie, token, id, hash, signValue, sameValue } fr
 import { logAudit, platformOwner } from './team.mjs';
 import { migrate } from './migrations.mjs';
 import { json, fail, now, str, emailOk, normEmail, body, slugify, esc, istToday } from './util.mjs';
-import { MODULES, DEFAULT_MODULES, PRODUCT, cleanName, cleanHost, hostOk, forgetTenants, tenantById, integrationsView, saveSecrets, loadSecrets, cookieMode, cookieOf, primaryUrl, brand, moduleOn, conf } from './tenant.mjs';
+import { MODULES, DEFAULT_MODULES, PRODUCT, cleanName, cleanHost, baseDomain, hostOk, forgetTenants, tenantById, integrationsView, saveSecrets, loadSecrets, cookieMode, cookieOf, primaryUrl, brand, moduleOn, conf } from './tenant.mjs';
 import { waChannels, waStatus } from './whatsapp.mjs';
 import { emailStatus, sendTest } from './email.mjs';
 
@@ -155,7 +155,7 @@ async function setHosts(ps, rec, list) {
 
 export async function platformRoute(req, parts, url, owner) {
   const ps = await platformStore(), m = req.method, origin = url.origin;
-  if (parts[0] === 'me' && m === 'GET') return json({ email: owner.email, name: owner.name, product: PRODUCT(), live: isLive(), cookieMode: cookieMode(), baseDomain: cleanHost(process.env.HQ_BASE_DOMAIN), home: url.host, modules: Object.entries(MODULES).map(([key, x]) => ({ key, label: x.label, text: x.text, core: !!x.core, on: !!(x.core || DEFAULT_MODULES[key]) })), observing: observedTenant(req) });
+  if (parts[0] === 'me' && m === 'GET') return json({ email: owner.email, name: owner.name, product: PRODUCT(), live: isLive(), cookieMode: cookieMode(), baseDomain: baseDomain(), home: url.host, modules: Object.entries(MODULES).map(([key, x]) => ({ key, label: x.label, text: x.text, core: !!x.core, on: !!(x.core || DEFAULT_MODULES[key]) })), observing: observedTenant(req) });
   if (parts[0] === 'observe') {
     if (m === 'DELETE') return json({ ok: true }, 200, { 'set-cookie': obsCookie('', 0) });
     if (m !== 'POST') return fail(405, 'Desteklenmiyor.');
@@ -173,14 +173,14 @@ export async function platformRoute(req, parts, url, owner) {
   if (!parts[1] && m === 'POST') {
     const b = await body(req), name = cleanName(b.name), slug = slugify(b.slug || name).slice(0, 40), email = normEmail(b.ownerEmail);
     if (name.length < 2) return fail(400, 'Mekân adını yazın.');
-    if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(slug) || ['www', 'hq', 'api', 'app', 'platform', 'start', 'morelife'].includes(slug)) return fail(400, 'Kısa ad yalnızca küçük harf, rakam ve tire içerebilir.');
+    if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(slug) || ['www', 'hq', 'api', 'app', 'platform', 'start', 'morelife', 'davet', 'mail', 'kernel', 'admin', 'shop', 'tickets'].includes(slug)) return fail(400, 'Kısa ad yalnızca küçük harf, rakam ve tire içerebilir.');
     if (!emailOk(email)) return fail(400, 'Mekân sahibinin e-postasını yazın.');
     const rec = { id: crypto.randomBytes(6).toString('hex'), slug, name, status: 'invited', modules: modulesIn(b.modules), hosts: [], brand: { accent: '', logoId: '', city: str(b.city, 60), capacity: 0 }, owner: { name: cleanName(b.ownerName) || name, email, uid: '' }, notifyEmail: '', senderName: '',
       plan: str(b.plan, 80), note: str(b.note, 500), onboarding: { token: token(24), expiresAt: new Date(Date.now() + ONBOARD_DAYS * 864e5).toISOString(), steps: {}, startedAt: '', doneAt: '' }, createdAt: now(), createdBy: owner.email };
-    if (!cookieMode() && !cleanHost(process.env.HQ_BASE_DOMAIN) && !str(b.hosts, 300)) return fail(400, 'Mekânın paneli hangi adreste açılacak? Bir alan adı yazın (ör. ' + slug + '.sizinalanadiniz.com).');
+    if (!cookieMode() && !baseDomain() && !str(b.hosts, 300)) return fail(400, 'Mekânın paneli hangi adreste açılacak? Bir alan adı yazın (ör. ' + slug + '.sizinalanadiniz.com).');
     if (!(await ps.create('tslug/' + slug, { id: rec.id }))) return fail(409, 'Bu kısa ad başka bir mekânda kullanılıyor.');
     const err = await setHosts(ps, rec, b.hosts); if (err) { await ps.del('tslug/' + slug); return fail(400, err); }
-    if (!rec.hosts.length && cleanHost(process.env.HQ_BASE_DOMAIN)) rec.hosts = []; // answered through <slug>.<HQ_BASE_DOMAIN>
+    if (!rec.hosts.length && baseDomain()) rec.hosts = []; // answered through <slug>.<HQ_BASE_DOMAIN>
     await ps.set('tonb/' + rec.onboarding.token, { id: rec.id }); await saveTenant(rec);
     return json({ tenant: row(rec, origin) }, 201);
   }

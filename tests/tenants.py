@@ -126,6 +126,10 @@ try:
     st,j,_=boss.req('/api/platform/tenants/'+tid+'/link','POST',{}); ok('platform: password link for the owner', st==200 and j['kind']=='password' and '/hq?kur=' in j['url'], j)
     st,j,_=v.req('/api/hq/session'); ok('password link signs the owner out', st==401, st)
 
+    # --- every venue also answers on <short name>.morelife.events
+    m=H('alice.morelife.events'); st,j,_=m.req('/api/hq/login','POST',{'email':'dan@alice.test','password':'x'}); st,t,_=m.req('/hq',raw=True); ok('venue answers on its morelife.events address', st==200 and 'Alice <i>HQ</i>' in t)
+    st,t,_=H('www.morelife.events').req('/hq',raw=True); ok('www stays More Life', 'More Life <i>HQ</i>' in t)
+    st,j,_=boss.req('/api/platform/tenants','POST',{'name':'Davet','ownerEmail':'x@y.co'}); ok('reserved short names are refused', st==400, j)
     # --- a second venue on the preview cookie
     st,j,_=boss.req('/api/platform/tenants','POST',{'name':'Lucca Beach','ownerEmail':'l@lucca.test'}); k2=j['tenant']['onboarding']['url'].split('k=')[1]
     c=H(); st,t,_=c.req('/start?k='+k2,raw=True); ok('preview: onboarding link picks the workspace by cookie', st==200 and c.jar.get('hq_w')=='lucca-beach', c.jar)

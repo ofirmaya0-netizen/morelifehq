@@ -116,6 +116,8 @@ export function integrationsView() {
 /* ---------- finding the workspace of a request ---------- */
 const T = 'tenants/', memo = new Map(), MEMO_MS = 30000;
 export const cleanHost = (h) => String(h || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/:\d+$/, '').slice(0, 120);
+// Every venue answers on <short name>.morelife.events unless HQ_BASE_DOMAIN names another domain.
+export const baseDomain = () => cleanHost(process.env.HQ_BASE_DOMAIN || 'morelife.events');
 export const hostOk = (h) => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(h);
 export const forgetTenants = () => memo.clear();
 export async function tenantById(id) { return id ? (await platformStore()).get(T + id) : null; }
@@ -128,7 +130,7 @@ const cookieOf = (req, name) => { const m = (req.headers.get('cookie') || '').ma
 // A workspace is found by the address the request came to: one of its own hosts, or <slug>.<HQ_BASE_DOMAIN>.
 // On previews and local runs, which have a single address, a cookie set by /w/<slug> or by the onboarding link picks it.
 export async function resolveTenant(req, url) {
-  const ps = await platformStore(), host = cleanHost(url.host), base = cleanHost(process.env.HQ_BASE_DOMAIN);
+  const ps = await platformStore(), host = cleanHost(url.host), base = baseDomain();
   const bySlug = (slug) => cached('s:' + slug, async () => { const ref = await ps.get('tslug/' + slug); return ref ? ref.id : ''; });
   const home = process.env.URL ? cleanHost(process.env.URL) : '';
   let id = '';
@@ -143,7 +145,7 @@ export async function resolveTenant(req, url) {
 }
 export const cookieMode = () => !isLive() || !!process.env.HQ_LOCAL_STORE;
 export const workspaceCookie = (slug) => 'hq_w=' + (slug || '') + '; Path=/; SameSite=Lax; Max-Age=' + (slug ? 30 * 86400 : 0);
-export const tenantHost = (rec) => (rec.hosts && rec.hosts[0]) || (cleanHost(process.env.HQ_BASE_DOMAIN) ? rec.slug + '.' + cleanHost(process.env.HQ_BASE_DOMAIN) : '');
+export const tenantHost = (rec) => (rec.hosts && rec.hosts[0]) || (baseDomain() ? rec.slug + '.' + baseDomain() : '');
 // Where a workspace's links point: its own address, or — on a preview, which has one address for everything — that address.
 export const primaryUrl = (rec, origin) => (cookieMode() && origin ? origin : tenantHost(rec) ? 'https://' + tenantHost(rec) : origin || '');
 export { cookieOf };
