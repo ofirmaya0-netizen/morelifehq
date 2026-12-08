@@ -1,6 +1,6 @@
 # Venue workspaces: isolation, own sign-in, own name and accounts, modules, the platform owner's read-only look and export
 # (python3 tests/tenants.py).
-import sys, os, re, json, glob
+import sys, os, re, json, glob, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from harness import *
 class H(C):
@@ -75,6 +75,12 @@ try:
 
     # --- the venue's own site and its health
     st,j,_=v.req('/api/hq/session'); ok('venue has its site and health screens', 'site' in j['screens'] and 'saglik' in j['screens'], j['screens'])
+    st,j,_=v.req('/api/hq/workspace'); ok('website is a paid extra: offered at its price, not open', st==200 and not j['siteOffer']['on'] and j['siteOffer']['price']==500 and j['siteOffer']['currency']=='USD' and j['siteOffer']['request'] is None, j.get('siteOffer'))
+    st,j,_=v.req('/api/hq/venue-site','PUT',{'tagline':'x'}); ok('website: closed until it is opened', st==403, j)
+    st,j,_=v.req('/api/hq/workspace/site-request','POST',{'note':'We have our own domain'}); ok('website: the venue asks for it', st==200 and j['siteOffer']['request']['status']=='requested', j.get('siteOffer'))
+    st,j,_=v.req('/api/hq/workspace/site-request','POST',{}); ok('website: one open request at a time', st==409, j)
+    st,j,_=boss.req('/api/platform/tenants'); t1=[x for x in j['tenants'] if x['id']==tid][0]; ok('website: the request reaches the platform', t1['site']['request']['status']=='requested' and t1['site']['request']['note']=='We have our own domain', t1['site'])
+    st,j,_=boss.req('/api/platform/tenants/'+tid,'PUT',{'site':'open'}); ok('website: opened once paid', j['tenant']['site']['on'] and j['tenant']['site']['request']['status']=='done', j['tenant']['site']); time.sleep(0.1)
     st,j,_=boss.req('/api/hq/session'); ok('More Life keeps its own website editor, gets health', 'site' not in j['screens'] and 'website' in j['screens'] and 'saglik' in j['screens'], j['screens'])
     st,j,_=v.req('/api/hq/venue-site','PUT',{'tagline':'Late nights in Karaköy','about':'A small room with a big sound.','address':'Kemankeş Cd. 1','hours':'Wed–Sat 22:00–04:00','whatsapp':'+90 532 000 00 00','instagram':'@aliceclub','menu':'# Cocktails\nNegroni | Gin, Campari, vermouth | 450 TL\nSpritz | 420 TL','mapUrl':'javascript:alert(1)'}); ok('venue site: a bad link is refused', st==400, j)
     st,j,_=v.req('/api/hq/venue-site','PUT',{'tagline':'Late nights in Karaköy','about':'A small room with a big sound.','address':'Kemankeş Cd. 1','hours':'Wed–Sat 22:00–04:00','whatsapp':'+90 532 000 00 00','instagram':'@aliceclub','menu':'# Cocktails\nNegroni | Gin, Campari, vermouth | 450 TL\nSpritz | 420 TL'}); ok('venue site: saved', st==200 and j['site']['instagram']=='aliceclub' and not j['site']['published'], j)

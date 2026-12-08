@@ -11,11 +11,15 @@ import { json, fail, now, str, emailOk, normEmail, body, slugify, esc, istToday 
 import { MODULES, DEFAULT_MODULES, PRODUCT, cleanName, cleanHost, baseDomain, hostOk, forgetTenants, tenantById, integrationsView, saveSecrets, loadSecrets, cookieMode, cookieOf, primaryUrl, brand, moduleOn, conf } from './tenant.mjs';
 import { waChannels, waStatus } from './whatsapp.mjs';
 import { newBilling, startTrial, billingAdminView, billingAdminPatch, mrr } from './billing.mjs';
-import { emailStatus, sendTest } from './email.mjs';
+import { emailStatus, sendTest, sendReport } from './email.mjs';
 
 const T = 'tenants/', ONBOARD_DAYS = 14, MIN_PASSWORD = 10, OBS_TTL = 2 * 3600;
 const STATUS = { invited: 'Davet edildi', onboarding: 'Kurulumda', active: 'Aktif', suspended: 'Askıda' };
 const STEPS = ['account', 'venue', 'connect', 'team', 'event'];
+// The venue's own website is a paid extra: the venue asks for it from HQ, the platform owner takes the payment and opens it.
+export const SITE_PRICE = () => Math.max(0, parseFloat(process.env.SITE_PRICE || '500') || 0);
+const SITE_CURRENCY = () => (['USD', 'EUR', 'TRY'].includes(process.env.SITE_CURRENCY) ? process.env.SITE_CURRENCY : 'USD');
+const siteOffer = (rec) => ({ on: !!(rec.modules && rec.modules.site), price: rec.siteRequest && rec.siteRequest.price != null ? rec.siteRequest.price : SITE_PRICE(), currency: (rec.siteRequest && rec.siteRequest.currency) || SITE_CURRENCY(), request: rec.siteRequest ? { status: rec.siteRequest.status, at: rec.siteRequest.at, by: rec.siteRequest.by, note: rec.siteRequest.note || '', doneAt: rec.siteRequest.doneAt || '' } : null });
 
 const modulesIn = (m, base) => Object.fromEntries(Object.keys(MODULES).map((k) => [k, MODULES[k].core ? true : m && k in m ? !!m[k] : !!(base || DEFAULT_MODULES)[k]]));
 const moduleList = (rec) => Object.entries(MODULES).map(([key, m]) => ({ key, label: m.label, text: m.text, core: !!m.core, on: !!(m.core || (rec.modules && rec.modules[key])) }));
@@ -79,7 +83,7 @@ export async function workspaceRoute(req, parts, s, me) {
   if (!rec) return m === 'GET' ? json({ isTenant: false }) : fail(404, 'Bulunamadı.');
   const owner = me.role === 'owner';
   const view = async () => ({ isTenant: true, product: PRODUCT(), canEdit: owner, workspace: { name: rec.name, slug: rec.slug, host: (rec.hosts && rec.hosts[0]) || '', city: (rec.brand && rec.brand.city) || '', capacity: (rec.brand && rec.brand.capacity) || 0, accent: (rec.brand && rec.brand.accent) || '', logoId: (rec.brand && rec.brand.logoId) || '', logo: brand().logo, notifyEmail: rec.notifyEmail || '', senderName: rec.senderName || '' },
-    owner: { name: rec.owner.name, email: rec.owner.email }, modules: moduleList(rec), integrations: integrationsView(), email: emailStatus().connected,
+    owner: { name: rec.owner.name, email: rec.owner.email }, siteOffer: siteOffer(rec), modules: moduleList(rec), integrations: integrationsView(), email: emailStatus().connected,
     onboarding: { steps: (rec.onboarding && rec.onboarding.steps) || {}, doneAt: (rec.onboarding && rec.onboarding.doneAt) || '' }, checklist: await checklist(s, rec) });
   if (!parts[1] && m === 'GET') return json(await view());
   if (!owner) return fail(403, 'Bu ayarları yalnızca hesap sahibi değiştirebilir.');
@@ -117,6 +121,15 @@ export async function workspaceRoute(req, parts, s, me) {
     }
     return fail(400, 'Bilinmeyen bağlantı.');
   }
+  if (parts[1] === 'site-request' && m === 'POST') {
+    if (rec.modules && rec.modules.site) return fail(409, 'Web siteniz zaten açık.');
+    if (rec.siteRequest && rec.siteRequest.status === 'requested') return fail(409, 'Talebiniz alındı; sizinle iletişime geçilecek.');
+    rec.siteRequest = { status: 'requested', at: now(), by: me.name, email: me.email, note: str(b.note, 500), price: SITE_PRICE(), currency: SITE_CURRENCY() };
+    await saveTenant(rec);
+    const to = process.env.HQ_NOTIFY_EMAIL || process.env.HQ_ADMIN_EMAIL;
+    if (to) { try { await sendReport(to, 'Web sitesi talebi — ' + rec.name, '<h1 style="margin:0 0 12px;font-size:24px;font-weight:500">' + esc(rec.name) + ' web sitesi istiyor</h1><p style="margin:0 0 8px">' + esc(me.name) + ' · ' + esc(me.email) + '</p><p style="margin:0 0 8px">Ücret: ' + rec.siteRequest.price + ' ' + rec.siteRequest.currency + ' (tek sefer)</p>' + (rec.siteRequest.note ? '<p style="margin:0 0 8px;color:#C9C0B5">' + esc(rec.siteRequest.note) + '</p>' : '') + '<p style="margin:14px 0 0;color:#8F867D">Ödemeyi aldıktan sonra platform ekranında mekânı açıp “Ödeme alındı · siteyi aç”a basın.</p>', rec.name + ' web sitesi istiyor: ' + rec.siteRequest.price + ' ' + rec.siteRequest.currency); } catch (err) { console.error('site request mail', err); } }
+    return json(await view());
+  }
   if (parts[1] === 'onboarding' && m === 'POST') {
     const step = str(b.step, 20), ob = { steps: {}, ...(rec.onboarding || {}) };
     if (step === 'finish') { ob.doneAt = ob.doneAt || now(); if (rec.status !== 'suspended') rec.status = 'active'; }
@@ -144,7 +157,7 @@ async function stats(rec) {
     return { events: events.length, contacts: contacts.length, team: Math.max(0, users.length - 1), lastActivity: last ? last.slice(6, 30) : '', checklist: await checklist(s, rec) };
   });
 }
-const row = (rec, origin) => ({ id: rec.id, name: rec.name, slug: rec.slug, status: rec.status, statusLabel: STATUS[rec.status] || rec.status, hosts: rec.hosts || [], url: primaryUrl(rec, origin), owner: { name: rec.owner.name, email: rec.owner.email, hasAccount: !!rec.owner.uid }, modules: moduleList(rec), plan: rec.plan || '', note: rec.note || '', createdAt: rec.createdAt, terms: rec.terms ? { version: rec.terms.version, at: rec.terms.at } : null, billing: billingAdminView(rec), logo: '', accent: (rec.brand && rec.brand.accent) || '', city: (rec.brand && rec.brand.city) || '',
+const row = (rec, origin) => ({ id: rec.id, name: rec.name, slug: rec.slug, status: rec.status, statusLabel: STATUS[rec.status] || rec.status, hosts: rec.hosts || [], url: primaryUrl(rec, origin), owner: { name: rec.owner.name, email: rec.owner.email, hasAccount: !!rec.owner.uid }, modules: moduleList(rec), plan: rec.plan || '', note: rec.note || '', createdAt: rec.createdAt, site: siteOffer(rec), terms: rec.terms ? { version: rec.terms.version, at: rec.terms.at } : null, billing: billingAdminView(rec), logo: '', accent: (rec.brand && rec.brand.accent) || '', city: (rec.brand && rec.brand.city) || '',
   onboarding: { url: rec.owner.uid ? '' : onboardUrl(rec, origin), expiresAt: rec.onboarding ? rec.onboarding.expiresAt : '', expired: !rec.owner.uid && !!rec.onboarding && Date.parse(rec.onboarding.expiresAt) < Date.now(), steps: (rec.onboarding && rec.onboarding.steps) || {}, startedAt: (rec.onboarding && rec.onboarding.startedAt) || '', doneAt: (rec.onboarding && rec.onboarding.doneAt) || '' } });
 
 async function setHosts(ps, rec, list) {
@@ -217,6 +230,11 @@ export async function platformRoute(req, parts, url, owner) {
     if ('plan' in b) rec.plan = str(b.plan, 80);
     if ('note' in b) rec.note = str(b.note, 500);
     if ('hosts' in b) { const err = await setHosts(ps, rec, b.hosts); if (err) return fail(400, err); }
+    if (b.site === 'open' || b.site === 'decline') { // the one-off website fee was taken (or the request is closed without it)
+      const rq = rec.siteRequest || { at: now(), by: owner.name, price: SITE_PRICE(), currency: SITE_CURRENCY() };
+      if (b.site === 'open') { rec.modules = { ...(rec.modules || {}), site: true }; rec.siteRequest = { ...rq, status: 'done', doneAt: now(), paid: b.paid !== false }; if (b.paid !== false && rq.price) { rec.billing = rec.billing || undefined; if (rec.billing) rec.billing.history = [{ at: now(), kind: 'paid', text: 'Web sitesi ücreti (tek sefer)', by: owner.name, amount: rq.price, currency: rq.currency }, ...(rec.billing.history || [])].slice(0, 60); } }
+      else rec.siteRequest = { ...rq, status: 'declined', doneAt: now() };
+    }
     if (b.billing && typeof b.billing === 'object') { const err = billingAdminPatch(rec, b.billing, owner.name); if (err) return fail(400, err); }
     if ('ownerEmail' in b || 'ownerName' in b) {
       if (rec.owner.uid) return fail(409, 'Sahip hesabını kurdu; e-postası artık buradan değişmez.');

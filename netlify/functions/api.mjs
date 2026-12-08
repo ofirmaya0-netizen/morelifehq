@@ -390,7 +390,7 @@ async function adminApi(req, ctx, parts, url) {
 
 async function adminRoutes(req, ctx, parts, url, s, me) {
   const m = req.method;
-  if (parts[0] === 'session') return json({ email: me.email, name: me.name, role: me.role, roleLabel: ROLES[me.role].label, screens: screens(me.role).filter(screenOn).filter((x) => x !== 'site' || tenantRec()), readOnly: me.role === 'viewer' || me.role === 'observer', store: storeName(), preview: !isLive(),
+  if (parts[0] === 'session') return json({ email: me.email, name: me.name, role: me.role, roleLabel: ROLES[me.role].label, screens: screens(me.role).filter(screenOn).filter((x) => x !== 'site' || (tenantRec() && ['owner', 'manager', 'observer'].includes(me.role))), readOnly: me.role === 'viewer' || me.role === 'observer', store: storeName(), preview: !isLive(),
     workspace: tenantRec() ? { name: tenantRec().name, slug: tenantRec().slug, logo: brand().logo } : null, observing: scope().observer ? tenantRec().name : '', ownerId: tenantRec() ? tenantRec().owner.uid : 'owner', billing: tenantRec() && !scope().observer ? billingState(tenantRec()) : null, ai: aiReady() });
   if (parts[0] === 'billing') return billingRoute(req, parts, url, me, saveTenant);
   if (parts[0] === 'venue-site') return siteRoute(req, s, me);

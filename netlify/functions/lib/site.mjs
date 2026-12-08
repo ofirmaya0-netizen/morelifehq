@@ -42,7 +42,7 @@ export async function siteRoute(req, s, me) {
 /* ---------- the page ---------- */
 const wa = (n) => 'https://wa.me/' + String(n).replace(/[^\d]/g, '');
 export async function venueSite(s, req, events, preview) {
-  const b = brand(), st = await siteOf(s), origin = SITE_URL(), on = st.published || preview, city = b.city || '';
+  const b = brand(), st = await siteOf(s), origin = SITE_URL(), on = moduleOn('site') && (st.published || preview), city = b.city || '';
   if (on && !preview && req && !isBot(req.headers.get('user-agent'))) await s.set('sitehits/' + istToday() + '/' + id(), {}); // a visit; no personal data
   const title = (on && st.seoTitle) || b.name + (city ? ' — ' + city : ''), desc = (on && (st.seoDescription || st.tagline || st.about.slice(0, 160))) || 'Events, guest list and tickets at ' + b.name + '.';
   const hero = on && st.heroId ? origin + '/api/public/image/' + st.heroId : '', menu = on ? parseMenu(st.menu) : [];

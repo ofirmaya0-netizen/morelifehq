@@ -1,7 +1,22 @@
 /* Web sitesi (mekânın kendi sitesi) ve Sağlık ekranı. */
 (function () {
   var H = HQ, e = H.esc, F = H.field;
+  // Until the site is opened for this venue the screen is an offer: what it is, what it costs, and a button to ask for it.
+  async function offer(main, w) {
+    var o = w.siteOffer, rq = o.request, asked = rq && rq.status === 'requested', owner = w.canEdit;
+    main.innerHTML = H.head({ title: 'Web sitesi', sub: e(w.workspace.name) + ' için kendi adresinizde, etkinlikleriniz ve rezervasyonunuzla bağlı bir site.' }) +
+      '<div class="split" style="align-items:start"><div class="card"><h2 class="h2" style="margin-bottom:14px">Neler dahil</h2><div class="list">' +
+      [['Tek sayfalık, mobil uyumlu site', 'Kapak görseli, tanıtım, menü, galeri, adres, çalışma saatleri ve iletişim. Renginiz ve logonuzla.'], ['Etkinlikler kendiliğinden görünür', 'Panelde yayınladığınız her etkinlik sitede çıkar; ayrıca güncellemeniz gerekmez.'], ['Rezervasyon düğmesi', 'WhatsApp’a, masa seçme sayfanıza ya da istediğiniz bağlantıya gider.'], ['Google için hazır', 'Başlık, açıklama ve işletme bilgisi sayfanın içinde; arama sonuçlarında düzgün görünür.'], ['İçeriği siz yönetirsiniz', 'Menü, fotoğraf ve saatleri panelden istediğiniz zaman değiştirirsiniz.'], ['Sağlık ekranında takip', 'Ziyaret sayısı, eksik içerik ve site hızı tek ekranda.']].map(function (x) { return '<div class="item"><span class="chip-i" style="color:var(--ok)">' + H.ico('check') + '</span><div class="main"><span class="t">' + x[0] + '</span><span class="mute small">' + x[1] + '</span></div></div>'; }).join('') + '</div></div>' +
+      '<div class="card"><p class="eye" style="margin-bottom:10px">Tek seferlik kurulum</p><div class="h1" style="font-size:52px">' + H.money(o.price, o.currency) + '</div><p class="mute" style="margin:10px 0 18px">Aylık aboneliğinize ek bir ücret yok; site, aboneliğiniz sürdükçe yayında kalır.</p>' +
+      (asked ? H.note('ok', 'Talebiniz ' + H.fmtTime(rq.at) + ' tarihinde alındı. Ödeme ve kurulum için sizinle iletişime geçeceğiz; ödeme alındığında bu ekran site düzenleyicisine döner.')
+        : !owner ? H.note('', 'Web sitesini hesap sahibi talep edebilir.')
+        : '<form id="rq" class="form" style="grid-template-columns:1fr">' + F({ name: 'note', label: 'Eklemek istediğiniz not (isteğe bağlı)', type: 'textarea', rows: 3, full: 1, max: 500, ph: 'Örn. mevcut alan adımız var, onu kullanmak istiyoruz.' }) + '<div class="f full"><p class="msg bad" role="alert"></p><button class="btn pri" type="submit" style="width:100%;justify-content:center">Web sitesi iste</button><span class="hint">Talep ücret çekmez. Ödeme bilgisi size ayrıca iletilir.</span></div></form>') +
+      (rq && rq.status === 'declined' ? '<p class="small dim" style="margin-top:12px">Önceki talebiniz kapatıldı; yeniden isteyebilirsiniz.</p>' : '') + '</div></div>';
+    var rf = main.querySelector('#rq');
+    if (rf) rf.onsubmit = async function (x) { x.preventDefault(); var b = rf.querySelector('button'), msg = rf.querySelector('.msg'); msg.textContent = ''; H.busy(b, 1, 'Gönderiliyor…'); try { await H.api('workspace/site-request', 'POST', H.vals(rf)); H.toast('Talebiniz alındı', 'ok'); H.go('view=site', true); } catch (err) { msg.textContent = err.message; H.busy(b, 0); } };
+  }
   H.views.site = async function (main) {
+    var w = await H.api('workspace'); if (w.isTenant && !w.siteOffer.on) return offer(main, w);
     var d = await H.api('venue-site'), s = d.site, ro = H.me.readOnly || (H.me.role !== 'owner' && H.me.role !== 'manager'), gallery = s.gallery.slice(), heroId = s.heroId;
     var gal = function () { return gallery.map(function (g, i) { return '<div style="position:relative"><img src="/api/public/image/' + e(g) + '" alt="" style="width:92px;height:92px;object-fit:cover;border-radius:12px;display:block">' + (ro ? '' : '<button type="button" class="icon-btn" data-rm="' + i + '" aria-label="Kaldır" style="position:absolute;top:4px;right:4px;background:rgba(12,10,9,.8)">' + H.ico('x') + '</button>') + '</div>'; }).join(''); };
     main.innerHTML = H.head({ title: 'Web sitesi', sub: 'Adresinize giren kişinin gördüğü sayfa: <a class="url" href="' + e(d.url) + '" target="_blank" rel="noopener">' + e(d.url.replace(/^https?:\/\//, '')) + '</a>', acts: '<a class="btn" href="/?preview=1" target="_blank" rel="noopener">' + H.ico('eye') + 'Önizle</a>' + H.pill(s.published ? 'published' : 'draft', s.published ? 'Yayında' : 'Yayında değil') }) +
