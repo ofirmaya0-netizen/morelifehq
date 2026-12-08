@@ -67,11 +67,24 @@ try:
     st,j,_=v.req('/api/hq/workspace','PUT',{'accent':'#3fb6a8','city':'Istanbul','senderName':'Alice Club'}); ok('venue: look saved', st==200 and j['workspace']['accent']=='#3fb6a8', j)
     st,t,_=v.req('/hq',raw=True); ok('venue colour reaches the page', '--acc:#3fb6a8' in t)
     st,j,_=v.req('/api/hq/workspace','PUT',{'accent':'red'}); ok('venue: bad colour refused', st==400, j)
-    st,t,_=v.req('/',raw=True); ok('venue front page is its own', st==200 and 'Coming' in t and 'talent booking' not in t)
+    st,t,_=v.req('/',raw=True); ok('venue front page is its own', st==200 and '<title>Alice' in t and 'talent booking' not in t)
     st,j,_=v.req('/api/hq/events/'+aev+'/publish','POST',{}); ok('venue: event published', st==200, j)
     slug=j['event']['slug'] if 'event' in j else 'alice-opening'
     st,t,_=z.req('/events/'+slug,raw=True); ok('venue event page: venue name, not More Life', st==200 and 'Alice presents' in t and 'More Life' not in t, re.findall(r'More Life.{0,60}', t)[:3])
     st,t,_=anon.req('/events/'+slug,raw=True); ok('venue event page does not exist on More Life address', st==404, st)
+
+    # --- the venue's own site and its health
+    st,j,_=v.req('/api/hq/session'); ok('venue has its site and health screens', 'site' in j['screens'] and 'saglik' in j['screens'], j['screens'])
+    st,j,_=boss.req('/api/hq/session'); ok('More Life keeps its own website editor, gets health', 'site' not in j['screens'] and 'website' in j['screens'] and 'saglik' in j['screens'], j['screens'])
+    st,j,_=v.req('/api/hq/venue-site','PUT',{'tagline':'Late nights in Karaköy','about':'A small room with a big sound.','address':'Kemankeş Cd. 1','hours':'Wed–Sat 22:00–04:00','whatsapp':'+90 532 000 00 00','instagram':'@aliceclub','menu':'# Cocktails\nNegroni | Gin, Campari, vermouth | 450 TL\nSpritz | 420 TL','mapUrl':'javascript:alert(1)'}); ok('venue site: a bad link is refused', st==400, j)
+    st,j,_=v.req('/api/hq/venue-site','PUT',{'tagline':'Late nights in Karaköy','about':'A small room with a big sound.','address':'Kemankeş Cd. 1','hours':'Wed–Sat 22:00–04:00','whatsapp':'+90 532 000 00 00','instagram':'@aliceclub','menu':'# Cocktails\nNegroni | Gin, Campari, vermouth | 450 TL\nSpritz | 420 TL'}); ok('venue site: saved', st==200 and j['site']['instagram']=='aliceclub' and not j['site']['published'], j)
+    st,t,_=z.req('/',raw=True); ok('venue site: nothing shows before it is published', st==200 and 'Late nights' not in t, t[:200])
+    st,j,_=v.req('/api/hq/venue-site','PUT',{'published':True})
+    st,t,_=z.req('/',raw=True,headers={'user-agent':'Mozilla/5.0 Chrome'}); ok('venue site: published with menu, contact, book button and search tags', all(x in t for x in ['Late nights in Karaköy','Negroni','450 TL','Spritz','wa.me/905320000000','instagram.com/aliceclub','application/ld+json','Alice Opening','<title>Alice']) and 'More Life' not in t, [x for x in ['Late nights in Karaköy','Negroni','450 TL','wa.me/905320000000','instagram.com/aliceclub','Alice Opening','<title>Alice'] if x not in t])
+    st,j,_=v.req('/api/hq/health'); hk={c['key']:c for c in j['checks']}
+    ok('health: scored, with what to fix first', st==200 and 0<j['score']<100 and hk['site-live']['level']=='warn' and 'galeri' in hk['site-live']['text'] and hk['ev-up']['level']=='ok' and hk['site-visits']['title'].startswith('Son 7 gün 1 ') and len(j['next'])>=1, j)
+    st,j,_=boss.req('/api/hq/health'); ok('health works for More Life too', st==200 and not any(c['group']=='Site' for c in j['checks']), [c['key'] for c in j['checks']])
+    st,t,_=anon.req('/',raw=True); ok('More Life home page untouched', 'talent booking' in t.lower() or 'more life' in t.lower())
 
     # --- modules
     st,j,_=v.req('/api/hq/bookings'); ok('module off: API refused', st==403 and 'Booking' in j['error'], j)

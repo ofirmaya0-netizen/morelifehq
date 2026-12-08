@@ -18,9 +18,11 @@ export const MODULES = {
   booking: { label: 'Booking', text: 'Sanatçı anlaşmaları, ödeme takvimi, rider ve sözleşme dosyaları.', screens: ['booking'], api: ['bookings'] },
   marketing: { label: 'Kampanya linkleri', text: 'UTM linkleri ve kaynak bazlı başvuru sayıları.', screens: ['marketing'], api: ['utm', 'marketing'] },
   venues: { label: 'Mekân portalı', text: 'Dış mekânlara verilen misafir listesi linki (organizatörler için).', screens: ['mekanlar'], api: [] },
+  site: { label: 'Mekân sitesi', text: 'Kendi adresinizde tek sayfalık site: tanıtım, etkinlikler, menü, galeri, adres ve rezervasyon.', screens: ['site'], api: ['venue-site'] },
+  health: { label: 'Sağlık', text: 'Site, etkinlikler, misafirler ve WhatsApp için durum göstergesi ve öneriler.', screens: ['saglik'], api: ['health'] },
   website: { label: 'Web sitesi & SEO', text: 'Ana sayfa içeriği ve SEO ayarları (yalnızca kendi sitesi HQ’ya bağlı olanlar).', screens: ['website', 'seo'], api: ['site', 'seo'] }
 };
-export const DEFAULT_MODULES = { rsvp: true, crm: true, whatsapp: true, tickets: true, tables: true, tasks: true, booking: false, marketing: false, venues: false, website: false };
+export const DEFAULT_MODULES = { rsvp: true, crm: true, whatsapp: true, tickets: true, tables: true, tasks: true, site: true, health: true, booking: false, marketing: false, venues: false, website: false };
 export function moduleOn(key) { const r = tenantRec(); return !r || !!(r.modules && r.modules[key]) || !!(MODULES[key] && MODULES[key].core); }
 const SCREEN_MODULE = Object.fromEntries(Object.entries(MODULES).flatMap(([k, m]) => m.screens.map((s) => [s, k])));
 const API_MODULE = Object.fromEntries(Object.entries(MODULES).flatMap(([k, m]) => m.api.map((a) => [a, k])));

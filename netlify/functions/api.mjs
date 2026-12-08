@@ -4,6 +4,7 @@ import { store, all, setDeployContext, storeName, flushDirty, storeFor, inTenant
 import { resolveTenant, tenantById, loadSecrets, tpl, withHead, brand, brandLogo, screenOn, apiOff, cookieMode, workspaceCookie, cleanHost, tenantHost, conf } from './lib/tenant.mjs';
 import { platformRoute, onboardRoute, workspaceRoute, tenantOfOnboardKey, observedTenant, observerUser, suspendedPage, venueHome, saveTenant, termsPage } from './lib/platform.mjs';
 import { billingState, billingRoute, billingCallback, openWhenLocked } from './lib/billing.mjs';
+import { siteRoute, healthRoute, venueSite } from './lib/site.mjs';
 import { guestStats, loyal, doorNote, forecast, reportRoute, suggestReply, aiReady } from './lib/insights.mjs';
 import { missingConfig, initSecret, checkLogin, verifyPassword, sessionCookie, clearCookie, sameOrigin, token, id, hash } from './lib/auth.mjs';
 import { currentUser, ownerUser, findMember, allowed, screens, ROLES, logAudit, describe, auditRoute, teamRoute, setupRoute, meRoute } from './lib/team.mjs';
@@ -61,7 +62,7 @@ async function publicPage(req, url, parts) {
     const home = await s.get('pages/home'), evs = (await all('events/')).filter(isListed).map(live);
     return new Response(sitemap(!(home && home.live && home.live.seo && home.live.seo.index === 'noindex'), evs, set), { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=300' } });
   }
-  if (url.pathname === '/' && tenantRec()) return page(venueHome((await all('events/')).filter(isListed).map(live).filter((e) => (e.date || '') >= istToday()).sort((a, b) => (a.date < b.date ? -1 : 1)).slice(0, 30)), 200, cache);
+  if (url.pathname === '/' && tenantRec()) return page(await venueSite(s, req, (await all('events/')).filter(isListed).map(live).filter((e) => (e.date || '') >= istToday()).sort((a, b) => (a.date < b.date ? -1 : 1)).slice(0, 12), preview), 200, cache);
   if (url.pathname === '/') {
     const rec = await s.get('pages/home'), c = (preview ? rec && rec.draft : rec && rec.live) || {};
     let featured = null;
@@ -389,9 +390,11 @@ async function adminApi(req, ctx, parts, url) {
 
 async function adminRoutes(req, ctx, parts, url, s, me) {
   const m = req.method;
-  if (parts[0] === 'session') return json({ email: me.email, name: me.name, role: me.role, roleLabel: ROLES[me.role].label, screens: screens(me.role).filter(screenOn), readOnly: me.role === 'viewer' || me.role === 'observer', store: storeName(), preview: !isLive(),
+  if (parts[0] === 'session') return json({ email: me.email, name: me.name, role: me.role, roleLabel: ROLES[me.role].label, screens: screens(me.role).filter(screenOn).filter((x) => x !== 'site' || tenantRec()), readOnly: me.role === 'viewer' || me.role === 'observer', store: storeName(), preview: !isLive(),
     workspace: tenantRec() ? { name: tenantRec().name, slug: tenantRec().slug, logo: brand().logo } : null, observing: scope().observer ? tenantRec().name : '', ownerId: tenantRec() ? tenantRec().owner.uid : 'owner', billing: tenantRec() && !scope().observer ? billingState(tenantRec()) : null, ai: aiReady() });
   if (parts[0] === 'billing') return billingRoute(req, parts, url, me, saveTenant);
+  if (parts[0] === 'venue-site') return siteRoute(req, s, me);
+  if (parts[0] === 'health' && m === 'GET') return healthRoute(s);
   if (parts[0] === 'workspace') return workspaceRoute(req, parts, s, me);
   if (parts[0] === 'me') return meRoute(req, parts, s, me);
   if (parts[0] === 'team') return teamRoute(req, parts, s);

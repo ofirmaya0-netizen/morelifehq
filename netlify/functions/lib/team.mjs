@@ -55,9 +55,9 @@ export function allowed(u, m, parts) {
 }
 // The screens each role gets in the menu (the server check above is what actually protects the data).
 export function screens(role) {
-  if (role === 'owner' || role === 'observer') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'talepler', 'gorevler', 'mekanlar', 'website', 'seo', 'marketing', 'ekip', 'yedekler', 'ayarlar'];
-  if (role === 'manager') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'talepler', 'gorevler', 'mekanlar', 'website', 'seo', 'marketing', 'ekip', 'ayarlar'];
-  if (role === 'viewer') return ['ozet', 'etkinlikler', 'satislar', 'rsvp', 'crm', 'mesajlar', 'talepler', 'gorevler', 'mekanlar', 'website', 'seo', 'marketing', 'ayarlar'];
+  if (role === 'owner' || role === 'observer') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'talepler', 'gorevler', 'mekanlar', 'site', 'saglik', 'website', 'seo', 'marketing', 'ekip', 'yedekler', 'ayarlar'];
+  if (role === 'manager') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'talepler', 'gorevler', 'mekanlar', 'site', 'saglik', 'website', 'seo', 'marketing', 'ekip', 'ayarlar'];
+  if (role === 'viewer') return ['ozet', 'etkinlikler', 'satislar', 'rsvp', 'crm', 'mesajlar', 'talepler', 'gorevler', 'mekanlar', 'site', 'saglik', 'website', 'seo', 'marketing', 'ayarlar'];
   if (role === 'rsvp') return ['ozet', 'rsvp', 'kapi'];
   return ['ozet', 'kapi'];
 }
@@ -176,6 +176,7 @@ export async function describe(s, parts, m, b, j) {
   }
   if (a === 'pnl') return [j.removed ? 'Kâr/zarar satırını sildi' : j.line ? 'Kâr/zarar satırı kaydetti' : 'Kâr/zarar ayarını düzenledi', j.eventTitle || await title(p1), j.line ? j.line.label + ' · ' + j.line.amount + ' ' + j.line.currency : j.removed ? j.removed.label : ''];
   if (a === 'images' || a === 'me') return null;
+  if (a === 'venue-site') return [b.published === true ? 'Mekân sitesini yayınladı' : b.published === false ? 'Mekân sitesini yayından kaldırdı' : 'Mekân sitesini düzenledi', ''];
   if (a === 'billing') return p1 === 'cancel' ? ['Aboneliği iptal etti', ''] : p1 === 'subscribe' ? [j.done ? 'Aboneliği başlattı' : 'Abonelik ödemesini başlattı', ''] : null;
   if (a === 'workspace') return p1 === 'integrations' ? (p2 === 'test' ? null : ['Bağlantı ayarlarını değiştirdi', '', [b.whatsapp ? 'WhatsApp' : '', b.iyzico ? 'iyzico' : '', b.email ? 'e-posta' : ''].filter(Boolean).join(', ')]) : p1 === 'onboarding' ? (b.step === 'finish' ? ['Kurulumu tamamladı', ''] : null) : ['Mekân bilgilerini düzenledi', ''];
   return [m + ' ' + parts.join('/'), ''];
