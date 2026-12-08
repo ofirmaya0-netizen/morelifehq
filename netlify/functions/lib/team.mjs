@@ -3,21 +3,26 @@
 // store; they choose their own password through a one-time link, so nobody else ever sees or types it.
 import { session, sessionCookie, hashPassword, token, id, hash } from './auth.mjs';
 import { json, fail, now, str, emailOk, normEmail, body } from './util.mjs';
+import { scope, tenantRec } from './store.mjs';
 
 export const ROLES = {
   owner: { label: 'Sahip', text: 'Her şey: ekip, yedekler ve tüm kayıtlar.' },
   manager: { label: 'Yönetici', text: 'Ekip ve yedekler dışında her şey; booking ve ödemeler dahil.' },
   rsvp: { label: 'RSVP onayı', text: 'Başvuruları görür, onaylar ya da reddeder, giriş kartı gönderir ve check-in yapar.' },
   door: { label: 'Kapı', text: 'Yalnızca check-in: onaylı misafirlerin adını ve kişi sayısını görür.' },
+  observer: { label: 'Platform · salt okunur', text: 'Platform sahibinin bakışı: her şeyi görür, hiçbir şeyi değiştiremez.' },
   viewer: { label: 'Sadece görüntüleme', text: 'Etkinlik, başvuru, CRM ve raporları görür; hiçbir şeyi değiştiremez. Booking ve ödemeleri görmez.' }
 };
 const MEMBER_ROLES = ['manager', 'rsvp', 'door', 'viewer'];
 const SETUP_HOURS = 72, MIN_PASSWORD = 10;
 
-export const ownerUser = () => ({ id: 'owner', email: process.env.HQ_ADMIN_EMAIL.trim().toLowerCase(), name: str(process.env.HQ_ADMIN_NAME, 80) || 'Sahip', role: 'owner' });
+// More Life's owner comes from the environment. A venue's owner is the member of its workspace with the role `owner`.
+export const platformOwner = () => ({ id: 'owner', email: process.env.HQ_ADMIN_EMAIL.trim().toLowerCase(), name: str(process.env.HQ_ADMIN_NAME, 80) || 'Sahip', role: 'owner' });
+export const ownerUser = () => { const r = tenantRec(), o = r && r.owner; return r ? { id: (o && o.uid) || '', email: (o && o.email) || '', name: (o && o.name) || 'Sahip', role: 'owner' } : platformOwner(); };
 
 // The signed-in person, or null. A member who was removed, switched off or had their link renewed is signed out at once.
 export async function currentUser(req, s) {
+  if (scope().observer) return scope().observer; // the platform owner looking in: checked before the workspace was entered
   const p = session(req);
   if (!p) return null;
   if (p.uid === 'owner') return ownerUser();
@@ -36,6 +41,7 @@ const HIDDEN_FROM_VIEWER = ['bookings', 'audit', 'pnl'];
 export function allowed(u, m, parts) {
   const a = parts[0], r = u.role;
   if (a === 'session' || a === 'me') return true;
+  if (r === 'observer') return m === 'GET' && !parts.some((p) => /invite-links\.csv$/.test(p));
   if (r === 'owner') return true;
   if (a === 'team' || a === 'backups' || a === 'keys') return false;
   if (r === 'manager') return true;
@@ -49,7 +55,7 @@ export function allowed(u, m, parts) {
 }
 // The screens each role gets in the menu (the server check above is what actually protects the data).
 export function screens(role) {
-  if (role === 'owner') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'talepler', 'gorevler', 'mekanlar', 'website', 'seo', 'marketing', 'ekip', 'yedekler', 'ayarlar'];
+  if (role === 'owner' || role === 'observer') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'talepler', 'gorevler', 'mekanlar', 'website', 'seo', 'marketing', 'ekip', 'yedekler', 'ayarlar'];
   if (role === 'manager') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'talepler', 'gorevler', 'mekanlar', 'website', 'seo', 'marketing', 'ekip', 'ayarlar'];
   if (role === 'viewer') return ['ozet', 'etkinlikler', 'satislar', 'rsvp', 'crm', 'mesajlar', 'talepler', 'gorevler', 'mekanlar', 'website', 'seo', 'marketing', 'ayarlar'];
   if (role === 'rsvp') return ['ozet', 'rsvp', 'kapi'];
@@ -194,7 +200,7 @@ async function newLink(s, u) { // one link at a time: the previous one stops wor
 export async function teamRoute(req, parts, s) {
   const m = req.method;
   if (!parts[1] && m === 'GET') {
-    const us = []; for (const k of await s.list('users/')) { const u = await s.get(k); if (u) us.push(view(u)); }
+    const us = []; for (const k of await s.list('users/')) { const u = await s.get(k); if (u && u.role !== 'owner') us.push(view(u)); }
     return json({ owner: { ...ownerUser(), roleLabel: ROLES.owner.label }, members: us.sort((a, b) => a.name.localeCompare(b.name, 'tr')), roles: MEMBER_ROLES.map((k) => ({ key: k, ...ROLES[k] })), linkHours: SETUP_HOURS });
   }
   if (!parts[1] && m === 'POST') {
@@ -206,7 +212,7 @@ export async function teamRoute(req, parts, s) {
     const link = await newLink(s, u); await s.set('users/' + u.id, u);
     return json({ member: view(u), setupUrl: link }, 201);
   }
-  const u = await s.get('users/' + parts[1]); if (!u) return fail(404, 'Ekip üyesi bulunamadı.');
+  const u = await s.get('users/' + parts[1]); if (!u || u.role === 'owner') return fail(404, 'Ekip üyesi bulunamadı.'); // the owner's account is not managed from the team screen
   if (parts[2] === 'link' && m === 'POST') { // also the way to reset a forgotten password: every open session of theirs ends
     u.sv = (u.sv || 0) + 1; u.pass = null; u.updatedAt = now();
     const link = await newLink(s, u); await s.set('users/' + u.id, u);
@@ -249,6 +255,7 @@ export async function setupRoute(req, url, s) {
 export async function meRoute(req, parts, s, me) {
   if (parts[1] !== 'password' || req.method !== 'POST') return fail(404, 'Bulunamadı.');
   if (me.id === 'owner') return fail(400, 'Sahip şifresi Netlify’daki HQ_ADMIN_PASSWORD değişkeninden değiştirilir.');
+  if (me.role === 'observer') return fail(403, 'Salt okunur.');
   const { verifyPassword } = await import('./auth.mjs');
   const b = await body(req), u = await s.get('users/' + me.id), pw = String(b.next || '');
   if (!u || !verifyPassword(b.current, u.pass)) return fail(400, 'Mevcut şifre hatalı.');

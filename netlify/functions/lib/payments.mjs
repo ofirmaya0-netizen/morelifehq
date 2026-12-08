@@ -5,15 +5,16 @@
 //   check(order) → same as confirm, for a basket whose buyer never came back (optional)
 // Card details never reach HQ: the buyer types them on the provider's own page.
 import crypto from 'node:crypto';
-import { storeName } from './store.mjs';
+import { isLive } from './store.mjs';
+import { conf } from './tenant.mjs';
 
-const IYZI = () => ({ key: process.env.IYZICO_API_KEY || '', secret: process.env.IYZICO_SECRET_KEY || '', base: (process.env.IYZICO_BASE_URL || 'https://sandbox-api.iyzipay.com').replace(/\/$/, '') });
+const IYZI = () => ({ key: conf('IYZICO_API_KEY') || '', secret: conf('IYZICO_SECRET_KEY') || '', base: (conf('IYZICO_BASE_URL') || 'https://sandbox-api.iyzipay.com').replace(/\/$/, '') });
 // The test provider moves no money. It exists so the whole flow can be tried on a preview; it is refused on the live store.
-export const testAllowed = () => storeName() !== 'morelife-hq' || !!process.env.HQ_LOCAL_STORE || process.env.HQ_PAYMENTS_TEST === '1'; // preview data, a local file store, or an explicit switch
+export const testAllowed = () => !isLive() || !!process.env.HQ_LOCAL_STORE || process.env.HQ_PAYMENTS_TEST === '1'; // preview data, a local file store, or an explicit switch
 export function providerStatus() {
   const i = IYZI();
   return { test: { ready: testAllowed(), note: testAllowed() ? 'Deneme sağlayıcısı: para hareketi olmaz. Yalnızca önizleme verisinde çalışır.' : 'Canlı sitede kapalı.' },
-    iyzico: { ready: !!(i.key && i.secret), sandbox: /sandbox/.test(i.base), missing: ['IYZICO_API_KEY', 'IYZICO_SECRET_KEY'].filter((k) => !process.env[k]) } };
+    iyzico: { ready: !!(i.key && i.secret), sandbox: /sandbox/.test(i.base), missing: ['IYZICO_API_KEY', 'IYZICO_SECRET_KEY'].filter((k) => !conf(k)) } };
 }
 
 async function iyziCall(path, payload) {

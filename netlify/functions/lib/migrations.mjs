@@ -26,10 +26,10 @@ export const MIGRATIONS = [
 ];
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].v;
 
-let done = '';
-export const resetMigrate = () => { done = ''; }; // after a restore the stored version may be older again
+const done = new Set(); // one entry per store: every workspace is migrated on its own
+export const resetMigrate = () => { done.clear(); }; // after a restore the stored version may be older again
 export async function migrate(s, storeName) {
-  if (done === storeName) return;
+  if (done.has(storeName)) return;
   const meta = (await s.get('meta/schema')) || { version: 0, applied: [] };
   for (const m of MIGRATIONS) {
     if (m.v <= meta.version) continue;
@@ -37,5 +37,5 @@ export async function migrate(s, storeName) {
     meta.version = m.v; meta.applied.push({ v: m.v, name: m.name, at: now() });
     await s.set('meta/schema', meta);
   }
-  done = storeName;
+  done.add(storeName);
 }

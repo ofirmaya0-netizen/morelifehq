@@ -1,5 +1,7 @@
 // Ticket sales: ticket types, stock, codes, checkout, orders, tickets, refunds, transfers and sales figures.
 // Storage has no transactions, so every unit of stock is one record created atomically: two buyers can never hold the same unit.
+import { conf, brand } from './tenant.mjs';
+import { esc } from './util.mjs';
 import { inviteOk } from './venue.mjs';
 import crypto from 'node:crypto';
 import { all, pool } from './store.mjs';
@@ -308,7 +310,7 @@ async function settle(s, e, o, res, origin) { // payment result → tickets, or 
   }
   await issue(s, e, o, origin); return o;
 }
-const payPage = (o, e) => '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Test payment — More Life</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&display=swap"><link rel="stylesheet" href="/css/site.css"><link rel="stylesheet" href="/css/guest.css"></head><body><div class="g-wrap"><a class="g-logo" href="/"><img src="/img/logo.svg" alt="">more life</a><main class="g-card"><span class="g-pill hot">Test payment · no money moves</span><h1 class="g-title">' + o.total.toFixed(2) + ' <span class="serif accent">' + o.currency + '</span></h1><p style="color:var(--mute)">' + String(e.title).replace(/[&<>"]/g, '') + ' · order ' + o.no + '. This page stands in for the card page of the payment provider on preview data.</p><form method="post" action="/api/public/pay/test?o=' + o.token + '" style="display:flex;flex-direction:column;gap:10px"><button class="btn" name="result" value="ok" id="pay-ok" type="submit">Approve payment</button><button class="btn quiet" name="result" value="fail" id="pay-fail" type="submit">Decline</button></form></main></div></body></html>';
+const payPage = (o, e) => '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Test payment — ' + brand().name + '</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&display=swap"><link rel="stylesheet" href="/css/site.css"><link rel="stylesheet" href="/css/guest.css"></head><body><div class="g-wrap"><a class="g-logo" href="/"><img src="' + brand().logo + '" alt="">' + esc(brand().lower) + '</a><main class="g-card"><span class="g-pill hot">Test payment · no money moves</span><h1 class="g-title">' + o.total.toFixed(2) + ' <span class="serif accent">' + o.currency + '</span></h1><p style="color:var(--mute)">' + String(e.title).replace(/[&<>"]/g, '') + ' · order ' + o.no + '. This page stands in for the card page of the payment provider on preview data.</p><form method="post" action="/api/public/pay/test?o=' + o.token + '" style="display:flex;flex-direction:column;gap:10px"><button class="btn" name="result" value="ok" id="pay-ok" type="submit">Approve payment</button><button class="btn quiet" name="result" value="fail" id="pay-fail" type="submit">Decline</button></form></main></div></body></html>';
 
 export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limited, ip }
   const m = req.method;
@@ -440,7 +442,7 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
         payUrl: o.status === 'pending' && o.provider === 'test' ? '/pay/test?o=' + o.token : '' },
       lang: o.lang || 'en', tickets: ts.map((t) => ({ id: t.id, type: t.typeName, name: t.name, status: t.status, checkedIn: !!t.checkedInAt, url: t.status === 'valid' ? '/pass?t=' + t.token : '', resold: !!t.resoldTo, listed: !!t.listed,
         canResell: shop.resale === true && !started && !t.table && t.status === 'valid' && !t.checkedInAt && ((types.find((x) => x.id === t.typeId) || {}).admits || 1) === 1, back: t.net != null ? t.net : t.paid || 0 })), transfers: shop.transfers !== false,
-      ga: /^G-[A-Z0-9]{4,}$/.test(process.env.GA4_MEASUREMENT_ID || '') ? process.env.GA4_MEASUREMENT_ID : '',
+      ga: /^G-[A-Z0-9]{4,}$/.test(conf('GA4_MEASUREMENT_ID') || '') ? conf('GA4_MEASUREMENT_ID') : '',
       friends: o.refCode && isListed(e) && ['paid', 'partial'].includes(o.status) && !started ? { url: '/events/' + le.slug + '?ref=' + o.refCode, bought: (await ordersOf(e.id)).filter((x) => x.referredBy === o.id && ['paid', 'partial'].includes(x.status) && x.buyer.email !== o.buyer.email).reduce((n, x) => n + x.items.reduce((m, i) => m + i.qty * i.admits, 0), 0) } : null,
       event: { title: le.title, date: le.date, time: le.time, venue: le.venue, city: le.city, image: le.imageId ? '/api/public/image/' + le.imageId : '', url: isListed(e) ? '/events/' + le.slug : '' }, support: set.supportEmail });
   }
@@ -575,7 +577,7 @@ export async function ticketsAdmin(req, parts, url, s, me, ip) {
     const h = hooks.find((x) => x.id === parts[2]); if (!h) return fail(404, 'Webhook bulunamadı.');
     if (m === 'PUT') { const b = await body(req); if ('active' in b) h.active = !!b.active; await s.set('settings/webhooks', { hooks }); return json({ hook: view(h) }); }
     if (m === 'DELETE') { await s.set('settings/webhooks', { hooks: hooks.filter((x) => x.id !== h.id) }); return json({ ok: true, hook: view(h) }); }
-    if (parts[3] === 'test' && m === 'POST') { await emit(s, h.events[0], { test: true, note: 'More Life HQ deneme çağrısı' }); return json({ hook: view((await hooksOf(s)).find((x) => x.id === h.id)) }); }
+    if (parts[3] === 'test' && m === 'POST') { await emit(s, h.events[0], { test: true, note: brand().name + ' HQ deneme çağrısı' }); return json({ hook: view((await hooksOf(s)).find((x) => x.id === h.id)) }); }
   }
   if (parts[1] === 'sales' && m === 'GET') { // every event that sells tickets, newest first
     const out = [];
@@ -679,7 +681,7 @@ export async function ticketsAdmin(req, parts, url, s, me, ip) {
       '<h2>Bilet türüne göre</h2><table><thead><tr><th>Tür</th><th class="r">Fiyat</th><th class="r">İnternet</th><th class="r">Kapı</th><th class="r">Davetiye</th><th class="r">İade / iptal</th><th class="r">Giriş yapan</th></tr></thead><tbody>' + rows.map((r) => '<tr><td>' + h(r.name) + '</td><td class="r">' + mny(r.price) + '</td><td class="r">' + r.online + '</td><td class="r">' + r.door + '</td><td class="r">' + r.comp + '</td><td class="r">' + r.refunded + '</td><td class="r">' + r.in + '</td></tr>').join('') + '<tr class="b"><td>Toplam</td><td></td><td class="r">' + sumOf('online') + '</td><td class="r">' + sumOf('door') + '</td><td class="r">' + sumOf('comp') + '</td><td class="r">' + sumOf('refunded') + '</td><td class="r">' + sumOf('in') + '</td></tr></tbody></table>' +
       '<h2>Para</h2><table><tbody>' + line('Brüt tahsilat (hizmet bedeli dahil)', mny(tot.gross)) + line('İçindeki hizmet bedeli', mny(tot.fees)) + line('Uygulanan indirimler (bilgi)', mny(tot.discounts)) + line('İadeler', (tot.refunds ? '−' : '') + mny(tot.refunds)) + line('Net tahsilat', mny(tot.net), 1) + '</tbody></table>' +
       '<table style="margin-top:14px"><tbody>' + line('Net tahsilatın kapıda satılan kısmı', mny(tot.door)) + line('Depozitolu siparişlerde kapıda tahsil edilen', mny(tot.collected)) + line('Depozitolu siparişlerde henüz tahsil edilmeyen', mny(tot.dueOpen)) + line('Toplam tahsilat (internet + kapıda alınan kalanlar)', mny(r2(tot.net + tot.collected)), 1) + '</tbody></table>' +
-      '<p style="margin-top:14px;font-size:12px">Ödeme sağlayıcısının kendi komisyonu bu raporda yoktur; sağlayıcı ekstresinden alınır. Sipariş: ' + tot.orders + ' · Geçerli bilet: ' + tot.tickets + ' · Giriş yapan: ' + tot.checkedIn + '</p><div class="sign"><div>More Life</div><div>Mekân / ajans</div></div></body></html>', { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'x-frame-options': 'DENY' } });
+      '<p style="margin-top:14px;font-size:12px">Ödeme sağlayıcısının kendi komisyonu bu raporda yoktur; sağlayıcı ekstresinden alınır. Sipariş: ' + tot.orders + ' · Geçerli bilet: ' + tot.tickets + ' · Giriş yapan: ' + tot.checkedIn + '</p><div class="sign"><div>' + esc(brand().name) + '</div><div>Mekân / ajans</div></div></body></html>', { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'x-frame-options': 'DENY' } });
   }
   // A notice to the people who hold tickets (door time moved, rain plan…). Sent in windows the browser drives; one mail per address.
   if (sub === 'message' && m === 'POST') {

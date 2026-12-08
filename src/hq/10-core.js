@@ -136,12 +136,21 @@ var HQ = (function () {
     var d = drawer({ title: 'Şifremi değiştir', body: '<form class="form" id="pwf">' + field({ name: 'current', label: 'Mevcut şifre', type: 'password', required: 1, full: 1, attrs: ' autocomplete="current-password"' }) + field({ name: 'next', label: 'Yeni şifre', type: 'password', required: 1, full: 1, hint: 'En az 10 karakter. Diğer cihazlardaki oturumların kapanır.', attrs: ' autocomplete="new-password" minlength="10"' }) + '<p class="msg bad f full" role="alert"></p></form>', foot: '<button class="btn pri" type="submit" form="pwf">Şifreyi değiştir</button>' });
     d.querySelector('#pwf').onsubmit = async function (x) { x.preventDefault(); var b = d.querySelector('button[type=submit]'), msg = d.querySelector('.msg'); msg.textContent = ''; busy(b, 1); try { await api('me/password', 'POST', vals(this)); closeLayer(); toast('Şifre değişti', 'ok'); } catch (err) { msg.textContent = err.message; busy(b, 0); } };
   }
+  // The platform owner looking into a venue's workspace: a bar that says so, and the way back.
+  function watching(name) {
+    var b = document.createElement('div'); b.className = 'watch';
+    b.innerHTML = ico('eye') + '<span><b>' + esc(name) + '</b> paneline bakıyorsun · salt okunur, hiçbir şey değişmez</span><button class="btn sm" type="button">Platforma dön</button>';
+    b.querySelector('button').onclick = async function () { try { await fetch('/api/platform/observe', { method: 'DELETE', headers: { 'x-hq': '1' } }); } catch (e) {} location.href = '/platform'; };
+    document.body.appendChild(b); document.body.classList.add('watching');
+  }
   function boot() {
     document.querySelectorAll('[data-ico]').forEach(function (el) { el.outerHTML = ico(el.getAttribute('data-ico')); });
     api('session').then(function (s) {
       me = s; HQ.me = s;
-      document.getElementById('who').textContent = (s.role === 'owner' ? s.email : s.name + ' · ' + s.roleLabel) + (s.store === 'morelife-hq' ? '' : ' · preview verisi');
-      var pw = document.getElementById('ownpw'); if (pw && s.role !== 'owner') { pw.hidden = false; pw.onclick = ownPassword; }
+      document.getElementById('who').textContent = (s.role === 'owner' ? s.email : s.name + ' · ' + s.roleLabel) + (s.preview ? ' · preview verisi' : '');
+      if (s.observing) watching(s.observing);
+      var pl = document.getElementById('plat'); if (pl && !s.workspace && s.role === 'owner') pl.hidden = false;
+      var pw = document.getElementById('ownpw'); if (pw && s.role !== 'owner' && s.role !== 'observer') { pw.hidden = false; pw.onclick = ownPassword; }
       render();
     }).catch(function (err) { main.innerHTML = empty('warn', 'HQ açılamadı', err.message, '<button class="btn" type="button" onclick="location.reload()">Tekrar dene</button>'); });
   }

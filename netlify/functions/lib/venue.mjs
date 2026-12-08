@@ -1,3 +1,4 @@
+import { brand } from './tenant.mjs';
 // Venue portal: one private link per venue. Whoever holds it sees, for every published event at that venue that has not
 // passed, who is coming and who has a table: names, party size, table and whether they are in. No e-mail, phone, notes,
 // prices paid or anything from another venue. Unless HQ switches it off, the venue's door staff can also open the QR
@@ -134,12 +135,12 @@ export async function venuePublic(req, s, url, limitedNow) {
     const e0 = (await eventsAt(l.key)).find((x) => x.id === str(b.e, 40));
     if (!e0) return fail(404, 'This event is not available.');
     if (b.a === 'invite') { // the venue's own invitation link for this event
-      if (l.invite === false) return fail(403, 'Invitations are switched off for this venue. Please ask More Life.');
+      if (l.invite === false) return fail(403, 'Invitations are switched off for this venue. Please ask ' + brand().name + '.');
       if ((e0.invite || {}).enabled === false) return fail(409, 'Invitations for this event are closed.');
       if (!(e0.venueInvite && e0.venueInvite.token)) { e0.venueInvite = { token: token(24), venue: l.venue, createdAt: now() }; e0.updatedAt = now(); await s.set('invites/' + e0.venueInvite.token, { eventId: e0.id, venue: true }); await s.set('events/' + e0.id, e0); }
       return json({ url: '/invite?t=' + e0.venueInvite.token });
     }
-    if (l.scan === false) return fail(403, 'Scanning is switched off for this venue. Please ask More Life.');
+    if (l.scan === false) return fail(403, 'Scanning is switched off for this venue. Please ask ' + brand().name + '.');
     if (!(e0.door && e0.door.token)) { e0.door = { token: token(24), createdAt: now(), by: 'Mekân portalı' }; e0.updatedAt = now(); await s.set('doors/' + e0.door.token, { eventId: e0.id }); await s.set('events/' + e0.id, e0); }
     return json({ url: '/door?k=' + e0.door.token });
   }

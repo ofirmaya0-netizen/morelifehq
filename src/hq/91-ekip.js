@@ -86,7 +86,7 @@
 
   async function log(main) {
     var st = { uid: H.q().get('kisi') || '', rows: [], next: null }, people = [];
-    if (H.me.role === 'owner') { try { var t = await H.api('team'); people = [['owner', 'Sahip']].concat(t.members.map(function (m) { return [m.id, m.name]; })); var ks = await H.api('keys'); people = people.concat(ks.keys.map(function (k) { return ['key:' + k.id, k.name + ' (anahtar)']; })); } catch (x) {} }
+    if (H.me.role === 'owner') { try { var t = await H.api('team'); people = [[H.me.ownerId || 'owner', 'Sahip']].concat(t.members.map(function (m) { return [m.id, m.name]; })); var ks = await H.api('keys'); people = people.concat(ks.keys.map(function (k) { return ['key:' + k.id, k.name + ' (anahtar)']; })); } catch (x) {} }
     async function load(more) { var r = await H.api('audit?' + (st.uid ? 'uid=' + encodeURIComponent(st.uid) + '&' : '') + (more && st.next ? 'before=' + encodeURIComponent(st.next) : '')); st.rows = more ? st.rows.concat(r.entries) : r.entries; st.next = r.next; draw(); }
     function draw() {
       var day = '';

@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>More Life HQ — Kurulum</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600;700&display=swap">
+<style>
+:root{--bg:#0C0A09;--card:#171311;--ink:#F3EEE6;--mute:#B9B0A6;--dim:#857C74;--line:rgba(243,238,230,.12);--line2:rgba(243,238,230,.24);--acc:#E0705F;--ok:#7FD1A0;--bad:#F09A8C}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Inter Tight',system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+.serif{font-family:'Instrument Serif',Georgia,serif;font-style:italic;font-weight:400;color:var(--acc);transition:color .4s}
+.app{min-height:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+/* left: the step */
+.pane{display:flex;flex-direction:column;min-height:100vh;padding:28px clamp(22px,5vw,64px) 28px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;letter-spacing:-.02em;font-size:17px}
+.brand img{width:30px;height:30px;border-radius:8px;object-fit:contain}
+.brand i{font-family:'Instrument Serif',Georgia,serif;font-weight:400;color:var(--acc)}
+.dots{display:flex;gap:6px;align-items:center}
+.dots span{width:22px;height:4px;border-radius:4px;background:rgba(243,238,230,.14);transition:background .35s,width .35s}
+.dots span.on{background:var(--acc);width:34px}.dots span.done{background:rgba(243,238,230,.5)}
+.body{flex:1;display:flex;flex-direction:column;justify-content:center;max-width:520px;width:100%;margin:0 auto;padding:36px 0}
+.step{animation:rise .5s cubic-bezier(.2,.8,.2,1) both}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.eye{margin:0 0 14px;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+h1{margin:0 0 14px;font-size:clamp(34px,4.6vw,54px);line-height:1.02;font-weight:500;letter-spacing:-.04em}
+.lead{margin:0 0 28px;color:var(--mute);font-size:17px;max-width:46ch}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.f{display:flex;flex-direction:column;gap:6px}.f.full{grid-column:1/-1}
+label{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+input[type=text],input[type=email],input[type=password],input[type=date],input[type=time],input[type=number],select{height:50px;padding:0 14px;border-radius:12px;border:1px solid var(--line2);background:rgba(243,238,230,.03);width:100%;font-weight:500;color-scheme:dark}
+input:focus,select:focus{outline:2px solid var(--acc);outline-offset:2px}
+input[readonly]{color:var(--mute)}
+.hint{font-size:13px;color:var(--dim)}
+.acts{display:flex;align-items:center;gap:14px;margin-top:28px;flex-wrap:wrap}
+.btn{height:52px;padding:0 26px;border-radius:14px;border:1px solid var(--line2);background:transparent;cursor:pointer;font-weight:600;display:inline-flex;align-items:center;gap:8px;text-decoration:none}
+.btn.pri{background:var(--ink);color:#0E0B0A;border-color:var(--ink)}
+.btn.sm{height:38px;padding:0 14px;border-radius:10px;font-size:14px;font-weight:500}
+.btn[disabled]{opacity:.55;cursor:default}
+.link{background:none;border:0;color:var(--mute);cursor:pointer;padding:8px 4px;text-decoration:underline;text-underline-offset:3px}
+.msg{min-height:22px;margin:14px 0 0;font-size:14px;color:var(--bad)}.msg.ok{color:var(--ok)}
+.feat{display:grid;gap:10px;margin:0 0 6px;padding:0;list-style:none}
+.feat li{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:rgba(243,238,230,.02)}
+.feat b{display:block;font-weight:600}.feat span{color:var(--mute);font-size:14px}
+.tick{flex:none;width:22px;height:22px;border-radius:50%;background:var(--acc);display:grid;place-items:center;margin-top:1px;transition:background .4s}
+.tick svg,.conn .state svg{width:13px;height:13px;fill:none;stroke:#0E0B0A;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.sw{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.sw button{width:34px;height:34px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0;outline-offset:3px}
+.sw button[aria-pressed=true]{border-color:var(--ink)}
+.sw input{width:42px;height:34px;padding:0;border:0;background:none;cursor:pointer}
+.logo{display:flex;align-items:center;gap:14px}
+.logo img{width:58px;height:58px;border-radius:14px;object-fit:contain;background:rgba(243,238,230,.05);border:1px solid var(--line)}
+.conn{border:1px solid var(--line);border-radius:16px;margin-bottom:10px;background:rgba(243,238,230,.02);overflow:hidden}
+.conn>button{width:100%;display:flex;align-items:center;gap:14px;padding:16px 18px;background:none;border:0;cursor:pointer;text-align:left}
+.conn .state{flex:none;width:24px;height:24px;border-radius:50%;border:1.5px solid var(--line2);display:grid;place-items:center}
+.conn.ok .state{background:var(--ok);border-color:var(--ok)}
+.conn .t{flex:1}.conn .t b{display:block;font-weight:600}.conn .t span{color:var(--mute);font-size:14px}
+.conn .chev{color:var(--dim);transition:transform .25s}.conn.open .chev{transform:rotate(90deg)}
+.conn .in{display:none;padding:2px 18px 18px}.conn.open .in{display:block}
+.how{margin:0 0 14px;padding:0 0 0 18px;color:var(--mute);font-size:14px}.how li{margin-bottom:4px}
+.check{display:flex;gap:10px;align-items:flex-start;font-size:14px;letter-spacing:0;text-transform:none;color:var(--ink);cursor:pointer}
+.check input{width:18px;height:18px;margin-top:2px;accent-color:var(--acc)}
+.people{display:grid;gap:8px;margin-bottom:14px}
+.person{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;font-size:14px}
+.person b{font-weight:600}.person span{color:var(--mute)}.person .sp{flex:1}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.choice button{padding:14px 16px;border-radius:14px;border:1px solid var(--line2);background:none;text-align:left;cursor:pointer}
+.choice button[aria-pressed=true]{border-color:var(--acc);background:rgba(243,238,230,.05)}
+.choice b{display:block;font-weight:600}.choice span{color:var(--mute);font-size:13.5px}
+.sum{display:grid;gap:8px;margin:0 0 6px}
+.sum div{display:flex;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:12px;font-size:15px}
+.sum .no{color:var(--dim)}.sum .no .tick{background:none;border:1.5px solid var(--line2)}.sum .no .tick svg{display:none}
+.foot{font-size:13px;color:var(--dim)}
+/* right: what guests will see */
+.stage{position:sticky;top:0;height:100vh;overflow:hidden;display:grid;place-items:center;border-left:1px solid var(--line);background:#100D0C}
+.glow{position:absolute;inset:-20%;background:radial-gradient(ellipse 60% 50% at 50% 30%,color-mix(in srgb,var(--acc) 46%,transparent),transparent 70%);opacity:.75;transition:background .5s;pointer-events:none}
+.cap{position:absolute;top:30px;left:0;right:0;text-align:center;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+.deck{position:relative;width:min(340px,74%);aspect-ratio:340/610}
+.phone{position:absolute;inset:0;border-radius:38px;background:#0E0B0A;border:1px solid rgba(243,238,230,.18);box-shadow:0 40px 90px rgba(0,0,0,.6);padding:26px 20px;display:flex;flex-direction:column;gap:16px;transition:transform .7s cubic-bezier(.2,.8,.2,1),opacity .5s;overflow:hidden}
+.phone::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 100% 46% at 50% 0%,color-mix(in srgb,var(--acc) 38%,transparent),transparent 72%);transition:background .5s;pointer-events:none}
+.phone>*{position:relative}
+.deck[data-view=invite] .p-pass,.deck[data-view=pass] .p-invite,.deck[data-view=panel] .p-invite{transform:translate(34px,26px) rotate(5deg) scale(.94);opacity:.32;z-index:1}
+.deck[data-view=invite] .p-invite,.deck[data-view=pass] .p-pass{z-index:2}
+.deck[data-view=panel] .p-pass{transform:translate(-30px,18px) rotate(-5deg) scale(.94);opacity:.32;z-index:1}
+.deck .p-panel{transform:translateY(40px) scale(.96);opacity:0;z-index:0}
+.deck[data-view=panel] .p-panel{transform:none;opacity:1;z-index:3}
+.g-logo{display:flex;align-items:center;gap:8px;font-weight:500;letter-spacing:-.02em;font-size:15px}
+.g-logo img{width:26px;height:26px;border-radius:7px;object-fit:contain}
+.pill{display:inline-flex;align-self:flex-start;padding:5px 11px;border-radius:999px;border:1px solid var(--line2);font-size:11.5px;color:var(--mute)}
+.poster{flex:1;min-height:0;border-radius:20px;background:linear-gradient(150deg,color-mix(in srgb,var(--acc) 82%,#000) 0%,color-mix(in srgb,var(--acc) 26%,#0E0B0A) 62%,#0E0B0A 100%);display:flex;align-items:flex-end;padding:16px;transition:background .5s;position:relative;overflow:hidden}
+.poster::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,rgba(255,255,255,.07) 0 1px,transparent 1px 14px)}
+.poster b{position:relative;font-size:27px;line-height:1;font-weight:500;letter-spacing:-.04em;word-break:break-word}
+.meta{font-size:13px;color:var(--mute)}
+.cta{height:46px;border-radius:13px;background:var(--acc);color:#0E0B0A;font-weight:600;display:grid;place-items:center;font-size:14.5px;transition:background .4s}
+.qr{align-self:center;width:78%;aspect-ratio:1;border-radius:18px;background:#F3EEE6;padding:12px}
+.qr canvas{width:100%;height:100%;display:block;image-rendering:pixelated}
+.p-pass h3,.p-panel h3{margin:0;font-size:22px;font-weight:500;letter-spacing:-.03em;line-height:1.1}
+.state-ok{align-self:flex-start;padding:5px 11px;border-radius:999px;background:color-mix(in srgb,var(--ok) 22%,transparent);color:var(--ok);font-size:11.5px;font-weight:600}
+.rowm{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);border-top:1px solid var(--line);padding-top:10px}
+.rowm b{color:var(--ink);font-weight:500}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kpi{border:1px solid var(--line);border-radius:14px;padding:12px}.kpi b{display:block;font-size:24px;font-weight:500;letter-spacing:-.03em}.kpi span{font-size:12px;color:var(--mute)}
+.bar{height:6px;border-radius:6px;background:rgba(243,238,230,.1);overflow:hidden}.bar i{display:block;height:100%;width:64%;background:var(--acc);transition:background .4s}
+.li{display:flex;align-items:center;gap:10px;font-size:13px;padding:9px 0;border-top:1px solid var(--line)}
+.av{width:26px;height:26px;border-radius:50%;background:color-mix(in srgb,var(--acc) 30%,transparent);display:grid;place-items:center;font-size:11px;font-weight:600}
+.li span{color:var(--mute);margin-left:auto;font-size:12px}
+@media (max-width:900px){.app{grid-template-columns:1fr}.stage{display:none}.pane{padding:22px 20px}.body{justify-content:flex-start;padding:28px 0}.form,.choice{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){.step,.phone{animation:none;transition:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <section class="pane">
+    <div class="top"><div class="brand"><img src="/img/logo.svg" alt=""><span id="b-name">More Life</span> <i>HQ</i></div><div class="dots" id="dots" aria-hidden="true"></div></div>
+    <div class="body"><div id="step" class="step" aria-live="polite"><p class="lead">Yükleniyor…</p></div></div>
+    <p class="foot" id="foot"></p>
+  </section>
+  <aside class="stage" aria-hidden="true">
+    <div class="glow"></div>
+    <p class="cap" id="cap">Misafirin göreceği davet</p>
+    <div class="deck" id="deck" data-view="invite">
+      <div class="phone p-pass"><div class="g-logo"><img class="v-logo" src="/img/logo.svg" alt=""><span class="v-lower">more life</span></div><span class="state-ok">Confirmed</span><h3 class="v-event">Opening Night</h3><div class="qr"><canvas id="qr" width="29" height="29"></canvas></div><div class="rowm"><span>Guest</span><b>Deniz A. +1</b></div><div class="rowm"><span>Date</span><b class="v-date">Sat, 16 Jan · 23:00</b></div></div>
+      <div class="phone p-invite"><div class="g-logo"><img class="v-logo" src="/img/logo.svg" alt=""><span class="v-lower">more life</span></div><span class="pill"><span class="v-name">More Life</span>&nbsp;presents</span><div class="poster"><b class="v-event">Opening Night</b></div><div class="meta"><span class="v-date">Sat, 16 Jan · 23:00</span> · <span class="v-name">More Life</span><span class="v-city"></span></div><div class="cta">Request your place</div></div>
+      <div class="phone p-panel"><div class="g-logo"><img class="v-logo" src="/img/logo.svg" alt=""><span><span class="v-name">More Life</span> HQ</span></div><h3 class="v-event">Opening Night</h3><div class="kpis"><div class="kpi"><b>212</b><span>onaylı misafir</span></div><div class="kpi"><b>38</b><span>onay bekliyor</span></div></div><div><div class="rowm" style="border:0;padding:0 0 8px"><span>Kapasite</span><b>%64</b></div><div class="bar"><i></i></div></div><div><div class="li"><div class="av">DA</div>Deniz A. +1<span>Onaylandı</span></div><div class="li"><div class="av">ME</div>Mert E. +3<span>Masa 4</span></div><div class="li"><div class="av">SK</div>Selin K.<span>Giriş yaptı</span></div><div class="li"><div class="av">CB</div>Can B. +2<span>Onay bekliyor</span></div><div class="li"><div class="av">EY</div>Ece Y. +1<span>Masa 7</span></div></div></div>
+    </div>
+  </aside>
+</div>
+<script>
+(function () {
+  'use strict';
+  var $ = function (s, r) { return (r || document).querySelector(s); }, box = $('#step'), deck = $('#deck'), cap = $('#cap');
+  var key = new URLSearchParams(location.search).get('k') || '', S = { venue: '', city: '', accent: '', logo: '', logoId: '', event: 'Opening Night', date: '', ws: null, people: [] };
+  var COLORS = ['#e0705f', '#d9a441', '#7fd1a0', '#3fb6a8', '#6d9df2', '#a78bfa', '#e879a6', '#f3eee6'];
+  var TICK = '<svg viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
+  var STEPS = ['welcome', 'account', 'venue', 'connect', 'team', 'event', 'done'], cur = 0;
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  async function call(path, method, data) {
+    var r;
+    try { r = await fetch(path, { method: method || 'GET', headers: data ? { 'content-type': 'application/json', 'x-hq': '1' } : { 'x-hq': '1' }, body: data ? JSON.stringify(data) : undefined }); }
+    catch (e) { throw new Error('Bağlantı hatası. İnternetinizi kontrol edip tekrar deneyin.'); }
+    var j = await r.json().catch(function () { return {}; });
+    if (!r.ok) { var err = new Error(j.error || 'İşlem başarısız (' + r.status + ').'); err.status = r.status; err.data = j; throw err; }
+    return j;
+  }
+  var hq = function (p, m, d) { return call('/api/hq/' + p, m, d); };
+  function busy(b, on, t) { if (on) { b.dataset.l = b.innerHTML; b.disabled = true; b.textContent = t || 'Kaydediliyor…'; } else { b.disabled = false; if (b.dataset.l) b.innerHTML = b.dataset.l; } }
+  function say(text, ok) { var m = $('.msg', box); if (m) { m.className = 'msg' + (ok ? ' ok' : ''); m.textContent = text || ''; } }
+
+  /* the preview on the right follows what is typed */
+  function paint() {
+    document.documentElement.style.setProperty('--acc', S.accent || '#E0705F');
+    document.querySelectorAll('.v-name').forEach(function (n) { n.textContent = S.venue; });
+    document.querySelectorAll('.v-lower').forEach(function (n) { n.textContent = S.venue.toLowerCase(); });
+    document.querySelectorAll('.v-event').forEach(function (n) { n.textContent = S.event || 'Opening Night'; });
+    document.querySelectorAll('.v-city').forEach(function (n) { n.textContent = S.city ? ', ' + S.city : ''; });
+    document.querySelectorAll('.v-date').forEach(function (n) { n.textContent = S.date || 'Sat, 16 Jan · 23:00'; });
+    var mono = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="31" fill="' + (S.accent || '#E0705F') + '"/><text x="32" y="43" text-anchor="middle" font-family="Georgia,serif" font-size="32" fill="#0E0B0A">' + esc((S.venue[0] || 'H').toLocaleUpperCase('tr')) + '</text></svg>');
+    document.querySelectorAll('.v-logo, .brand img, #lg').forEach(function (n) { n.src = S.logo || mono; });
+    $('#b-name').textContent = S.venue; document.title = S.venue + ' HQ — Kurulum';
+  }
+  function show(view, label) { deck.setAttribute('data-view', view); cap.textContent = label; }
+  (function qr() { // a stand-in pattern; the real pass carries the guest's own code
+    var c = $('#qr'), x = c.getContext('2d'), n = 29, seed = 7; x.fillStyle = '#F3EEE6'; x.fillRect(0, 0, n, n); x.fillStyle = '#0E0B0A';
+    for (var i = 0; i < n; i++) for (var j = 0; j < n; j++) { seed = (seed * 1103515245 + 12345) & 0x7fffffff; if (seed % 100 < 46) x.fillRect(i, j, 1, 1); }
+    [[0, 0], [n - 7, 0], [0, n - 7]].forEach(function (p) { x.fillStyle = '#F3EEE6'; x.fillRect(p[0] - 1, p[1] - 1, 9, 9); x.fillStyle = '#0E0B0A'; x.fillRect(p[0], p[1], 7, 7); x.fillStyle = '#F3EEE6'; x.fillRect(p[0] + 1, p[1] + 1, 5, 5); x.fillStyle = '#0E0B0A'; x.fillRect(p[0] + 2, p[1] + 2, 3, 3); });
+  })();
+
+  function dots() { $('#dots').innerHTML = STEPS.slice(1, -1).map(function (s, i) { return '<span class="' + (i + 1 === cur ? 'on' : i + 1 < cur ? 'done' : '') + '"></span>'; }).join(''); }
+  function go(name) { cur = STEPS.indexOf(name); dots(); box.classList.remove('step'); void box.offsetWidth; box.classList.add('step'); VIEW[name](); window.scrollTo(0, 0); var f = box.querySelector('input:not([readonly]):not([type=checkbox]):not([type=color]):not([type=file])'); if (f && window.innerWidth > 900) f.focus(); }
+  function field(o) { return '<div class="f' + (o.full ? ' full' : '') + '"><label for="i-' + o.name + '">' + o.label + '</label><input id="i-' + o.name + '" name="' + o.name + '" type="' + (o.type || 'text') + '" value="' + esc(o.value || '') + '"' + (o.ph ? ' placeholder="' + esc(o.ph) + '"' : '') + (o.attrs || '') + '>' + (o.hint ? '<span class="hint">' + o.hint + '</span>' : '') + '</div>'; }
+  function vals() { var o = {}; box.querySelectorAll('[name]').forEach(function (el) { o[el.name] = el.type === 'checkbox' ? el.checked : el.value.trim(); }); return o; }
+  async function mark(step, state) { try { S.ws = await hq('workspace/onboarding', 'POST', { step: step, state: state || 'done' }); } catch (e) {} }
+  function has(k) { return S.ws && S.ws.modules.some(function (m) { return m.key === k && m.on; }); }
+
+  var VIEW = {
+    welcome: function () {
+      show('invite', 'Misafirin göreceği davet');
+      var first = (S.pre.ownerName || '').split(' ')[0];
+      box.innerHTML = '<p class="eye">' + esc(S.venue) + ' HQ</p><h1>Hoş geldin' + (first ? ', ' + esc(first) : '') + '<span class="serif">.</span></h1><p class="lead">Misafir listesi, davetler, kapı ve masalar tek yerde. Kurulum beş kısa adım; istediğini sonraya bırakabilirsin.</p>' +
+        '<ul class="feat">' + S.pre.modules.slice(0, 5).map(function (m) { return '<li><span class="tick">' + TICK + '</span><div><b>' + esc(m.label) + '</b><span>' + esc(m.text) + '</span></div></li>'; }).join('') + '</ul>' +
+        '<div class="acts"><button class="btn pri" id="next" type="button">Başlayalım</button></div>';
+      $('#next').onclick = function () { go('account'); };
+    },
+    account: function () {
+      show('invite', 'Misafirin göreceği davet');
+      box.innerHTML = '<p class="eye">1 / 5 · Hesap</p><h1>Önce <span class="serif">şifren.</span></h1><p class="lead">Bu hesap ' + esc(S.venue) + ' HQ’nun sahibi. Ekibini birazdan kendi şifreleriyle ekleyeceksin.</p>' +
+        '<form class="form" novalidate>' + field({ name: 'name', label: 'Adın', value: S.pre.ownerName, full: 1, attrs: ' autocomplete="name"' }) + field({ name: 'email', label: 'E-posta', type: 'email', value: S.pre.email, full: 1, attrs: ' readonly autocomplete="username"' }) + field({ name: 'password', label: 'Şifre', type: 'password', full: 1, hint: 'En az ' + S.pre.minLength + ' karakter.', attrs: ' autocomplete="new-password" minlength="' + S.pre.minLength + '"' }) +
+        '<div class="f full"><p class="msg" role="alert"></p><div class="acts" style="margin-top:6px"><button class="btn pri" type="submit">Hesabı oluştur</button></div></div></form>';
+      $('form', box).onsubmit = async function (x) {
+        x.preventDefault(); var v = vals(), b = $('button[type=submit]', box); say('');
+        if (v.password.length < S.pre.minLength) { say('Şifre en az ' + S.pre.minLength + ' karakter olmalı.'); return; }
+        busy(b, 1, 'Oluşturuluyor…');
+        try { await call('/api/public/onboard', 'POST', { k: key, password: v.password, name: v.name }); S.ws = await hq('workspace'); go('venue'); }
+        catch (err) { busy(b, 0); if (err.data && err.data.login) { location.href = '/hq'; return; } say(err.message); }
+      };
+    },
+    venue: function () {
+      show('invite', 'Misafirin göreceği davet');
+      var w = S.ws.workspace;
+      box.innerHTML = '<p class="eye">2 / 5 · Mekân</p><h1>Mekânını <span class="serif">tanıt.</span></h1><p class="lead">Davet sayfaları, giriş kartları ve e-postalar senin adın, logon ve renginle görünür. Sağda canlı izle.</p>' +
+        '<form class="form" novalidate>' + field({ name: 'name', label: 'Mekân adı', value: w.name, attrs: ' maxlength="60"' }) + field({ name: 'city', label: 'Şehir', value: w.city, ph: 'İstanbul', attrs: ' maxlength="60"' }) +
+        '<div class="f full"><label>Logo</label><div class="logo"><img id="lg" src="' + esc(S.logo || w.logo) + '" alt=""><div><input type="file" id="lf" accept="image/png,image/jpeg,image/webp" hidden><button class="btn sm" type="button" id="lp">Logo yükle</button><br><span class="hint">Kare, şeffaf PNG en iyisi. Yoksa baş harfinle bir işaret kullanılır.</span></div></div></div>' +
+        '<div class="f full"><label>Vurgu rengi</label><div class="sw" id="sw">' + COLORS.map(function (c) { return '<button type="button" style="background:' + c + '" data-c="' + c + '" aria-label="' + c + '" aria-pressed="' + ((S.accent || '#e0705f') === c) + '"></button>'; }).join('') + '<input type="color" id="cc" value="' + esc(S.accent || '#e0705f') + '" aria-label="Özel renk"></div></div>' +
+        '<div class="f full"><p class="msg" role="alert"></p><div class="acts" style="margin-top:6px"><button class="btn pri" type="submit">Devam</button></div></div></form>';
+      $('#i-name').oninput = function () { S.venue = this.value.trim() || w.name; paint(); };
+      $('#i-city').oninput = function () { S.city = this.value.trim(); paint(); };
+      var pick = function (c) { S.accent = c; $('#sw').querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-c') === c); }); paint(); };
+      $('#sw').onclick = function (x) { var b = x.target.closest('[data-c]'); if (b) { pick(b.getAttribute('data-c')); $('#cc').value = S.accent; } };
+      $('#cc').oninput = function () { pick(this.value.toLowerCase()); };
+      $('#lp').onclick = function () { $('#lf').click(); };
+      $('#lf').onchange = async function () {
+        var f = this.files[0], b = $('#lp'); if (!f) return; if (f.size > 2500000) { say('Logo 2,5 MB’tan küçük olmalı.'); return; }
+        busy(b, 1, 'Yükleniyor…'); say('');
+        try { var url = await new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res(r.result); }; r.onerror = rej; r.readAsDataURL(f); }); var j = await hq('images', 'POST', { dataUrl: url }); S.logoId = j.id; S.logo = j.url; $('#lg').src = j.url; paint(); }
+        catch (err) { say(err.message); }
+        busy(b, 0);
+      };
+      $('form', box).onsubmit = async function (x) {
+        x.preventDefault(); var v = vals(), b = $('button[type=submit]', box); say(''); busy(b, 1);
+        try { var d = { name: v.name, city: v.city, accent: S.accent || '' }; if (S.logoId) d.logoId = S.logoId; S.ws = await hq('workspace', 'PUT', d); S.venue = S.ws.workspace.name; paint(); await mark('venue'); go('connect'); }
+        catch (err) { busy(b, 0); say(err.message); }
+      };
+    },
+    connect: function () {
+      show('pass', 'Onaylanan misafire giden giriş kartı');
+      var iv = S.ws.integrations, wa = has('whatsapp'), tk = has('tickets');
+      var card = function (id, ok, title, sub, inner) { return '<div class="conn' + (ok ? ' ok' : '') + '" id="c-' + id + '"><button type="button" aria-expanded="false"><span class="state">' + (ok ? TICK : '') + '</span><span class="t"><b>' + title + '</b><span>' + sub + '</span></span><span class="chev">›</span></button><div class="in">' + inner + '</div></div>'; };
+      box.innerHTML = '<p class="eye">3 / 5 · Bağlantılar</p><h1>Kendi hatların, <span class="serif">kendi kasan.</span></h1><p class="lead">Mesajlar senin WhatsApp hattından gider, satışın parası doğrudan sana yatar. Anahtarlar şifreli saklanır; kimse göremez. Hazır değilsen geç, panelden sonra da bağlanır.</p>' +
+        card('mail', S.ws.email, 'E-posta', S.ws.email ? 'Hazır. “' + esc(S.ws.workspace.senderName || S.venue) + '” adıyla gider, yanıtlar sana gelir.' : 'Henüz açılmadı; ekibimiz açınca haber verir.', '<div class="form">' + field({ name: 'senderName', label: 'Gönderen adı', value: S.ws.workspace.senderName || S.venue, attrs: ' maxlength="60"' }) + field({ name: 'notifyEmail', label: 'Yanıtların geleceği adres', type: 'email', value: S.ws.workspace.notifyEmail || S.ws.owner.email }) + '</div><div class="acts" style="margin-top:14px"><button class="btn sm" type="button" data-save="mail">Kaydet</button>' + (S.ws.email ? '<button class="btn sm" type="button" data-test="email">Kendime deneme gönder</button>' : '') + '</div>') +
+        (wa ? card('wa', iv.whatsapp.connected, 'WhatsApp', iv.whatsapp.connected ? 'Bağlı.' : 'Davet ve giriş kartı kendi Business hattından.', '<ol class="how"><li>WhatsApp Business hattın Bird’de (bird.com) açık olmalı.</li><li>Bird → Settings → Access keys: yeni bir anahtar oluştur.</li><li>Workspace ID aynı sayfanın üstünde yazar.</li></ol><div class="form">' + field({ name: 'accessKey', label: 'Erişim anahtarı', type: 'password', full: 1, ph: iv.whatsapp.accessKey, attrs: ' autocomplete="off"' }) + field({ name: 'workspaceId', label: 'Workspace ID', full: 1, value: iv.whatsapp.workspaceId }) + '</div><div class="acts" style="margin-top:14px"><button class="btn sm" type="button" data-save="wa">Bağla ve dene</button></div>') : '') +
+        (tk ? card('iy', iv.iyzico.connected, 'Ödeme · iyzico', iv.iyzico.connected ? 'Bağlı' + (iv.iyzico.live ? ' · canlı.' : ' · sandbox.') : 'Bilet ve masa satışının parası doğrudan sana.', '<ol class="how"><li>iyzico paneli → Ayarlar → Firma ayarları.</li><li>“API anahtarları” bölümündeki iki değeri kopyala.</li></ol><div class="form">' + field({ name: 'apiKey', label: 'API anahtarı', type: 'password', full: 1, ph: iv.iyzico.apiKey, attrs: ' autocomplete="off"' }) + field({ name: 'secretKey', label: 'Güvenlik anahtarı', type: 'password', full: 1, attrs: ' autocomplete="off"' }) + '<div class="f full"><label class="check"><input type="checkbox" name="live"' + (iv.iyzico.live ? ' checked' : '') + '><span>Canlı ödeme al (işaretsizken sandbox: gerçek para çekilmez)</span></label></div></div><div class="acts" style="margin-top:14px"><button class="btn sm" type="button" data-save="iy">Bağla</button></div>') : '') +
+        '<p class="msg" role="alert"></p><div class="acts"><button class="btn pri" id="next" type="button">Devam</button><button class="link" id="skip" type="button">Şimdilik geç</button></div>';
+      box.querySelectorAll('.conn>button').forEach(function (b) { b.onclick = function () { var c = b.parentNode, on = !c.classList.contains('open'); box.querySelectorAll('.conn').forEach(function (o) { o.classList.remove('open'); }); c.classList.toggle('open', on); b.setAttribute('aria-expanded', on); }; });
+      box.onclick = async function (x) {
+        var b = x.target.closest('[data-save],[data-test]'); if (!b) return; var v = vals(), kind = b.getAttribute('data-save'); say(''); busy(b, 1, 'Bir saniye…');
+        try {
+          if (b.getAttribute('data-test')) { var t = await hq('workspace/integrations/test', 'POST', { which: 'email' }); busy(b, 0); say(t.text, 1); return; }
+          if (kind === 'mail') { S.ws = await hq('workspace', 'PUT', { senderName: v.senderName, notifyEmail: v.notifyEmail }); say('Kaydedildi.', 1); }
+          if (kind === 'wa') { if (!v.accessKey && !S.ws.integrations.whatsapp.connected) throw new Error('Erişim anahtarını yapıştırın.'); S.ws = await hq('workspace/integrations', 'PUT', { whatsapp: { accessKey: v.accessKey, workspaceId: v.workspaceId } }); var r = await hq('workspace/integrations/test', 'POST', { which: 'whatsapp' }); VIEW.connect(); say(r.text, 1); return; }
+          if (kind === 'iy') { if (!v.apiKey || !v.secretKey) throw new Error('İki anahtarı da yapıştırın.'); S.ws = await hq('workspace/integrations', 'PUT', { iyzico: { apiKey: v.apiKey, secretKey: v.secretKey, live: v.live } }); VIEW.connect(); say('Ödeme hesabı bağlandı.', 1); return; }
+        } catch (err) { say(err.message); }
+        busy(b, 0);
+      };
+      var done = function (state) { return async function () { await mark('connect', state); go('team'); }; };
+      $('#next').onclick = done('done'); $('#skip').onclick = done('skipped');
+    },
+    team: function () {
+      show('panel', 'Ekibinin göreceği panel');
+      var ROLE = { manager: 'Yönetici', rsvp: 'RSVP onayı', door: 'Kapı', viewer: 'Sadece görüntüleme' };
+      box.innerHTML = '<p class="eye">4 / 5 · Ekip</p><h1>Kapıda kim <span class="serif">var?</span></h1><p class="lead">Herkes kendi şifresiyle girer ve yalnızca işine yarayanı görür. Kapı görevlisi sadece check-in ekranını açar.</p>' +
+        '<div class="people" id="ppl">' + S.people.map(function (p) { return '<div class="person"><b>' + esc(p.name) + '</b><span>' + ROLE[p.role] + '</span><span class="sp"></span><button class="btn sm" type="button" data-link="' + esc(p.link) + '">Şifre linkini kopyala</button></div>'; }).join('') + '</div>' +
+        '<form class="form" novalidate>' + field({ name: 'name', label: 'Ad soyad' }) + field({ name: 'email', label: 'E-posta', type: 'email' }) + '<div class="f full"><label for="i-role">Rol</label><select id="i-role" name="role"><option value="manager">Yönetici: her şey, ekip ve yedekler dışında</option><option value="rsvp">RSVP onayı: başvuruları onaylar, check-in yapar</option><option value="door" selected>Kapı: yalnızca check-in</option><option value="viewer">Sadece görüntüleme</option></select></div>' +
+        '<div class="f full"><div class="acts" style="margin-top:2px"><button class="btn sm" type="submit">+ Ekibe ekle</button></div><p class="msg" role="alert"></p></div></form>' +
+        '<div class="acts"><button class="btn pri" id="next" type="button">Devam</button>' + (S.people.length ? '' : '<button class="link" id="skip" type="button">Şimdilik geç</button>') + '</div>';
+      $('form', box).onsubmit = async function (x) {
+        x.preventDefault(); var v = vals(), b = $('button[type=submit]', box); say(''); busy(b, 1, 'Ekleniyor…');
+        try { var r = await hq('team', 'POST', { name: v.name, email: v.email, role: v.role }); S.people.push({ name: r.member.name, role: r.member.role, link: location.origin + r.setupUrl }); VIEW.team(); say(r.member.name + ' eklendi. Şifre linkini kopyalayıp ona gönder; link 72 saat geçerli.', 1); }
+        catch (err) { busy(b, 0); say(err.message); }
+      };
+      $('#ppl').onclick = function (x) { var b = x.target.closest('[data-link]'); if (!b) return; var t = b.getAttribute('data-link'); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { b.textContent = 'Kopyalandı'; }, function () { window.prompt('Linki kopyalayın', t); }); };
+      $('#next').onclick = async function () { await mark('team', S.people.length ? 'done' : 'skipped'); go('event'); };
+      if ($('#skip')) $('#skip').onclick = $('#next').onclick;
+    },
+    event: function () {
+      show('invite', 'İlk davetin böyle görünecek');
+      var kind = 'rsvp', tk = has('tickets');
+      box.innerHTML = '<p class="eye">5 / 5 · İlk etkinlik</p><h1>İlk geceni <span class="serif">kur.</span></h1><p class="lead">Taslak olarak açılır; görseli, saatleri ve davet ayarlarını panelde tamamlayıp yayınlarsın. Davet linki ve kapı linki hazır gelir.</p>' +
+        '<form class="form" novalidate>' + field({ name: 'title', label: 'Etkinlik adı', ph: 'Opening Night', full: 1, attrs: ' maxlength="120"' }) + field({ name: 'date', label: 'Tarih', type: 'date' }) + field({ name: 'time', label: 'Başlangıç', type: 'time', value: '23:00' }) + field({ name: 'capacity', label: 'Kapasite', type: 'number', value: S.ws.workspace.capacity || '', ph: '300', attrs: ' min="0" inputmode="numeric"' }) +
+        '<div class="f full"><label>Giriş şekli</label><div class="choice" id="kind"><button type="button" data-k="rsvp" aria-pressed="true"><b>Davet & misafir listesi</b><span>İnsanlar yer ister, sen onaylarsın; QR kartla girerler.</span></button>' + (tk ? '<button type="button" data-k="tickets" aria-pressed="false"><b>Bilet satışı</b><span>Kendi sayfanda bilet ve masa satarsın.</span></button>' : '') + '</div></div>' +
+        '<div class="f full"><p class="msg" role="alert"></p><div class="acts" style="margin-top:6px"><button class="btn pri" type="submit">Etkinliği oluştur</button><button class="link" id="skip" type="button">Şimdilik geç</button></div></div></form>';
+      var date = function () { var d = $('#i-date').value, t = $('#i-time').value; if (!d) { S.date = ''; return; } var x = new Date(d + 'T12:00:00'); S.date = x.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + (t ? ' · ' + t : ''); };
+      $('#i-title').oninput = function () { S.event = this.value.trim(); paint(); };
+      $('#i-date').oninput = $('#i-time').oninput = function () { date(); paint(); };
+      $('#kind').onclick = function (x) { var b = x.target.closest('[data-k]'); if (!b) return; kind = b.getAttribute('data-k'); $('#kind').querySelectorAll('button').forEach(function (o) { o.setAttribute('aria-pressed', o === b); }); };
+      $('form', box).onsubmit = async function (x) {
+        x.preventDefault(); var v = vals(), b = $('button[type=submit]', box); say('');
+        if (!v.title) { say('Etkinliğe bir ad verin.'); return; }
+        busy(b, 1, 'Oluşturuluyor…');
+        try { var r = await hq('events', 'POST', { title: v.title, date: v.date, time: v.time, venue: S.venue, city: S.ws.workspace.city, capacity: v.capacity, useRsvp: kind === 'rsvp', useTickets: kind === 'tickets', visibility: 'private' }); S.eventId = r.event.id; await mark('event'); go('done'); }
+        catch (err) { busy(b, 0); say(err.message); }
+      };
+      $('#skip').onclick = async function () { await mark('event', 'skipped'); go('done'); };
+    },
+    done: async function () {
+      show('panel', 'Panelin hazır');
+      box.innerHTML = '<p class="lead">Son dokunuş…</p>';
+      try { S.ws = await hq('workspace/onboarding', 'POST', { step: 'finish' }); } catch (e) {}
+      var c = S.ws.checklist, left = c.items.filter(function (i) { return !i.done; });
+      box.innerHTML = '<p class="eye">Hazır</p><h1>' + esc(S.venue) + ' HQ <span class="serif">açık.</span></h1><p class="lead">' + (left.length ? 'Kalan ' + left.length + ' adım panelin ana ekranında seni bekliyor; istediğin sırayla tamamla.' : 'Her şey tamam. İyi geceler dileriz.') + '</p>' +
+        '<div class="sum">' + c.items.map(function (i) { return '<div class="' + (i.done ? '' : 'no') + '"><span class="tick">' + TICK + '</span>' + esc(i.label) + '</div>'; }).join('') + '</div>' +
+        '<div class="acts"><a class="btn pri" href="/hq' + (S.eventId ? '?view=etkinlik&id=' + encodeURIComponent(S.eventId) : '') + '">' + (S.eventId ? 'Etkinliğe git' : 'Panele gir') + '</a></div>';
+    }
+  };
+
+  (async function boot() {
+    try { S.ws = await hq('workspace'); } catch (e) { S.ws = null; }
+    if (S.ws && !S.ws.isTenant) { location.href = '/hq'; return; }
+    if (S.ws) { // already signed in: pick up where the setup stopped
+      var w = S.ws.workspace; S.venue = w.name; S.city = w.city; S.accent = w.accent; S.logo = w.logoId ? w.logo : ''; S.pre = { ownerName: S.ws.owner.name, modules: S.ws.modules.filter(function (m) { return m.on; }) }; paint();
+      if (!S.ws.canEdit) { location.href = '/hq'; return; }
+      var st = S.ws.onboarding.steps, next = ['venue', 'connect', 'team', 'event'].filter(function (k) { return !st[k]; })[0], want = location.hash.slice(1);
+      $('#foot').textContent = '';
+      go(VIEW[want] && want !== 'account' && want !== 'welcome' ? want : next || 'done'); return;
+    }
+    if (!key) { location.href = '/hq'; return; }
+    try { S.pre = await call('/api/public/onboard?k=' + encodeURIComponent(key)); }
+    catch (err) { box.innerHTML = '<h1>Link <span class="serif">geçersiz.</span></h1><p class="lead">' + esc(err.message) + '</p><div class="acts"><a class="btn" href="/hq">Giriş ekranı</a></div>'; return; }
+    S.venue = S.pre.venue; paint();
+    if (S.pre.hasAccount) { box.innerHTML = '<p class="eye">' + esc(S.venue) + ' HQ</p><h1>Hesabın <span class="serif">hazır.</span></h1><p class="lead">Kuruluma kaldığın yerden devam etmek için e-posta ve şifrenle giriş yap.</p><div class="acts"><a class="btn pri" href="/hq">Giriş yap</a></div>'; return; }
+    $('#foot').textContent = 'Bu link ' + S.pre.email + ' için hazırlandı.';
+    go('welcome');
+  })();
+})();
+</script>
+</body>
+</html>

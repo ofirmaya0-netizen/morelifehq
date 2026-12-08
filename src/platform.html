@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Platform — Mekânlar</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600;700&display=swap">
+<style>
+:root{--bg:#0C0A09;--card:#171311;--card2:#1E1917;--ink:#F3EEE6;--mute:#B9B0A6;--dim:#857C74;--line:rgba(243,238,230,.1);--line2:rgba(243,238,230,.22);--acc:#E0705F;--ok:#7FD1A0;--warn:#F2C46B;--bad:#F09A8C;--info:#9DB8F2}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'Inter Tight',system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;min-height:100vh}
+body::before{content:"";position:fixed;inset:0 0 auto 0;height:420px;background:radial-gradient(ellipse 60% 100% at 50% -20%,rgba(142,44,40,.36),transparent 70%);pointer-events:none}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:inherit}
+.wrap{position:relative;max-width:1180px;margin:0 auto;padding:26px clamp(16px,4vw,40px) 80px}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:38px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;letter-spacing:-.02em;text-decoration:none}
+.brand img{width:28px;height:28px}.brand i{font-family:'Instrument Serif',Georgia,serif;font-weight:400;color:var(--acc)}
+.bar nav{display:flex;gap:8px;align-items:center}
+h1{margin:0;font-size:clamp(34px,5vw,56px);line-height:1;font-weight:500;letter-spacing:-.045em}
+h1 i,h2 i{font-family:'Instrument Serif',Georgia,serif;font-weight:400;color:var(--acc)}
+h2{margin:0;font-size:20px;font-weight:600;letter-spacing:-.02em}
+.sub{margin:10px 0 0;color:var(--mute);max-width:62ch}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;margin-bottom:26px}
+.btn{height:42px;padding:0 16px;border-radius:12px;border:1px solid var(--line2);background:rgba(243,238,230,.03);cursor:pointer;font-weight:500;display:inline-flex;align-items:center;gap:8px;text-decoration:none;white-space:nowrap}
+.btn:hover{border-color:rgba(243,238,230,.4)}
+.btn.pri{background:var(--ink);color:#0E0B0A;border-color:var(--ink);font-weight:600}
+.btn.sm{height:34px;padding:0 12px;border-radius:10px;font-size:13.5px}
+.btn.bad{color:var(--bad);border-color:rgba(240,154,140,.4)}
+.btn.ghost{border-color:transparent;background:none;color:var(--mute)}
+.btn[disabled]{opacity:.5;cursor:default}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:26px}
+.tile{padding:18px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
+.tile b{display:block;font-size:34px;line-height:1;font-weight:500;letter-spacing:-.04em}.tile span{color:var(--mute);font-size:13px}
+.list{display:grid;gap:12px}
+.ven{display:grid;grid-template-columns:auto minmax(0,1.3fr) minmax(0,1fr) auto;gap:20px;align-items:center;padding:18px 20px;border-radius:18px;background:var(--card);border:1px solid var(--line)}
+.ven:hover{border-color:var(--line2)}
+.mono{width:52px;height:52px;border-radius:15px;display:grid;place-items:center;font-family:'Instrument Serif',Georgia,serif;font-size:28px;color:#0E0B0A;background:var(--acc)}
+.ven .n{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:19px;font-weight:600;letter-spacing:-.02em}
+.ven .m{color:var(--mute);font-size:13.5px;margin-top:2px;overflow-wrap:anywhere}
+.pill{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:600;letter-spacing:.02em;background:rgba(243,238,230,.08);color:var(--mute)}
+.pill.active{background:rgba(127,209,160,.16);color:var(--ok)}.pill.onboarding{background:rgba(157,184,242,.16);color:var(--info)}.pill.invited{background:rgba(242,196,107,.16);color:var(--warn)}.pill.suspended{background:rgba(240,154,140,.16);color:var(--bad)}
+.prog{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mute)}
+.meter{flex:1;height:6px;border-radius:6px;background:rgba(243,238,230,.09);overflow:hidden;min-width:70px}.meter i{display:block;height:100%;background:var(--acc);border-radius:6px}
+.nums{display:flex;gap:18px;margin-top:8px;font-size:13px;color:var(--mute);flex-wrap:wrap}.nums b{color:var(--ink);font-weight:600}
+.acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.empty{padding:56px 24px;text-align:center;border:1px dashed var(--line2);border-radius:20px;color:var(--mute)}
+.empty b{display:block;color:var(--ink);font-size:22px;font-weight:500;letter-spacing:-.02em;margin-bottom:6px}
+/* drawer + modal */
+.scrim{position:fixed;inset:0;background:rgba(6,4,4,.66);backdrop-filter:blur(3px);z-index:40}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(640px,100%);background:#131010;border-left:1px solid var(--line2);z-index:50;display:flex;flex-direction:column;animation:in .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes in{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
+.drawer header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 24px;border-bottom:1px solid var(--line)}
+.drawer .body{flex:1;overflow:auto;padding:22px 24px 40px;display:grid;gap:26px;align-content:start}
+.sec h3{margin:0 0 10px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);font-weight:600}
+.box{border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.row{display:flex;align-items:center;gap:12px;padding:12px 14px;border-top:1px solid var(--line);font-size:14px}.row:first-child{border-top:0}
+.row .g{flex:1;min-width:0}.row .g b{display:block;font-weight:600}.row .g span{color:var(--mute);font-size:13px}
+.row .r{color:var(--mute);font-size:13px;text-align:right;white-space:nowrap}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.f{display:flex;flex-direction:column;gap:6px}.f.full{grid-column:1/-1}
+label{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+input[type=text],input[type=email],textarea{min-height:44px;padding:10px 12px;border-radius:11px;border:1px solid var(--line2);background:rgba(243,238,230,.03);width:100%}
+input:focus,textarea:focus{outline:2px solid var(--acc);outline-offset:2px}
+.hint{font-size:12.5px;color:var(--dim)}
+.sw{position:relative;width:40px;height:24px;flex:none}
+.sw input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;width:100%;height:100%}
+.sw i{position:absolute;inset:0;border-radius:24px;background:rgba(243,238,230,.16);transition:background .2s}
+.sw i::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--ink);transition:transform .2s}
+.sw input:checked+i{background:var(--ok)}.sw input:checked+i::after{transform:translateX(16px);background:#0E0B0A}
+.sw input:disabled+i{opacity:.5}
+.modal{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,calc(100% - 24px));max-height:calc(100vh - 24px);overflow:auto;background:#131010;border:1px solid var(--line2);border-radius:22px;z-index:60;padding:26px}
+.modal h2{font-size:26px;font-weight:500;letter-spacing:-.03em;margin-bottom:6px}
+.modal footer{display:flex;justify-content:flex-end;gap:10px;margin-top:20px;align-items:center}
+.msg{margin:0;font-size:14px;color:var(--bad);flex:1}
+.linkbox{display:flex;gap:8px;margin-top:8px}.linkbox input{flex:1;font-size:13.5px}
+.note{padding:12px 14px;border-radius:12px;background:rgba(157,184,242,.1);border:1px solid rgba(157,184,242,.25);font-size:13.5px;color:#C9D6F5}
+.note.warn{background:rgba(242,196,107,.1);border-color:rgba(242,196,107,.3);color:#F3DFAE}
+textarea.copy{min-height:150px;font-size:14px;line-height:1.5;resize:vertical}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:80;padding:10px 16px;border-radius:999px;background:var(--ink);color:#0E0B0A;font-weight:500;font-size:14px;display:none}
+@media (max-width:860px){.ven{grid-template-columns:auto minmax(0,1fr);}.ven .acts{grid-column:1/-1;justify-content:flex-start}.ven .p{grid-column:1/-1}.tiles{grid-template-columns:1fr 1fr}.form{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar"><a class="brand" href="/platform"><img src="/img/logo.svg" alt=""><span id="prod">Platform</span></a><nav><a class="btn sm ghost" href="/hq">More Life HQ</a><button class="btn sm ghost" id="out" type="button">Çıkış</button></nav></div>
+  <div class="head"><div><h1>Mekânlar <i>.</i></h1><p class="sub">HQ’yu kullanan her mekân kendi verisi, kendi girişi ve kendi markasıyla ayrı çalışır. Buradan açar, izler, modüllerini yönetir ve gerektiğinde durdurursun.</p></div><button class="btn pri" id="new" type="button">+ Yeni mekân</button></div>
+  <div id="env"></div>
+  <div class="tiles" id="tiles"></div>
+  <div class="list" id="list"><div class="empty">Yükleniyor…</div></div>
+</div>
+<div id="layer"></div>
+<div id="toast" role="status"></div>
+<script>
+(function () {
+  'use strict';
+  var $ = function (s, r) { return (r || document).querySelector(s); }, layer = $('#layer'), ME = null, ROWS = [];
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  async function api(path, method, data) {
+    var r;
+    try { r = await fetch('/api/platform/' + path, { method: method || 'GET', headers: data ? { 'content-type': 'application/json', 'x-hq': '1' } : { 'x-hq': '1' }, body: data ? JSON.stringify(data) : undefined }); }
+    catch (e) { throw new Error('Bağlantı hatası.'); }
+    if (r.status === 401) { location.reload(); throw new Error('Oturum sona erdi.'); }
+    var j = await r.json().catch(function () { return {}; });
+    if (!r.ok) throw new Error(j.error || 'İşlem başarısız (' + r.status + ').');
+    return j;
+  }
+  function toast(t) { var el = $('#toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(function () { el.style.display = 'none'; }, 2400); }
+  function copy(text, label) { (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { toast(label || 'Kopyalandı'); }, function () { window.prompt('Kopyalayın', text); }); }
+  function busy(b, on, t) { if (on) { b.dataset.l = b.innerHTML; b.disabled = true; b.textContent = t || 'Bir saniye…'; } else { b.disabled = false; if (b.dataset.l) b.innerHTML = b.dataset.l; } }
+  function when(iso) { if (!iso) return '—'; var d = (Date.now() - Date.parse(iso)) / 36e5; return d < 1 ? 'az önce' : d < 24 ? Math.floor(d) + ' saat önce' : d < 24 * 30 ? Math.floor(d / 24) + ' gün önce' : new Date(iso).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' }); }
+  function date(iso) { return iso ? new Date(iso).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''; }
+  function close() { layer.innerHTML = ''; document.body.style.overflow = ''; }
+  function inviteText(t) { return 'Merhaba ' + t.owner.name.split(' ')[0] + ',\n\n' + t.name + ' HQ hazır. Aşağıdaki linkten şifreni belirleyip birkaç dakikada kurulumu tamamlayabilirsin:\n\n' + t.onboarding.url + '\n\nLink 14 gün geçerli ve yalnızca senin için. Takıldığın yerde bana yaz.'; }
+
+  function card(t) {
+    var s = t.stats, c = s && s.checklist, p = c ? Math.round(c.done / c.total * 100) : 0;
+    return '<article class="ven" data-id="' + esc(t.id) + '"><div class="mono" style="background:' + esc(t.accent || '#E0705F') + '">' + esc((t.name[0] || '?').toLocaleUpperCase('tr')) + '</div>' +
+      '<div><div class="n">' + esc(t.name) + '<span class="pill ' + esc(t.status) + '">' + esc(t.statusLabel) + '</span></div><div class="m">' + esc(t.hosts[0] || (ME.cookieMode ? 'önizleme · /w/' + t.slug : t.slug)) + ' · ' + esc(t.owner.name) + (t.plan ? ' · ' + esc(t.plan) : '') + '</div>' +
+      (s ? '<div class="nums"><span><b>' + s.events + '</b> etkinlik</span><span><b>' + s.contacts + '</b> kişi</span><span><b>' + s.team + '</b> ekip</span><span>son hareket <b>' + when(s.lastActivity) + '</b></span></div>' : '') + '</div>' +
+      '<div class="p">' + (t.owner.hasAccount ? '<div class="prog"><span>Kurulum</span><div class="meter"><i style="width:' + p + '%"></i></div><span>' + (c ? c.done + ' / ' + c.total : '') + '</span></div>' : '<div class="prog"><span>' + (t.onboarding.expired ? 'Kurulum linkinin süresi doldu' : 'Kurulum linki gönderilmeyi / açılmayı bekliyor') + '</span></div>') + '</div>' +
+      '<div class="acts">' + (t.owner.hasAccount ? '<button class="btn sm" type="button" data-act="look">Paneli görüntüle</button>' : '<button class="btn sm" type="button" data-act="invite">Kurulum linki</button>') + '<button class="btn sm" type="button" data-act="open">Yönet</button></div></article>';
+  }
+  async function load() {
+    var j = await api('tenants'); ROWS = j.tenants;
+    var n = function (f) { return ROWS.filter(f).length; }, ev = ROWS.reduce(function (a, t) { return a + (t.stats ? t.stats.events : 0); }, 0);
+    $('#tiles').innerHTML = [[ROWS.length, 'Mekân'], [n(function (t) { return t.status === 'active'; }), 'Aktif'], [n(function (t) { return t.status === 'invited' || t.status === 'onboarding'; }), 'Kurulumda'], [ev, 'Toplam etkinlik']].map(function (x) { return '<div class="tile"><b>' + x[0] + '</b><span>' + x[1] + '</span></div>'; }).join('');
+    $('#list').innerHTML = ROWS.length ? ROWS.map(card).join('') : '<div class="empty"><b>Henüz mekân yok.</b>İlk mekânı aç; sana gönderebileceğin bir kurulum linki verilir.</div>';
+  }
+  var find = function (id) { return ROWS.filter(function (t) { return t.id === id; })[0]; };
+
+  /* new venue */
+  function newVenue() {
+    var needHost = !ME.cookieMode && !ME.baseDomain;
+    layer.innerHTML = '<div class="scrim" data-x></div><form class="modal" novalidate><h2>Yeni <i style="font-family:\'Instrument Serif\',Georgia,serif;font-weight:400;color:var(--acc)">mekân</i></h2><p class="sub" style="margin:0 0 18px">Boş, kendine ait bir panel açılır. Sahibi şifresini kurulum linkinden kendisi belirler.</p><div class="form">' +
+      '<div class="f"><label for="n-name">Mekân adı</label><input id="n-name" name="name" type="text" maxlength="60" required></div><div class="f"><label for="n-slug">Kısa ad</label><input id="n-slug" name="slug" type="text" maxlength="40" placeholder="alice"></div>' +
+      '<div class="f"><label for="n-on">Sahibinin adı</label><input id="n-on" name="ownerName" type="text" maxlength="60"></div><div class="f"><label for="n-oe">Sahibinin e-postası</label><input id="n-oe" name="ownerEmail" type="email" required></div>' +
+      '<div class="f full"><label for="n-host">Panel adresi' + (needHost ? '' : ' (isteğe bağlı)') + '</label><input id="n-host" name="hosts" type="text" placeholder="' + (ME.baseDomain ? 'boş bırak: kısa-ad.' + esc(ME.baseDomain) : 'alice.alanadiniz.com') + '"><span class="hint">' + (ME.cookieMode ? 'Önizlemede adres gerekmez; mekân bu adreste /w/kısa-ad ile açılır.' : 'Bu alan adının Netlify’da siteye “domain alias” olarak eklenmiş olması gerekir. Misafir linkleri de bu adresten çıkar.') + '</span></div>' +
+      '<div class="f full"><label>Modüller</label><div class="box">' + ME.modules.map(function (m) { return '<div class="row"><div class="g"><b>' + esc(m.label) + '</b><span>' + esc(m.text) + '</span></div><label class="sw"><input type="checkbox" name="m-' + m.key + '"' + (m.on ? ' checked' : '') + (m.core ? ' disabled' : '') + '><i></i></label></div>'; }).join('') + '</div></div>' +
+      '<div class="f"><label for="n-plan">Paket / fiyat notu</label><input id="n-plan" name="plan" type="text" maxlength="80" placeholder="ör. Aylık, 3 ay deneme"></div><div class="f"><label for="n-note">Not</label><input id="n-note" name="note" type="text" maxlength="300"></div>' +
+      '</div><footer><p class="msg" role="alert"></p><button class="btn ghost" type="button" data-x>Vazgeç</button><button class="btn pri" type="submit">Mekânı aç</button></footer></form>';
+    var f = $('form', layer), slug = $('#n-slug'), touched = false;
+    slug.oninput = function () { touched = true; };
+    $('#n-name').oninput = function () { if (!touched) slug.value = this.value.toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); };
+    $('#n-name').focus();
+    f.onsubmit = async function (x) {
+      x.preventDefault(); var d = { modules: {} }, b = $('button[type=submit]', f), msg = $('.msg', f); msg.textContent = '';
+      f.querySelectorAll('[name]').forEach(function (el) { if (el.name.indexOf('m-') === 0) d.modules[el.name.slice(2)] = el.checked; else d[el.name] = el.value.trim(); });
+      busy(b, 1, 'Açılıyor…');
+      try { var r = await api('tenants', 'POST', d); await load(); invite(r.tenant, true); } catch (err) { busy(b, 0); msg.textContent = err.message; }
+    };
+  }
+  /* the onboarding link, ready to send */
+  function invite(t, fresh) {
+    layer.innerHTML = '<div class="scrim" data-x></div><div class="modal"><h2>' + (fresh ? esc(t.name) + ' açıldı' : 'Kurulum linki') + '</h2><p class="sub" style="margin:0 0 16px">Bu linki yalnızca ' + esc(t.owner.name) + ' (' + esc(t.owner.email) + ') kullanmalı: açan kişi hesabın sahibi olur. ' + (t.onboarding.expired ? 'Süresi dolmuş; yenileyin.' : date(t.onboarding.expiresAt) + ' tarihine kadar geçerli.') + '</p>' +
+      '<label>Link</label><div class="linkbox"><input type="text" readonly value="' + esc(t.onboarding.url) + '" onfocus="this.select()"><button class="btn" type="button" data-copy="' + esc(t.onboarding.url) + '">Kopyala</button></div>' +
+      '<div style="height:16px"></div><label>Hazır mesaj</label><textarea class="copy" id="itx">' + esc(inviteText(t)) + '</textarea>' +
+      '<footer><button class="btn ghost" type="button" id="renew">Linki yenile</button><span style="flex:1"></span><button class="btn" type="button" id="ctx">Mesajı kopyala</button><button class="btn pri" type="button" data-x>Tamam</button></footer></div>';
+    $('#ctx').onclick = function () { copy($('#itx').value, 'Mesaj kopyalandı'); };
+    $('#renew').onclick = async function () { busy(this, 1); try { var r = await api('tenants/' + t.id + '/link', 'POST', {}); await load(); invite(r.tenant); toast('Yeni link hazır; eskisi artık çalışmaz'); } catch (err) { busy(this, 0); toast(err.message); } };
+  }
+  async function look(id) { try { var r = await api('observe', 'POST', { id: id }); location.href = r.url; } catch (err) { toast(err.message); } }
+
+  /* manage one venue */
+  async function manage(id) {
+    document.body.style.overflow = 'hidden';
+    layer.innerHTML = '<div class="scrim" data-x></div><aside class="drawer"><header><h2>Yükleniyor…</h2><button class="btn sm ghost" type="button" data-x>Kapat</button></header><div class="body"></div></aside>';
+    var d; try { d = await api('tenants/' + id); } catch (err) { toast(err.message); close(); return; }
+    var t = d.tenant, c = t.stats.checklist, sus = t.status === 'suspended';
+    var yes = function (b, a, n) { return '<span class="pill ' + (b ? 'active' : '') + '">' + (b ? a || 'Bağlı' : n || 'Bağlı değil') + '</span>'; };
+    $('.drawer header h2', layer).innerHTML = esc(t.name) + ' <span class="pill ' + esc(t.status) + '" style="vertical-align:middle">' + esc(t.statusLabel) + '</span>';
+    $('.drawer .body', layer).innerHTML =
+      '<div class="sec"><div class="acts" style="justify-content:flex-start">' + (t.owner.hasAccount ? '<button class="btn pri" type="button" data-do="look">Paneli görüntüle</button>' : '<button class="btn pri" type="button" data-do="invite">Kurulum linki</button>') + '<a class="btn" href="/api/platform/tenants/' + esc(t.id) + '/export">Tüm veriyi indir</a>' + (t.owner.hasAccount ? '<button class="btn" type="button" data-do="pw">Sahibe şifre linki</button>' : '') + '<button class="btn ' + (sus ? '' : 'bad') + '" type="button" data-do="' + (sus ? 'resume' : 'suspend') + '">' + (sus ? 'Yeniden aç' : 'Askıya al') + '</button></div>' +
+      '<p class="hint" style="margin:10px 0 0">Görüntüleme salt okunurdur: panelde hiçbir şeyi değiştiremezsin. Her görüntüleme ve indirme, mekânın kendi işlem kaydına yazılır.</p></div>' +
+      '<div class="sec"><h3>Kurulum · ' + c.done + ' / ' + c.total + '</h3><div class="box">' + c.items.map(function (i) { return '<div class="row"><div class="g">' + esc(i.label) + '</div>' + yes(i.done, 'Tamam', 'Bekliyor') + '</div>'; }).join('') + '</div></div>' +
+      '<div class="sec"><h3>Modüller</h3><div class="box">' + t.modules.map(function (m) { return '<div class="row"><div class="g"><b>' + esc(m.label) + '</b><span>' + esc(m.text) + '</span></div><label class="sw"><input type="checkbox" data-mod="' + m.key + '"' + (m.on ? ' checked' : '') + (m.core ? ' disabled' : '') + '><i></i></label></div>'; }).join('') + '</div></div>' +
+      '<div class="sec"><h3>Hesap</h3><form class="form" id="acc"><div class="f"><label>Mekân adı</label><input name="name" type="text" maxlength="60" value="' + esc(t.name) + '"></div><div class="f"><label>Paket / fiyat notu</label><input name="plan" type="text" maxlength="80" value="' + esc(t.plan) + '"></div>' +
+      '<div class="f full"><label>Panel adresleri</label><input name="hosts" type="text" value="' + esc(t.hosts.join(', ')) + '" placeholder="alice.alanadiniz.com"><span class="hint">Virgülle ayırın; ilki misafir linklerinde kullanılır. Alan adı Netlify’da siteye eklenmiş olmalı.</span></div>' +
+      '<div class="f full"><label>Not</label><input name="note" type="text" maxlength="300" value="' + esc(t.note) + '"></div>' +
+      (t.owner.hasAccount ? '' : '<div class="f"><label>Sahibinin adı</label><input name="ownerName" type="text" value="' + esc(t.owner.name) + '"></div><div class="f"><label>Sahibinin e-postası</label><input name="ownerEmail" type="email" value="' + esc(t.owner.email) + '"></div>') +
+      '<div class="f full" style="flex-direction:row;align-items:center;gap:12px"><p class="msg" role="alert"></p><button class="btn" type="submit">Kaydet</button></div></form></div>' +
+      '<div class="sec"><h3>Bağlantılar</h3><div class="box"><div class="row"><div class="g">WhatsApp (kendi Bird hesabı)</div>' + yes(d.integrations.whatsapp) + '</div><div class="row"><div class="g">iyzico (kendi hesabı)</div>' + yes(d.integrations.iyzico, d.integrations.iyzicoLive ? 'Canlı' : 'Sandbox') + '</div><div class="row"><div class="g">E-posta</div>' + yes(true, d.integrations.ownEmail ? 'Kendi adresi' : 'Platform üzerinden') + '</div></div></div>' +
+      '<div class="sec"><h3>Etkinlikler · ' + t.stats.events + '</h3><div class="box">' + (d.events.length ? d.events.map(function (e) { return '<div class="row"><div class="g"><b>' + esc(e.title) + '</b><span>' + esc(e.date || 'Tarih yok') + (e.venue ? ' · ' + esc(e.venue) : '') + '</span></div><div class="r">' + e.rsvps + ' başvuru' + (e.tickets ? ' · ' + e.tickets + ' bilet' : '') + '<br>' + (e.status === 'published' ? 'Yayında' : e.status === 'archived' ? 'Arşiv' : 'Taslak') + '</div></div>'; }).join('') : '<div class="row"><div class="g" style="color:var(--mute)">Henüz etkinlik yok.</div></div>') + '</div></div>' +
+      '<div class="sec"><h3>Ekip · ' + d.team.length + '</h3><div class="box">' + (d.team.length ? d.team.map(function (u) { return '<div class="row"><div class="g"><b>' + esc(u.name) + '</b><span>' + esc(u.email) + '</span></div><div class="r">' + esc({ owner: 'Sahip', manager: 'Yönetici', rsvp: 'RSVP', door: 'Kapı', viewer: 'Görüntüleme' }[u.role] || u.role) + '<br>' + (u.lastLoginAt ? 'son giriş ' + when(u.lastLoginAt) : 'henüz girmedi') + '</div></div>'; }).join('') : '<div class="row"><div class="g" style="color:var(--mute)">Sahip henüz hesabını kurmadı.</div></div>') + '</div></div>' +
+      '<div class="sec"><h3>Son hareketler</h3><div class="box">' + (d.audit.length ? d.audit.map(function (a) { return '<div class="row"><div class="g"><b>' + esc(a.action) + '</b><span>' + esc(a.name) + (a.target ? ' · ' + esc(a.target) : '') + '</span></div><div class="r">' + date(a.at) + '</div></div>'; }).join('') : '<div class="row"><div class="g" style="color:var(--mute)">Kayıt yok.</div></div>') + '</div></div>';
+    var body = $('.drawer .body', layer);
+    body.onchange = async function (x) { var m = x.target.getAttribute && x.target.getAttribute('data-mod'); if (!m) return; var o = {}; o[m] = x.target.checked; try { await api('tenants/' + id, 'PUT', { modules: o }); toast(x.target.checked ? 'Modül açıldı' : 'Modül kapatıldı'); load(); } catch (err) { x.target.checked = !x.target.checked; toast(err.message); } };
+    $('#acc', layer).onsubmit = async function (x) { x.preventDefault(); var v = {}, b = $('button[type=submit]', this), msg = $('.msg', this); msg.textContent = ''; this.querySelectorAll('[name]').forEach(function (el) { v[el.name] = el.value.trim(); }); busy(b, 1); try { await api('tenants/' + id, 'PUT', v); toast('Kaydedildi'); await load(); manage(id); } catch (err) { busy(b, 0); msg.textContent = err.message; } };
+    body.onclick = async function (x) {
+      var b = x.target.closest('[data-do]'); if (!b) return; var what = b.getAttribute('data-do');
+      if (what === 'look') return look(id);
+      if (what === 'invite') { close(); return invite(find(id) || t); }
+      if (what === 'suspend' && !window.confirm(t.name + ' askıya alınsın mı? Ekibi panele giremez; misafir sayfaları, giriş kartları ve kapı linki çalışmaya devam eder.')) return;
+      busy(b, 1);
+      try {
+        if (what === 'pw') { var r = await api('tenants/' + id + '/link', 'POST', {}); busy(b, 0); copy(r.url, 'Şifre linki kopyalandı; sahibin açık oturumları kapandı'); return; }
+        await api('tenants/' + id, 'PUT', { status: what === 'suspend' ? 'suspended' : 'active' }); await load(); manage(id);
+      } catch (err) { busy(b, 0); toast(err.message); }
+    };
+  }
+
+  document.addEventListener('click', function (x) {
+    if (x.target.closest('[data-x]')) { close(); return; }
+    var c = x.target.closest('[data-copy]'); if (c) { copy(c.getAttribute('data-copy')); return; }
+    var a = x.target.closest('.ven [data-act]'); if (!a) return;
+    var id = a.closest('.ven').getAttribute('data-id'), act = a.getAttribute('data-act');
+    if (act === 'look') look(id); else if (act === 'invite') invite(find(id)); else manage(id);
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+  $('#new').onclick = newVenue;
+  $('#out').onclick = async function () { try { await fetch('/api/hq/logout', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hq': '1' }, body: '{}' }); } catch (e) {} location.href = '/hq'; };
+  (async function () {
+    try {
+      ME = await api('me'); $('#prod').innerHTML = esc(ME.product) + ' <i>Platform</i>'; document.title = ME.product + ' Platform — Mekânlar';
+      if (ME.cookieMode) $('#env').innerHTML = '<div class="note" style="margin-bottom:20px">Önizleme ortamı: mekânlar bu adreste çalışır, canlı kayıtlardan ayrıdır. Bir mekânın panelini <b>/w/kısa-ad</b> ile açabilir, <b>/w/-</b> ile More Life’a dönebilirsin.</div>';
+      else if (!ME.baseDomain) $('#env').innerHTML = '<div class="note warn" style="margin-bottom:20px">Canlıda her mekân kendi adresinde çalışır (ör. alice.alanadiniz.com). Mekânı açarken adresini yaz; o alan adını Netlify’da siteye eklemeyi unutma.</div>';
+      await load();
+    } catch (err) { $('#list').innerHTML = '<div class="empty"><b>Açılamadı.</b>' + esc(err.message) + '</div>'; }
+  })();
+})();
+</script>
+</body>
+</html>

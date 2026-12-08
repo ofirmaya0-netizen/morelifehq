@@ -166,3 +166,19 @@ her birinin açıklaması `db/migrations/` altındadır. Migration'lar ilk istek
 - A shape is `{ k, s, x, y, w, h, label, id?, c? }`: `k` = `table` (can be given to a party), `seat` (seating drawn but not given out), `fix` (walls, bar, sofas) or `text`. In the Alice Club plan the tables are the drawing's "Launch" shapes (named "Table 1" … "Table 8", "Table Sol", "Table Sağ") and its Back 1–5, Sedir 1–6, Sedir Son and Paris spots: 23 in all. Kabin stays seating that is not given out.
 - `GET /api/hq/venue-links/plan?event=<id>` returns the plan of the event's venue, the seating and who can be seated (approved guests and the event's tables). `PUT … { event, table, add | remove | clear }`; seating somebody again moves them. HQ → event → Masalar.
 - A seated table entry shows the plan table as its `label` (`placed: true`); a seated guest gets `table` in the venue portal. Guests who are no longer approved and deleted tables drop out of the seating when it is read.
+
+## Venue workspaces (HQ as a product; no migration needed)
+
+More Life is the default workspace and keeps the store it always had (`morelife-hq`). Every venue that uses HQ has a
+store of its own, `hq-t-<id>` (+ `-backups`), with exactly the key layout above. A third store, `hq-platform`, holds only:
+
+| Key | Content |
+|---|---|
+| `tenants/<id>` | One workspace: `slug`, `name`, `status` (`invited`, `onboarding`, `active`, `suspended`), `modules`, `hosts[]`, `brand` (`accent`, `logoId`, `city`), `owner` (`name`, `email`, `uid`), `notifyEmail`, `senderName`, `plan`, `note`, `onboarding` (`token`, `expiresAt`, `steps`, `doneAt`) |
+| `tslug/<slug>`, `thost/<host>`, `tonb/<token>` | Short name, address and onboarding key → workspace id |
+
+- A request finds its workspace by its address: one of `hosts[]`, or `<slug>.<HQ_BASE_DOMAIN>`. On previews and local runs a cookie (`hq_w`, set by `/w/<slug>` or by the onboarding link) picks it.
+- A venue's owner is the member of its own store with role `owner`; the platform owner's password never signs in to a venue, and a session cookie (`hq_s_<id>`) is valid in one workspace only.
+- `config/integrations` in a venue's store: its own Bird, iyzico and Resend keys, sealed with AES-256-GCM (key from `HQ_SECRETS_KEY`, else the session secret). Never returned, never in a backup or an export.
+- `/platform` + `/api/platform/*` (More Life's address, platform owner only): create a venue, onboarding link, modules, addresses, suspend, export, and a read-only look (`hq_obs` cookie; the venue's store is opened with every write dropped). Each look and each export is written to the venue's own `audit/`.
+- Optional environment variables: `HQ_PRODUCT_NAME` (name shown on the platform screens), `HQ_BASE_DOMAIN`, `PLATFORM_EMAIL_FROM` (sender address for venues without their own), `HQ_SECRETS_KEY`.

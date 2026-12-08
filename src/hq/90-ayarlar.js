@@ -2,6 +2,10 @@
 (function () {
   var H = HQ, e = H.esc;
   H.views.ayarlar = async function (main) {
+    if (H.me.workspace) { await base(main); main.querySelectorAll('.head, .grid.g2, .sec').forEach(function (n) { var h = n.querySelector('h2'), t = h ? h.textContent : ''; if (n.parentNode === main && t !== 'WhatsApp') n.remove(); }); var wn = main.querySelector('.sec .note'); if (wn) wn.querySelector('div').textContent = 'Önce yukarıdan WhatsApp hattınızı bağlayın; şablon ayarları ve test gönderimi burada açılır.'; var wh = main.querySelector('.sec h2'); if (wh) wh.textContent = 'WhatsApp şablonları'; return H.workspaceSettings(main); }
+    return base(main);
+  };
+  async function base(main) {
     var r = await Promise.all([H.api('settings'), H.api('session'), H.api('whatsapp')]), s = r[0], me = r[1], g = s.integrations.google, wa = r[2], F = H.field;
     var e = H.esc;
     var yes = function (b, a, c) { return H.pill(b ? 'ok' : 'archived', b ? (a || 'Bağlı') : (c || 'Bağlı değil')); };

@@ -10,7 +10,7 @@
 
   H.views.ozet = async function (main) {
     var s = await H.api('summary'), me = H.me, hr = new Date(Date.now() + 3 * 36e5).getUTCHours(), hi = hr < 6 ? 'İyi geceler' : hr < 12 ? 'Günaydın' : hr < 18 ? 'İyi günler' : 'İyi akşamlar';
-    var money = !!s.payments, full = H.can('gorevler'), canRsvp = H.can('rsvp'), now = [], soon = [];
+    var money = !!s.payments && H.can('booking'), full = H.can('gorevler'), canRsvp = H.can('rsvp'), now = [], soon = [];
 
     // --- what is waiting, most urgent first ---
     (s.payments || []).forEach(function (p) {
@@ -53,7 +53,7 @@
         '</div><div class="acts">' + acts + '</div></article>';
     }).join('') : H.empty('cal', 'Yayında yaklaşan etkinlik yok.', H.can('etkinlikler') && !me.readOnly ? 'İlk etkinliği oluşturun; yayınladığınızda burada görünür.' : '', H.can('etkinlikler') && !me.readOnly ? '<button class="btn pri" type="button" data-nav="view=etkinlikler&yeni=1">Yeni etkinlik</button>' : '');
 
-    main.innerHTML = H.head({ eye: new Date().toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul', weekday: 'long', day: 'numeric', month: 'long' }), title: hi + (me.role !== 'owner' && s.name ? ', ' + e(s.name.split(' ')[0]) : '') + ' <i>.</i>',
+    main.innerHTML = H.head({ eye: new Date().toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul', weekday: 'long', day: 'numeric', month: 'long' }), title: hi + (me.role !== 'owner' && me.role !== 'observer' && s.name ? ', ' + e(s.name.split(' ')[0]) : '') + ' <i>.</i>',
       sub: now.length ? 'Bugün senden <b style="color:var(--ink)">' + now.length + '</b> şey bekleniyor.' : 'Bugün bekleyen bir şey yok.',
       acts: H.can('etkinlikler') && !me.readOnly ? (money ? '<button class="btn" type="button" data-nav="view=booking&yeni=1">' + H.ico('mic') + 'Yeni booking</button>' : '') + '<button class="btn pri" type="button" data-nav="view=etkinlikler&yeni=1">' + H.ico('plus') + 'Yeni etkinlik</button>' : '' }) +
       (tiles ? '<div class="grid g4">' + tiles + '</div>' : '') +

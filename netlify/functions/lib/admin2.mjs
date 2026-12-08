@@ -1,5 +1,6 @@
 // Admin API, part 2: CRM, tasks, website content, SEO, campaign links, marketing reports, settings.
 // Reached only from adminApi() in api.mjs, i.e. after the session and same-origin checks.
+import { conf, brand } from './tenant.mjs';
 import crypto from 'node:crypto';
 import { all, pool, allContacts } from './store.mjs';
 import { id, hash } from './auth.mjs';
@@ -473,7 +474,7 @@ async function google(url) {
 async function whatsapp(req, parts, s) {
   const m = req.method, st = waStatus(), set = await waSettings(s);
   const tpl = (b, prev) => ({ projectId: str(b && b.projectId, 60).replace(/[^a-f0-9-]/gi, '') || '', version: str(b && b.version, 60).replace(/[^a-f0-9-]/gi, '') || '', locale: str(b && b.locale, 10) || prev.locale || 'en' });
-  if (!parts[1] && m === 'GET') { let channels = [], error = ''; if (st.connected) { try { channels = await waChannels(); } catch (e) { error = String(e.message || e); } } return json({ status: st, settings: set, channels, error, envChannel: !!process.env.BIRD_CHANNEL_ID }); }
+  if (!parts[1] && m === 'GET') { let channels = [], error = ''; if (st.connected) { try { channels = await waChannels(); } catch (e) { error = String(e.message || e); } } return json({ status: st, settings: set, channels, error, envChannel: !!conf('BIRD_CHANNEL_ID') }); }
   if (parts[1] === 'settings' && m === 'PUT') { const b = await body(req); const n = { ...set, channelId: 'channelId' in b ? str(b.channelId, 60) : set.channelId, pass: b.pass ? { ...tpl(b.pass, set.pass), qr: 'qr' in b.pass ? b.pass.qr === true : !!set.pass.qr } : set.pass, invite: b.invite ? tpl(b.invite, set.invite) : set.invite, table: b.table ? tpl(b.table, set.table) : set.table, tableOk: b.tableOk ? tpl(b.tableOk, set.tableOk) : set.tableOk, guestNames: b.guestNames ? tpl(b.guestNames, set.guestNames) : set.guestNames, guestsChanged: b.guestsChanged ? tpl(b.guestsChanged, set.guestsChanged) : set.guestsChanged }; await s.set('settings/whatsapp', n); return json({ settings: n }); }
   if (parts[1] === 'test' && m === 'POST') {
     if (!st.connected) return fail(409, 'WhatsApp bağlı değil.');

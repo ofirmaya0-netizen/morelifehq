@@ -1,0 +1,137 @@
+# Venue workspaces: isolation, own sign-in, own name and accounts, modules, the platform owner's read-only look and export
+# (python3 tests/tenants.py).
+import sys, os, re, json, glob
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from harness import *
+class H(C):
+    """A browser on one address: keeps every cookie the server sets."""
+    def __init__(s, host=''): s.host=host; s.jar={}; s.cookie=''
+    def req(s, path, method='GET', data=None, headers=None, raw=False):
+        h=dict(headers or {})
+        if s.host: h['host']=s.host
+        s.cookie='; '.join(k+'='+v for k,v in s.jar.items()); s.last_set_cookie=None
+        out=C.req(s, path, method, data, h, raw)
+        for part in re.split(r', (?=[a-z_0-9]+=)', out[2].get('set-cookie') or ''):
+            kv=part.split(';')[0]
+            if '=' in kv:
+                k,v=kv.split('=',1)
+                if v: s.jar[k]=v
+                else: s.jar.pop(k,None)
+        return out
+srv=start()
+try:
+    boss=H(); anon=H()
+    st,_,_=anon.req('/api/platform/tenants'); ok('platform API needs a sign-in', st==401, st)
+    st,t,_=anon.req('/platform',raw=True); ok('platform page shows the sign-in to a stranger', st==200 and 'id="password"' in t)
+    boss.req('/api/hq/login','POST',{'email':'admin@example.com','password':'test-password-123'})
+    st,j,_=boss.req('/api/platform/me'); ok('platform: owner is in', st==200 and j['email']=='admin@example.com', j)
+    st,j,_=boss.req('/api/platform/tenants','POST',{'name':'Alice','ownerName':'Ada Lovelace','ownerEmail':'ada@alice.test','hosts':'alice.test'})
+    ok('platform: venue created with an onboarding link', st==201 and '/start?k=' in j['tenant']['onboarding']['url'], j)
+    tid=j['tenant']['id']; k=j['tenant']['onboarding']['url'].split('k=')[1]
+    st,j2,_=boss.req('/api/platform/tenants','POST',{'name':'Alice Two','slug':'alice','ownerEmail':'x@y.co'}); ok('platform: a short name is taken once', st==409, j2)
+    st,j2,_=boss.req('/api/platform/tenants','POST',{'name':'Other','ownerEmail':'x@y.co','hosts':'alice.test'}); ok('platform: an address belongs to one venue', st==400, j2)
+
+    # --- onboarding: the key finds the workspace, the owner picks a password
+    v=H('alice.test')
+    st,t,_=v.req('/start?k='+k,raw=True); ok('onboarding page opens in the venue name', st==200 and 'More Life' not in t and 'window.BRAND' in t, t[:200])
+    st,j,_=v.req('/api/public/onboard?k='+k); ok('onboarding: says whose it is', st==200 and j['venue']=='Alice' and j['email']=='ada@alice.test' and not j['hasAccount'], j)
+    st,j,_=v.req('/api/public/onboard?k=wrong-key-wrong-key-wrong-key'); ok('onboarding: wrong key', st==404, st)
+    st,j,_=v.req('/api/public/onboard','POST',{'k':k,'password':'short'}); ok('onboarding: short password refused', st==400, j)
+    st,j,_=v.req('/api/public/onboard','POST',{'k':k,'password':'alice-password-1'}); ok('onboarding: account made and signed in', st==200 and any(c.startswith('hq_s_') for c in v.jar), (j, v.jar))
+    st,j,_=v.req('/api/public/onboard','POST',{'k':k,'password':'another-password-1'}); ok('onboarding: the key cannot make a second owner', st==409, j)
+    st,se,_=v.req('/api/hq/session'); ok('venue owner session', st==200 and se['role']=='owner' and se['workspace']['name']=='Alice', se)
+    ok('venue menu follows its modules', 'crm' in se['screens'] and 'website' not in se['screens'] and 'seo' not in se['screens'] and 'booking' not in se['screens'], se['screens'])
+
+    # --- isolation
+    st,j,_=v.req('/api/hq/events','POST',{'title':'Alice Opening','date':'2027-01-10','venue':'Alice','city':'Istanbul'}); ok('venue: event created', st in (200,201), j); aev=j['event']['id']
+    st,j,_=boss.req('/api/hq/events'); ok('More Life does not see the venue event', st==200 and not any(e['title']=='Alice Opening' for e in j['events']), j)
+    st,j,_=boss.req('/api/hq/events','POST',{'title':'More Life Night','date':'2027-01-11','venue':'Lucca','city':'Bodrum'}); ok('More Life: event created', st in (200,201), j)
+    st,j,_=v.req('/api/hq/events'); ok('venue sees only its own events', [e['title'] for e in j['events']]==['Alice Opening'], j)
+    st,j,_=boss.req('/api/hq/events/'+aev); ok('More Life cannot open the venue event by id', st==404, st)
+    x=H(); x.jar={c2:val for c2,val in v.jar.items() if c2!='hq_w'}; st,_,_=x.req('/api/hq/events'); ok('a venue session opens nothing on More Life address', st==401, st)
+    y=H('alice.test'); y.jar=dict(boss.jar); st,_,_=y.req('/api/hq/events'); ok('More Life session opens nothing on the venue address', st==401, st)
+    z=H('alice.test'); st,j,_=z.req('/api/hq/login','POST',{'email':'admin@example.com','password':'test-password-123'}); ok('platform owner password does not sign in to a venue', st==401, j)
+    z=H('alice.test'); st,j,_=z.req('/api/hq/login','POST',{'email':'ada@alice.test','password':'alice-password-1'}); ok('venue owner signs in with her password', st==200, j)
+    st,j,_=H().req('/api/hq/login','POST',{'email':'ada@alice.test','password':'alice-password-1'}); ok('venue owner cannot sign in to More Life', st==401, j)
+    st,j,_=v.req('/api/platform/tenants'); ok('platform API does not exist on a venue address', st==404, st)
+    st,j,_=v.req('/api/hq/contacts','POST',{'name':'Guest One','email':'g1@x.co'}); ok('venue: contact', st in (200,201), j)
+    st,j,_=boss.req('/api/hq/contacts'); ok('More Life CRM stays empty', st==200 and len(j['contacts'])==0, j)
+
+    # --- name and look
+    st,t,_=v.req('/hq',raw=True); ok('venue HQ carries the venue name', st==200 and 'Alice <i>HQ</i>' in t and 'More Life' not in t and '/api/public/brand/logo' in t)
+    st,t,_=boss.req('/hq',raw=True); ok('More Life HQ is unchanged', 'More Life <i>HQ</i>' in t and 'window.BRAND' not in t and '/img/logo.svg' in t)
+    st,t,_=z.req('/pass?t=x',raw=True); ok('venue guest page in its own name', st==200 and 'more life' not in t.lower() and 'alice' in t)
+    st,t,h=anon.req('/pass?t=x',raw=True); ok('More Life guest page is the file as it was', t==open(ROOT+'/site/pass.html',encoding='utf8').read() and h.get('x-robots-tag')=='noindex' and h.get('referrer-policy')=='no-referrer')
+    st,t,h=anon.req('/venue?k=x',raw=True); ok('More Life venue page keeps its headers', t==open(ROOT+'/site/venue.html',encoding='utf8').read() and h.get('cache-control')=='no-store')
+    st,t,h=v.req('/api/public/brand/logo',raw=True); ok('venue logo: a monogram until one is uploaded', st==200 and 'svg' in h.get('content-type') and '>A<' in t, t[:120])
+    st,j,_=v.req('/api/hq/workspace','PUT',{'accent':'#3fb6a8','city':'Istanbul','senderName':'Alice Club'}); ok('venue: look saved', st==200 and j['workspace']['accent']=='#3fb6a8', j)
+    st,t,_=v.req('/hq',raw=True); ok('venue colour reaches the page', '--acc:#3fb6a8' in t)
+    st,j,_=v.req('/api/hq/workspace','PUT',{'accent':'red'}); ok('venue: bad colour refused', st==400, j)
+    st,t,_=v.req('/',raw=True); ok('venue front page is its own', st==200 and 'Coming' in t and 'talent booking' not in t)
+    st,j,_=v.req('/api/hq/events/'+aev+'/publish','POST',{}); ok('venue: event published', st==200, j)
+    slug=j['event']['slug'] if 'event' in j else 'alice-opening'
+    st,t,_=z.req('/events/'+slug,raw=True); ok('venue event page: venue name, not More Life', st==200 and 'Alice presents' in t and 'More Life' not in t, re.findall(r'More Life.{0,60}', t)[:3])
+    st,t,_=anon.req('/events/'+slug,raw=True); ok('venue event page does not exist on More Life address', st==404, st)
+
+    # --- modules
+    st,j,_=v.req('/api/hq/bookings'); ok('module off: API refused', st==403 and 'Booking' in j['error'], j)
+    st,j,_=boss.req('/api/platform/tenants/'+tid,'PUT',{'modules':{'booking':True}}); ok('platform: module switched on', st==200 and [m for m in j['tenant']['modules'] if m['key']=='booking'][0]['on'], j)
+    import time; time.sleep(0.1)
+    st,j,_=v.req('/api/hq/session'); ok('module on: menu has it', 'booking' in j['screens'], j['screens'])
+    st,j,_=v.req('/api/hq/import-site-events','POST',{}); ok('More Life archive import is not offered to a venue', st==404, st)
+
+    # --- own accounts, kept sealed
+    st,j,_=v.req('/api/hq/workspace/integrations','PUT',{'whatsapp':{'accessKey':'bird-secret-key-ABCD','workspaceId':'ws-1'},'iyzico':{'apiKey':'iyzi-key-9999','secretKey':'iyzi-secret-1234','live':False}})
+    ok('venue: accounts connected', st==200 and j['integrations']['whatsapp']['connected'] and j['integrations']['iyzico']['connected'], j)
+    ok('keys come back masked', j['integrations']['whatsapp']['accessKey']=='••••ABCD' and 'bird-secret' not in json.dumps(j))
+    blob=''.join(open(f,encoding='utf8',errors='replace').read() for d in glob.glob(ROOT+'/.data*') for f in glob.glob(d+'/*') if os.path.isfile(f))
+    ok('keys are not stored in the clear', 'bird-secret-key-ABCD' not in blob and 'iyzi-secret-1234' not in blob)
+    st,j,_=v.req('/api/hq/whatsapp'); ok('venue WhatsApp uses its own account', st==200 and j['status']['connected'], j.get('status'))
+    st,j,_=boss.req('/api/hq/whatsapp'); ok('More Life WhatsApp is untouched', st==200 and not j['status']['connected'], j.get('status'))
+    st,j,_=v.req('/api/hq/tickets/settings'); ok('venue payments: own iyzico ready', st==200 and j['providers']['iyzico']['ready'], j.get('providers'))
+    st,j,_=boss.req('/api/hq/tickets/settings'); ok('More Life payments untouched', st==200 and not j['providers']['iyzico']['ready'], j.get('providers'))
+
+    # --- team inside a venue
+    st,j,_=v.req('/api/hq/team','POST',{'name':'Door Dan','email':'dan@alice.test','role':'door'}); ok('venue: team member', st==201, j)
+    st,j,_=v.req('/api/hq/team'); ok('venue team: owner is the venue owner, listed once', j['owner']['email']=='ada@alice.test' and [m['name'] for m in j['members']]==['Door Dan'], j)
+    st,j,_=v.req('/api/hq/workspace'); ok('setup list counts the progress', j['checklist']['done']>=4 and j['checklist']['total']>=7, j['checklist'])
+    st,j,_=v.req('/api/hq/workspace/onboarding','POST',{'step':'finish'}); ok('onboarding finished', st==200 and j['onboarding']['doneAt'], j)
+    w=H('alice.test'); w.req('/api/hq/login','POST',{'email':'dan@alice.test','password':'x'}); st,j,_=w.req('/api/hq/workspace','PUT',{'name':'Hacked'}); ok('only a signed-in owner changes the workspace', st==401, st)
+
+    # --- the platform owner looks in: read-only, and on the venue's record
+    st,j,_=boss.req('/api/platform/tenants'); t0=[x for x in j['tenants'] if x['id']==tid][0]
+    ok('platform list: status and numbers', t0['statusLabel']=='Aktif' and t0['stats']['events']==1 and t0['stats']['contacts']==1 and t0['stats']['team']==1, t0)
+    st,j,_=boss.req('/api/platform/tenants/'+tid); ok('platform detail: events, team, accounts', st==200 and j['events'][0]['title']=='Alice Opening' and j['integrations']['whatsapp'] and len(j['team'])==2, j)
+    st,j,_=boss.req('/api/platform/observe','POST',{'id':tid}); ok('look-in opened', st==200 and 'hq_obs' in boss.jar, j)
+    st,j,_=boss.req('/api/hq/session'); ok('look-in: session says whose data and read-only', j['observing']=='Alice' and j['readOnly'] and j['role']=='observer', j)
+    st,j,_=boss.req('/api/hq/events'); ok('look-in: sees the venue events', [e['title'] for e in j['events']]==['Alice Opening'], j)
+    st,j,_=boss.req('/api/hq/contacts'); ok('look-in: sees the venue CRM', len(j['contacts'])==1, j)
+    st,j,_=boss.req('/api/hq/events','POST',{'title':'Nope'}); ok('look-in: cannot create', st==403, j)
+    st,j,_=boss.req('/api/hq/events/'+aev,'PUT',{'title':'Changed'}); ok('look-in: cannot edit', st==403, j)
+    st,j,_=boss.req('/api/hq/workspace/integrations','PUT',{'whatsapp':{'clear':True}}); ok('look-in: cannot touch accounts', st==403, j)
+    st,j,_=boss.req('/api/hq/audit'); ok('look-in is written on the venue record', any(a['action']=='Salt okunur erişim açtı' for a in j['entries']), j['entries'][:2])
+    st,j,_=v.req('/api/hq/events'); ok('venue data unchanged after the look-in', [e['title'] for e in j['events']]==['Alice Opening'], j)
+    st,j,_=boss.req('/api/platform/observe','DELETE'); st,j,_=boss.req('/api/hq/session'); ok('look-in closed: back in More Life', not j['observing'] and j['role']=='owner' and not j['workspace'], j)
+    st,j,_=boss.req('/api/hq/events'); ok('More Life events as before', [e['title'] for e in j['events']]==['More Life Night'], j)
+    q=H(); q.jar={'hq_obs':boss.jar.get('hq_obs','x.9999999999.bad')}; st,_,_=q.req('/api/hq/events'); ok('a look-in cookie alone opens nothing', st==401, st)
+    st,t,_=boss.req('/api/platform/tenants/'+tid+'/export',raw=True); d=json.loads(t)
+    ok('export: every record, no passwords or keys', any(k2.startswith('events/') for k2 in d['records']) and any(k2.startswith('contacts/') for k2 in d['records']) and '"pass"' not in t and 'bird-secret' not in t and not any(k2.startswith('config/') for k2 in d['records']), list(d['records'])[:8])
+
+    # --- suspend
+    st,j,_=boss.req('/api/platform/tenants/'+tid,'PUT',{'status':'suspended'}); ok('platform: suspended', j['tenant']['status']=='suspended', j)
+    time.sleep(0.1); st,j,_=v.req('/api/hq/session'); ok('suspended venue: HQ closed', st==403, st)
+    st,t,_=v.req('/hq',raw=True); ok('suspended venue: page says so', st==403 and 'askıda' in t)
+    st,t,_=z.req('/events/'+slug,raw=True); ok('suspended venue: guests still reach the event page', st==200)
+    st,j,_=boss.req('/api/platform/tenants/'+tid,'PUT',{'status':'active'}); time.sleep(0.1); st,j,_=v.req('/api/hq/session'); ok('reopened', st==200, st)
+    st,j,_=boss.req('/api/platform/tenants/'+tid+'/link','POST',{}); ok('platform: password link for the owner', st==200 and j['kind']=='password' and '/hq?kur=' in j['url'], j)
+    st,j,_=v.req('/api/hq/session'); ok('password link signs the owner out', st==401, st)
+
+    # --- a second venue on the preview cookie
+    st,j,_=boss.req('/api/platform/tenants','POST',{'name':'Lucca Beach','ownerEmail':'l@lucca.test'}); k2=j['tenant']['onboarding']['url'].split('k=')[1]
+    c=H(); st,t,_=c.req('/start?k='+k2,raw=True); ok('preview: onboarding link picks the workspace by cookie', st==200 and c.jar.get('hq_w')=='lucca-beach', c.jar)
+    st,j,_=c.req('/api/public/onboard','POST',{'k':k2,'password':'lucca-password-1'}); st,j,_=c.req('/api/hq/events'); ok('preview: second venue starts empty', st==200 and j['events']==[], j)
+    st,j,_=c.req('/w/-'); st,j,_=c.req('/api/hq/events'); ok('preview: leaving the workspace', st==401, st)
+finally:
+    srv.terminate()
+print(sum(R),'/',len(R),'passed'); print(open('/tmp/dev.err').read()[-1500:])
+sys.exit(0 if all(R) else 1)

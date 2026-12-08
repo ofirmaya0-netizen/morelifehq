@@ -1,0 +1,254 @@
+// The platform side of HQ: the list of venue workspaces, their onboarding, and what the platform owner may do with them.
+// The platform owner is More Life's owner (HQ_ADMIN_EMAIL). He creates a workspace, sends the venue its onboarding link,
+// switches modules on and off, suspends a workspace, looks into it read-only and can take a full export of its records.
+// Every look and every export is written into the venue's own record of actions, where its owner can read it.
+import crypto from 'node:crypto';
+import { platformStore, storeFor, storeName, inTenant, scope, tenantRec, isLive, pool } from './store.mjs';
+import { hashPassword, sessionCookie, token, id, hash, signValue, sameValue } from './auth.mjs';
+import { logAudit, platformOwner } from './team.mjs';
+import { migrate } from './migrations.mjs';
+import { json, fail, now, str, emailOk, normEmail, body, slugify, esc, istToday } from './util.mjs';
+import { MODULES, DEFAULT_MODULES, PRODUCT, cleanName, cleanHost, hostOk, forgetTenants, tenantById, integrationsView, saveSecrets, loadSecrets, cookieMode, cookieOf, primaryUrl, brand, moduleOn, conf } from './tenant.mjs';
+import { waChannels, waStatus } from './whatsapp.mjs';
+import { emailStatus, sendTest } from './email.mjs';
+
+const T = 'tenants/', ONBOARD_DAYS = 14, MIN_PASSWORD = 10, OBS_TTL = 2 * 3600;
+const STATUS = { invited: 'Davet edildi', onboarding: 'Kurulumda', active: 'Aktif', suspended: 'Askıda' };
+const STEPS = ['account', 'venue', 'connect', 'team', 'event'];
+
+const modulesIn = (m, base) => Object.fromEntries(Object.keys(MODULES).map((k) => [k, MODULES[k].core ? true : m && k in m ? !!m[k] : !!(base || DEFAULT_MODULES)[k]]));
+const moduleList = (rec) => Object.entries(MODULES).map(([key, m]) => ({ key, label: m.label, text: m.text, core: !!m.core, on: !!(m.core || (rec.modules && rec.modules[key])) }));
+async function saveTenant(rec) { rec.updatedAt = now(); await (await platformStore()).set(T + rec.id, rec); forgetTenants(); if (scope().rec && scope().rec.id === rec.id) scope().rec = rec; return rec; }
+const inWorkspace = (rec, fn) => inTenant(rec.id, rec, async () => { const s = await storeFor(rec.id); await migrate(s, storeName(rec.id)); await loadSecrets(s); return fn(s); });
+const onboardUrl = (rec, origin) => (rec.onboarding && rec.onboarding.token ? primaryUrl(rec, origin) + '/start?k=' + rec.onboarding.token : '');
+
+/* ---------- what is still to do in a workspace ---------- */
+export async function checklist(s, rec) {
+  const [events, users, contacts] = await Promise.all([s.list('events/'), s.list('users/'), s.list('contacts/')]);
+  let published = false;
+  for (const k of events.slice(0, 40)) { const e = await s.get(k); if (e && e.status === 'published') { published = true; break; } }
+  const iv = integrationsView(), b = rec.brand || {}, items = [
+    { key: 'account', label: 'Sahip hesabı', done: !!(rec.owner && rec.owner.uid), go: '' },
+    { key: 'brand', label: 'Logo ve renk', done: !!(b.logoId || b.accent), go: 'start:venue', hint: 'Misafir sayfaları ve e-postalar sizin kimliğinizle görünür.' },
+    { key: 'event', label: 'İlk etkinlik', done: events.length > 0, go: 'view=etkinlikler', hint: 'Etkinliği oluşturun; davet linki ve kapı linki hazır gelir.' },
+    { key: 'publish', label: 'Etkinliği yayınla', done: published, go: 'view=etkinlikler', hint: 'Yayınlayınca davet sayfası açılır.' },
+    { key: 'team', label: 'Ekibi ekle', done: users.length > 1, go: 'view=ekip', hint: 'Kapı görevlisi, RSVP onayı, yönetici: herkes kendi şifresiyle girer.' }
+  ];
+  if (moduleOn('crm')) items.push({ key: 'contacts', label: 'Misafir listesini içe aktar', done: contacts.length > 0, go: 'view=crm', hint: 'Elinizdeki listeyi CSV olarak yükleyin.' });
+  if (moduleOn('whatsapp')) items.push({ key: 'whatsapp', label: 'WhatsApp hattını bağla', done: iv.whatsapp.connected, go: 'start:connect', hint: 'Davetler ve giriş kartları kendi hattınızdan gider.' });
+  if (moduleOn('tickets')) items.push({ key: 'iyzico', label: 'Ödeme hesabını bağla', done: iv.iyzico.connected, go: 'start:connect', hint: 'Bilet ve masa satışının parası doğrudan size yatar.' });
+  return { items, done: items.filter((i) => i.done).length, total: items.length };
+}
+
+/* ---------- onboarding: the venue's first visit ---------- */
+// The key in the link finds the workspace. Until the owner has chosen a password the key is the credential;
+// after that the wizard works with the owner's own session.
+export async function tenantOfOnboardKey(k) {
+  const ps = await platformStore(), ref = /^[\w-]{20,60}$/.test(k || '') ? await ps.get('tonb/' + k) : null, rec = ref && await ps.get(T + ref.id);
+  return rec && rec.onboarding && rec.onboarding.token === k ? rec : null;
+}
+export async function onboardRoute(req, url, s) {
+  const rec = tenantRec(), m = req.method, b = m === 'POST' ? await body(req) : {}, k = str(m === 'POST' ? b.k : url.searchParams.get('k'), 60);
+  if (!rec || !rec.onboarding || rec.onboarding.token !== k) return fail(404, 'Bu kurulum linki geçerli değil. Yeni bir link isteyin.');
+  if (rec.status === 'suspended') return fail(403, 'Bu hesap şu an kapalı.');
+  const hasAccount = !!(rec.owner && rec.owner.uid);
+  if (!hasAccount && Date.parse(rec.onboarding.expiresAt) < Date.now()) return fail(410, 'Bu kurulum linkinin süresi doldu. Yeni bir link isteyin.');
+  if (m === 'GET') return json({ venue: rec.name, ownerName: rec.owner.name, email: rec.owner.email, product: PRODUCT(), hasAccount, minLength: MIN_PASSWORD, modules: moduleList(rec).filter((x) => x.on) });
+  if (m !== 'POST') return fail(405, 'Desteklenmiyor.');
+  if (hasAccount) return fail(409, 'Hesap zaten kurulmuş. E-posta ve şifrenizle giriş yapın.', { login: true });
+  const pw = String(b.password || '');
+  if (pw.length < MIN_PASSWORD) return fail(400, 'Şifre en az ' + MIN_PASSWORD + ' karakter olmalı.');
+  if (pw.length > 200) return fail(400, 'Şifre çok uzun.');
+  const u = { id: id(), name: str(b.name, 80) || rec.owner.name, email: rec.owner.email, role: 'owner', active: true, pass: hashPassword(pw), sv: 1, createdAt: now(), updatedAt: now(), lastLoginAt: now() };
+  if (!(await s.create('userEmail/' + hash(u.email), { id: u.id }))) return fail(409, 'Hesap zaten kurulmuş. E-posta ve şifrenizle giriş yapın.', { login: true });
+  await s.set('users/' + u.id, u);
+  rec.owner = { ...rec.owner, name: u.name, uid: u.id }; rec.status = 'onboarding';
+  rec.onboarding = { ...rec.onboarding, startedAt: now(), steps: { ...(rec.onboarding.steps || {}), account: { state: 'done', at: now() } } };
+  await saveTenant(rec);
+  await logAudit(s, { id: u.id, name: u.name, email: u.email, role: 'owner' }, 'Hesabını kurdu', rec.name);
+  return json({ ok: true }, 200, { 'set-cookie': sessionCookie(req, u) });
+}
+
+/* ---------- /api/hq/workspace: the venue's own name, look, accounts and setup progress ---------- */
+export async function workspaceRoute(req, parts, s, me) {
+  const rec = tenantRec(), m = req.method;
+  if (!rec) return m === 'GET' ? json({ isTenant: false }) : fail(404, 'Bulunamadı.');
+  const owner = me.role === 'owner';
+  const view = async () => ({ isTenant: true, product: PRODUCT(), canEdit: owner, workspace: { name: rec.name, slug: rec.slug, host: (rec.hosts && rec.hosts[0]) || '', city: (rec.brand && rec.brand.city) || '', capacity: (rec.brand && rec.brand.capacity) || 0, accent: (rec.brand && rec.brand.accent) || '', logoId: (rec.brand && rec.brand.logoId) || '', logo: brand().logo, notifyEmail: rec.notifyEmail || '', senderName: rec.senderName || '' },
+    owner: { name: rec.owner.name, email: rec.owner.email }, modules: moduleList(rec), integrations: integrationsView(), email: emailStatus().connected,
+    onboarding: { steps: (rec.onboarding && rec.onboarding.steps) || {}, doneAt: (rec.onboarding && rec.onboarding.doneAt) || '' }, checklist: await checklist(s, rec) });
+  if (!parts[1] && m === 'GET') return json(await view());
+  if (!owner) return fail(403, 'Bu ayarları yalnızca hesap sahibi değiştirebilir.');
+  const b = await body(req);
+  if (!parts[1] && m === 'PUT') {
+    const br = { ...(rec.brand || {}) };
+    if ('name' in b) { const n = cleanName(b.name); if (n.length < 2) return fail(400, 'Mekân adı en az 2 karakter olmalı.'); rec.name = n; }
+    if ('city' in b) br.city = str(b.city, 60);
+    if ('capacity' in b) br.capacity = Math.max(0, Math.min(100000, parseInt(b.capacity, 10) || 0));
+    if ('accent' in b) { if (b.accent && !/^#[0-9a-f]{6}$/i.test(b.accent)) return fail(400, 'Renk #RRGGBB biçiminde olmalı.'); br.accent = str(b.accent, 7).toLowerCase(); }
+    if ('logoId' in b) { const lid = str(b.logoId, 40); if (lid && !(await s.getBin('images/' + lid))) return fail(400, 'Logo bulunamadı; yeniden yükleyin.'); br.logoId = lid; }
+    if ('notifyEmail' in b) { const e = normEmail(b.notifyEmail); if (e && !emailOk(e)) return fail(400, 'Geçerli bir e-posta yazın.'); rec.notifyEmail = e; }
+    if ('senderName' in b) rec.senderName = cleanName(b.senderName);
+    rec.brand = br; await saveTenant(rec);
+    return json(await view());
+  }
+  if (parts[1] === 'integrations' && m === 'PUT') {
+    const p = {}, w = b.whatsapp, z = b.iyzico, e = b.email;
+    if (w) { if (w.clear) Object.assign(p, { BIRD_ACCESS_KEY: '', BIRD_WORKSPACE_ID: '', BIRD_CHANNEL_ID: '' }); else { if (w.accessKey) p.BIRD_ACCESS_KEY = w.accessKey; if ('workspaceId' in w) p.BIRD_WORKSPACE_ID = w.workspaceId; if ('channelId' in w) p.BIRD_CHANNEL_ID = w.channelId; } }
+    if (z) { if (z.clear) Object.assign(p, { IYZICO_API_KEY: '', IYZICO_SECRET_KEY: '', IYZICO_BASE_URL: '' }); else { if (z.apiKey) p.IYZICO_API_KEY = z.apiKey; if (z.secretKey) p.IYZICO_SECRET_KEY = z.secretKey; if ('live' in z) p.IYZICO_BASE_URL = z.live ? 'https://api.iyzipay.com' : 'https://sandbox-api.iyzipay.com'; } }
+    if (e) { if (e.clear) Object.assign(p, { RESEND_API_KEY: '', EMAIL_FROM: '' }); else { if (e.apiKey) p.RESEND_API_KEY = e.apiKey; if ('from' in e) { const f = normEmail(e.from); if (f && !emailOk(f)) return fail(400, 'Gönderen adresi geçerli bir e-posta olmalı.'); p.EMAIL_FROM = f; } } }
+    if ('ga4' in b) { if (b.ga4 && !/^G-[A-Z0-9]{4,}$/.test(b.ga4)) return fail(400, 'GA4 kimliği G-XXXXXXX biçiminde olmalı.'); p.GA4_MEASUREMENT_ID = b.ga4; }
+    await saveSecrets(s, p);
+    return json(await view());
+  }
+  if (parts[1] === 'integrations' && parts[2] === 'test' && m === 'POST') {
+    if (b.which === 'whatsapp') {
+      if (!waStatus().connected) return fail(400, 'Önce erişim anahtarını ve workspace kimliğini kaydedin.');
+      try { const ch = await waChannels(); return json({ ok: true, text: ch.length ? ch.length + ' WhatsApp kanalı bulundu: ' + ch.map((c) => c.name || c.identifier).join(', ') : 'Bağlantı kuruldu ama bu hesapta WhatsApp kanalı yok.', channels: ch }); }
+      catch (err) { return fail(502, 'Bird yanıt vermedi: ' + String(err.message || err).slice(0, 160)); }
+    }
+    if (b.which === 'email') {
+      if (!emailStatus().connected) return fail(400, 'E-posta gönderimi henüz hazır değil.');
+      const r = await sendTest(me.email); return r.status === 'sent' ? json({ ok: true, text: me.email + ' adresine deneme e-postası gönderildi.' }) : fail(502, 'Gönderilemedi: ' + (r.error || ''));
+    }
+    return fail(400, 'Bilinmeyen bağlantı.');
+  }
+  if (parts[1] === 'onboarding' && m === 'POST') {
+    const step = str(b.step, 20), ob = { steps: {}, ...(rec.onboarding || {}) };
+    if (step === 'finish') { ob.doneAt = ob.doneAt || now(); if (rec.status !== 'suspended') rec.status = 'active'; }
+    else if (STEPS.includes(step)) ob.steps = { ...ob.steps, [step]: { state: b.state === 'skipped' ? 'skipped' : 'done', at: now() } };
+    else return fail(400, 'Bilinmeyen adım.');
+    rec.onboarding = ob; await saveTenant(rec);
+    return json(await view());
+  }
+  return fail(404, 'Bulunamadı.');
+}
+
+/* ---------- read-only look into a workspace ---------- */
+const obsCookie = (v, maxAge) => 'hq_obs=' + v + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + maxAge;
+export function observedTenant(req) {
+  const v = cookieOf(req, 'hq_obs'), [tid, exp, sig] = v.split('.');
+  return tid && exp && sig && +exp > Date.now() / 1000 && sameValue(sig, signValue('obs:' + tid + '.' + exp)) ? tid : '';
+}
+export const observerUser = (o) => ({ id: 'platform', email: o.email, name: PRODUCT() + ' platformu · ' + o.name, role: 'observer' });
+
+/* ---------- /api/platform ---------- */
+async function stats(rec) {
+  return inWorkspace(rec, async (s) => {
+    const [events, contacts, users, audit] = await Promise.all([s.list('events/'), s.list('contacts/'), s.list('users/'), s.list('audit/')]);
+    const last = audit.sort().pop() || '';
+    return { events: events.length, contacts: contacts.length, team: Math.max(0, users.length - 1), lastActivity: last ? last.slice(6, 30) : '', checklist: await checklist(s, rec) };
+  });
+}
+const row = (rec, origin) => ({ id: rec.id, name: rec.name, slug: rec.slug, status: rec.status, statusLabel: STATUS[rec.status] || rec.status, hosts: rec.hosts || [], url: primaryUrl(rec, origin), owner: { name: rec.owner.name, email: rec.owner.email, hasAccount: !!rec.owner.uid }, modules: moduleList(rec), plan: rec.plan || '', note: rec.note || '', createdAt: rec.createdAt, logo: '', accent: (rec.brand && rec.brand.accent) || '', city: (rec.brand && rec.brand.city) || '',
+  onboarding: { url: rec.owner.uid ? '' : onboardUrl(rec, origin), expiresAt: rec.onboarding ? rec.onboarding.expiresAt : '', expired: !rec.owner.uid && !!rec.onboarding && Date.parse(rec.onboarding.expiresAt) < Date.now(), steps: (rec.onboarding && rec.onboarding.steps) || {}, startedAt: (rec.onboarding && rec.onboarding.startedAt) || '', doneAt: (rec.onboarding && rec.onboarding.doneAt) || '' } });
+
+async function setHosts(ps, rec, list) {
+  const next = [...new Set((Array.isArray(list) ? list : String(list || '').split(/[\s,]+/)).map(cleanHost).filter(Boolean))].slice(0, 5);
+  const bad = next.find((h) => !hostOk(h)); if (bad) return 'Geçersiz adres: ' + bad;
+  const home = process.env.URL ? cleanHost(process.env.URL) : '';
+  for (const h of next) { if (h === home || h === 'morelife.events' || h === 'www.morelife.events') return h + ' platformun kendi adresi.'; const ref = await ps.get('thost/' + h); if (ref && ref.id !== rec.id) return h + ' başka bir mekâna bağlı.'; }
+  for (const h of rec.hosts || []) if (!next.includes(h)) await ps.del('thost/' + h);
+  for (const h of next) await ps.set('thost/' + h, { id: rec.id });
+  rec.hosts = next; return '';
+}
+
+export async function platformRoute(req, parts, url, owner) {
+  const ps = await platformStore(), m = req.method, origin = url.origin;
+  if (parts[0] === 'me' && m === 'GET') return json({ email: owner.email, name: owner.name, product: PRODUCT(), live: isLive(), cookieMode: cookieMode(), baseDomain: cleanHost(process.env.HQ_BASE_DOMAIN), home: url.host, modules: Object.entries(MODULES).map(([key, x]) => ({ key, label: x.label, text: x.text, core: !!x.core, on: !!(x.core || DEFAULT_MODULES[key]) })), observing: observedTenant(req) });
+  if (parts[0] === 'observe') {
+    if (m === 'DELETE') return json({ ok: true }, 200, { 'set-cookie': obsCookie('', 0) });
+    if (m !== 'POST') return fail(405, 'Desteklenmiyor.');
+    const rec = await tenantById(str((await body(req)).id, 40)); if (!rec) return fail(404, 'Mekân bulunamadı.');
+    await inWorkspace(rec, (s) => logAudit(s, observerUser(owner), 'Salt okunur erişim açtı', rec.name, 'Platform sahibi paneli görüntüledi; değişiklik yapamaz.'));
+    const exp = Math.floor(Date.now() / 1000) + OBS_TTL;
+    return json({ ok: true, url: '/hq' }, 200, { 'set-cookie': obsCookie(rec.id + '.' + exp + '.' + signValue('obs:' + rec.id + '.' + exp), OBS_TTL) });
+  }
+  if (parts[0] !== 'tenants') return fail(404, 'Bulunamadı.');
+  if (!parts[1] && m === 'GET') {
+    const recs = (await pool(await ps.list(T), 16, (k) => ps.get(k))).filter(Boolean).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    const out = await pool(recs, 4, async (rec) => { let st = null; try { st = await stats(rec); } catch (err) { console.error('stats', rec.id, err); } return { ...row(rec, origin), stats: st }; });
+    return json({ tenants: out });
+  }
+  if (!parts[1] && m === 'POST') {
+    const b = await body(req), name = cleanName(b.name), slug = slugify(b.slug || name).slice(0, 40), email = normEmail(b.ownerEmail);
+    if (name.length < 2) return fail(400, 'Mekân adını yazın.');
+    if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(slug) || ['www', 'hq', 'api', 'app', 'platform', 'start', 'morelife'].includes(slug)) return fail(400, 'Kısa ad yalnızca küçük harf, rakam ve tire içerebilir.');
+    if (!emailOk(email)) return fail(400, 'Mekân sahibinin e-postasını yazın.');
+    const rec = { id: crypto.randomBytes(6).toString('hex'), slug, name, status: 'invited', modules: modulesIn(b.modules), hosts: [], brand: { accent: '', logoId: '', city: str(b.city, 60), capacity: 0 }, owner: { name: cleanName(b.ownerName) || name, email, uid: '' }, notifyEmail: '', senderName: '',
+      plan: str(b.plan, 80), note: str(b.note, 500), onboarding: { token: token(24), expiresAt: new Date(Date.now() + ONBOARD_DAYS * 864e5).toISOString(), steps: {}, startedAt: '', doneAt: '' }, createdAt: now(), createdBy: owner.email };
+    if (!cookieMode() && !cleanHost(process.env.HQ_BASE_DOMAIN) && !str(b.hosts, 300)) return fail(400, 'Mekânın paneli hangi adreste açılacak? Bir alan adı yazın (ör. ' + slug + '.sizinalanadiniz.com).');
+    if (!(await ps.create('tslug/' + slug, { id: rec.id }))) return fail(409, 'Bu kısa ad başka bir mekânda kullanılıyor.');
+    const err = await setHosts(ps, rec, b.hosts); if (err) { await ps.del('tslug/' + slug); return fail(400, err); }
+    if (!rec.hosts.length && cleanHost(process.env.HQ_BASE_DOMAIN)) rec.hosts = []; // answered through <slug>.<HQ_BASE_DOMAIN>
+    await ps.set('tonb/' + rec.onboarding.token, { id: rec.id }); await saveTenant(rec);
+    return json({ tenant: row(rec, origin) }, 201);
+  }
+  const rec = await ps.get(T + parts[1]); if (!rec) return fail(404, 'Mekân bulunamadı.');
+  if (!parts[2] && m === 'GET') {
+    const detail = await inWorkspace(rec, async (s) => {
+      const evs = (await pool(await s.list('events/'), 16, (k) => s.get(k))).filter(Boolean).sort((a, b) => ((a.date || '') < (b.date || '') ? 1 : -1)).slice(0, 12);
+      const events = await pool(evs, 6, async (e) => ({ title: e.title, date: e.date || '', venue: e.venue || '', status: e.status, rsvps: (await s.list('rsvps/' + e.id + '/')).length, tickets: (await s.list('tickets/' + e.id + '/')).length }));
+      const team = (await pool(await s.list('users/'), 16, (k) => s.get(k))).filter(Boolean).map((u) => ({ name: u.name, email: u.email, role: u.role, active: !!u.active, lastLoginAt: u.lastLoginAt || '' }));
+      const keys = (await s.list('audit/')).sort().reverse().slice(0, 25), audit = (await pool(keys, 8, (k) => s.get(k))).filter(Boolean).map((a) => ({ at: a.at, name: a.name, role: a.role, action: a.action, target: a.target }));
+      const iv = integrationsView();
+      return { events, team, audit, integrations: { whatsapp: iv.whatsapp.connected, iyzico: iv.iyzico.connected, iyzicoLive: iv.iyzico.live, ownEmail: iv.email.own }, upcoming: evs.filter((e) => (e.date || '') >= istToday()).length };
+    });
+    return json({ tenant: { ...row(rec, origin), stats: await stats(rec) }, ...detail });
+  }
+  if (!parts[2] && m === 'PUT') {
+    const b = await body(req);
+    if ('name' in b) { const n = cleanName(b.name); if (n.length < 2) return fail(400, 'Mekân adı en az 2 karakter olmalı.'); rec.name = n; }
+    if ('status' in b) { if (!['active', 'suspended'].includes(b.status)) return fail(400, 'Geçersiz durum.'); rec.status = b.status === 'suspended' ? 'suspended' : rec.owner.uid ? (rec.onboarding && rec.onboarding.doneAt ? 'active' : 'onboarding') : 'invited'; }
+    if ('modules' in b) rec.modules = modulesIn(b.modules, rec.modules);
+    if ('plan' in b) rec.plan = str(b.plan, 80);
+    if ('note' in b) rec.note = str(b.note, 500);
+    if ('hosts' in b) { const err = await setHosts(ps, rec, b.hosts); if (err) return fail(400, err); }
+    if ('ownerEmail' in b || 'ownerName' in b) {
+      if (rec.owner.uid) return fail(409, 'Sahip hesabını kurdu; e-postası artık buradan değişmez.');
+      const e = 'ownerEmail' in b ? normEmail(b.ownerEmail) : rec.owner.email; if (!emailOk(e)) return fail(400, 'Geçerli bir e-posta yazın.');
+      rec.owner = { ...rec.owner, email: e, name: 'ownerName' in b ? cleanName(b.ownerName) || rec.name : rec.owner.name };
+    }
+    await saveTenant(rec);
+    return json({ tenant: row(rec, origin) });
+  }
+  // A new onboarding link, or — once the owner has an account — a one-time link to choose a new password.
+  if (parts[2] === 'link' && m === 'POST') {
+    if (!rec.owner.uid) {
+      if (rec.onboarding && rec.onboarding.token) await ps.del('tonb/' + rec.onboarding.token);
+      rec.onboarding = { steps: {}, startedAt: '', doneAt: '', ...(rec.onboarding || {}), token: token(24), expiresAt: new Date(Date.now() + ONBOARD_DAYS * 864e5).toISOString() };
+      await ps.set('tonb/' + rec.onboarding.token, { id: rec.id }); await saveTenant(rec);
+      return json({ tenant: row(rec, origin), url: onboardUrl(rec, origin), kind: 'onboarding' });
+    }
+    const link = await inWorkspace(rec, async (s) => {
+      const u = await s.get('users/' + rec.owner.uid); if (!u) return '';
+      if (u.setup && u.setup.token) await s.del('setup/' + u.setup.token);
+      u.sv = (u.sv || 0) + 1; u.pass = null; u.updatedAt = now(); u.setup = { token: token(24), expiresAt: new Date(Date.now() + 72 * 3600 * 1000).toISOString() };
+      await s.set('setup/' + u.setup.token, { uid: u.id }); await s.set('users/' + u.id, u);
+      await logAudit(s, observerUser(owner), 'Sahip için şifre belirleme linki oluşturdu', rec.name);
+      return '/hq?kur=' + u.setup.token;
+    });
+    return link ? json({ tenant: row(rec, origin), url: primaryUrl(rec, origin) + link, kind: 'password' }) : fail(404, 'Sahip hesabı bulunamadı.');
+  }
+  // Everything the workspace holds, as one file. Keys, sessions and counters are left out, like in a backup.
+  if (parts[2] === 'export' && m === 'GET') {
+    const dump = await inWorkspace(rec, async (s) => {
+      const keys = (await s.list('')).filter((k) => !/^(config|rate|cache|setup|hits|linkhits|images|files|waseen|sent)\//.test(k)), records = {};
+      await pool(keys, 48, async (k) => { const v = await s.get(k); if (v == null) return; if (k.startsWith('users/')) { const { pass, setup, ...rest } = v; records[k] = rest; } else records[k] = v; });
+      await logAudit(s, observerUser(owner), 'Tüm verinin dışa aktarımını aldı', rec.name, keys.length + ' kayıt');
+      return { workspace: { id: rec.id, name: rec.name, slug: rec.slug }, exportedAt: now(), count: keys.length, records };
+    });
+    return new Response(JSON.stringify(dump), { headers: { 'content-type': 'application/json; charset=utf-8', 'content-disposition': 'attachment; filename="' + rec.slug + '-hq-' + istToday() + '.json"', 'cache-control': 'no-store' } });
+  }
+  return fail(404, 'Bulunamadı.');
+}
+
+/* ---------- small pages ---------- */
+const shellPage = (title, inner) => '<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>' + esc(title) + '</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&display=swap"><link rel="stylesheet" href="/css/site.css"><link rel="stylesheet" href="/css/guest.css"></head><body><div class="g-wrap"><a class="g-logo" href="/"><img src="' + brand().logo + '" alt="">' + esc(brand().lower) + '</a><main class="g-card">' + inner + '</main></div></body></html>';
+export const suspendedPage = () => shellPage(brand().name + ' HQ', '<h1 class="g-title">Hesap <span class="serif accent">askıda.</span></h1><p style="color:var(--mute)">Bu panel şu an kapalı. Yeniden açılması için ' + esc(PRODUCT()) + ' ekibiyle iletişime geçin.</p>');
+// A venue's own front page: what is coming up, nothing else.
+export function venueHome(events) {
+  const list = events.length ? events.map((e) => '<a class="btn" style="justify-content:space-between;text-align:left;height:auto;padding:16px 18px" href="/events/' + esc(e.slug) + '"><span>' + esc(e.title) + '</span><span style="opacity:.7;font-weight:400">' + esc(e.date || '') + '</span></a>').join('') : '<p style="color:var(--mute)">No public events at the moment.</p>';
+  return shellPage(brand().name, '<h1 class="g-title">Coming <span class="serif accent">up.</span></h1><div style="display:flex;flex-direction:column;gap:10px">' + list + '</div>');
+}
+export { STATUS as TENANT_STATUS };

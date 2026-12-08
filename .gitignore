@@ -4,3 +4,4 @@ node_modules
 .data-blobs
 __pycache__
 .data-backups
+.data-*

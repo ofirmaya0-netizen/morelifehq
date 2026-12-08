@@ -1,6 +1,7 @@
 // Incoming WhatsApp messages. Bird posts every message sent to the More Life line to /api/public/wa-hook; each one is
 // checked against the signing key, stored once and shown in HQ → Mesajlar, where it can be answered inside WhatsApp's
 // 24-hour window. The signing key is made by the server when the hook is connected and never leaves it.
+import { conf } from './tenant.mjs';
 import crypto from 'node:crypto';
 import { json, fail, now, str, normPhone, body } from './util.mjs';
 import { hash, id } from './auth.mjs';
@@ -10,8 +11,8 @@ import { waStatus, waCall, channelId, waSettings, tplText, waRecordOut, waThread
 const CFG = 'config/waHook', WINDOW = 24 * 3600 * 1000, MAX_BODY = 256 * 1024;
 const OPT_OUT = /^\s*(stop|unsubscribe|dur|durdur)\s*[.!]?\s*$/i, OPT_TAG = 'mesaj-istemiyor';
 const same = (a, b) => a.length === b.length && crypto.timingSafeEqual(a, b);
-const hookKey = async (s) => process.env.BIRD_WEBHOOK_SECRET || ((await s.get(CFG)) || {}).key || '';
-export async function hookStatus(s) { const c = (await s.get(CFG)) || {}; return { connected: !!(c.id || process.env.BIRD_WEBHOOK_SECRET), url: c.url || '', at: c.at || '', manual: !c.id && !!process.env.BIRD_WEBHOOK_SECRET }; }
+const hookKey = async (s) => conf('BIRD_WEBHOOK_SECRET') || ((await s.get(CFG)) || {}).key || '';
+export async function hookStatus(s) { const c = (await s.get(CFG)) || {}; return { connected: !!(c.id || conf('BIRD_WEBHOOK_SECRET')), url: c.url || '', at: c.at || '', manual: !c.id && !!conf('BIRD_WEBHOOK_SECRET') }; }
 
 // Bird's Channels API signs: timestamp \n request URL \n sha256(body), HMAC-SHA256 with the subscription's signing key.
 function signedChannels(raw, h, urls, key) {
