@@ -4,7 +4,7 @@
 import crypto from 'node:crypto';
 import { scope, tenantRec, isDefaultTenant, DEFAULT_TENANT, platformStore, isLive } from './store.mjs';
 
-export const PRODUCT = () => (process.env.HQ_PRODUCT_NAME || 'HQ').trim();
+export const PRODUCT = () => (process.env.HQ_PRODUCT_NAME || 'Kernel').trim();
 
 /* ---------- modules ---------- */
 // What a workspace can have switched on. `screens` are the HQ menu entries, `api` the first part of /api/hq/<…> it guards.
