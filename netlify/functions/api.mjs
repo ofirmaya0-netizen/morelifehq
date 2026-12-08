@@ -2,12 +2,14 @@
 // (/api/public/*), the gated HQ page (/hq) and the admin API (/api/hq/*). Every admin route passes the same session check.
 import { store, all, setDeployContext, storeName, flushDirty, storeFor, inTenant, tenantId, tenantRec, scope, isLive, DEFAULT_TENANT } from './lib/store.mjs';
 import { resolveTenant, tenantById, loadSecrets, tpl, withHead, brand, brandLogo, screenOn, apiOff, cookieMode, workspaceCookie, cleanHost, tenantHost, conf } from './lib/tenant.mjs';
-import { platformRoute, onboardRoute, workspaceRoute, tenantOfOnboardKey, observedTenant, observerUser, suspendedPage, venueHome, saveTenant, termsPage } from './lib/platform.mjs';
+import { platformRoute, onboardRoute, workspaceRoute, tenantOfOnboardKey, observedTenant, observerUser, suspendedPage, venueHome, saveTenant, termsPage, privacyPage } from './lib/platform.mjs';
 import { billingState, billingRoute, billingCallback, openWhenLocked } from './lib/billing.mjs';
 import { siteRoute, healthRoute, venueSite } from './lib/site.mjs';
 import { guestStats, loyal, doorNote, forecast, reportRoute, suggestReply, aiReady } from './lib/insights.mjs';
 import { missingConfig, initSecret, checkLogin, verifyPassword, sessionCookie, clearCookie, sameOrigin, token, id, hash } from './lib/auth.mjs';
-import { currentUser, ownerUser, findMember, allowed, screens, ROLES, logAudit, describe, auditRoute, teamRoute, setupRoute, meRoute } from './lib/team.mjs';
+import { currentUser, ownerUser, findMember, allowed, screens, ROLES, logAudit, describe, auditRoute, teamRoute, setupRoute, meRoute, newLink } from './lib/team.mjs';
+import { totpRequired, totpOk } from './lib/twofa.mjs';
+import { sendReport } from './lib/email.mjs';
 import { bearer, keyUser, keysRoute } from './lib/apikeys.mjs';
 import { bookingsRoute, bookingAlerts } from './lib/bookings.mjs';
 import { backupsRoute } from './lib/backup.mjs';
@@ -29,7 +31,7 @@ import { LEGACY_EVENTS } from './lib/legacy-events.mjs';
 import { venuePublic, venueAdmin, inviteOk, venueOfInvite, pickState } from './lib/venue.mjs';
 
 export const config = { path: ['/', '/events/*', '/invite', '/sitemap.xml', '/robots.txt', '/door', '/pay/*', '/tickets', '/tickets/*', '/hq', '/hq/*', '/api/hq/*', '/api/public/*', '/api/door/*',
-  '/platform', '/api/platform/*', '/start', '/w/*', '/pass', '/order', '/venue', '/tables', '/offer', '/my-tickets', '/promoter'] };
+  '/platform', '/api/platform/*', '/start', '/w/*', '/links', '/index.html', '/privacy', '/pass', '/order', '/venue', '/tables', '/offer', '/my-tickets', '/promoter'] };
 
 export async function limited(key, max, windowSec) {
   const s = await store(), k = 'rate/' + key, t = Date.now();
@@ -354,13 +356,29 @@ async function adminApi(req, ctx, parts, url) {
     if (!sameOrigin(req)) return fail(403, 'İstek reddedildi.');
     if (await limited('login/' + hash(ipOf(req, ctx)), 8, 900)) return fail(429, 'Çok fazla deneme. 15 dakika sonra tekrar deneyin.');
     const b = await body(req);
-    if (checkLogin(b.email, b.password)) { await logAudit(s, ownerUser(), 'Giriş yaptı', ''); return json({ ok: true }, 200, { 'set-cookie': sessionCookie(req, ownerUser()) }); }
+    if (checkLogin(b.email, b.password)) {
+      // the platform owner's account opens every venue: with two-step sign-in on, the password alone is not enough
+      if (await totpRequired(s)) { if (!b.code) return fail(401, 'Doğrulama kodunu girin.', { needCode: true }); if (!(await totpOk(s, b.code))) return fail(401, 'Doğrulama kodu hatalı.', { needCode: true }); }
+      await logAudit(s, ownerUser(), 'Giriş yaptı', ''); return json({ ok: true }, 200, { 'set-cookie': sessionCookie(req, ownerUser()) });
+    }
     const u = await findMember(s, b.email);
     if (!verifyPassword(b.password, u && u.active ? u.pass : null)) return fail(401, 'E-posta veya şifre hatalı.');
     if (scope().observer) return fail(403, 'Salt okunur.');
     u.lastLoginAt = now(); await s.set('users/' + u.id, u);
     await logAudit(s, u, 'Giriş yaptı', '');
     return json({ ok: true }, 200, { 'set-cookie': sessionCookie(req, u) });
+  }
+  // Forgotten password: a one-time link by e-mail. The answer is the same whether or not the address is known.
+  if (parts[0] === 'forgot' && m === 'POST') {
+    if (!sameOrigin(req)) return fail(403, 'İstek reddedildi.');
+    if (await limited('forgot/' + hash(ipOf(req, ctx)), 5, 900)) return fail(429, 'Çok fazla deneme. 15 dakika sonra tekrar deneyin.');
+    const b = await body(req), u = await findMember(s, b.email);
+    if (u && u.active && !(await limited('forgot-to/' + hash(u.email), 3, 3600))) {
+      const link = url.origin + await newLink(s, u, 2); await s.set('users/' + u.id, u);
+      await sendReport(u.email, brand().name + ' HQ — şifre yenileme', '<h1 style="margin:0 0 12px;font-size:24px;font-weight:500">Yeni şifre belirle</h1><p style="margin:0 0 18px">Merhaba ' + (u.name || '').split(' ')[0].replace(/[<>&]/g, '') + ', aşağıdaki bağlantı iki saat geçerli ve bir kez kullanılır.</p><p style="margin:0 0 18px"><a href="' + link + '" style="display:inline-block;padding:12px 18px;border-radius:12px;background:#F3EEE6;color:#0E0B0A;text-decoration:none;font-weight:600">Şifremi yenile</a></p><p style="margin:0;font-size:13px;color:#8F867D">Bu isteği siz yapmadıysanız bu e-postayı yok sayın; şifreniz değişmez.</p>', 'Yeni şifre belirlemek için: ' + link);
+      await logAudit(s, { id: u.id, name: u.name, email: u.email, role: u.role }, 'Şifre yenileme linki istedi', '');
+    }
+    return json({ ok: true });
   }
   if (parts[0] === 'logout' && m === 'POST') return json({ ok: true }, 200, { 'set-cookie': clearCookie() });
   if (parts[0] === 'setup') { // one-time link of a team member; the key in the link is the credential
@@ -730,11 +748,14 @@ async function route(req, ctx, url, parts) {
       if (await limited('onboard/' + hash(ipOf(req, ctx)), 30, 900)) return fail(429, 'Çok fazla deneme. 15 dakika sonra tekrar deneyin.');
       return await onboardRoute(req, url, s);
     }
-    if (parts.length === 1 && GUEST_PAGES[parts[0]]) return page(tpl(GUEST_PAGES[parts[0]]), 200, { 'cache-control': parts[0] === 'venue' ? 'no-store' : 'public, max-age=0, must-revalidate', ...(parts[0] === 'tables' ? {} : GUEST_HEADERS) });
+    // More Life's own link page and site file are not a venue's: on a venue's address they lead to its front page
+    if (parts.length === 1 && (parts[0] === 'links' || parts[0] === 'index.html') && (rec || parts[0] === 'index.html')) return new Response(null, { status: rec ? 302 : 301, headers: { location: '/' } });
+    if (parts.length === 1 && parts[0] === 'privacy') return rec ? page(privacyPage(), 200, { 'cache-control': 'public, max-age=300' }) : new Response(null, { status: 302, headers: { location: '/#privacy' } });
+    if (parts.length === 1 && GUEST_PAGES[parts[0]]) return page(tpl(GUEST_PAGES[parts[0]]), 200, { 'cache-control': parts[0] === 'venue' ? 'no-store' : 'public, max-age=0, must-revalidate', ...(parts[0] === 'tables' || parts[0] === 'links' ? {} : GUEST_HEADERS) });
     if (rec && rec.status === 'suspended' && !watching && (parts[0] === 'hq' || (parts[0] === 'api' && parts[1] === 'hq'))) return parts[0] === 'api' ? fail(403, 'Bu hesap askıda.') : gated(suspendedPage(), 403);
     if (parts[0] === 'api' && parts[1] === 'public' && parts[2] === 'billing' && parts[3] === 'iyzico') return rec ? await billingCallback(req, url, saveTenant) : fail(404, 'Bulunamadı.');
     // An unpaid venue keeps its guest pages and door; its panel shows only the subscription screen.
-    if (rec && !watching && parts[0] === 'api' && parts[1] === 'hq' && !openWhenLocked(parts[2]) && billingState(rec).locked) return fail(402, 'Abonelik ödemesi bekleniyor. Panel, ödeme yapılınca yeniden açılır.', { billing: true });
+    if (rec && !watching && parts[0] === 'api' && parts[1] === 'hq' && (!openWhenLocked(parts[2]) || (parts[2] === 'workspace' && req.method !== 'GET')) && billingState(rec).locked) return fail(402, 'Abonelik ödemesi bekleniyor. Panel, ödeme yapılınca yeniden açılır.', { billing: true });
     if (parts[0] === 'hq' && parts[1] === 'kosullar') return page(await termsPage(), 200, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' });
     if (parts[0] === 'hq' && parts[1] === 'rehber') return page(tpl(GUIDE_HTML), 200, { 'cache-control': 'public, max-age=300', 'x-robots-tag': 'noindex' }); // set-up guide: nothing private in it
     if (parts[0] === 'hq') {

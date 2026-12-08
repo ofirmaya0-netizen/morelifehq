@@ -84,7 +84,7 @@ textarea.copy{min-height:150px;font-size:14px;line-height:1.5;resize:vertical}
 </head>
 <body>
 <div class="wrap">
-  <div class="bar"><a class="brand" href="/platform"><img src="/img/logo.svg" alt=""><span id="prod">Platform</span></a><nav><button class="btn sm ghost" id="terms" type="button">Koşullar</button><a class="btn sm ghost" href="/hq">More Life HQ</a><button class="btn sm ghost" id="out" type="button">Çıkış</button></nav></div>
+  <div class="bar"><a class="brand" href="/platform"><img src="/img/logo.svg" alt=""><span id="prod">Platform</span></a><nav><button class="btn sm ghost" id="tfa" type="button">İki adımlı giriş</button><button class="btn sm ghost" id="terms" type="button">Koşullar</button><a class="btn sm ghost" href="/hq">More Life HQ</a><button class="btn sm ghost" id="out" type="button">Çıkış</button></nav></div>
   <div class="head"><div><h1>Mekânlar <i>.</i></h1><p class="sub">HQ’yu kullanan her mekân kendi verisi, kendi girişi ve kendi markasıyla ayrı çalışır. Buradan açar, izler, modüllerini yönetir ve gerektiğinde durdurursun.</p></div><button class="btn pri" id="new" type="button">+ Yeni mekân</button></div>
   <div id="env"></div>
   <div class="tiles" id="tiles"></div>
@@ -92,6 +92,7 @@ textarea.copy{min-height:150px;font-size:14px;line-height:1.5;resize:vertical}
 </div>
 <div id="layer"></div>
 <div id="toast" role="status"></div>
+<script src="/js/vendor/qrcode.js"></script>
 <script>
 (function () {
   'use strict';
@@ -178,7 +179,7 @@ textarea.copy{min-height:150px;font-size:14px;line-height:1.5;resize:vertical}
     var yes = function (b, a, n) { return '<span class="pill ' + (b ? 'active' : '') + '">' + (b ? a || 'Bağlı' : n || 'Bağlı değil') + '</span>'; };
     $('.drawer header h2', layer).innerHTML = esc(t.name) + ' <span class="pill ' + esc(t.status) + '" style="vertical-align:middle">' + esc(t.statusLabel) + '</span>';
     $('.drawer .body', layer).innerHTML =
-      '<div class="sec"><div class="acts" style="justify-content:flex-start">' + (t.owner.hasAccount ? '<button class="btn pri" type="button" data-do="look">Paneli görüntüle</button>' : '<button class="btn pri" type="button" data-do="invite">Kurulum linki</button>') + '<a class="btn" href="/api/platform/tenants/' + esc(t.id) + '/export">Tüm veriyi indir</a>' + (t.owner.hasAccount ? '<button class="btn" type="button" data-do="pw">Sahibe şifre linki</button>' : '') + '<button class="btn ' + (sus ? '' : 'bad') + '" type="button" data-do="' + (sus ? 'resume' : 'suspend') + '">' + (sus ? 'Yeniden aç' : 'Askıya al') + '</button></div>' +
+      '<div class="sec"><div class="acts" style="justify-content:flex-start">' + (t.owner.hasAccount ? '<button class="btn pri" type="button" data-do="look">Paneli görüntüle</button>' : '<button class="btn pri" type="button" data-do="invite">Kurulum linki</button>') + '<a class="btn" href="/api/platform/tenants/' + esc(t.id) + '/export">Tüm veriyi indir</a>' + (t.owner.hasAccount ? '<button class="btn" type="button" data-do="pw">Sahibe şifre linki</button>' : '') + '<button class="btn ' + (sus ? '' : 'bad') + '" type="button" data-do="' + (sus ? 'resume' : 'suspend') + '">' + (sus ? 'Yeniden aç' : 'Askıya al') + '</button>' + (sus ? '<button class="btn bad" type="button" data-do="delete">Mekânı ve verisini sil</button>' : '') + '</div>' +
       '<p class="hint" style="margin:10px 0 0">Görüntüleme salt okunurdur: panelde hiçbir şeyi değiştiremezsin. Her görüntüleme ve indirme, mekânın kendi işlem kaydına yazılır.</p></div>' +
       '<div class="sec"><h3>Kurulum · ' + c.done + ' / ' + c.total + '</h3><div class="box">' + c.items.map(function (i) { return '<div class="row"><div class="g">' + esc(i.label) + '</div>' + yes(i.done, 'Tamam', 'Bekliyor') + '</div>'; }).join('') + '</div></div>' +
       '<div class="sec"><h3>Abonelik · ' + esc(bl.label) + '</h3><div class="box"><div class="row"><div class="g"><b>' + (bl.price ? money(bl.price, bl.currency) + ' / ay' : 'Ücretsiz') + '</b><span>' + (bl.state === 'trial' ? 'Deneme ' + (bl.trialEndsAt ? date(bl.trialEndsAt) + ' tarihinde bitiyor' : 'sahip hesabını kurunca başlar (' + bl.trialDays + ' gün)') : bl.state === 'active' || bl.state === 'ending' ? 'Geçerlilik: ' + date(bl.paidUntil) + (bl.card ? ' · kartla otomatik' : ' · elle işaretlendi') : bl.state === 'past_due' ? 'Süre doldu; ' + bl.graceLeft + ' gün sonra paneli kapanır' : bl.state === 'locked' ? 'Paneli kapalı; ödeme bekleniyor' : 'Ücret alınmıyor') + (bl.payer ? '<br>Fatura: ' + esc(bl.payer.company || bl.payer.name) + ' · ' + esc(bl.payer.email) : '') + '</span></div></div>' +
@@ -205,6 +206,12 @@ textarea.copy{min-height:150px;font-size:14px;line-height:1.5;resize:vertical}
       var b = x.target.closest('[data-do]'); if (!b) return; var what = b.getAttribute('data-do');
       if (what === 'look') return look(id);
       if (what === 'invite') { close(); return invite(find(id) || t); }
+      if (what === 'delete') {
+        var typed = window.prompt(t.name + ' ve bütün verisi kalıcı olarak silinecek: etkinlikler, misafirler, CRM, mesajlar, yedekler. Geri alınamaz. Önce “Tüm veriyi indir” ile kopyasını aldığınızdan emin olun.\n\nOnaylamak için kısa adını yazın: ' + t.slug);
+        if (typed == null) return; busy(b, 1, 'Siliniyor…');
+        try { for (var n = 0; n < 200; n++) { var r = await api('tenants/' + id, 'DELETE', { confirm: typed }); if (!r.left) break; b.textContent = 'Siliniyor… ' + r.left + ' kayıt kaldı'; } close(); toast(t.name + ' silindi'); await load(); } catch (err) { busy(b, 0); toast(err.message); }
+        return;
+      }
       if (what === 'suspend' && !window.confirm(t.name + ' askıya alınsın mı? Ekibi panele giremez; misafir sayfaları, giriş kartları ve kapı linki çalışmaya devam eder.')) return;
       busy(b, 1);
       try {
@@ -229,6 +236,16 @@ textarea.copy{min-height:150px;font-size:14px;line-height:1.5;resize:vertical}
     layer.innerHTML = '<div class="scrim" data-x></div><form class="modal" style="width:min(820px,calc(100% - 24px))" novalidate><h2>Kullanım koşulları</h2><p class="sub" style="margin:0 0 14px">' + (t.publishedAt ? 'Sürüm ' + t.version + ' yayında (' + date(t.publishedAt) + '). Yeni mekânlar kurulumda bunu onaylar.' : 'Henüz yayınlanmadı: kurulumda onay adımı gösterilmiyor.') + '</p><div class="note warn" style="margin-bottom:12px">Aşağıdaki metin başlangıç taslağıdır, hukuki danışmanlık değildir. Köşeli parantezli yerleri doldurup bir avukata onaylattıktan sonra yayınla.</div><textarea class="copy" name="text" style="min-height:360px">' + esc(t.text || t.draft) + '</textarea><footer><p class="msg" role="alert"></p><button class="btn ghost" type="button" data-x>Kapat</button><button class="btn pri" type="submit">' + (t.publishedAt ? 'Yeni sürümü yayınla' : 'Yayınla') + '</button></footer></form>';
     $('form', layer).onsubmit = async function (x) { x.preventDefault(); var b = $('button[type=submit]', this), msg = $('.msg', this); msg.textContent = ''; busy(b, 1); try { await api('terms', 'PUT', { text: $('textarea', this).value }); close(); toast('Koşullar yayınlandı'); } catch (err) { busy(b, 0); msg.textContent = err.message; } };
   }
+  async function tfa() {
+    var t; try { t = await api('2fa'); } catch (err) { toast(err.message); return; }
+    var body = t.enabled ? '<p class="sub" style="margin:0 0 14px">Açık (' + date(t.enabledAt) + '). Giriş yaparken şifreden sonra telefonundaki uygulamanın kodu istenir.' + (t.bypass ? ' <b>HQ_TOTP_DISABLE ayarlı: şu an kod sorulmuyor.</b>' : '') + '</p><label>Kapatmak için güncel kod</label><input type="text" name="code" inputmode="numeric" maxlength="6" style="margin-top:6px">'
+      : '<p class="sub" style="margin:0 0 14px">Bu hesap bütün mekânların verisini açıyor. İki adımlı giriş açıkken şifren ele geçse bile telefonundaki kod olmadan girilemez.</p><div id="tfa-s"><button class="btn" type="button" id="tfa-go">Kurulumu başlat</button></div>';
+    layer.innerHTML = '<div class="scrim" data-x></div><form class="modal" novalidate><h2>İki adımlı giriş</h2>' + body + '<footer><p class="msg" role="alert"></p><button class="btn ghost" type="button" data-x>Kapat</button>' + (t.enabled ? '<button class="btn bad" type="submit">Kapat</button>' : '<button class="btn pri" type="submit" id="tfa-ok" hidden>Kodu doğrula ve aç</button>') + '</footer></form>';
+    var f = $('form', layer), go = $('#tfa-go', layer);
+    if (go) go.onclick = async function () { busy(go, 1); try { var s = await api('2fa/setup', 'POST', {}); $('#tfa-s', layer).innerHTML = '<div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap"><div id="tfa-qr" style="background:#F3EEE6;padding:10px;border-radius:12px;line-height:0"></div><div style="flex:1;min-width:220px"><p style="margin:0 0 8px">Google Authenticator, 1Password ya da benzeri bir uygulamayla kodu okut. Okutamıyorsan şu anahtarı elle gir:</p><code style="word-break:break-all">' + esc(s.secret) + '</code></div></div><label style="display:block;margin-top:16px">Uygulamadaki altı haneli kod</label><input type="text" name="code" inputmode="numeric" maxlength="6" style="margin-top:6px">'; try { var q = qrcode(0, 'M'); q.addData(s.uri); q.make(); $('#tfa-qr', layer).innerHTML = q.createSvgTag({ cellSize: 4, margin: 0 }); } catch (e) { $('#tfa-qr', layer).remove(); } $('#tfa-ok', layer).hidden = false; } catch (err) { busy(go, 0); toast(err.message); } };
+    f.onsubmit = async function (x) { x.preventDefault(); var c = $('[name=code]', f), msg = $('.msg', f); if (!c) return; msg.textContent = ''; try { await api(t.enabled ? '2fa/disable' : '2fa/enable', 'POST', { code: c.value }); close(); toast(t.enabled ? 'İki adımlı giriş kapatıldı' : 'İki adımlı giriş açıldı'); } catch (err) { msg.textContent = err.message; } };
+  }
+  $('#tfa').onclick = tfa;
   $('#terms').onclick = terms;
   $('#new').onclick = newVenue;
   $('#out').onclick = async function () { try { await fetch('/api/hq/logout', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hq': '1' }, body: '{}' }); } catch (e) {} location.href = '/hq'; };

@@ -10,6 +10,8 @@ import { migrate } from './migrations.mjs';
 import { json, fail, now, str, emailOk, normEmail, body, slugify, esc, istToday } from './util.mjs';
 import { MODULES, DEFAULT_MODULES, PRODUCT, cleanName, cleanHost, baseDomain, hostOk, forgetTenants, tenantById, integrationsView, saveSecrets, loadSecrets, cookieMode, cookieOf, primaryUrl, brand, moduleOn, conf } from './tenant.mjs';
 import { waChannels, waStatus } from './whatsapp.mjs';
+import { twofaRoute } from './twofa.mjs';
+import { backupStore } from './store.mjs';
 import { newBilling, startTrial, billingAdminView, billingAdminPatch, mrr } from './billing.mjs';
 import { emailStatus, sendTest, sendReport } from './email.mjs';
 
@@ -173,6 +175,7 @@ async function setHosts(ps, rec, list) {
 export async function platformRoute(req, parts, url, owner) {
   const ps = await platformStore(), m = req.method, origin = url.origin;
   if (parts[0] === 'me' && m === 'GET') return json({ email: owner.email, name: owner.name, product: PRODUCT(), live: isLive(), cookieMode: cookieMode(), baseDomain: baseDomain(), home: url.host, modules: Object.entries(MODULES).map(([key, x]) => ({ key, label: x.label, text: x.text, core: !!x.core, on: !!(x.core || DEFAULT_MODULES[key]) })), observing: observedTenant(req) });
+  if (parts[0] === '2fa') return twofaRoute(req, parts, await storeFor('morelife'), owner);
   if (parts[0] === 'terms') {
     if (m === 'GET') return json({ ...(await termsOf()), draft: TERMS_DRAFT });
     if (m !== 'PUT') return fail(405, 'Desteklenmiyor.');
@@ -243,6 +246,25 @@ export async function platformRoute(req, parts, url, owner) {
     }
     await saveTenant(rec);
     return json({ tenant: row(rec, origin) });
+  }
+  // A venue that has left: every record it holds is deleted, then the venue itself. It must be suspended first and its
+  // short name typed, and it is done in slices so a large venue never runs out of time; the screen repeats until `left` is 0.
+  if (!parts[2] && m === 'DELETE') {
+    const b = await body(req);
+    if (rec.status !== 'suspended') return fail(409, 'Önce mekânı askıya alın.');
+    if (String(b.confirm || '') !== rec.slug) return fail(400, 'Onay için mekânın kısa adını yazın: ' + rec.slug);
+    const left = await inTenant(rec.id, rec, async () => {
+      const st = await storeFor(rec.id), bs = await backupStore(), keys = await st.list(''), bk = await bs.list(''), cut = 400;
+      await pool(keys.slice(0, cut), 32, (k) => (/^(images|files)\//.test(k) ? st.delBin(k) : st.del(k)));
+      await pool(bk.slice(0, Math.max(0, cut - keys.length)), 32, (k) => bs.del(k));
+      return Math.max(0, keys.length + bk.length - cut);
+    });
+    if (left > 0) return json({ ok: true, left });
+    for (const h of rec.hosts || []) await ps.del('thost/' + h);
+    if (rec.onboarding && rec.onboarding.token) await ps.del('tonb/' + rec.onboarding.token);
+    await ps.del('tslug/' + rec.slug); await ps.del(T + rec.id); forgetTenants();
+    await ps.set('deleted/' + now() + '~' + rec.id, { name: rec.name, slug: rec.slug, at: now(), by: owner.email }); // that it was deleted, and when; none of its data
+    return json({ ok: true, left: 0, deleted: rec.name });
   }
   // A new onboarding link, or — once the owner has an account — a one-time link to choose a new password.
   if (parts[2] === 'link' && m === 'POST') {
@@ -326,5 +348,18 @@ export async function termsOf() { const t = (await (await platformStore()).get('
 export async function termsPage() {
   const t = await termsOf();
   return shellPage(brand().name + ' HQ — Kullanım koşulları', '<h1 class="g-title" style="font-size:clamp(28px,6vw,40px)">Kullanım <span class="serif accent">koşulları.</span></h1>' + (t.publishedAt ? '<p style="color:var(--dim);font-size:13px">Sürüm ' + t.version + ' · ' + esc(t.publishedAt.slice(0, 10)) + '</p><div style="white-space:pre-wrap;line-height:1.6;color:var(--mute);font-size:15px">' + esc(t.text) + '</div>' : '<p style="color:var(--mute)">Koşullar henüz yayınlanmadı.</p>'));
+}
+// What a venue's guests are told about their details. A plain, general notice built from the venue's own name and
+// contact address; the venue's lawyer should read it before it is relied on.
+export function privacyPage() {
+  const b = brand(), mail = b.email ? '<a href="mailto:' + esc(b.email) + '">' + esc(b.email) + '</a>' : 'the venue';
+  const p = (h, t) => '<h2 style="font-size:18px;font-weight:600;margin:22px 0 6px">' + h + '</h2><p style="margin:0;color:var(--mute);font-size:15px;line-height:1.6">' + t + '</p>';
+  return shellPage(b.name + ' — Privacy', '<h1 class="g-title" style="font-size:clamp(28px,6vw,40px)">Privacy <span class="serif accent">information.</span></h1>' +
+    p('Who is responsible', esc(b.name) + ' decides how the details you give on these pages are used. You can reach us at ' + mail + '.') +
+    p('What we keep', 'Your name, e-mail address and phone number, how many people you bring, anything you write in a request, and whether and when you came in. If you buy a ticket or a table, the order and its tickets. Card details are typed on the payment provider’s own page and never reach us.') +
+    p('Why', 'To decide on and manage your place at an event, to send you your confirmation, entry pass and reminders, and to recognise you when you come again.') +
+    p('Who else handles it', 'The software these pages run on (' + esc(PRODUCT()) + ') and the services that deliver our e-mails, WhatsApp messages and payments handle your details on our behalf, only to provide this service.') +
+    p('How long', 'For as long as we keep our guest records, or until you ask us to delete yours.') +
+    p('Your choices', 'Write to ' + mail + ' to see, correct or delete your details. Reply STOP to a WhatsApp message, or write to us, to stop receiving invitations.'));
 }
 export { STATUS as TENANT_STATUS };

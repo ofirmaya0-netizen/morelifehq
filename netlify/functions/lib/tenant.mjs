@@ -10,10 +10,10 @@ export const PRODUCT = () => (process.env.HQ_PRODUCT_NAME || 'Kernel').trim();
 // What a workspace can have switched on. `screens` are the HQ menu entries, `api` the first part of /api/hq/<…> it guards.
 export const MODULES = {
   rsvp: { label: 'Davetler & RSVP', text: 'Davet linki, başvuru onayı, QR giriş kartı, kapıda check-in.', core: true, screens: ['rsvp', 'kapi'], api: [] },
-  crm: { label: 'CRM & kitleler', text: 'Misafir veritabanı, etiketler, kitleler, CSV içe aktarma.', screens: ['crm'], api: [] },
+  crm: { label: 'CRM & kitleler', text: 'Misafir veritabanı, etiketler, kitleler, CSV içe aktarma.', screens: ['crm'], api: ['contacts', 'contacts.csv', 'audiences'] },
   whatsapp: { label: 'WhatsApp', text: 'Kendi WhatsApp hattından davet, giriş kartı ve gelen mesajlar.', screens: ['mesajlar'], api: ['inbox'] },
-  tickets: { label: 'Bilet satışı', text: 'Kendi sayfasında bilet ve masa satışı, promoter, indirim kodu, kâr/zarar.', screens: ['satislar'], api: [] },
-  tables: { label: 'Masa planı & talepler', text: 'Kat planı, masa seçme linki, masa talepleri ve onayı.', screens: ['talepler'], api: [] },
+  tickets: { label: 'Bilet satışı', text: 'Kendi sayfasında bilet ve masa satışı, promoter, indirim kodu, kâr/zarar.', screens: ['satislar'], api: ['tickets', 'pnl'] },
+  tables: { label: 'Masa planı & talepler', text: 'Kat planı, masa seçme linki, masa talepleri ve onayı.', screens: ['talepler'], api: ['enquiries'] },
   tasks: { label: 'Görevler', text: 'Ekip içi yapılacaklar.', screens: ['gorevler'], api: ['tasks'] },
   booking: { label: 'Booking', text: 'Sanatçı anlaşmaları, ödeme takvimi, rider ve sözleşme dosyaları.', screens: ['booking'], api: ['bookings'] },
   marketing: { label: 'Kampanya linkleri', text: 'UTM linkleri ve kaynak bazlı başvuru sayıları.', screens: ['marketing'], api: ['utm', 'marketing'] },
@@ -54,7 +54,7 @@ export function tpl(html) {
   const origin = scope().origin && cookieMode() ? scope().origin : b.host ? 'https://' + b.host : '';
   return html.replace(/(["'(=])\/?img\/logo\.svg/g, (m, q) => q + b.logo)
     .replace(/https:\/\/(www\.)?morelife\.events/g, () => origin).replace(/[a-z]+@morelife\.events/g, () => b.email || '').replace(/morelife\.events/g, () => b.host)
-    .replace(/More Life/g, () => b.name).replace(/more life/g, () => b.lower);
+    .replace(/href="\/#privacy"/g, 'href="/privacy"').replace(/More Life/g, () => b.name).replace(/more life/g, () => b.lower);
 }
 export async function brandLogo(s) {
   const r = tenantRec(), b = (r && r.brand) || {};

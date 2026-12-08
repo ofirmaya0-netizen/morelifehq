@@ -5,7 +5,7 @@
   var GROUPS = [['Genel', ['genel', 'public', 'seo', 'gorevler']], ['Davet', ['davet', 'mesajlar']], ['Başvurular', ['basvurular']], ['Masalar', ['masalar']], ['Biletler', ['biletler']], ['Check-in', ['checkin']], ['Rapor', ['rapor']], ['Kâr/Zarar', ['karzarar']]];
   var SUB = { genel: 'Bilgiler', public: 'Public sayfa', seo: 'SEO', gorevler: 'Görevler', davet: 'Link ve form', mesajlar: 'Gönderim ve takip' };
   H.views.etkinlik = async function (main) {
-    var TABS = GROUPS.filter(function (g) { return g[1][0] !== 'karzarar' || H.can('booking'); }); // money is for the owner and managers
+    var TABS = GROUPS.filter(function (g) { return (g[1][0] !== 'karzarar' || H.can('booking')) && (g[1][0] !== 'biletler' || H.can('satislar')) && (g[1][0] !== 'masalar' || H.can('talepler')); }); // money is for the owner and managers
     var id = H.q().get('id'), tab = H.q().get('tab') || 'genel', d = await H.api('events/' + id), ev = d.event, changes = d.changes, clean = null;
     var nav = 'view=etkinlik&id=' + id, live = ev.status === 'published', canPub = ev.status !== 'published' || ev.dirty;
     main.innerHTML = H.head({ back: ['view=etkinlikler', 'Etkinlikler'], title: e(ev.title), sub: H.fmtDate(ev.date) + (ev.time ? ' · ' + e(ev.time) : '') + (ev.venue ? ' · ' + e(ev.venue) : '') + (ev.city ? ', ' + e(ev.city) : ''),

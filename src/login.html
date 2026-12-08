@@ -33,9 +33,11 @@ a{color:#C9C0B5;font-size:14px}
 <form id="f" style="display:flex;flex-direction:column;gap:16px" novalidate>
 <label>E-posta<input id="email" type="email" autocomplete="username" required></label>
 <label>Şifre<input id="password" type="password" autocomplete="current-password" required></label>
+<label id="codeL" hidden>Doğrulama kodu<input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 haneli kod"></label>
 <p id="msg" role="alert"></p>
 <button id="go" type="submit">Giriş yap</button>
 </form>
+<a href="#" id="forgot">Şifremi unuttum</a>
 <a href="/">← morelife.events</a>
 </main>
 <script>
@@ -50,13 +52,20 @@ if (key) {
     em.value = x.j.email; lead.textContent = 'Merhaba ' + x.j.name + '. More Life HQ’ya “' + x.j.role + '” rolüyle eklendin. Girişte kullanacağın şifreyi belirle.'; lead.hidden = false; go.disabled = false; pw.focus();
   }).catch(function () { msg.textContent = 'Bağlantı hatası.'; });
 }
+var fg = document.getElementById('forgot'); if (key) fg.hidden = true;
+fg.addEventListener('click', async function (e) {
+  e.preventDefault(); var em = document.getElementById('email').value.trim(); msg.style.color = '';
+  if (!em) { msg.textContent = 'Önce e-posta adresinizi yazın.'; document.getElementById('email').focus(); return; }
+  try { var r = await post('forgot', { email: em }); if (r.status === 429) { msg.textContent = (await r.json()).error; return; } msg.style.color = '#7FD1A0'; msg.textContent = 'Bu adres kayıtlıysa şifre yenileme bağlantısı gönderildi.'; } catch (err) { msg.textContent = 'Bağlantı hatası.'; }
+});
 f.addEventListener('submit', async function (e) {
   e.preventDefault();
   go.disabled = true; msg.textContent = '';
   try {
-    var r = key ? await post('setup', { t: key, password: document.getElementById('password').value }) : await post('login', { email: document.getElementById('email').value, password: document.getElementById('password').value });
+    var r = key ? await post('setup', { t: key, password: document.getElementById('password').value }) : await post('login', { email: document.getElementById('email').value, password: document.getElementById('password').value, code: document.getElementById('code').value });
     if (r.ok) { if (key) location.href = '/hq'; else location.reload(); return; } // same URL, so ?view=… is kept
-    msg.textContent = (await r.json()).error || 'Giriş yapılamadı.';
+    var jr = await r.json(); if (jr.needCode) { document.getElementById('codeL').hidden = false; document.getElementById('code').focus(); }
+    msg.textContent = jr.error || 'Giriş yapılamadı.';
   } catch (err) { msg.textContent = 'Bağlantı hatası.'; }
   go.disabled = false;
 });

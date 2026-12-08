@@ -218,6 +218,44 @@ try:
     st,t,_=tv.req('/hq/kosullar',raw=True); ok('terms page', st==200 and 'Acme A.Ş.' in t)
     st,j,_=boss.req('/api/platform/tenants'); tt=[x for x in j['tenants'] if x['name']=='Terms Bar'][0]; ok('terms: acceptance is on the venue record', tt['terms'] and tt['terms']['version']==1, tt.get('terms'))
 
+    # --- audit fixes: locks that hold on the server, password reset, privacy page, two-step sign-in, deleting a venue
+    st,j,_=boss.req('/api/platform/tenants','POST',{'name':'Lean Bar','ownerEmail':'o@lean.test','hosts':'lean.test','modules':{'crm':False,'tickets':False,'tables':False},'price':'0'}); lid=j['tenant']['id']; lk=j['tenant']['onboarding']['url'].split('k=')[1]
+    lv=H('lean.test'); lv.req('/api/public/onboard','POST',{'k':lk,'password':'lean-password-1','accept':True})
+    for path,name in (('contacts','CRM'),('audiences','CRM'),('tickets/settings','Bilet'),('enquiries','Masa')):
+        st,j,_=lv.req('/api/hq/'+path); ok('module off closes its API: '+path, st==403 and name in j['error'], (st,j))
+    st,j,_=lv.req('/api/hq/events','POST',{'title':'Lean Night','date':'2027-03-01'}); ok('module off: the rest still works', st in (200,201), j)
+    st,j,_=boss.req('/api/platform/tenants/'+bid,'PUT',{'billing':{'price':'40','trialEndsAt':'2026-10-01'}}); time.sleep(0.1)
+    bv2=H('bill.test'); bv2.req('/api/hq/login','POST',{'email':'b@bill.test','password':'bill-password-1'})
+    st,j,_=bv2.req('/api/hq/workspace'); st2,j2,_=bv2.req('/api/hq/workspace','PUT',{'name':'Renamed'}); ok('locked venue reads its workspace but cannot change it', st==200 and st2==402, (st,st2))
+    st,j,_=H('lean.test').req('/api/hq/forgot','POST',{'email':'o@lean.test'}); st2,j2,_=H('lean.test').req('/api/hq/forgot','POST',{'email':'nobody@lean.test'}); ok('forgotten password: same answer for a known and an unknown address', st==200 and st2==200 and j==j2, (j,j2))
+    st,j,_=lv.req('/api/hq/session'); ok('forgotten password: asking does not sign anyone out', st==200, st)
+    st,t,_=H('lean.test').req('/privacy',raw=True); ok('venue privacy page', st==200 and 'Lean Bar' in t and 'o@lean.test' in t and 'More Life' not in t)
+    st,t,_=H('lean.test').req('/tables',raw=True); ok('venue table page points at the venue privacy page', 'href="/privacy"' in t and '/#privacy' not in t)
+    st,_,h=H('lean.test').req('/links',raw=True); ok('More Life link page is not served on a venue address', st==302 and h.get('location')=='/', st)
+    st,t,_=H().req('/links',raw=True); ok('More Life link page still served on its own address', st==200 and t==open(ROOT+'/site/links.html',encoding='utf8').read())
+    # two-step sign-in for the platform owner
+    import hmac, hashlib, struct, base64
+    def totp(secret, step=0):
+        k=base64.b32decode(secret+'='*((8-len(secret)%8)%8)); c=struct.pack('>Q', int(time.time()//30)+step); h=hmac.new(k,c,hashlib.sha1).digest(); o=h[-1]&15
+        return '%06d' % ((struct.unpack('>I',h[o:o+4])[0]&0x7fffffff)%1000000)
+    st,j,_=boss.req('/api/platform/2fa'); ok('two-step: off to begin with', st==200 and not j['enabled'], j)
+    st,j,_=boss.req('/api/platform/2fa/setup','POST',{}); sec=j['secret']; ok('two-step: a secret to scan', st==200 and len(sec)==32 and j['uri'].startswith('otpauth://totp/'), j)
+    st,j,_=boss.req('/api/platform/2fa/enable','POST',{'code':'000000' if totp(sec)!='000000' else '111111'}); ok('two-step: a wrong code does not switch it on', st==400, j)
+    st,j,_=boss.req('/api/platform/2fa/enable','POST',{'code':totp(sec)}); ok('two-step: switched on with the right code', st==200 and j['enabled'], j)
+    n=H(); st,j,_=n.req('/api/hq/login','POST',{'email':'admin@example.com','password':'test-password-123'}); ok('two-step: the password alone no longer signs in', st==401 and j.get('needCode') and not n.jar, j)
+    st,j,_=n.req('/api/hq/login','POST',{'email':'admin@example.com','password':'test-password-123','code':'123456' if totp(sec)!='123456' else '654321'}); ok('two-step: wrong code refused', st==401, j)
+    st,j,_=n.req('/api/hq/login','POST',{'email':'admin@example.com','password':'test-password-123','code':totp(sec)}); ok('two-step: password and code sign in', st==200 and 'hq_s' in n.jar, j)
+    st,j,_=lv.req('/api/platform/2fa'); ok('two-step settings are not reachable from a venue', st==404, st)
+    st,j,_=boss.req('/api/platform/2fa/disable','POST',{'code':totp(sec)}); ok('two-step: switched off with a code', st==200 and not j['enabled'], j)
+    # deleting a venue
+    st,j,_=boss.req('/api/platform/tenants/'+lid,'DELETE',{'confirm':'lean-bar'}); ok('delete: only a suspended venue', st==409, j)
+    boss.req('/api/platform/tenants/'+lid,'PUT',{'status':'suspended'})
+    st,j,_=boss.req('/api/platform/tenants/'+lid,'DELETE',{'confirm':'wrong'}); ok('delete: the short name must be typed', st==400, j)
+    st,j,_=boss.req('/api/platform/tenants/'+lid,'DELETE',{'confirm':'lean-bar'}); ok('delete: venue and its records are gone', st==200 and j['left']==0 and not [d for d in glob.glob(ROOT+'/.data-t-'+lid+'*') if os.listdir(d)], (j, glob.glob(ROOT+'/.data-t-'+lid+'*')))
+    st,j,_=boss.req('/api/platform/tenants'); ok('delete: no longer listed', not any(x['id']==lid for x in j['tenants']))
+    time.sleep(0.1); st,t,_=H('lean.test').req('/hq',raw=True); ok('delete: its address shows nothing of it', 'Lean Bar' not in t)
+    st,j,_=boss.req('/api/platform/tenants','POST',{'name':'Lean Bar','ownerEmail':'o@lean.test'}); ok('delete: the name is free again', st==201, j)
+
     # --- a second venue on the preview cookie
     st,j,_=boss.req('/api/platform/tenants','POST',{'name':'Lucca Beach','ownerEmail':'l@lucca.test'}); k2=j['tenant']['onboarding']['url'].split('k=')[1]
     c=H(); st,t,_=c.req('/start?k='+k2,raw=True); ok('preview: onboarding link picks the workspace by cookie', st==200 and c.jar.get('hq_w')=='lucca-beach', c.jar)

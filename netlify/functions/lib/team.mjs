@@ -196,9 +196,9 @@ export async function auditRoute(url, s) {
 
 /* ---------- members ---------- */
 const view = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, active: !!u.active, hasPassword: !!u.pass, createdAt: u.createdAt, lastLoginAt: u.lastLoginAt || '', linkExpiresAt: u.setup && Date.parse(u.setup.expiresAt) > Date.now() ? u.setup.expiresAt : '' });
-async function newLink(s, u) { // one link at a time: the previous one stops working
+export async function newLink(s, u, hours) { // one link at a time: the previous one stops working
   if (u.setup && u.setup.token) await s.del('setup/' + u.setup.token);
-  u.setup = { token: token(24), expiresAt: new Date(Date.now() + SETUP_HOURS * 3600 * 1000).toISOString() };
+  u.setup = { token: token(24), expiresAt: new Date(Date.now() + (hours || SETUP_HOURS) * 3600 * 1000).toISOString() };
   await s.set('setup/' + u.setup.token, { uid: u.id });
   return '/hq?kur=' + u.setup.token;
 }
