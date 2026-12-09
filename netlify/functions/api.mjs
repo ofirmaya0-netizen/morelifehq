@@ -171,6 +171,12 @@ async function publicApi(req, ctx, parts, url) {
       const ref = b.eventSlug ? await s.get('slugs/' + slugify(b.eventSlug)) : null, te = await s.get('events/' + (ref ? ref.id : str(b.eventId, 40).replace(/[^A-Za-z0-9_-]/g, '') || '-'));
       q.eventId = te && te.status === 'published' && te.live ? te.id : ''; q.eventTitle = q.eventId ? te.live.title : '';
     }
+    // Asked from an invitation ("Standing or a table"): the request belongs to that invitation's event and is traced like a place request.
+    let inv = null;
+    if (table && b.t) {
+      const tk = str(b.t, 60), rf = await s.get('invites/' + tk), ie = rf && await s.get('events/' + rf.eventId);
+      if (ie && ie.status === 'published' && ie.live && (ie.invite || {}).enabled !== false && await inviteOk(s, ie, tk)) { inv = { e0: ie, tk }; q.eventId = ie.id; q.eventTitle = ie.live.title; q.via = 'invite'; }
+    }
     const bio = q.path === '/links';
     if (bio) { q.phone = str(b.phone, 40); q.instagram = str(b.instagram, 60).replace(/^@+/, ''); }
     const tags = [kind === 'community' ? 'community' : table ? 'masa-talebi' : 'site-talebi'].concat(bio ? ['instagram-bio'] : []);
@@ -178,6 +184,10 @@ async function publicApi(req, ctx, parts, url) {
     if (kind === 'community' && !q.consent) return fail(400, 'Please tick the consent box to join the list.');
     if (table) { q.phone = intlPhone(q.phone); if (!q.phone) return fail(400, PHONE_HINT); if (q.party < 1) return fail(400, 'Please tell us how many guests.'); }
     if (kind !== 'community' && !table && !q.message) return fail(400, 'Please write a message.');
+    if (inv) { // the venue's own link, one person's own link (theirs, or passed on by them), or the shared link
+      const byVenue = venueOfInvite(inv.e0, inv.tk), owner = byVenue ? null : await personalOf(s, inv.e0, inv.tk);
+      if (byVenue) { q.via = 'venue'; q.invitedBy = byVenue; } else if (owner) markPersonal(q, owner);
+    }
     // A table picked on the event's floor plan: it must be a free table of that plan, and one person holds one table per event.
     const pickId = table && q.eventId ? str(b.tableId, 60) : '';
     if (pickId) {

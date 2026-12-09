@@ -262,3 +262,33 @@ button.g-pill:hover{background:rgba(243,238,230,.2)}
 .sh-light .sh-qty button{background:rgba(23,17,15,.08)}
 
 .g-form .g-tel{display:grid;grid-template-columns:118px minmax(0,1fr);gap:8px}.g-form .field .g-tel select{height:54px;padding:0 10px;border-radius:14px;font:500 16px var(--sans)}.g-form .field .g-tel input{width:100%;min-width:0}
+
+/* Standing or a table: the first step of an invitation. Glass tiles over the flyer's own colours (the blurred backdrop). */
+.g-form[hidden],.g-way[hidden],.g-back[hidden]{display:none}
+.g-first{display:flex;flex-direction:column;gap:18px;background:linear-gradient(160deg,rgba(255,255,255,.1),rgba(255,255,255,.025));border-color:rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 30px 70px -34px rgba(0,0,0,.9);-webkit-backdrop-filter:blur(26px) saturate(1.35);backdrop-filter:blur(26px) saturate(1.35)}
+.g-steps{display:flex;gap:6px}
+.g-steps i{flex:1;height:3px;border-radius:3px;background:rgba(243,238,230,.16);transition:background .4s}
+.g-steps i.on{background:var(--ink)}
+.g-way{display:flex;flex-direction:column;gap:16px;animation:g-rise .5s cubic-bezier(.2,.8,.2,1) both}
+.g-first .g-form{animation:g-rise .5s cubic-bezier(.2,.8,.2,1) both}
+.g-way h2{font-size:clamp(24px,6vw,30px);font-weight:500;letter-spacing:-.035em;text-transform:none;color:var(--ink);text-align:left}
+.g-ways{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.g-opt{display:flex;flex-direction:column;gap:4px;min-width:0;padding:16px 16px 18px;border-radius:20px;border:1px solid rgba(255,255,255,.16);background:linear-gradient(170deg,rgba(255,255,255,.13),rgba(255,255,255,.03));box-shadow:inset 0 1px 0 rgba(255,255,255,.2);color:var(--ink);text-decoration:none;transition:background .25s,border-color .25s,color .25s,transform .25s}
+.g-opt svg{width:44px;height:44px;margin:0 0 18px -4px;fill:currentColor;opacity:.92}
+.g-opt svg .ring{fill:none;stroke:currentColor;stroke-width:1.6;opacity:.7}
+.g-opt b{font:500 clamp(20px,5.4vw,24px)/1.05 var(--sans);letter-spacing:-.035em}
+.g-opt small{font-size:14px;line-height:1.3;color:var(--mute);transition:color .25s}
+.g-opt small.hot{color:var(--accent)}
+.g-opt:active{transform:scale(.98)}
+.g-opt:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+@media(hover:hover){.g-opt:hover{background:var(--ink);border-color:var(--ink);color:var(--bg);transform:translateY(-2px)}.g-opt:hover small,.g-opt:hover small.hot{color:rgba(14,11,10,.65)}}
+.g-back{grid-column:1/-1;justify-self:start;padding:0;border:0;background:none;color:var(--mute);font:500 14px var(--sans);cursor:pointer}
+.g-back:hover,.g-back:focus-visible{color:var(--ink)}
+/* a phone keeps both ways within reach while the flyer fills the screen */
+.g-dock{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:20;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:6px;border-radius:24px;border:1px solid rgba(255,255,255,.16);background:rgba(23,17,15,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 18px 50px rgba(0,0,0,.65);-webkit-backdrop-filter:blur(26px) saturate(1.4);backdrop-filter:blur(26px) saturate(1.4);transition:transform .35s,opacity .35s}
+.g-dock.off{transform:translateY(130%);opacity:0;pointer-events:none}
+.g-dock a{display:flex;align-items:center;justify-content:center;height:52px;border-radius:18px;font:600 16px var(--sans);letter-spacing:-.01em;text-decoration:none;color:var(--ink);background:rgba(243,238,230,.1)}
+.g-dock a:first-child{background:var(--ink);color:var(--bg)}
+@media(min-width:960px){.g-dock{display:none}}
+@media (prefers-reduced-motion:reduce){.g-opt,.g-opt small,.g-steps i,.g-dock{transition:none}.g-way,.g-first .g-form{animation:none}}
+@media (prefers-reduced-transparency:reduce){.g-first,.g-dock{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(30,24,22,.97)}}

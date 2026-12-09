@@ -20,7 +20,7 @@ export function seoInput(b, prev = {}) {
 }
 
 export function eventInput(b, prev = {}) {
-  const e = { ...prev, invite: { enabled: true, opensAt: '', closesAt: '', plusOnes: 0, askPhone: 'optional', askNote: true, showGuests: true, reminders: true, thanks: true, autoWaitlist: false, referrals: true, selfCancel: true, ...(prev.invite || {}) }, seo: { ...(prev.seo || {}) } };
+  const e = { ...prev, invite: { enabled: true, opensAt: '', closesAt: '', plusOnes: 0, askPhone: 'optional', askNote: true, showGuests: true, reminders: true, thanks: true, autoWaitlist: false, referrals: true, selfCancel: true, tableChoice: true, ...(prev.invite || {}) }, seo: { ...(prev.seo || {}) } };
   for (const f of Object.keys(TEXT)) if (f in b) e[f] = str(b[f], TEXT[f]);
   if ('waPromo' in b) e.waPromo = e.waPromo.replace(/\s+/g, ' ').trim(); // WhatsApp template variables cannot contain line breaks
   for (const f of ['date', 'endDate']) if (f in b) { e[f] = str(b[f], 10); if (e[f] && !isDate(e[f])) return { error: 'Tarih geçersiz.' }; }
@@ -38,7 +38,7 @@ export function eventInput(b, prev = {}) {
     if ('plusOnes' in i) t.plusOnes = int(i.plusOnes, 0, 10);
     if ('askPhone' in i) t.askPhone = ['off', 'required'].includes(i.askPhone) ? i.askPhone : 'optional';
     if ('askNote' in i) t.askNote = !!i.askNote;
-    for (const f of ['showGuests', 'reminders', 'thanks', 'autoWaitlist', 'referrals', 'selfCancel']) if (f in i) t[f] = !!i[f];
+    for (const f of ['showGuests', 'reminders', 'thanks', 'autoWaitlist', 'referrals', 'selfCancel', 'tableChoice']) if (f in i) t[f] = !!i[f];
     if (t.opensAt && t.closesAt && t.closesAt <= t.opensAt) return { error: 'Form kapanışı açılıştan sonra olmalı.' };
   }
   if (b.seo) { const r = seoInput(b.seo, e.seo); if (r.error) return r; e.seo = r.seo; }
