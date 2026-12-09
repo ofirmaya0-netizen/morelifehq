@@ -1,8 +1,15 @@
 // More Life HQ — one Netlify Function: public pages (home, event, invite, sitemap, robots), the guest API
 // (/api/public/*), the gated HQ page (/hq) and the admin API (/api/hq/*). Every admin route passes the same session check.
-import { store, all, setDeployContext, storeName, flushDirty } from './lib/store.mjs';
+import { store, all, setDeployContext, storeName, flushDirty, storeFor, inTenant, tenantId, tenantRec, scope, isLive, DEFAULT_TENANT } from './lib/store.mjs';
+import { resolveTenant, tenantById, loadSecrets, tpl, withHead, brand, brandLogo, screenOn, apiOff, cookieMode, workspaceCookie, cleanHost, tenantHost, conf } from './lib/tenant.mjs';
+import { platformRoute, onboardRoute, workspaceRoute, tenantOfOnboardKey, observedTenant, observerUser, suspendedPage, venueHome, saveTenant, termsPage, privacyPage } from './lib/platform.mjs';
+import { billingState, billingRoute, billingCallback, openWhenLocked } from './lib/billing.mjs';
+import { siteRoute, healthRoute, venueSite } from './lib/site.mjs';
+import { guestStats, loyal, doorNote, forecast, reportRoute, suggestReply, aiReady } from './lib/insights.mjs';
 import { missingConfig, initSecret, checkLogin, verifyPassword, sessionCookie, clearCookie, sameOrigin, token, id, hash } from './lib/auth.mjs';
-import { currentUser, ownerUser, findMember, allowed, screens, ROLES, logAudit, describe, auditRoute, teamRoute, setupRoute, meRoute } from './lib/team.mjs';
+import { currentUser, ownerUser, findMember, allowed, screens, ROLES, logAudit, describe, auditRoute, teamRoute, setupRoute, meRoute, newLink } from './lib/team.mjs';
+import { totpRequired, totpOk } from './lib/twofa.mjs';
+import { sendReport } from './lib/email.mjs';
 import { bearer, keyUser, keysRoute } from './lib/apikeys.mjs';
 import { bookingsRoute, bookingAlerts } from './lib/bookings.mjs';
 import { backupsRoute } from './lib/backup.mjs';
@@ -19,11 +26,12 @@ import { inviteRoute, personalOf, markPersonal, personalOpen, shareToken, shareU
 import { emailStatus, sendPass, sendTable, passMail, notifyEnquiry } from './lib/email.mjs';
 import { waStatus, waSettings, sendPassWa, sendTableWa, sendGuestNamesWa, guestNamesParams, guestNamesText, sendGuestsChangedWa, guestsChangedParams, guestsChangedText, passParams, invitePreview, passQrPng } from './lib/whatsapp.mjs';
 import { waHook, inboxRoute, unreadThreads } from './lib/inbox.mjs';
-import { APP_HTML, LOGIN_HTML, DOOR_HTML } from './lib/hq-html.mjs';
+import { APP_HTML, LOGIN_HTML, DOOR_HTML, PLATFORM_HTML, START_HTML, GUIDE_HTML, GUEST_PAGES } from './lib/hq-html.mjs';
 import { LEGACY_EVENTS } from './lib/legacy-events.mjs';
 import { venuePublic, venueAdmin, inviteOk, venueOfInvite, pickState } from './lib/venue.mjs';
 
-export const config = { path: ['/', '/events/*', '/invite', '/sitemap.xml', '/robots.txt', '/door', '/pay/*', '/tickets', '/tickets/*', '/hq', '/hq/*', '/api/hq/*', '/api/public/*', '/api/door/*'] };
+export const config = { path: ['/', '/events/*', '/invite', '/sitemap.xml', '/robots.txt', '/door', '/pay/*', '/tickets', '/tickets/*', '/hq', '/hq/*', '/api/hq/*', '/api/public/*', '/api/door/*',
+  '/platform', '/api/platform/*', '/start', '/w/*', '/links', '/index.html', '/privacy', '/pass', '/order', '/venue', '/tables', '/offer', '/my-tickets', '/promoter'] };
 
 export async function limited(key, max, windowSec) {
   const s = await store(), k = 'rate/' + key, t = Date.now();
@@ -56,6 +64,7 @@ async function publicPage(req, url, parts) {
     const home = await s.get('pages/home'), evs = (await all('events/')).filter(isListed).map(live);
     return new Response(sitemap(!(home && home.live && home.live.seo && home.live.seo.index === 'noindex'), evs, set), { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=300' } });
   }
+  if (url.pathname === '/' && tenantRec()) return page(await venueSite(s, req, (await all('events/')).filter(isListed).map(live).filter((e) => (e.date || '') >= istToday()).sort((a, b) => (a.date < b.date ? -1 : 1)).slice(0, 12), preview), 200, cache);
   if (url.pathname === '/') {
     const rec = await s.get('pages/home'), c = (preview ? rec && rec.draft : rec && rec.live) || {};
     let featured = null;
@@ -79,7 +88,7 @@ async function publicPage(req, url, parts) {
     const slug = slugify(parts[1]), ref = await s.get('slugs/' + slug), e0 = ref && await s.get('events/' + ref.id);
     if (e0 && preview) return page(renderEvent(e0, set, { mode: 'preview' }), 200, cache);
     const e = e0 && live(e0);
-    if (e && e.slug === slug && e.visibility === 'public') return page(renderEvent(e, set, { mode: 'public', ga: process.env.GA4_MEASUREMENT_ID || '', selling: !!(await shopOf(s, e.id)).enabled }), 200, cache);
+    if (e && e.slug === slug && e.visibility === 'public') return page(renderEvent(e, set, { mode: 'public', ga: conf('GA4_MEASUREMENT_ID') || '', selling: !!(await shopOf(s, e.id)).enabled }), 200, cache);
     const red = await s.get('redirects/' + slug);
     if (red) return new Response(null, { status: 301, headers: { location: '/events/' + red.to } });
     return page(notFound('Event not found.', 'This event page does not exist or is no longer published.'), 404, { 'x-robots-tag': 'noindex' });
@@ -90,6 +99,7 @@ async function publicPage(req, url, parts) {
 /* ---------- guest API ---------- */
 async function publicApi(req, ctx, parts, url) {
   const s = await store();
+  if (parts[0] === 'brand' && parts[1] === 'logo') return brandLogo(s);
   if (parts[0] === 'wa-hook') return waHook(req, s, url); // Bird → HQ: incoming WhatsApp messages, signed
   if (parts[0] === 'events' && req.method === 'GET') {
     const evs = (await all('events/')).filter(isListed).map(live).filter((e) => url.searchParams.get('scope') === 'all' || !e.date || (e.endDate || e.date) >= istToday());
@@ -229,11 +239,11 @@ async function publicApi(req, ctx, parts, url) {
   }
   if (parts[0] === 'pass' && req.method === 'POST') { // the guest gives the place back
     const b = await body(req), ref = await s.get('passes/' + str(b.t, 60));
-    if (ref && ref.ticketId) return fail(403, 'Tickets are refunded by More Life, not from this page.');
+    if (ref && ref.ticketId) return fail(403, 'Tickets are refunded by ' + brand().name + ', not from this page.');
     const r = ref && await s.get('rsvps/' + ref.eventId + '/' + ref.rsvpId), e = r && await s.get('events/' + r.eventId);
     if (!r || !e || r.status !== 'approved' || b.action !== 'cancel') return fail(404, 'This pass is not valid.');
     if (r.checkedInAt) return fail(409, 'This pass has already been used.');
-    if ((e.invite || {}).selfCancel === false) return fail(403, 'Please contact More Life to cancel.');
+    if ((e.invite || {}).selfCancel === false) return fail(403, 'Please contact ' + brand().name + ' to cancel.');
     await cancelByGuest(s, e, r, url.origin);
     return json({ ok: true });
   }
@@ -303,7 +313,7 @@ async function doorApi(req, ctx, parts, url) {
   if (parts[0] === 'checkin' && req.method === 'POST') {
     const b = await body(req), f = await findPass(s, b, e.id);
     if (f.out) return json(f.r ? { ...f.out, rsvp: doorGuest(f.r) } : f.out);
-    const o = await checkIn(s, f.r, !!b.undo, 'Kapı linki', b.at); return json({ ...o, rsvp: doorGuest(o.rsvp) });
+    const o = await checkIn(s, f.r, !!b.undo, 'Kapı linki', b.at); return json({ ...o, rsvp: doorGuest(o.rsvp), ...(o.result === 'ok' && !f.r.ticket ? { note: doorNote(await guestStats(s), f.r) } : {}) });
   }
   return fail(404, 'Bulunamadı.');
 }
@@ -346,12 +356,29 @@ async function adminApi(req, ctx, parts, url) {
     if (!sameOrigin(req)) return fail(403, 'İstek reddedildi.');
     if (await limited('login/' + hash(ipOf(req, ctx)), 8, 900)) return fail(429, 'Çok fazla deneme. 15 dakika sonra tekrar deneyin.');
     const b = await body(req);
-    if (checkLogin(b.email, b.password)) { await logAudit(s, ownerUser(), 'Giriş yaptı', ''); return json({ ok: true }, 200, { 'set-cookie': sessionCookie(req, ownerUser()) }); }
+    if (checkLogin(b.email, b.password)) {
+      // the platform owner's account opens every venue: with two-step sign-in on, the password alone is not enough
+      if (await totpRequired(s)) { if (!b.code) return fail(401, 'Doğrulama kodunu girin.', { needCode: true }); if (!(await totpOk(s, b.code))) return fail(401, 'Doğrulama kodu hatalı.', { needCode: true }); }
+      await logAudit(s, ownerUser(), 'Giriş yaptı', ''); return json({ ok: true }, 200, { 'set-cookie': sessionCookie(req, ownerUser()) });
+    }
     const u = await findMember(s, b.email);
     if (!verifyPassword(b.password, u && u.active ? u.pass : null)) return fail(401, 'E-posta veya şifre hatalı.');
+    if (scope().observer) return fail(403, 'Salt okunur.');
     u.lastLoginAt = now(); await s.set('users/' + u.id, u);
     await logAudit(s, u, 'Giriş yaptı', '');
     return json({ ok: true }, 200, { 'set-cookie': sessionCookie(req, u) });
+  }
+  // Forgotten password: a one-time link by e-mail. The answer is the same whether or not the address is known.
+  if (parts[0] === 'forgot' && m === 'POST') {
+    if (!sameOrigin(req)) return fail(403, 'İstek reddedildi.');
+    if (await limited('forgot/' + hash(ipOf(req, ctx)), 5, 900)) return fail(429, 'Çok fazla deneme. 15 dakika sonra tekrar deneyin.');
+    const b = await body(req), u = await findMember(s, b.email);
+    if (u && u.active && !(await limited('forgot-to/' + hash(u.email), 3, 3600))) {
+      const link = url.origin + await newLink(s, u, 2); await s.set('users/' + u.id, u);
+      await sendReport(u.email, brand().name + ' HQ — şifre yenileme', '<h1 style="margin:0 0 12px;font-size:24px;font-weight:500">Yeni şifre belirle</h1><p style="margin:0 0 18px">Merhaba ' + (u.name || '').split(' ')[0].replace(/[<>&]/g, '') + ', aşağıdaki bağlantı iki saat geçerli ve bir kez kullanılır.</p><p style="margin:0 0 18px"><a href="' + link + '" style="display:inline-block;padding:12px 18px;border-radius:12px;background:#F3EEE6;color:#0E0B0A;text-decoration:none;font-weight:600">Şifremi yenile</a></p><p style="margin:0;font-size:13px;color:#8F867D">Bu isteği siz yapmadıysanız bu e-postayı yok sayın; şifreniz değişmez.</p>', 'Yeni şifre belirlemek için: ' + link);
+      await logAudit(s, { id: u.id, name: u.name, email: u.email, role: u.role }, 'Şifre yenileme linki istedi', '');
+    }
+    return json({ ok: true });
   }
   if (parts[0] === 'logout' && m === 'POST') return json({ ok: true }, 200, { 'set-cookie': clearCookie() });
   if (parts[0] === 'setup') { // one-time link of a team member; the key in the link is the credential
@@ -369,6 +396,8 @@ async function adminApi(req, ctx, parts, url) {
   if (!key && m !== 'GET' && !sameOrigin(req)) return fail(403, 'İstek reddedildi.');
   if (me.viaKey && ['keys', 'team', 'backups', 'me'].includes(parts[0])) return fail(403, 'Erişim anahtarları bu bölüme giremez.');
   if (!allowed(me, m, parts)) return fail(403, 'Bu işlem için yetkiniz yok (' + ROLES[me.role].label + ').');
+  const off = apiOff(parts[0]); if (off) return fail(403, '“' + off + '” modülü bu hesapta kapalı.');
+  if (tenantRec() && parts[0] === 'import-site-events') return fail(404, 'Bulunamadı.');
   // Every change is written to the record of actions with the person who made it.
   const copy = m === 'GET' ? null : req.clone(), res = await adminRoutes(req, ctx, parts, url, s, me);
   if (copy && res.status < 400 && (res.headers.get('content-type') || '').includes('json')) {
@@ -379,7 +408,12 @@ async function adminApi(req, ctx, parts, url) {
 
 async function adminRoutes(req, ctx, parts, url, s, me) {
   const m = req.method;
-  if (parts[0] === 'session') return json({ email: me.email, name: me.name, role: me.role, roleLabel: ROLES[me.role].label, screens: screens(me.role), readOnly: me.role === 'viewer', store: storeName() });
+  if (parts[0] === 'session') return json({ email: me.email, name: me.name, role: me.role, roleLabel: ROLES[me.role].label, screens: screens(me.role).filter(screenOn).filter((x) => x !== 'site' || (tenantRec() && ['owner', 'manager', 'observer'].includes(me.role))), readOnly: me.role === 'viewer' || me.role === 'observer', store: storeName(), preview: !isLive(),
+    workspace: tenantRec() ? { name: tenantRec().name, slug: tenantRec().slug, logo: brand().logo } : null, observing: scope().observer ? tenantRec().name : '', ownerId: tenantRec() ? tenantRec().owner.uid : 'owner', billing: tenantRec() && !scope().observer ? billingState(tenantRec()) : null, ai: aiReady() });
+  if (parts[0] === 'billing') return billingRoute(req, parts, url, me, saveTenant);
+  if (parts[0] === 'venue-site') return siteRoute(req, s, me);
+  if (parts[0] === 'health' && m === 'GET') return healthRoute(s);
+  if (parts[0] === 'workspace') return workspaceRoute(req, parts, s, me);
   if (parts[0] === 'me') return meRoute(req, parts, s, me);
   if (parts[0] === 'team') return teamRoute(req, parts, s);
   if (parts[0] === 'keys') return keysRoute(req, parts, s);
@@ -388,6 +422,8 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
   if (parts[0] === 'backups') return backupsRoute(req, parts, url, s, me);
   if (parts[0] === 'tickets') return ticketsAdmin(req, parts, url, s, me, ipOf(req, ctx));
   if (parts[0] === 'pnl') return pnlRoute(req, parts, s, me);
+  if (parts[0] === 'events' && parts[1] && parts[2] === 'report' && m === 'GET') return reportRoute(s, parts[1]);
+  if (parts[0] === 'inbox' && parts[1] && parts[2] === 'suggest' && m === 'POST') return suggestReply(req, s, parts[1]);
   if (parts[0] === 'inbox') return inboxRoute(req, parts, url, s, me);
 
   if (parts[0] === 'summary') {
@@ -409,7 +445,8 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
       v.sales = full ? await eventSales(s, e.id) : null; // tickets sold here: count, net revenue and the 7-day pace
       up.push(v);
     }
-    const out = { role: me.role, name: me.name, upcoming: up.sort((a, b) => (a.date || '9').localeCompare(b.date || '9')), waiting: waiting.sort((a, b) => (a.oldest || '').localeCompare(b.oldest || '')), pendingRsvps: pending, approvedGuests: approved,
+    if (full && up.length) { const gs = await guestStats(s); for (const u of up) u.forecast = forecast(gs, u.counts); }
+    const out = { role: me.role, name: me.name, ai: aiReady(), upcoming: up.sort((a, b) => (a.date || '9').localeCompare(b.date || '9')), waiting: waiting.sort((a, b) => (a.oldest || '').localeCompare(b.oldest || '')), pendingRsvps: pending, approvedGuests: approved,
       newEnquiries: 0, unreadMessages: 0, openTasks: 0, overdueTasks: 0, drafts: 0, tasks: [], unpublished: [], enquiries: [], payments: null, offers: null, activeBookings: null };
     if (full) {
       const open = (await all('tasks/')).filter((x) => x.status !== 'done'), enq = (await all('enquiries/')).filter((x) => x.status === 'new').sort((a, b) => b.createdAt.localeCompare(a.createdAt)), title = new Map(evs.map((e) => [e.id, e.title]));
@@ -500,7 +537,8 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     if (!parts[2] && m === 'GET') {
       // the door role gets what a door link gets: approved guests, name and party size only
       if (me.role === 'door') return json({ event: { id: e.id, title: e.title, date: e.date, venue: e.venue, status: e.status, counts: counts(rs) }, rsvps: rs.filter((r) => r.status === 'approved').map((r) => ({ ...doorGuest(r), status: r.status, email: '', phone: '' })), tickets: (await eventTickets(e.id)).map(ticketGuest), email: { connected: false }, whatsapp: { connected: false } });
-      return json({ event: adminEvent(e, rs), rsvps: rs.sort((a, b) => b.createdAt.localeCompare(a.createdAt)), tickets: (await eventTickets(e.id)).map((x) => ({ ...ticketGuest(x), email: x.email })), email: emailStatus(), whatsapp: { ...waStatus(), table: !!(await waSettings(s)).table.projectId, guestNames: !!(await waSettings(s)).guestNames.projectId, guestNamesText: guestNamesText(guestNamesParams(e, { name: 'Ada Yılmaz', guests: 3 })), guestsChanged: !!(await waSettings(s)).guestsChanged.projectId, guestsChangedText: guestsChangedText(guestsChangedParams(e, { name: 'Ada Yılmaz', guests: 4 })) } });
+      const gs = await guestStats(s);
+      return json({ event: adminEvent(e, rs), rsvps: rs.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((r) => ({ ...r, loyal: loyal(gs, r) })), tickets: (await eventTickets(e.id)).map((x) => ({ ...ticketGuest(x), email: x.email })), email: emailStatus(), whatsapp: { ...waStatus(), table: !!(await waSettings(s)).table.projectId, guestNames: !!(await waSettings(s)).guestNames.projectId, guestNamesText: guestNamesText(guestNamesParams(e, { name: 'Ada Yılmaz', guests: 3 })), guestsChanged: !!(await waSettings(s)).guestsChanged.projectId, guestsChangedText: guestsChangedText(guestsChangedParams(e, { name: 'Ada Yılmaz', guests: 4 })) } });
     }
     let freed = false;
     const decide = async (r, dec) => {
@@ -617,6 +655,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     const b = await body(req), f = await findPass(s, b, str(b.eventId, 40));
     if (f.out) return json(f.r ? { ...f.out, rsvp: me.role === 'door' ? doorGuest(f.r) : f.r } : f.out);
     const o = await checkIn(s, f.r, !!b.undo, me.name);
+    if (o.result === 'ok' && !f.r.ticket) o.note = doorNote(await guestStats(s), f.r); // the door sees a regular coming
     return json(me.role === 'door' ? { ...o, rsvp: doorGuest(o.rsvp) } : o);
   }
 
@@ -637,21 +676,91 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
 }
 
 /* ---------- router ---------- */
-export default async function handler(req, ctx) {
-  try { return await route(req, ctx); }
-  finally { try { await flushDirty(); } catch (err) { console.error('stamp', err); } } // contact snapshot learns about this request's writes
+const GUEST_HEADERS = { 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer' };
+const redirect = (to, headers = {}) => new Response(null, { status: 302, headers: { location: to, 'cache-control': 'no-store', ...headers } });
+
+// Which workspace does this request belong to? Normally the address decides (tenant.mjs → resolveTenant). Three extras:
+// /w/<slug> picks a workspace on previews, an onboarding link carries its workspace in its key, and the platform owner's
+// read-only look runs HQ on More Life's own address against the venue's store.
+async function pickWorkspace(req, url, parts) {
+  if (parts[0] === 'w') {
+    if (!cookieMode()) return { response: page(notFound('Page not found.', 'This page does not exist.'), 404, { 'x-robots-tag': 'noindex' }) };
+    return { response: redirect('/hq', { 'set-cookie': workspaceCookie(parts[1] === '-' ? '' : slugify(parts[1] || '')) }) };
+  }
+  if (parts[0] === 'start' && url.searchParams.get('k')) {
+    const k = str(url.searchParams.get('k'), 60), rec = await tenantOfOnboardKey(k);
+    if (rec) {
+      const host = tenantHost(rec);
+      if (!cookieMode() && host && host !== cleanHost(url.host)) return { response: redirect('https://' + host + '/start?k=' + encodeURIComponent(k)) };
+      return { id: rec.id, rec, setCookie: cookieMode() ? workspaceCookie(rec.slug) : '' };
+    }
+  }
+  const t = await resolveTenant(req, url);
+  if (t.rec) return t;
+  const hqPath = parts[0] === 'hq' || (parts[0] === 'api' && (parts[1] === 'hq' || (parts[1] === 'public' && (parts[2] === 'image' || parts[2] === 'brand'))));
+  if (hqPath && !(parts[2] === 'login' || parts[2] === 'logout')) {
+    const oid = observedTenant(req), me = oid && await currentUser(req, await storeFor(DEFAULT_TENANT));
+    const rec = me && me.id === 'owner' ? await tenantById(oid) : null;
+    if (rec) return { id: rec.id, rec, observer: observerUser(me) };
+  }
+  return t;
 }
-async function route(req, ctx) {
+
+export default async function handler(req, ctx) {
   const url = new URL(req.url), parts = url.pathname.split('/').filter(Boolean);
   setDeployContext((ctx && ctx.deploy && ctx.deploy.context) || process.env.CONTEXT);
+  let t = { id: DEFAULT_TENANT, rec: null };
   try {
-    const s = await store();
-    await migrate(s, storeName());
+    if (!missingConfig().length) await initSecret(await storeFor(DEFAULT_TENANT));
+    t = await pickWorkspace(req, url, parts);
+  } catch (err) { console.error('workspace', err); if (url.pathname !== '/') return parts[0] === 'api' ? fail(500, 'Sunucu hatası.') : page(notFound('Something went wrong.', 'Please try again in a moment.'), 500, { 'x-robots-tag': 'noindex' }); }
+  if (t.response) return t.response;
+  return inTenant(t.id, t.rec, async () => {
+    try {
+      let res = await route(req, ctx, url, parts);
+      if (t.rec && (res.headers.get('content-type') || '').includes('text/html')) { const h = new Headers(res.headers); res = new Response(withHead(await res.text()), { status: res.status, headers: h }); } // the venue's colours and name
+      if (t.setCookie) res.headers.append('set-cookie', t.setCookie);
+      if (url.pathname === '/api/hq/logout') res.headers.append('set-cookie', 'hq_obs=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'); // signing out also ends a look into a venue
+      return res;
+    } finally { try { await flushDirty(); } catch (err) { console.error('stamp', err); } } // contact snapshot learns about this request's writes
+  }, { observer: t.observer || null, origin: url.origin, host: cleanHost(url.host) });
+}
+async function route(req, ctx, url, parts) {
+  try {
+    const s = await store(), rec = tenantRec(), watching = !!scope().observer;
+    await migrate(await storeFor(tenantId()), storeName());
     const miss = missingConfig();
-    if (!miss.length) await initSecret(s);
+    if (rec) await loadSecrets(s);
+    /* the platform owner's console: More Life's address only */
+    if (parts[0] === 'platform' || (parts[0] === 'api' && parts[1] === 'platform')) {
+      if (rec) return parts[0] === 'api' ? fail(404, 'Bulunamadı.') : page(notFound('Page not found.', 'This page does not exist.'), 404, { 'x-robots-tag': 'noindex' });
+      if (miss.length) return fail(503, 'HQ yapılandırılmadı: ' + miss.join(', '));
+      const me = await currentUser(req, s), boss = me && me.id === 'owner';
+      if (parts[0] === 'platform') return gated(boss ? PLATFORM_HTML : LOGIN_HTML, 200);
+      if (!boss) return fail(me ? 403 : 401, me ? 'Platform ekranı yalnızca hesap sahibine açık.' : 'Giriş gerekli.');
+      if (req.method !== 'GET' && !sameOrigin(req)) return fail(403, 'İstek reddedildi.');
+      return await platformRoute(req, parts.slice(2), url, me);
+    }
+    /* a venue's first visit */
+    if (parts[0] === 'start') return rec ? gated(tpl(START_HTML), 200) : redirect('/hq');
+    if (parts[0] === 'api' && parts[1] === 'public' && parts[2] === 'onboard') {
+      if (req.method !== 'GET' && !sameOrigin(req)) return fail(403, 'İstek reddedildi.');
+      if (await limited('onboard/' + hash(ipOf(req, ctx)), 30, 900)) return fail(429, 'Çok fazla deneme. 15 dakika sonra tekrar deneyin.');
+      return await onboardRoute(req, url, s);
+    }
+    // More Life's own link page and site file are not a venue's: on a venue's address they lead to its front page
+    if (parts.length === 1 && (parts[0] === 'links' || parts[0] === 'index.html') && (rec || parts[0] === 'index.html')) return new Response(null, { status: rec ? 302 : 301, headers: { location: '/' } });
+    if (parts.length === 1 && parts[0] === 'privacy') return rec ? page(privacyPage(), 200, { 'cache-control': 'public, max-age=300' }) : new Response(null, { status: 302, headers: { location: '/#privacy' } });
+    if (parts.length === 1 && GUEST_PAGES[parts[0]]) return page(tpl(GUEST_PAGES[parts[0]]), 200, { 'cache-control': parts[0] === 'venue' ? 'no-store' : 'public, max-age=0, must-revalidate', ...(parts[0] === 'tables' || parts[0] === 'links' ? {} : GUEST_HEADERS) });
+    if (rec && rec.status === 'suspended' && !watching && (parts[0] === 'hq' || (parts[0] === 'api' && parts[1] === 'hq'))) return parts[0] === 'api' ? fail(403, 'Bu hesap askıda.') : gated(suspendedPage(), 403);
+    if (parts[0] === 'api' && parts[1] === 'public' && parts[2] === 'billing' && parts[3] === 'iyzico') return rec ? await billingCallback(req, url, saveTenant) : fail(404, 'Bulunamadı.');
+    // An unpaid venue keeps its guest pages and door; its panel shows only the subscription screen.
+    if (rec && !watching && parts[0] === 'api' && parts[1] === 'hq' && (!openWhenLocked(parts[2]) || (parts[2] === 'workspace' && req.method !== 'GET')) && billingState(rec).locked) return fail(402, 'Abonelik ödemesi bekleniyor. Panel, ödeme yapılınca yeniden açılır.', { billing: true });
+    if (parts[0] === 'hq' && parts[1] === 'kosullar') return page(await termsPage(), 200, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' });
+    if (parts[0] === 'hq' && parts[1] === 'rehber') return page(tpl(GUIDE_HTML), 200, { 'cache-control': 'public, max-age=300', 'x-robots-tag': 'noindex' }); // set-up guide: nothing private in it
     if (parts[0] === 'hq') {
       if (miss.length) return gated('<!doctype html><meta charset="utf-8"><title>More Life HQ</title><body style="font-family:system-ui;background:#0E0B0A;color:#F3EEE6;padding:40px"><h1>HQ henüz yapılandırılmadı</h1><p>Netlify’da şu ortam değişkenlerini tanımlayın: ' + miss.join(', ') + '</p></body>', 503);
-      return gated(!url.searchParams.get('kur') && await currentUser(req, s) ? APP_HTML : LOGIN_HTML, 200);
+      return gated(tpl(!url.searchParams.get('kur') && await currentUser(req, s) ? APP_HTML : LOGIN_HTML), 200);
     }
     if (parts[0] === 'api' && parts[1] === 'hq') {
       if (miss.length) return fail(503, 'HQ yapılandırılmadı: ' + miss.join(', '));
@@ -660,12 +769,12 @@ async function route(req, ctx) {
     if (parts[0] === 'api' && parts[1] === 'public') return await publicApi(req, ctx, parts.slice(2), url);
     if (parts[0] === 'api' && parts[1] === 'door') return await doorApi(req, ctx, parts.slice(2), url);
     if (parts[0] === 'pay' && parts[1] === 'test') { const html = await testPayPage(s, url); return html ? page(html, 200, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' }) : new Response(null, { status: 303, headers: { location: url.searchParams.get('o') ? '/order?t=' + encodeURIComponent(url.searchParams.get('o')) : '/' } }); }
-    if (parts[0] === 'door') return page(DOOR_HTML, 200, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY' });
+    if (parts[0] === 'door') return page(tpl(DOOR_HTML), 200, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY' });
     if (req.method !== 'GET' && req.method !== 'HEAD') return fail(405, 'Method not allowed');
     return await publicPage(req, url, parts);
   } catch (err) {
     console.error(err);
-    if (url.pathname === '/') { const { SITE_HTML } = await import('./lib/site-html.mjs'); return page(SITE_HTML, 200); } // never take the home page down with the database
+    if (url.pathname === '/' && !tenantRec()) { const { SITE_HTML } = await import('./lib/site-html.mjs'); return page(SITE_HTML, 200); } // never take the home page down with the database
     return parts[0] === 'api' ? fail(500, 'Sunucu hatası.') : page(notFound('Something went wrong.', 'Please try again in a moment.'), 500, { 'x-robots-tag': 'noindex' });
   }
 }

@@ -1,22 +1,23 @@
 // WhatsApp through Bird's Channels API. Active only when BIRD_ACCESS_KEY and BIRD_WORKSPACE_ID are set.
 // Business-initiated messages must use a template Meta has approved; nothing is recorded as sent unless Bird accepted it.
+import { conf } from './tenant.mjs';
 import { normPhone, dateEn, str, now } from './util.mjs';
 import { hash, id } from './auth.mjs';
-const API = () => (process.env.BIRD_API_URL || 'https://api.bird.com').replace(/\/$/, '');
-const WS = () => process.env.BIRD_WORKSPACE_ID;
-export const waStatus = () => ({ connected: !!(process.env.BIRD_ACCESS_KEY && WS()), missing: ['BIRD_ACCESS_KEY', 'BIRD_WORKSPACE_ID'].filter((k) => !process.env[k]) });
+const API = () => (conf('BIRD_API_URL') || 'https://api.bird.com').replace(/\/$/, '');
+const WS = () => conf('BIRD_WORKSPACE_ID');
+export const waStatus = () => ({ connected: !!(conf('BIRD_ACCESS_KEY') && WS()), missing: ['BIRD_ACCESS_KEY', 'BIRD_WORKSPACE_ID'].filter((k) => !conf(k)) });
 const DEFAULTS = { channelId: '', pass: { projectId: '', version: '', locale: 'en', qr: false }, invite: { projectId: '', version: '', locale: 'en' }, table: { projectId: '', version: '', locale: 'en' }, tableOk: { projectId: '', version: '', locale: 'en' }, guestNames: { projectId: '', version: '', locale: 'en' }, guestsChanged: { projectId: '', version: '', locale: 'en' } };
 export const waSettings = async (s) => { const v = (await s.get('settings/whatsapp')) || {}; return { ...DEFAULTS, ...v, pass: { ...DEFAULTS.pass, ...(v.pass || {}) }, invite: { ...DEFAULTS.invite, ...(v.invite || {}) }, table: { ...DEFAULTS.table, ...(v.table || {}) }, tableOk: { ...DEFAULTS.tableOk, ...(v.tableOk || {}) }, guestNames: { ...DEFAULTS.guestNames, ...(v.guestNames || {}) }, guestsChanged: { ...DEFAULTS.guestsChanged, ...(v.guestsChanged || {}) } }; };
 
 export async function waCall(path, method, body) {
-  const r = await fetch(API() + '/workspaces/' + WS() + path, { method, headers: { authorization: 'AccessKey ' + process.env.BIRD_ACCESS_KEY, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const r = await fetch(API() + '/workspaces/' + WS() + path, { method, headers: { authorization: 'AccessKey ' + conf('BIRD_ACCESS_KEY'), 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(String(j.message || j.code || (j.errors && JSON.stringify(j.errors)) || 'HTTP ' + r.status).slice(0, 240));
   return j;
 }
 export async function waChannels() { const j = await waCall('/channels?limit=100', 'GET'); return (j.results || []).filter((c) => /whatsapp/i.test(c.platformId || '')).map((c) => ({ id: c.id, name: c.name, status: c.status, identifier: c.identifier || '' })); }
 export async function channelId(s) {
-  if (process.env.BIRD_CHANNEL_ID) return process.env.BIRD_CHANNEL_ID;
+  if (conf('BIRD_CHANNEL_ID')) return conf('BIRD_CHANNEL_ID');
   const set = await waSettings(s); if (set.channelId) return set.channelId;
   const list = await waChannels(); if (!list.length) throw new Error('Bird’de WhatsApp kanalı bulunamadı.');
   set.channelId = list[0].id; await s.set('settings/whatsapp', set); return set.channelId;

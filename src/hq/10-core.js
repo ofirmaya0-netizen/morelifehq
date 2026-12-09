@@ -95,7 +95,7 @@ var HQ = (function () {
   async function upload(input) { var f = input && input.files[0]; if (!f) return null; return (await api('images', 'POST', { dataUrl: await shrink(f) })).id; }
 
   /* shell */
-  var NAV = [['ozet', 'Özet', 'home'], ['etkinlikler', 'Etkinlikler', 'cal'], ['satislar', 'Satışlar', 'coin'], ['booking', 'Booking', 'mic'], ['rsvp', 'Davetler & RSVP', 'mail'], ['kapi', 'Check-in', 'qr'], ['crm', 'CRM', 'users'], ['mesajlar', 'Mesajlar', 'chat'], ['talepler', 'Talepler', 'info'], ['gorevler', 'Görevler', 'task'], ['mekanlar', 'Mekânlar', 'key'], null, ['website', 'Website', 'globe'], ['seo', 'SEO', 'search'], ['marketing', 'Marketing', 'chart'], null, ['ekip', 'Ekip & kayıt', 'shield'], ['yedekler', 'Yedekler', 'db'], ['ayarlar', 'Ayarlar', 'gear']];
+  var NAV = [['ozet', 'Özet', 'home'], ['etkinlikler', 'Etkinlikler', 'cal'], ['satislar', 'Satışlar', 'coin'], ['booking', 'Booking', 'mic'], ['rsvp', 'Davetler & RSVP', 'mail'], ['kapi', 'Check-in', 'qr'], ['crm', 'CRM', 'users'], ['mesajlar', 'Mesajlar', 'chat'], ['talepler', 'Talepler', 'info'], ['gorevler', 'Görevler', 'task'], ['mekanlar', 'Mekânlar', 'key'], null, ['site', 'Web sitesi', 'globe'], ['saglik', 'Sağlık', 'chart'], ['website', 'Website', 'globe'], ['seo', 'SEO', 'search'], ['marketing', 'Marketing', 'chart'], null, ['ekip', 'Ekip & kayıt', 'shield'], ['yedekler', 'Yedekler', 'db'], ['ayarlar', 'Ayarlar', 'gear']];
   var MBAR = [['ozet', 'Özet', 'home'], ['etkinlikler', 'Etkinlik', 'cal'], ['rsvp', 'RSVP', 'mail'], ['kapi', 'Check-in', 'qr'], ['menu', 'Menü', 'menu']];
   var PARENT = { etkinlik: 'etkinlikler', kapi: 'rsvp' };
   // The menu shows only what this person's role can open; the server refuses the rest whatever the menu says.
@@ -124,6 +124,7 @@ var HQ = (function () {
     if (cleanup) { try { cleanup(); } catch (e) {} cleanup = null; }
     main.onclick = main.onchange = main.oninput = main.onsubmit = null;
     var view = q().get('view'); if (!views[view] || !(can(view) || can(PARENT[view]))) view = 'ozet';
+    if (me.billing && me.billing.locked) view = 'ayarlar'; // an unpaid venue sees only its subscription screen
     shell(view);
     main.innerHTML = '<div class="skel" style="height:44px;width:min(320px,70%);margin-bottom:26px"></div><div class="grid g4"><div class="skel" style="height:118px"></div><div class="skel" style="height:118px"></div><div class="skel" style="height:118px"></div><div class="skel" style="height:118px"></div></div><div class="skel" style="height:220px;margin-top:20px"></div>';
     try { cleanup = (await views[view](main)) || null; window.scrollTo(0, 0); }
@@ -136,12 +137,30 @@ var HQ = (function () {
     var d = drawer({ title: 'Şifremi değiştir', body: '<form class="form" id="pwf">' + field({ name: 'current', label: 'Mevcut şifre', type: 'password', required: 1, full: 1, attrs: ' autocomplete="current-password"' }) + field({ name: 'next', label: 'Yeni şifre', type: 'password', required: 1, full: 1, hint: 'En az 10 karakter. Diğer cihazlardaki oturumların kapanır.', attrs: ' autocomplete="new-password" minlength="10"' }) + '<p class="msg bad f full" role="alert"></p></form>', foot: '<button class="btn pri" type="submit" form="pwf">Şifreyi değiştir</button>' });
     d.querySelector('#pwf').onsubmit = async function (x) { x.preventDefault(); var b = d.querySelector('button[type=submit]'), msg = d.querySelector('.msg'); msg.textContent = ''; busy(b, 1); try { await api('me/password', 'POST', vals(this)); closeLayer(); toast('Şifre değişti', 'ok'); } catch (err) { msg.textContent = err.message; busy(b, 0); } };
   }
+  // The platform owner looking into a venue's workspace: a bar that says so, and the way back.
+  function watching(name) {
+    var b = document.createElement('div'); b.className = 'watch';
+    b.innerHTML = ico('eye') + '<span><b>' + esc(name) + '</b> paneline bakıyorsun · salt okunur, hiçbir şey değişmez</span><button class="btn sm" type="button">Platforma dön</button>';
+    b.querySelector('button').onclick = async function () { try { await fetch('/api/platform/observe', { method: 'DELETE', headers: { 'x-hq': '1' } }); } catch (e) {} location.href = '/platform'; };
+    document.body.appendChild(b); document.body.classList.add('watching');
+  }
+  // Subscription: a slim bar while the trial is ending, a payment is late, or the panel is closed.
+  function billBar(b, owner) {
+    var t = b.locked ? 'Abonelik ödemesi bekleniyor: panel kapalı. Misafir sayfaları ve kapı linki çalışmaya devam ediyor.' : b.state === 'past_due' ? (b.label + ': ' + b.graceLeft + ' gün içinde ödeme yapılmazsa panel kapanır.') : b.state === 'trial' && b.daysLeft <= 5 ? 'Deneme süresi ' + b.daysLeft + ' gün sonra bitiyor.' : b.state === 'ending' ? 'Abonelik iptal edildi; panel ' + b.daysLeft + ' gün daha açık.' : '';
+    if (!t) return;
+    var el = document.createElement('div'); el.className = 'billbar' + (b.locked || b.state === 'past_due' ? ' bad' : '');
+    el.innerHTML = '<span>' + esc(t) + '</span>' + (owner ? '<button class="btn sm" type="button" data-nav="view=ayarlar&sec=billing">Aboneliği aç</button>' : '<span class="small">Hesap sahibine haber verin.</span>');
+    document.body.insertBefore(el, document.body.firstChild); document.body.classList.add('billed');
+  }
   function boot() {
     document.querySelectorAll('[data-ico]').forEach(function (el) { el.outerHTML = ico(el.getAttribute('data-ico')); });
     api('session').then(function (s) {
       me = s; HQ.me = s;
-      document.getElementById('who').textContent = (s.role === 'owner' ? s.email : s.name + ' · ' + s.roleLabel) + (s.store === 'morelife-hq' ? '' : ' · preview verisi');
-      var pw = document.getElementById('ownpw'); if (pw && s.role !== 'owner') { pw.hidden = false; pw.onclick = ownPassword; }
+      document.getElementById('who').textContent = (s.role === 'owner' ? s.email : s.name + ' · ' + s.roleLabel) + (s.preview ? ' · preview verisi' : '');
+      if (s.observing) watching(s.observing);
+      if (s.billing) billBar(s.billing, s.role === 'owner');
+      var pl = document.getElementById('plat'); if (pl && !s.workspace && s.role === 'owner') pl.hidden = false;
+      var pw = document.getElementById('ownpw'); if (pw && s.role !== 'owner' && s.role !== 'observer') { pw.hidden = false; pw.onclick = ownPassword; }
       render();
     }).catch(function (err) { main.innerHTML = empty('warn', 'HQ açılamadı', err.message, '<button class="btn" type="button" onclick="location.reload()">Tekrar dene</button>'); });
   }

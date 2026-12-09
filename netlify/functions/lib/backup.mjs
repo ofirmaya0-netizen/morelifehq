@@ -1,6 +1,7 @@
 // Backups of the HQ store. A backup is one JSON record holding every HQ record, written to a separate store
 // (see backupStore), plus a copy of each uploaded image and booking file. One is taken automatically every day by
 // the scheduled run; the owner can also take one by hand, download it, or restore the store to it.
+import { tenantRec } from './store.mjs';
 import { store, backupStore, pool, touchContacts } from './store.mjs';
 import { json, fail, now, str, body, istToday } from './util.mjs';
 import { resetMigrate } from './migrations.mjs';
@@ -69,7 +70,7 @@ export async function backupsRoute(req, parts, url, s, me) {
   const bid = str(parts[1], 40).replace(/[^0-9a-z-]/g, ''), meta = bid && await bs.get('meta/' + bid); if (!meta) return fail(404, 'Yedek bulunamadı.');
   if (parts[2] === 'download' && m === 'GET') {
     const snap = await bs.get('snap/' + bid); if (!snap) return fail(404, 'Yedek bulunamadı.');
-    return new Response(JSON.stringify(noSecrets(snap)), { headers: { 'content-type': 'application/json; charset=utf-8', 'content-disposition': 'attachment; filename="morelife-hq-yedek-' + meta.day + '-' + bid.slice(8, 14) + '.json"', 'cache-control': 'no-store' } });
+    return new Response(JSON.stringify(noSecrets(snap)), { headers: { 'content-type': 'application/json; charset=utf-8', 'content-disposition': 'attachment; filename="' + (tenantRec() ? tenantRec().slug : 'morelife') + '-hq-yedek-' + meta.day + '-' + bid.slice(8, 14) + '.json"', 'cache-control': 'no-store' } });
   }
   if (parts[2] === 'restore' && m === 'POST') {
     // Runs in steps the browser drives, so a large store never outlasts one request:

@@ -1,0 +1,13 @@
+/* Etkinlik → Rapor: gecenin özeti. Kaç kişi geldi, kim gelmedi, saat saat giriş, bilet ve masa. */
+(function () {
+  var H = HQ, e = H.esc;
+  H.parts.report = async function (box, id) {
+    var r = (await H.api('events/' + id + '/report')).report, g = r.guests, max = r.hours.reduce(function (m, h) { return Math.max(m, h.people); }, 1);
+    var tile = function (n, label, sub) { return '<div class="card"><div class="h1" style="font-size:34px">' + n + '</div><p class="mute small" style="margin-top:6px">' + label + '</p>' + (sub ? '<p class="small dim">' + sub + '</p>' : '') + '</div>'; };
+    box.innerHTML = (r.event.past ? '' : H.note('', 'Etkinlik henüz bitmedi; rakamlar şu ana kadar olanı gösterir. Ertesi sabah bu rapor e-postayla da gelir.')) +
+      '<div class="grid g4" style="margin-top:14px">' + tile(r.total, 'İçeri giren', r.event.capacity ? 'Kapasite ' + r.event.capacity + ' · %' + Math.round(r.total / r.event.capacity * 100) : '') + tile(g.approved, 'Onaylı misafir', g.rate != null ? '%' + g.rate + ' geldi' : '') + tile(g.noShow, 'Gelmeyen', g.pending ? g.pending + ' başvuru kararsız kaldı' : '') + tile(g.firstTimers, 'İlk kez gelen', g.regulars + ' müdavim (3+ geliş)') + '</div>' +
+      (r.tickets || r.tables ? '<div class="grid g2" style="margin-top:14px">' + (r.tickets ? tile(r.tickets.in + ' / ' + r.tickets.sold, 'Biletli giriş', r.tickets.net != null ? 'Net satış ' + H.money(r.tickets.net, r.tickets.currency) : '') : '') + (r.tables ? tile(r.tables, 'Onaylı masa talebi', '') : '') + '</div>' : '') +
+      '<div class="sec"><div class="sec-h"><h2 class="h2">Saat saat giriş</h2>' + (r.peak ? '<span class="small dim">en yoğun ' + e(r.peak) + '</span>' : '') + '</div><div class="card">' + (r.hours.length ? '<div class="bars">' + r.hours.map(function (h) { return '<div><b>' + h.people + '</b><i style="height:' + Math.max(3, Math.round(h.people / max * 96)) + 'px"></i>' + e(h.hour) + '</div>'; }).join('') + '</div>' : '<p class="mute">Henüz giriş kaydı yok.</p>') + '</div></div>' +
+      '<div class="sec"><div class="sec-h"><h2 class="h2">Gelmeyenler</h2><span class="small dim">onay aldı, kapıdan geçmedi</span></div>' + (r.noShows.length ? '<div class="card flat"><div class="list">' + r.noShows.map(function (x) { return '<div class="item"><span class="av">' + H.initials(x.name) + '</span><div class="main"><span class="t">' + e(x.name) + '</span><span class="mute small">' + x.guests + ' kişi</span></div>' + (x.before ? '<span class="loy bad">daha önce ' + x.before + ' kez gelmedi</span>' : '') + '</div>'; }).join('') + '</div></div>' : '<div class="card"><p class="mute">' + (g.approved ? 'Onaylanan herkes geldi.' : 'Onaylı misafir yok.') + '</p></div>') + '</div>';
+  };
+})();

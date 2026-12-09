@@ -1,21 +1,24 @@
 // Outgoing e-mail through Resend. Active only when RESEND_API_KEY and EMAIL_FROM are set; nothing is ever
 // recorded as sent unless the provider accepted it.
+import { conf, brand } from './tenant.mjs';
+import { isDefaultTenant } from './store.mjs';
+const notifyTo = () => conf('HQ_NOTIFY_EMAIL') || (isDefaultTenant() ? process.env.HQ_ADMIN_EMAIL : '');
 import { esc, dateEn } from './util.mjs';
-const API = () => process.env.EMAIL_API_URL || 'https://api.resend.com/emails';
-export const emailStatus = () => ({ connected: !!(process.env.RESEND_API_KEY && process.env.EMAIL_FROM), missing: ['RESEND_API_KEY', 'EMAIL_FROM'].filter((k) => !process.env[k]) });
+const API = () => conf('EMAIL_API_URL') || 'https://api.resend.com/emails';
+export const emailStatus = () => ({ connected: !!(conf('RESEND_API_KEY') && conf('EMAIL_FROM')), missing: ['RESEND_API_KEY', 'EMAIL_FROM'].filter((k) => !conf(k)) });
 
 // EMAIL_FROM may be a bare address (rsvp@morelife.events); the display name is added here.
-const fromHeader = () => { const v = String(process.env.EMAIL_FROM || '').trim(); return /</.test(v) ? v : (process.env.EMAIL_FROM_NAME || 'More Life') + ' <' + v + '>'; };
+const fromHeader = () => { const v = String(conf('EMAIL_FROM') || '').trim(); return /</.test(v) ? v : (conf('EMAIL_FROM_NAME') || brand().name) + ' <' + v + '>'; };
 async function send(to, subject, html, text, replyTo) {
   if (!emailStatus().connected) return { status: 'off' };
   try {
-    const r = await fetch(API(), { method: 'POST', headers: { authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ from: fromHeader(), to: [to], subject, html, text, reply_to: replyTo || undefined }) });
+    const r = await fetch(API(), { method: 'POST', headers: { authorization: 'Bearer ' + conf('RESEND_API_KEY'), 'content-type': 'application/json' }, body: JSON.stringify({ from: fromHeader(), to: [to], subject, html, text, reply_to: replyTo || undefined }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) return { status: 'failed', at: new Date().toISOString(), error: String(j.message || j.error || 'HTTP ' + r.status).slice(0, 200) };
     return { status: 'sent', at: new Date().toISOString(), id: String(j.id || '') };
   } catch (e) { return { status: 'failed', at: new Date().toISOString(), error: 'Bağlantı hatası' }; }
 }
-const shell = (inner) => '<div style="background:#0E0B0A;padding:32px 16px;font-family:Helvetica,Arial,sans-serif;color:#F3EEE6"><div style="max-width:520px;margin:0 auto;background:#17110F;border:1px solid #3a302c;border-radius:20px;padding:28px">' + inner + '<p style="margin:28px 0 0;font-size:12px;color:#8F867D">More Life · morelife.events</p></div></div>';
+const shell = (inner) => '<div style="background:#0E0B0A;padding:32px 16px;font-family:Helvetica,Arial,sans-serif;color:#F3EEE6"><div style="max-width:520px;margin:0 auto;background:#17110F;border:1px solid #3a302c;border-radius:20px;padding:28px">' + inner + '<p style="margin:28px 0 0;font-size:12px;color:#8F867D">' + esc(brand().name) + (brand().host ? ' · ' + esc(brand().host) : '') + '</p></div></div>';
 
 // Built separately from sending so HQ can show the exact message for an event before anyone receives it.
 export function passMail(e, r, origin) {
@@ -67,8 +70,8 @@ export function inviteMail(e, c, origin, token) {
   const img = e.imageId ? '<img src="' + esc(origin + '/api/public/image/' + e.imageId) + '" alt="' + esc(e.imageAlt || '') + '" width="520" style="display:block;width:100%;height:auto;border-radius:12px;margin:0 0 22px">' : '';
   const html = shell(img + head('Private invitation', e) + '<p style="margin:0 0 4px;color:#C9C0B5">' + esc(w.when) + '</p><p style="margin:0 0 22px;color:#C9C0B5">' + esc(w.where) + '</p>' +
     (e.waPromo ? '<p style="margin:0 0 14px">' + esc(e.waPromo) + '</p>' : '') + '<p style="margin:0 0 22px">' + (n ? n + ', you' : 'You') + '’re on the list.</p>' + btn(url, 'Request your place') +
-    '<p style="margin:18px 0 0;font-size:13px;color:#8F867D">This invitation is personal; please do not forward it. If you would rather not receive invitations from More Life, reply to this e-mail and we will take you off the list.</p>');
-  return { subject: 'You’re invited — ' + e.title, html, text: 'You’re invited: ' + e.title + '\n' + w.when + '\n' + w.where + (e.waPromo ? '\n\n' + e.waPromo : '') + '\n\nRequest your place: ' + url + '\n\nReply to this e-mail if you would rather not receive invitations from More Life.' };
+    '<p style="margin:18px 0 0;font-size:13px;color:#8F867D">This invitation is personal; please do not forward it. If you would rather not receive invitations from ' + esc(brand().name) + ', reply to this e-mail and we will take you off the list.</p>');
+  return { subject: 'You’re invited — ' + e.title, html, text: 'You’re invited: ' + e.title + '\n' + w.when + '\n' + w.where + (e.waPromo ? '\n\n' + e.waPromo : '') + '\n\nRequest your place: ' + url + '\n\nReply to this e-mail if you would rather not receive invitations from ' + brand().name + '.' };
 }
 export async function sendInvite(e, c, origin, token) {
   const m = inviteMail(e, c, origin, token); let r = await send(c.email, m.subject, m.html, m.text);
@@ -76,22 +79,24 @@ export async function sendInvite(e, c, origin, token) {
   return r;
 }
 const out = (r, m) => send(r.email, m.subject, m.html, m.text);
+export const sendReport = (to, subject, inner, text) => send(to, subject, shell(inner), text);
+export const sendTest = (to) => send(to, brand().name + ' HQ — deneme e-postası', shell('<h1 style="margin:0 0 12px;font-size:24px;font-weight:500">E-posta çalışıyor.</h1><p style="margin:0">Davetler, giriş kartları ve bilet e-postaları misafirlerinize bu görünümle gider.</p>'), 'E-posta çalışıyor.');
 export const sendReminder = (e, r, origin, kind) => out(r, reminderMail(e, r, origin, kind));
 export const sendOffer = (e, r, origin) => out(r, offerMail(e, r, origin));
 export const sendThanks = (e, r, origin) => out(r, thanksMail(e, r, origin));
 export function notifyEnquiry(q, origin) {
-  const to = process.env.HQ_NOTIFY_EMAIL || process.env.HQ_ADMIN_EMAIL; if (!to) return Promise.resolve({ status: 'off' });
+  const to = notifyTo(); if (!to) return Promise.resolve({ status: 'off' });
   const rows = [['Tür', q.kindLabel], ['Ad', q.name], ['E-posta', q.email], ['Telefon', q.phone], ['Etkinlik', q.eventTitle], ['Kişi sayısı', q.party], ['Seçtiği masa', q.pickLabel], ['Alan', q.pick ? '' : q.area ? { backstage: 'Backstage', standard: 'Normal masa', either: 'Fark etmez' }[q.area] : ''], ['Şirket', q.company], ['Konu', q.topic || q.service], ['Şehir', q.city], ['Tarih', q.preferredDates], ['Mekân', q.venue], ['Kapasite', q.capacity], ['Bütçe', q.budget], ['Sanatçı', q.artist], ['Mesaj', q.message]].filter((x) => x[1]);
   const html = shell('<h1 style="margin:0 0 16px;font-size:22px;font-weight:500">Yeni site talebi</h1>' + rows.map((x) => '<p style="margin:0 0 8px"><span style="color:#8F867D">' + x[0] + ':</span> ' + esc(x[1]).replace(/\n/g, '<br>') + '</p>').join('') + '<a href="' + origin + '/hq?view=talepler" style="display:inline-block;margin-top:14px;background:#F3EEE6;color:#0E0B0A;text-decoration:none;font-weight:600;padding:12px 18px;border-radius:12px">HQ’da aç</a>');
   return send(to, 'Yeni talep: ' + q.kindLabel + ' — ' + q.name, html, rows.map((x) => x[0] + ': ' + x[1]).join('\n'), q.email);
 }
 // Table confirmation to the guest. p: confirmParams() from whatsapp.mjs, so both channels say the same thing.
 export function confirmMail(p) {
-  const html = shell('<p style="margin:0 0 6px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#C9C0B5">Your table is confirmed</p><h1 style="margin:0 0 14px;font-size:30px;line-height:1.1;font-weight:500">' + esc(p.event || 'More Life') + '</h1>' + (p.line ? '<p style="margin:0 0 22px;color:#C9C0B5">' + esc(p.line) + '</p>' : '') +
+  const html = shell('<p style="margin:0 0 6px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#C9C0B5">Your table is confirmed</p><h1 style="margin:0 0 14px;font-size:30px;line-height:1.1;font-weight:500">' + esc(p.event || brand().name) + '</h1>' + (p.line ? '<p style="margin:0 0 22px;color:#C9C0B5">' + esc(p.line) + '</p>' : '') +
     '<p style="margin:0 0 14px">Hi ' + esc(p.name) + ', your table is confirmed.</p><p style="margin:0 0 22px"><b>' + esc(p.table) + '</b>, under ' + esc(p.under) + '.</p><p style="margin:0;font-size:13px;color:#8F867D">Give your name at the door. If your plans change, reply to this email.</p>');
   return { subject: 'Your table is confirmed' + (p.event ? ' — ' + p.event : ''), html, text: 'Hi ' + p.name + ', your table is confirmed.\n\n' + (p.event ? p.event + '\n' + (p.line ? p.line + '\n' : '') + '\n' : '') + p.table + ', under ' + p.under + '.\nGive your name at the door. If your plans change, reply to this email.' };
 }
-export function sendConfirm(q, p) { const m = confirmMail(p); return send(q.email, m.subject, m.html, m.text, process.env.HQ_NOTIFY_EMAIL || process.env.HQ_ADMIN_EMAIL); }
+export function sendConfirm(q, p) { const m = confirmMail(p); return send(q.email, m.subject, m.html, m.text, notifyTo()); }
 
 /* ---------- ticket orders ---------- */
 // Buyer mails are written in the language the buyer used on the shop page (English or Turkish).
@@ -148,5 +153,5 @@ export function sendNotice(e, to, subject, text, origin) {
 export function sendMyTickets(to, orders, lang) {
   const tr = lang === 'tr', rows = orders.map((o) => '<tr><td style="padding:10px 0;border-top:1px solid #3a302c"><b>' + esc(o.title) + '</b><br><span style="color:#C9C0B5;font-size:13px">' + esc((tr ? 'Sipariş ' : 'Order ') + o.no) + '</span></td><td style="padding:10px 0;border-top:1px solid #3a302c;text-align:right"><a href="' + esc(o.url) + '" style="color:#F3EEE6;font-weight:600">' + (tr ? 'Biletleri aç' : 'Open tickets') + '</a></td></tr>').join('');
   const html = shell('<h1 style="margin:0 0 14px;font-size:30px;line-height:1.1;font-weight:500">' + (tr ? 'Biletlerin' : 'Your tickets') + '</h1><p style="margin:0 0 14px">' + (tr ? 'Yaklaşan etkinlikler için siparişlerin burada. Bu linkleri kimseyle paylaşma: linke sahip olan biletleri açabilir.' : 'Here are your orders for upcoming events. Keep these links to yourself: whoever has a link can open the tickets.') + '</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0">' + rows + '</table><p style="margin:18px 0 0;font-size:13px;color:#8F867D">' + (tr ? 'Bu e-postayı sen istemediysen bir şey yapmana gerek yok.' : 'If you did not ask for this email, you can ignore it.') + '</p>');
-  return send(to, tr ? 'Biletlerin — More Life' : 'Your tickets — More Life', html, orders.map((o) => o.title + ': ' + o.url).join('\n'));
+  return send(to, tr ? 'Biletlerin — ' + brand().name : 'Your tickets — ' + brand().name, html, orders.map((o) => o.title + ': ' + o.url).join('\n'));
 }

@@ -1,6 +1,17 @@
 // Storage adapter. Production: Netlify Blobs (persistent, per-site). Local dev/tests: JSON files on disk.
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+// Every request runs inside one workspace (tenant). More Life itself is the default workspace and keeps the store it
+// always had; every other workspace has a store of its own, so one venue can never read or write another's records.
+export const DEFAULT_TENANT = 'morelife', PLATFORM = '@platform';
+const als = new AsyncLocalStorage(), rootScope = { tenant: DEFAULT_TENANT, rec: null, dirty: false, secrets: null, observer: null };
+export const scope = () => als.getStore() || rootScope;
+export const tenantId = () => scope().tenant;
+export const tenantRec = () => scope().rec;
+export const isDefaultTenant = () => scope().tenant === DEFAULT_TENANT;
+export const inTenant = (id, rec, fn, extra) => als.run({ tenant: id || DEFAULT_TENANT, rec: rec || null, dirty: false, secrets: null, observer: null, ...(extra || {}) }, fn);
 
 function fileStore(dir) {
   const p = (k) => path.join(dir, encodeURIComponent(k));
@@ -24,7 +35,7 @@ function fileStore(dir) {
 // token Netlify hands it is short-lived: a client kept from an earlier request starts failing with "Token expired".
 async function blobStore(name) {
   const { getStore } = await import('@netlify/blobs');
-  const s = () => getStore({ name: name || storeName(), consistency: 'strong' });
+  const s = () => getStore({ name, consistency: 'strong' });
   return {
     get: (k) => s().get(k, { type: 'json' }),
     set: (k, v) => s().setJSON(k, v),
@@ -42,27 +53,37 @@ async function blobStore(name) {
 
 // Preview and branch deploys get their own store so tests never touch live records.
 let deployContext = 'production';
-export function setDeployContext(c) { if (c && c !== deployContext) { deployContext = c; cached = null; cachedBackup = null; } }
-export function storeName() { return deployContext === 'production' ? 'morelife-hq' : 'morelife-hq-preview'; }
+const stores = new Map();
+export function setDeployContext(c) { if (c && c !== deployContext) { deployContext = c; stores.clear(); } }
+export const isLive = () => deployContext === 'production';
+const baseName = (t) => (t === DEFAULT_TENANT ? 'morelife-hq' : t === PLATFORM ? 'hq-platform' : 'hq-t-' + t);
+export function storeName(t) { return baseName(t || tenantId()) + (isLive() ? '' : '-preview'); }
+const localDir = (t) => process.env.HQ_LOCAL_STORE + (t === DEFAULT_TENANT ? '' : t === PLATFORM ? '-platform' : '-t-' + t);
 
 // Every write to a CRM contact is noticed here, so the contact snapshot (see allContacts) knows when it is out of date.
-let contactsDirty = false;
 function tracked(s) {
-  const mark = (k) => { if (k.startsWith('contacts/')) contactsDirty = true; };
+  const mark = (k) => { if (k.startsWith('contacts/')) scope().dirty = true; };
   return { ...s, set: (k, v) => { mark(k); return s.set(k, v); }, del: (k) => { mark(k); return s.del(k); }, create: (k, v) => { mark(k); return s.create(k, v); } };
 }
-
-let cached;
-export async function store() {
-  if (!cached) cached = tracked(process.env.HQ_LOCAL_STORE ? fileStore(process.env.HQ_LOCAL_STORE) : await blobStore());
-  return cached;
+// The platform owner looking into a venue's workspace only looks: nothing a request does there is kept.
+function readOnly(s) {
+  return { ...s, set: async () => {}, del: async () => {}, create: async () => true, setBin: async () => {}, delBin: async () => {} };
 }
 
+async function open(key, make) { if (!stores.has(key)) stores.set(key, await make()); return stores.get(key); }
+export async function storeFor(t) {
+  return open('s:' + t, async () => tracked(process.env.HQ_LOCAL_STORE ? fileStore(localDir(t)) : await blobStore(storeName(t))));
+}
+export async function store() {
+  const s = await storeFor(tenantId());
+  return scope().observer ? readOnly(s) : s;
+}
+export const platformStore = () => storeFor(PLATFORM);
+
 // Backups live in a store of their own, so nothing that edits or deletes HQ records can reach them.
-let cachedBackup;
 export async function backupStore() {
-  if (!cachedBackup) cachedBackup = process.env.HQ_LOCAL_STORE ? fileStore(process.env.HQ_LOCAL_STORE + '-backups') : await blobStore(storeName() + '-backups');
-  return cachedBackup;
+  const t = tenantId();
+  return open('b:' + t, async () => (process.env.HQ_LOCAL_STORE ? fileStore(localDir(t) + '-backups') : await blobStore(storeName(t) + '-backups')));
 }
 
 // Runs fn over items with at most `limit` in flight, so a large collection never opens thousands of storage requests at once.
@@ -85,14 +106,15 @@ export async function all(prefix) {
 // called at the end of every request); a snapshot is trusted only while its stamp matches and it is under ten minutes old.
 const STAMP = 'meta/contactsStamp', SNAP = 'cache/contacts', SNAP_MAX_AGE = 10 * 60 * 1000;
 export async function flushDirty() {
-  if (!contactsDirty) return;
-  contactsDirty = false;
+  const sc = scope();
+  if (!sc.dirty || sc.observer) return;
+  sc.dirty = false;
   await (await store()).set(STAMP, { v: Date.now().toString(36) + Math.random().toString(36).slice(2), at: new Date().toISOString() });
 }
-export const touchContacts = () => { contactsDirty = true; };
+export const touchContacts = () => { scope().dirty = true; };
 export async function allContacts() {
   const s = await store();
-  if (contactsDirty) return all('contacts/'); // this request has changed contacts itself: read them directly
+  if (scope().dirty) return all('contacts/'); // this request has changed contacts itself: read them directly
   const [st, snap] = await Promise.all([s.get(STAMP), s.get(SNAP)]), v = (st && st.v) || '0';
   if (snap && snap.v === v && Date.now() - Date.parse(snap.at) < SNAP_MAX_AGE) return snap.rows;
   const rows = await all('contacts/'); // the stamp was read before the contacts, so a write that lands meanwhile makes this snapshot stale, not wrong

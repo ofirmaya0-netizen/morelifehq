@@ -1,7 +1,10 @@
 // Data shapes and rules shared by the admin API, the guest API and the public page renderer.
+import { tenantRec, scope } from './store.mjs';
+import { primaryUrl } from './tenant.mjs';
 import { str, int, slugify, isoIst, dateEn, istNow, TZ } from './util.mjs';
 
-export const SITE_URL = () => (process.env.URL && process.env.CONTEXT === 'production' ? process.env.URL : 'https://morelife.events').replace(/\/$/, '');
+// A venue's workspace answers on its own address; More Life's on the site's.
+export const SITE_URL = () => { const r = tenantRec(); return (r ? primaryUrl(r, scope().origin) : process.env.URL && process.env.CONTEXT === 'production' ? process.env.URL : 'https://morelife.events').replace(/\/$/, ''); };
 export const RSVP_STATUS = ['pending', 'approved', 'waitlist', 'rejected', 'cancelled'];
 
 // Fields a visitor can see. They are copied into event.live when the event is published;
@@ -70,7 +73,7 @@ export function formState(e) {
 }
 
 /* ---------- SEO ---------- */
-export const DEFAULT_SEO_SETTINGS = {
+const ML_SEO = {
   orgName: 'More Life', siteName: 'More Life',
   homeTitle: 'More Life — Event production & talent booking',
   homeDescription: 'More Life is an independent event production and talent booking company, founded in Istanbul in 2023.',
@@ -78,6 +81,9 @@ export const DEFAULT_SEO_SETTINGS = {
   eventDescription: '{title} at {venue}, {city} on {date}. Tickets, line-up and details from More Life.',
   defaultOgImageId: '', sameAs: ['https://www.instagram.com/themorelifecommunity/']
 };
+// A venue's workspace starts from its own name; it never inherits More Life's titles.
+const venueSeo = (n) => ({ orgName: n, siteName: n, homeTitle: n, homeDescription: 'Events, guest list and tickets at ' + n + '.', eventTitle: '{title} — {venue}, {date} | ' + n, eventDescription: '{title} at {venue}, {city} on {date}. Guest list, tickets and details from ' + n + '.', defaultOgImageId: '', sameAs: [] });
+export const DEFAULT_SEO_SETTINGS = new Proxy(ML_SEO, { get: (t, k) => { const r = tenantRec(); return (r ? venueSeo(r.name) : t)[k]; }, ownKeys: (t) => Reflect.ownKeys(t), getOwnPropertyDescriptor: (t, k) => { const r = tenantRec(), o = r ? venueSeo(r.name) : t; return k in o ? { value: o[k], enumerable: true, configurable: true, writable: true } : undefined; } });
 const fill = (tpl, e) => String(tpl || '').replace(/\{(\w+)\}/g, (_, k) => (k === 'date' ? dateEn(e.date) : str(e[k], 200)) || '').replace(/\s+—\s*,/g, ' —').replace(/ at , /g, ' ').replace(/,\s*,/g, ',').replace(/\s{2,}/g, ' ').replace(/[\s,—|-]+$/g, '').replace(/—\s*\|/g, '|').trim();
 const img = (id) => (id ? SITE_URL() + '/api/public/image/' + id : '');
 

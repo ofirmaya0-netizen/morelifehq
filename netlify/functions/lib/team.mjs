@@ -3,21 +3,26 @@
 // store; they choose their own password through a one-time link, so nobody else ever sees or types it.
 import { session, sessionCookie, hashPassword, token, id, hash } from './auth.mjs';
 import { json, fail, now, str, emailOk, normEmail, body } from './util.mjs';
+import { scope, tenantRec } from './store.mjs';
 
 export const ROLES = {
   owner: { label: 'Sahip', text: 'Her şey: ekip, yedekler ve tüm kayıtlar.' },
   manager: { label: 'Yönetici', text: 'Ekip ve yedekler dışında her şey; booking ve ödemeler dahil.' },
   rsvp: { label: 'RSVP onayı', text: 'Başvuruları görür, onaylar ya da reddeder, giriş kartı gönderir ve check-in yapar.' },
   door: { label: 'Kapı', text: 'Yalnızca check-in: onaylı misafirlerin adını ve kişi sayısını görür.' },
+  observer: { label: 'Platform · salt okunur', text: 'Platform sahibinin bakışı: her şeyi görür, hiçbir şeyi değiştiremez.' },
   viewer: { label: 'Sadece görüntüleme', text: 'Etkinlik, başvuru, CRM ve raporları görür; hiçbir şeyi değiştiremez. Booking ve ödemeleri görmez.' }
 };
 const MEMBER_ROLES = ['manager', 'rsvp', 'door', 'viewer'];
 const SETUP_HOURS = 72, MIN_PASSWORD = 10;
 
-export const ownerUser = () => ({ id: 'owner', email: process.env.HQ_ADMIN_EMAIL.trim().toLowerCase(), name: str(process.env.HQ_ADMIN_NAME, 80) || 'Sahip', role: 'owner' });
+// More Life's owner comes from the environment. A venue's owner is the member of its workspace with the role `owner`.
+export const platformOwner = () => ({ id: 'owner', email: process.env.HQ_ADMIN_EMAIL.trim().toLowerCase(), name: str(process.env.HQ_ADMIN_NAME, 80) || 'Sahip', role: 'owner' });
+export const ownerUser = () => { const r = tenantRec(), o = r && r.owner; return r ? { id: (o && o.uid) || '', email: (o && o.email) || '', name: (o && o.name) || 'Sahip', role: 'owner' } : platformOwner(); };
 
 // The signed-in person, or null. A member who was removed, switched off or had their link renewed is signed out at once.
 export async function currentUser(req, s) {
+  if (scope().observer) return scope().observer; // the platform owner looking in: checked before the workspace was entered
   const p = session(req);
   if (!p) return null;
   if (p.uid === 'owner') return ownerUser();
@@ -36,6 +41,7 @@ const HIDDEN_FROM_VIEWER = ['bookings', 'audit', 'pnl'];
 export function allowed(u, m, parts) {
   const a = parts[0], r = u.role;
   if (a === 'session' || a === 'me') return true;
+  if (r === 'observer') return m === 'GET' && !parts.some((p) => /invite-links\.csv$/.test(p));
   if (r === 'owner') return true;
   if (a === 'team' || a === 'backups' || a === 'keys') return false;
   if (r === 'manager') return true;
@@ -49,9 +55,9 @@ export function allowed(u, m, parts) {
 }
 // The screens each role gets in the menu (the server check above is what actually protects the data).
 export function screens(role) {
-  if (role === 'owner') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'talepler', 'gorevler', 'mekanlar', 'website', 'seo', 'marketing', 'ekip', 'yedekler', 'ayarlar'];
-  if (role === 'manager') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'talepler', 'gorevler', 'mekanlar', 'website', 'seo', 'marketing', 'ekip', 'ayarlar'];
-  if (role === 'viewer') return ['ozet', 'etkinlikler', 'satislar', 'rsvp', 'crm', 'mesajlar', 'talepler', 'gorevler', 'mekanlar', 'website', 'seo', 'marketing', 'ayarlar'];
+  if (role === 'owner' || role === 'observer') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'talepler', 'gorevler', 'mekanlar', 'site', 'saglik', 'website', 'seo', 'marketing', 'ekip', 'yedekler', 'ayarlar'];
+  if (role === 'manager') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'talepler', 'gorevler', 'mekanlar', 'site', 'saglik', 'website', 'seo', 'marketing', 'ekip', 'ayarlar'];
+  if (role === 'viewer') return ['ozet', 'etkinlikler', 'satislar', 'rsvp', 'crm', 'mesajlar', 'talepler', 'gorevler', 'mekanlar', 'site', 'saglik', 'website', 'seo', 'marketing', 'ayarlar'];
   if (role === 'rsvp') return ['ozet', 'rsvp', 'kapi'];
   return ['ozet', 'kapi'];
 }
@@ -111,6 +117,7 @@ export async function describe(s, parts, m, b, j) {
   if (a === 'site') return [p2 === 'publish' ? 'Ana sayfayı yayınladı' : p2 === 'rollback' ? 'Ana sayfayı önceki sürüme döndürdü' : 'Ana sayfa taslağını düzenledi', ''];
   if (a === 'seo') return ['SEO varsayılanlarını düzenledi', ''];
   if (a === 'utm') return [del ? 'Kampanya linkini sildi' : 'Kampanya linki oluşturdu', (j.link && j.link.name) || ''];
+  if (a === 'inbox' && p2 === 'suggest') return null;
   if (a === 'inbox') return p1 === 'connect' ? [del ? 'WhatsApp gelen mesaj bağlantısını kaldırdı' : 'WhatsApp gelen mesajlarını bağladı', ''] : p2 === 'reply' ? ['WhatsApp mesajını yanıtladı', (j.thread && (j.thread.name || j.thread.phone)) || ''] : p1 === 'import' && !b.pageToken && b.direction !== 'outgoing' ? ['Geçmiş WhatsApp mesajlarını yükledi', ''] : null;
   if (a === 'whatsapp') return [p1 === 'test' ? 'WhatsApp test mesajı gönderdi' : 'WhatsApp şablonlarını düzenledi', ''];
   if (a === 'automation') return ['Otomasyonu elle çalıştırdı', ''];
@@ -136,6 +143,7 @@ export async function describe(s, parts, m, b, j) {
     if (del) return ['Ekip üyesini sildi', (j.deleted && j.deleted.name) || ''];
     return ['Ekip üyesini düzenledi', t, j.member ? ROLES[j.member.role].label + (j.member.active ? '' : ' · erişim kapalı') : ''];
   }
+  if (a === 'venue-links' && p1 === 'plan-edit') return [del ? 'Kat planını sıfırladı' : 'Kat planını kaydetti', j.venue || '', j.tables ? j.tables + ' masa' : ''];
   if (a === 'venue-links' && p1 === 'plan') return [j.did === 'add' ? 'Masaya oturttu' : j.did === 'clear' ? 'Masayı boşalttı' : 'Masadan kaldırdı', j.eventTitle || '', [j.who, j.tableLabel].filter(Boolean).join(' → ')];
   if (a === 'venue-links' && p1 === 'notes' && (j.added || j.removed || j.edited)) return [j.added ? 'Elle masa ekledi' : j.edited ? 'Elle eklenen masayı düzenledi' : 'Elle eklenen masayı sildi', j.eventTitle || '', j.table ? j.table.name + (j.table.label ? ' · ' + j.table.label : '') + (j.table.people ? ' · ' + j.table.people + ' kişi' : '') : ''];
   if (a === 'venue-links' && p1 === 'notes') return [b.note ? 'Mekân için masa notu yazdı' : 'Mekân için masa notunu sildi', j.eventTitle || '', j.table ? j.table.name + (j.table.label ? ' · ' + j.table.label : '') : ''];
@@ -168,6 +176,9 @@ export async function describe(s, parts, m, b, j) {
   }
   if (a === 'pnl') return [j.removed ? 'Kâr/zarar satırını sildi' : j.line ? 'Kâr/zarar satırı kaydetti' : 'Kâr/zarar ayarını düzenledi', j.eventTitle || await title(p1), j.line ? j.line.label + ' · ' + j.line.amount + ' ' + j.line.currency : j.removed ? j.removed.label : ''];
   if (a === 'images' || a === 'me') return null;
+  if (a === 'venue-site') return [b.published === true ? 'Mekân sitesini yayınladı' : b.published === false ? 'Mekân sitesini yayından kaldırdı' : 'Mekân sitesini düzenledi', ''];
+  if (a === 'billing') return p1 === 'cancel' ? ['Aboneliği iptal etti', ''] : p1 === 'subscribe' ? [j.done ? 'Aboneliği başlattı' : 'Abonelik ödemesini başlattı', ''] : null;
+  if (a === 'workspace') return p1 === 'integrations' ? (p2 === 'test' ? null : ['Bağlantı ayarlarını değiştirdi', '', [b.whatsapp ? 'WhatsApp' : '', b.iyzico ? 'iyzico' : '', b.email ? 'e-posta' : ''].filter(Boolean).join(', ')]) : p1 === 'site-request' ? ['Web sitesi talep etti', ''] : p1 === 'onboarding' ? (b.step === 'finish' ? ['Kurulumu tamamladı', ''] : null) : ['Mekân bilgilerini düzenledi', ''];
   return [m + ' ' + parts.join('/'), ''];
 }
 export async function auditRoute(url, s) {
@@ -185,16 +196,16 @@ export async function auditRoute(url, s) {
 
 /* ---------- members ---------- */
 const view = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, active: !!u.active, hasPassword: !!u.pass, createdAt: u.createdAt, lastLoginAt: u.lastLoginAt || '', linkExpiresAt: u.setup && Date.parse(u.setup.expiresAt) > Date.now() ? u.setup.expiresAt : '' });
-async function newLink(s, u) { // one link at a time: the previous one stops working
+export async function newLink(s, u, hours) { // one link at a time: the previous one stops working
   if (u.setup && u.setup.token) await s.del('setup/' + u.setup.token);
-  u.setup = { token: token(24), expiresAt: new Date(Date.now() + SETUP_HOURS * 3600 * 1000).toISOString() };
+  u.setup = { token: token(24), expiresAt: new Date(Date.now() + (hours || SETUP_HOURS) * 3600 * 1000).toISOString() };
   await s.set('setup/' + u.setup.token, { uid: u.id });
   return '/hq?kur=' + u.setup.token;
 }
 export async function teamRoute(req, parts, s) {
   const m = req.method;
   if (!parts[1] && m === 'GET') {
-    const us = []; for (const k of await s.list('users/')) { const u = await s.get(k); if (u) us.push(view(u)); }
+    const us = []; for (const k of await s.list('users/')) { const u = await s.get(k); if (u && u.role !== 'owner') us.push(view(u)); }
     return json({ owner: { ...ownerUser(), roleLabel: ROLES.owner.label }, members: us.sort((a, b) => a.name.localeCompare(b.name, 'tr')), roles: MEMBER_ROLES.map((k) => ({ key: k, ...ROLES[k] })), linkHours: SETUP_HOURS });
   }
   if (!parts[1] && m === 'POST') {
@@ -206,7 +217,7 @@ export async function teamRoute(req, parts, s) {
     const link = await newLink(s, u); await s.set('users/' + u.id, u);
     return json({ member: view(u), setupUrl: link }, 201);
   }
-  const u = await s.get('users/' + parts[1]); if (!u) return fail(404, 'Ekip üyesi bulunamadı.');
+  const u = await s.get('users/' + parts[1]); if (!u || u.role === 'owner') return fail(404, 'Ekip üyesi bulunamadı.'); // the owner's account is not managed from the team screen
   if (parts[2] === 'link' && m === 'POST') { // also the way to reset a forgotten password: every open session of theirs ends
     u.sv = (u.sv || 0) + 1; u.pass = null; u.updatedAt = now();
     const link = await newLink(s, u); await s.set('users/' + u.id, u);
@@ -249,6 +260,7 @@ export async function setupRoute(req, url, s) {
 export async function meRoute(req, parts, s, me) {
   if (parts[1] !== 'password' || req.method !== 'POST') return fail(404, 'Bulunamadı.');
   if (me.id === 'owner') return fail(400, 'Sahip şifresi Netlify’daki HQ_ADMIN_PASSWORD değişkeninden değiştirilir.');
+  if (me.role === 'observer') return fail(403, 'Salt okunur.');
   const { verifyPassword } = await import('./auth.mjs');
   const b = await body(req), u = await s.get('users/' + me.id), pw = String(b.next || '');
   if (!u || !verifyPassword(b.current, u.pass)) return fail(400, 'Mevcut şifre hatalı.');

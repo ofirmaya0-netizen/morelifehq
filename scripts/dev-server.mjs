@@ -11,12 +11,12 @@ const { default: handler } = await import('../netlify/functions/api.mjs');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'application/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg' };
 const port = +process.env.PORT || 8888;
 http.createServer(async (rq, rs) => {
-  const url = new URL(rq.url, 'http://localhost:' + port);
-  if (/^\/(hq|api\/(hq|public)|events|invite|door|pay|tickets|api\/door|sitemap\.xml|robots\.txt)(\/|$)/.test(url.pathname) || url.pathname === '/') {
+  const url = new URL(rq.url, 'http://' + (rq.headers.host || 'localhost:' + port));
+  if (/^\/(hq|api\/(hq|public|platform)|events|invite|door|pay|tickets|api\/door|sitemap\.xml|robots\.txt|platform|start|w|pass|order|venue|tables|offer|my-tickets|promoter|links|index\.html|privacy)(\/|$)/.test(url.pathname) || url.pathname === '/') {
     const chunks = []; for await (const c of rq) chunks.push(c);
     const req = new Request(url, { method: rq.method, headers: rq.headers, body: ['GET', 'HEAD'].includes(rq.method) ? undefined : Buffer.concat(chunks) });
     const res = await handler(req, { ip: req.headers.get('x-test-ip') || '127.0.0.1' });
-    const h = {}; res.headers.forEach((v, k) => { h[k] = v; });
+    const h = {}; res.headers.forEach((v, k) => { h[k] = v; }); const sc = res.headers.getSetCookie(); if (sc.length) h['set-cookie'] = sc; // every cookie of a response, not only the last
     rs.writeHead(res.status, h); rs.end(Buffer.from(await res.arrayBuffer())); return;
   }
   let p = path.join('site', decodeURIComponent(url.pathname)); if (url.pathname.endsWith('/')) p = path.join(p, 'index.html');
