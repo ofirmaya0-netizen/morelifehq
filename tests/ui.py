@@ -39,7 +39,7 @@ async def main():
         await pg.goto(B+'/hq?view=etkinlik&id='+eid+'&tab=masalar'); await pg.wait_for_selector('#ap-tables-edit'); ok('Masalar section opens with the add button', 'Masa planı' in await pg.inner_text('#tab'))
         # guest submits via the public page in a second context
         g=await b.new_context(viewport={'width':390,'height':800}); gp=await g.new_page(); gp.on('pageerror',lambda e: errs.append('guest: '+str(e)))
-        await gp.goto(B+'/events/test-night?utm_source=instagram&utm_medium=social&utm_campaign=ui-test'); await gp.fill('#g-name','Ayşe Yılmaz'); await gp.fill('#g-email','ayse@example.com'); await gp.check('#g-consent')
+        await gp.goto(B+'/events/test-night?utm_source=instagram&utm_medium=social&utm_campaign=ui-test'); ok('guest first chooses standing or a table; the form waits', await gp.is_visible('#g-way') and not await gp.is_visible('#g-form') and '/tables?e=' in await gp.get_attribute('[data-way=table]','href')); await gp.click('[data-way=standing]'); await gp.wait_for_selector('#g-name', state='visible'); ok('standing opens the request form and offers the way back', not await gp.is_visible('#g-way') and await gp.is_visible('#g-way-back')); await gp.fill('#g-name','Ayşe Yılmaz'); await gp.fill('#g-email','ayse@example.com'); await gp.check('#g-consent')
         if SHOT: await gp.screenshot(path=SHOT+'/06-public-event-mobile.png', full_page=True)
         await gp.click('#g-form button[type=submit]'); await gp.wait_for_selector('text=Request'); ok('guest sees "Request received", not a confirmation', 'not a confirmation yet' in await gp.inner_text('#card'))
         # approve in HQ

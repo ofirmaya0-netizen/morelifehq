@@ -20,11 +20,24 @@
     if (txt) { wh.textContent = txt; wh.hidden = false; if (n <= 1) wh.classList.add('hot'); }
   }
   var cta = document.getElementById('g-cta'), fm = document.getElementById('g-form');
+  // Standing or a table: the first step. Standing opens the request form here; a table goes on to the table page.
+  var way = document.getElementById('g-way'), back = document.getElementById('g-way-back');
+  function step(standing) { fm.hidden = !standing; way.hidden = standing; if (back) back.hidden = !standing; }
+  if (way && fm) {
+    step(false);
+    way.querySelector('[data-way=standing]').addEventListener('click', function (ev) { ev.preventDefault(); step(true); fm.scrollIntoView({ behavior: 'smooth', block: 'start' }); var f = fm.querySelector('input'); if (f) setTimeout(function () { f.focus({ preventScroll: true }); }, 400); });
+    if (back) back.addEventListener('click', function () { step(false); way.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+  }
+  var panel = fm && (fm.closest('.g-panel') || fm);
   if (cta && fm && 'IntersectionObserver' in window) {
-    new IntersectionObserver(function (en) { cta.classList.toggle('off', en[0].isIntersecting); }, { threshold: 0.15 }).observe(fm);
+    new IntersectionObserver(function (en) { cta.classList.toggle('off', en[0].isIntersecting); }, { threshold: 0.15 }).observe(panel);
   }
   if (fm) document.querySelectorAll('[data-rsvp]').forEach(function (b) {
-    b.addEventListener('click', function (ev) { ev.preventDefault(); fm.scrollIntoView({ behavior: 'smooth', block: 'start' }); var f = fm.querySelector('input'); if (f) setTimeout(function () { f.focus({ preventScroll: true }); }, 500); });
+    b.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      if (way && !way.hidden) { way.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; } // the choice comes first
+      fm.scrollIntoView({ behavior: 'smooth', block: 'start' }); var f = fm.querySelector('input'); if (f) setTimeout(function () { f.focus({ preventScroll: true }); }, 500);
+    });
   });
   var sh = document.getElementById('g-share');
   if (sh) sh.addEventListener('click', function () { // the public address only: no campaign tags, never an invite key

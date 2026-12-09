@@ -70,18 +70,21 @@ export async function inviteRoute(req, s, e, url, sub) {
   }
   // Who was sent a personal link, how often it was opened, whether they asked for a place and who they passed it on to.
   if (sub === 'invite-tracking' && m === 'GET') {
-    const g = inviteGen(e), links = (await all('pinv/' + e.id + '/')).filter((l) => l.g === g).map((l) => ({ ...l })), rs = await all('rsvps/' + e.id + '/'), hits = await s.list('pinvhits/' + e.id + '/'), sentKeys = new Set(await s.list('sent/' + e.id + '/c-'));
+    // a table asked for through an invitation link is an answer too: it sits in the same chain, marked as a table
+    const tq = (await all('enquiries/')).filter((q) => q.kind === 'table' && q.eventId === e.id && q.via && !q.cancelled)
+      .map((q) => ({ id: 'q-' + q.id, table: true, name: q.name, status: q.table ? 'approved' : 'pending', guests: (q.table && q.table.party) || q.party || 1, createdAt: q.createdAt, via: q.via, inviteOf: q.inviteOf || '', forwardedBy: q.forwardedBy || '', referredBy: q.referredBy || '' }));
+    const g = inviteGen(e), links = (await all('pinv/' + e.id + '/')).filter((l) => l.g === g).map((l) => ({ ...l })), rs = (await all('rsvps/' + e.id + '/')).concat(tq), hits = await s.list('pinvhits/' + e.id + '/'), sentKeys = new Set(await s.list('sent/' + e.id + '/c-'));
     const opens = {}; for (const k of hits) { const c = k.split('/')[2]; opens[c] = (opens[c] || 0) + 1; }
     // the chain: a request made through a guest's own link points at that guest's request (`referredBy`)
     const kids = {}; for (const r of rs) if (r.via === 'forward' && r.referredBy) (kids[r.referredBy] = kids[r.referredBy] || []).push(r);
     let chained = 0, deepest = 0, passers = 0;
-    const node = (r, depth, seen) => { deepest = Math.max(deepest, depth); const ch = seen.has(r.id) ? [] : (kids[r.id] || []).sort((a, b) => a.createdAt.localeCompare(b.createdAt)); seen.add(r.id); chained += ch.length; if (ch.length) passers += 1; return { id: r.id, name: r.name, status: r.status, guests: r.guests, at: r.createdAt, opens: opens['r-' + r.id] || 0, children: ch.map((x) => node(x, depth + 1, seen)) }; };
+    const node = (r, depth, seen) => { deepest = Math.max(deepest, depth); const ch = seen.has(r.id) ? [] : (kids[r.id] || []).sort((a, b) => a.createdAt.localeCompare(b.createdAt)); seen.add(r.id); chained += ch.length; if (ch.length) passers += 1; return { id: r.id, name: r.name, status: r.status, guests: r.guests, ...(r.table ? { table: true } : {}), at: r.createdAt, opens: opens['r-' + r.id] || 0, children: ch.map((x) => node(x, depth + 1, seen)) }; };
     const rows = links.map((l) => {
       const own = rs.find((r) => r.inviteOf === l.contactId && r.via !== 'forward'), fw = rs.filter((r) => r.forwardedBy === l.contactId).concat(own ? kids[own.id] || [] : []).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-      return { contactId: l.contactId, name: l.name, url: '/invite?t=' + l.token, sent: { wa: sentKeys.has('sent/' + e.id + '/c-' + l.contactId + '/invite-wa'), mail: sentKeys.has('sent/' + e.id + '/c-' + l.contactId + '/invite-mail') }, opens: opens[l.contactId] || 0, own: own ? { id: own.id, status: own.status, guests: own.guests } : null, forwarded: fw.map((r) => node(r, 1, new Set(own ? [own.id] : []))) };
+      return { contactId: l.contactId, name: l.name, url: '/invite?t=' + l.token, sent: { wa: sentKeys.has('sent/' + e.id + '/c-' + l.contactId + '/invite-wa'), mail: sentKeys.has('sent/' + e.id + '/c-' + l.contactId + '/invite-mail') }, opens: opens[l.contactId] || 0, own: own ? { id: own.id, status: own.status, guests: own.guests, ...(own.table ? { table: true } : {}) } : null, forwarded: fw.map((r) => node(r, 1, new Set(own ? [own.id] : []))) };
     })
       // people who came through the shared link (or were added by hand) and passed their own link on
-      .concat(rs.filter((r) => kids[r.id] && r.via !== 'forward' && !r.inviteOf).map((r) => ({ guest: true, contactId: '', name: r.name, url: shareUrl(e, r), sent: { wa: false, mail: false }, opens: opens['r-' + r.id] || 0, own: { id: r.id, status: r.status, guests: r.guests }, forwarded: node(r, 0, new Set()).children })))
+      .concat(rs.filter((r) => !r.table && kids[r.id] && r.via !== 'forward' && !r.inviteOf).map((r) => ({ guest: true, contactId: '', name: r.name, url: shareUrl(e, r), sent: { wa: false, mail: false }, opens: opens['r-' + r.id] || 0, own: { id: r.id, status: r.status, guests: r.guests }, forwarded: node(r, 0, new Set()).children })))
       .sort((a, b) => b.forwarded.length - a.forwarded.length || b.opens - a.opens || a.name.localeCompare(b.name, 'tr'));
     const mine = rows.filter((x) => !x.guest);
     return json({ rows, totals: { links: mine.length, opened: mine.filter((x) => x.opens).length, applied: mine.filter((x) => x.own).length, forwarders: mine.filter((x) => x.forwarded.length).length + passers, forwarded: mine.reduce((n, x) => n + x.forwarded.length, 0) + chained, rings: deepest } });
@@ -114,6 +117,8 @@ export async function inviteRoute(req, s, e, url, sub) {
   const rs = await all('rsvps/' + e.id + '/');
   const applied = new Set(), done = new Set(await s.list('sent/' + e.id + '/c-'));
   for (const r of rs) { if (r.contactId) applied.add(r.contactId); if (r.email) applied.add(r.email); }
+  // somebody who already asked for a table at this event has answered the invitation
+  for (const q of await all('enquiries/')) if (q.kind === 'table' && q.eventId === e.id && !q.cancelled) { if (q.contactId) applied.add(q.contactId); if (q.email) applied.add(q.email); }
   const dry = !!b.dryRun, from = dry ? 0 : int(b.from, 0, mem.length), to = dry ? mem.length : Math.min(mem.length, from + int(b.size, 1, 100, 100));
   const plan = { wa: 0, mail: 0, people: 0, skip: { optOut: 0, applied: 0, already: 0, noContact: 0, badPhone: 0 } }, todo = [];
   for (const c of mem.slice(from, to)) {
