@@ -71,10 +71,11 @@ export function renderEvent(e, set, { mode, token = '', ga = '', selling = false
   // (the table page of this event, which keeps the invitation key so the request is traced like a place request).
   const choice = state === 'open' && i.tableChoice !== false && e.eventStatus !== 'cancelled';
   const tableUrl = '/tables?e=' + encodeURIComponent(e.id) + (invite ? '&t=' + encodeURIComponent(token) : mode === 'public' ? '&s=' + encodeURIComponent(e.slug) : '');
-  const opt = (way, href, title, text) => '<a class="g-opt" data-way="' + way + '" href="' + esc(href) + '"><b>' + title + '</b><small>' + text + '</small><i aria-hidden="true">→</i></a>';
+  const GLYPH = { standing: '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="13" cy="17" r="4"/><circle cx="27" cy="12" r="4"/><circle cx="37" cy="24" r="4"/><circle cx="21" cy="28" r="4"/><circle cx="11" cy="36" r="3"/><circle cx="32" cy="37" r="3"/></svg>', table: '<svg viewBox="0 0 48 48" aria-hidden="true"><circle class="ring" cx="24" cy="24" r="19"/><circle cx="24" cy="24" r="11"/></svg>' };
+  const opt = (way, href, title, text) => '<a class="g-opt" data-way="' + way + '" href="' + esc(href) + '">' + GLYPH[way] + '<b>' + title + '</b><small>' + text + '</small></a>';
   let form = '';
   if (state === 'open') {
-    form = (choice ? '<div class="g-way" id="g-way"><h2>How are you joining us?</h2><div class="g-ways">' + opt('standing', '#g-form', 'Standing', 'Guest list entry.') + opt('table', tableUrl, 'A table', 'For you and your group.') + '</div></div>' : '') +
+    form = (choice ? '<div class="g-steps" id="g-steps" aria-hidden="true"><i class="on"></i><i></i></div><div class="g-way" id="g-way"><h2>How are you joining us?</h2><div class="g-ways">' + opt('standing', '#g-form', 'Standing', 'Guest list entry.') + opt('table', tableUrl, 'A table', 'For you and your group.') + '</div></div>' : '') +
       '<form class="g-form" id="g-form" novalidate>' + (choice ? '<button class="g-back" id="g-way-back" type="button" hidden>← Standing or a table</button>' : '') + '<h2 style="grid-column:1/-1">' + (invite ? 'Request your place' : 'RSVP') + '</h2>' +
       (e.inviteText ? '<div style="grid-column:1/-1;color:var(--mute)">' + para(e.inviteText) + '</div>' : '') +
       f('name', 'Full name', 'text', 'name', 1) + f('email', 'Email', 'email', 'email', 1) +
@@ -107,11 +108,12 @@ export function renderEvent(e, set, { mode, token = '', ga = '', selling = false
     '<div class="g-facts">' + (e.date ? '<div class="g-fact"><div class="g-cal" aria-hidden="true"><i>' + cal.mon + '</i><b>' + cal.day + '</b></div><div><b>' + esc(cal.long) + '</b><span>' + esc(hours + (hours ? ' · ' : '') + 'Istanbul time') + '</span></div></div>' : '') +
       (e.venue || e.city ? '<div class="g-fact"><div class="g-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5a7 7 0 10-14 0C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></svg></div><div><b>' + esc(e.venue || e.city) + '</b>' + (e.venue && e.city ? '<span>' + esc(e.city) + '</span>' : '') + '</div><a class="g-go" href="' + esc(mapUrl) + '" target="_blank" rel="noopener">Directions</a></div>' : '') + '</div>' +
     (extra.length ? '<div class="g-meta">' + extra.map(chip).join('') + '</div>' : '') +
-    (state === 'open' ? '<a class="btn g-rsvp" data-rsvp href="#g-form">' + (invite ? 'Request your place' : 'RSVP') + '<span aria-hidden="true">↓</span></a>' : selling && !invite ? '<a class="btn g-rsvp" href="#g-shop">Get tickets<span aria-hidden="true">↓</span></a>' : '') +
+    (choice ? '<div class="g-panel g-first">' + form + '</div>' : '') +
+    (state === 'open' && !choice ? '<a class="btn g-rsvp" data-rsvp href="#g-form">' + (invite ? 'Request your place' : 'RSVP') + '<span aria-hidden="true">↓</span></a>' : selling && !invite ? '<a class="btn g-rsvp" href="#g-shop">Get tickets<span aria-hidden="true">↓</span></a>' : '') +
     (cfg.guests ? '<section id="g-guests" class="g-guests" aria-label="Guest list" hidden></section>' : '') +
     (e.description ? '<div class="g-desc" style="display:flex;flex-direction:column;gap:12px;color:var(--mute)">' + para(e.description) + '</div>' : '') +
-    tickets + (mode !== 'preview' && e.eventStatus !== 'cancelled' ? '<section id="g-shop" class="g-panel" aria-label="Tickets" hidden></section>' : '') + (form ? '<div class="g-panel">' + form + '</div>' : '') + (mode === 'public' ? '<p><a class="link" href="/#events">All events</a></p>' : '') + '</div></main>\n</div>\n' +
-    (state === 'open' ? '<a class="btn g-cta" id="g-cta" data-rsvp href="#g-form">' + (invite ? 'Request your place' : 'RSVP') + '</a>\n' : '') +
+    tickets + (mode !== 'preview' && e.eventStatus !== 'cancelled' ? '<section id="g-shop" class="g-panel" aria-label="Tickets" hidden></section>' : '') + (form && !choice ? '<div class="g-panel">' + form + '</div>' : '') + (mode === 'public' ? '<p><a class="link" href="/#events">All events</a></p>' : '') + '</div></main>\n</div>\n' +
+    (choice ? '<nav class="g-dock" id="g-cta" aria-label="How are you joining us?"><a data-way="standing" href="#g-form">Standing</a><a data-way="table" href="' + esc(tableUrl) + '">A table</a></nav>\n' : state === 'open' ? '<a class="btn g-cta" id="g-cta" data-rsvp href="#g-form">' + (invite ? 'Request your place' : 'RSVP') + '</a>\n' : '') +
     (mode === 'preview' ? banner('Taslak önizleme — yayında değil') : '') +
     '<script>window.ML=' + JSON.stringify(cfg).replace(/</g, '\\u003c') + ';</script>\n<script src="/js/guests.js" defer></script>\n<script src="/js/guest.js" defer></script>\n<script src="/js/shop.js" defer></script>\n' + (mode === 'public' ? gaTag() : '') + '</body>\n</html>';
 }
