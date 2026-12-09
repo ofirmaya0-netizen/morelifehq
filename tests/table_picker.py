@@ -21,7 +21,7 @@ try:
 
     st,j,_=anon.req(PP+e1['id']); ts=[s for s in j['plan']['shapes'] if s['k']=='table']
     ok('the public plan: the venue plan, every table free, no login needed', st==200 and j['plan']['name']=='Alice Club' and len(ts)==24 and j['taken']==[], j.get('taken'))
-    ok('a venue without a plan, a draft and an unknown event', anon.req(PP+roof['id'])[1]=={'plan':None} and anon.req(PP+draft['id'])[0]==404 and anon.req(PP+'nope')[0]==404 and anon.req('/api/public/table-plan')[0]==404)
+    ok('a venue without a plan, a draft and an unknown event', anon.req(PP+roof['id'])[1]=={'event':{'id':roof['id'],'title':'Elsewhere','date':'2027-12-20'},'plan':None} and anon.req(PP+draft['id'])[0]==404 and anon.req(PP+'nope')[0]==404 and anon.req('/api/public/table-plan')[0]==404)
 
     # ---------- a reservation seated in HQ closes the table ----------
     mk=a.req(N,'POST',{'event':e1['id'],'name':'Kerem Öztürk','people':6})[1]['table']['key']; a.req(P,'PUT',{'event':e1['id'],'table':'table-3','add':{'type':'table','id':mk}})

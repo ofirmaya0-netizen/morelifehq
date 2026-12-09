@@ -106,7 +106,9 @@ async function publicApi(req, ctx, parts, url) {
     const e0 = await s.get('events/' + (str(url.searchParams.get('e'), 40).replace(/[^A-Za-z0-9_-]/g, '') || '-'));
     if (!e0 || e0.status !== 'published' || !e0.live || (e0.live.date && (e0.live.endDate || e0.live.date) < istToday())) return fail(404, 'Not found');
     const st = await pickState(s, e0);
-    return json(st ? { plan: { name: st.plan.name, w: st.plan.w, h: st.plan.h, shapes: st.plan.shapes }, taken: [...st.taken] } : { plan: null }, 200, { 'cache-control': 'no-store' });
+    // the event's own name comes along, so a link made for one event never depends on the list of events to know which it is
+    const ev = { id: e0.id, title: e0.live.title, date: e0.live.date || '' };
+    return json(st ? { event: ev, plan: { name: st.plan.name, w: st.plan.w, h: st.plan.h, shapes: st.plan.shapes }, taken: [...st.taken] } : { event: ev, plan: null }, 200, { 'cache-control': 'no-store' });
   }
   if (parts[0] === 'image' && req.method === 'GET') {
     const key = str(parts[1], 60).replace(/[^A-Za-z0-9_-]/g, ''), img = key && await s.getBin('images/' + key);

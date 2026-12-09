@@ -117,7 +117,7 @@
   </header>
 
   <form id="tf" novalidate>
-    <div class="field" id="ev-wrap" hidden><label for="t-event">Event</label><select id="t-event" name="eventId"><option value="">Choose an event</option></select></div>
+    <div class="field" id="ev-wrap" hidden><label for="t-event">Event</label><select id="t-event" name="eventId" autocomplete="off"><option value="">Choose an event</option></select></div>
     <div class="field"><label id="party-l">Guests</label><div class="step" role="group" aria-labelledby="party-l"><button type="button" id="minus" aria-label="One guest fewer">&minus;</button><output id="party" aria-live="polite">6</output><button type="button" id="plus" aria-label="One guest more">+</button></div></div>
     <div class="plan" id="plan" hidden>
       <label id="plan-l" style="font-size:13px;color:var(--muted)">Choose your table</label>
@@ -157,7 +157,13 @@
   var box = document.getElementById('plan'), where = document.getElementById('where'), picked = document.getElementById('picked');
   // Reached from an invitation or an event page ("Standing or a table"): the event is already known, and the way back is offered.
   var inv = /^[A-Za-z0-9_-]{8,60}$/.test(q.get('t') || '') ? q.get('t') : '', slug = /^[a-z0-9-]{1,120}$/.test(q.get('s') || '') ? q.get('s') : '';
-  var from = q.get('e') && inv ? '/invite?t=' + inv : q.get('e') && slug ? '/events/' + slug : '';
+  // A link made for one event (?e=<event id>) is locked to that event: nothing else is preselected, offered or sent in its place.
+  var fixed = /^[A-Za-z0-9_-]{1,40}$/.test(q.get('e') || '') ? q.get('e') : '';
+  var linked = !!fixed;
+  function cur() { return fixed || sel.value || ''; }
+  // The event of the link is not open (not published yet, or over): say so and ask which event, never pick another one silently.
+  function unlock() { fixed = ''; sel.value = ''; document.getElementById('ev-wrap').hidden = false; document.getElementById('kick').textContent = 'Tables'; msg.textContent = 'Tables for this event are not open yet. Please choose an event.'; }
+  var from = fixed && inv ? '/invite?t=' + inv : fixed && slug ? '/events/' + slug : '';
   if (from) { var bk = document.getElementById('back'); bk.href = from; bk.hidden = false; if (!inv) bk.textContent = '← Back to the event'; var da = document.querySelector('#done .act'); da.href = from; da.textContent = inv ? 'Back to the invitation' : 'Back to the event'; }
   // ---- drawing the room: a few quiet shapes for orientation (bar, DJ, sofas, entrance), and the tables ----
   var narrow = window.matchMedia('(max-width: 799px)');
@@ -205,15 +211,17 @@
   box.addEventListener('click', function (ev) { choose(ev.target); });
   box.addEventListener('keydown', function (ev) { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.closest('.tb')) { ev.preventDefault(); choose(ev.target); } });
   function loadPlan() {
-    var id = sel.value || q.get('e') || ''; plan = null; taken = {}; label = {};
+    var id = cur(); plan = null; taken = {}; label = {};
     if (!id) { drawPlan(); return Promise.resolve(); }
-    return fetch('/api/public/table-plan?e=' + encodeURIComponent(id)).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
-      if ((sel.value || q.get('e') || '') !== id) return;
+    return fetch('/api/public/table-plan?e=' + encodeURIComponent(id)).then(function (r) { return r.status === 404 ? { gone: true } : r.ok ? r.json() : null; }).then(function (j) {
+      if (cur() !== id) return;
+      if (j && j.gone) { if (fixed) unlock(); drawPlan(); return; }
+      if (fixed && j && j.event) document.getElementById('kick').textContent = 'Tables · ' + j.event.title;
       if (j && j.plan) { plan = j.plan; (j.taken || []).forEach(function (t) { taken[t] = 1; }); plan.shapes.forEach(function (s) { if (s.k === 'table') label[s.id] = s.label; }); }
       drawPlan();
     }).catch(function () { drawPlan(); });
   }
-  sel.addEventListener('change', function () { pick = ''; loadPlan(); });
+  sel.addEventListener('change', function () { pick = ''; msg.textContent = ''; loadPlan(); });
   narrow.addEventListener('change', function () { if (plan) drawPlan(); });
   loadPlan();
   function mlPhone(cc, raw) { var d = String(raw || '').replace(/[^0-9+]/g, ''); if (!d) return ''; if (/^00/.test(d)) d = '+' + d.slice(2); if (d.charAt(0) !== '+') d = (cc || '+') + d.replace(/^0+/, ''); return /^\+[1-9][0-9]{7,14}$/.test(d) ? d : null; }
@@ -224,24 +232,22 @@
   // Events from HQ that have not passed; ?e=<event id> preselects one
   fetch('/api/public/table-events').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
     if (!j || !j.events || !j.events.length) return;
-    j.events.forEach(function (e) { var o = document.createElement('option'); o.value = e.id; o.textContent = e.title + (e.date ? ' · ' + e.date.split('-').reverse().join('.') : ''); if (q.get('e') === e.id || j.events.length === 1) o.selected = true; sel.appendChild(o); });
+    j.events.forEach(function (e) { var o = document.createElement('option'); o.value = e.id; o.textContent = e.title + (e.date ? ' · ' + e.date.split('-').reverse().join('.') : ''); if (linked ? fixed === e.id : j.events.length === 1) o.selected = true; sel.appendChild(o); });
     sel.required = true;
-    var known = from && sel.value === q.get('e');
-    if (known) document.getElementById('kick').textContent = 'Tables · ' + sel.options[sel.selectedIndex].textContent.split(' · ')[0];
-    document.getElementById('ev-wrap').hidden = !!known; // from an invitation the event is not a question
-    loadPlan();
+    document.getElementById('ev-wrap').hidden = !!fixed; // a link for one event does not ask which event
+    if (!fixed) loadPlan();
   }).catch(function () {});
   f.addEventListener('submit', function (ev) {
     ev.preventDefault(); msg.textContent = '';
     var v = f.elements;
     if (!v.name.value.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.email.value.trim())) { msg.textContent = 'Please enter your name and a valid email.'; return; }
-    if (sel.required && !sel.value) { msg.textContent = 'Please choose the event.'; sel.focus(); return; }
+    if (sel.required && !cur()) { document.getElementById('ev-wrap').hidden = false; msg.textContent = 'Please choose the event.'; sel.focus(); return; }
     var phone = mlPhone(v.cc.value, v.phone.value);
     if (!box.hidden && !pick) { msg.textContent = 'Please choose a table on the plan.'; box.scrollIntoView({ block: 'center' }); return; }
     if (!phone) { msg.textContent = 'Please enter your phone number with its country code, for example +90 532 123 45 67.'; return; }
     var mine = !box.hidden ? pick : '', mineLabel = mine ? label[mine] : '';
     send.disabled = true; send.textContent = 'Sending…';
-    fetch('/api/public/enquiries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'table', name: v.name.value, email: v.email.value, phone: phone, party: n, area: mine ? 'either' : v.area.value, tableId: mine, eventId: sel.value || (mine ? q.get('e') : ''), message: v.message.value, website: v.website.value, analyticsPath: '/tables', t: inv }) })
+    fetch('/api/public/enquiries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'table', name: v.name.value, email: v.email.value, phone: phone, party: n, area: mine ? 'either' : v.area.value, tableId: mine, eventId: cur(), message: v.message.value, website: v.website.value, analyticsPath: '/tables', t: inv }) })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (r) {
         if (!r.ok) { var er = new Error(r.j.error || 'Something went wrong. Please try again.'); er.taken = !!r.j.taken; throw er; }
