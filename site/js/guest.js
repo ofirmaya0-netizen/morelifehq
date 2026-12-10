@@ -56,7 +56,7 @@
   if (sh) sh.addEventListener('click', function () { // the public address only: no campaign tags, never an invite key
     var u = location.origin + location.pathname, lab = sh.querySelector('span');
     if (navigator.share) navigator.share({ title: document.title, url: u }).catch(function () {});
-    else if (navigator.clipboard) navigator.clipboard.writeText(u).then(function () { lab.textContent = 'Link copied'; setTimeout(function () { lab.textContent = 'Share'; }, 2000); });
+    else if (navigator.clipboard) navigator.clipboard.writeText(u).then(function () { lab.textContent = 'Link copied'; sh.classList.add('said'); setTimeout(function () { lab.textContent = 'Share'; sh.classList.remove('said'); }, 2000); });
   });
   var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches, img = document.querySelector('.g-poster .g-img');
   if (img && !still && matchMedia('(hover: hover)').matches) { // the poster leans toward the pointer
