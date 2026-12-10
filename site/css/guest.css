@@ -36,7 +36,22 @@ button.g-pill:hover{background:rgba(243,238,230,.2)}
 .g-ico svg{width:22px;height:22px;stroke:var(--ink);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .g-meta{display:flex;flex-wrap:wrap;gap:8px}
 .g-meta .chip{height:34px;padding:0 14px;font-size:13px}
-.g-desc{font-size:17px;line-height:1.6}
+.g-desc{align-items:center;text-align:center;font-size:17px;line-height:1.6;font-weight:400;padding:clamp(36px,10vw,56px) 0 clamp(8px,3vw,16px);margin-top:6px;border-top:1px solid var(--line)}
+.g-desc p{max-width:34ch;text-wrap:balance}
+.g-desc .g-lead{max-width:none;font-family:var(--serif);font-style:italic;font-weight:400;color:var(--ink);font-size:clamp(38px,10.5vw,54px);line-height:1;letter-spacing:-.02em;margin-bottom:14px}
+.g-desc strong{color:var(--ink);font-weight:500}
+.g-desc em{font-family:var(--serif);font-style:italic;font-weight:400;font-size:1.2em;letter-spacing:-.005em;color:var(--ink)}
+.g-desc .g-spot{max-width:none;margin:12px 0;font-size:12px;line-height:2.1;letter-spacing:.22em;text-transform:uppercase;color:var(--mute)}
+.g-desc .g-spot strong{font-weight:500;color:var(--mute)}
+.g-desc .g-spot strong:first-child{font-size:clamp(20px,5.6vw,26px);letter-spacing:.3em;margin-right:-.3em;color:var(--ink)}
+.g-desc .g-spot-logo{display:block;height:clamp(40px,11vw,54px);width:auto;max-width:78%;margin:0 auto 14px}
+.g-desc .g-kick{max-width:none;margin-top:18px;color:var(--ink)}
+.g-desc .g-kick::before{content:"";display:block;width:28px;height:1px;background:rgba(243,238,230,.38);margin:0 auto 26px}
+.g-desc .g-kick em{display:block;font-size:clamp(26px,7vw,34px);line-height:1.15;letter-spacing:-.015em}
+.g-desc.rv{opacity:1;transform:none}
+.g-desc.rv>p{opacity:0;transform:translateY(16px);transition:opacity .8s,transform .8s cubic-bezier(.2,.8,.2,1)}
+.g-desc.rv.in>p{opacity:1;transform:none}
+.g-desc.rv>p:nth-child(2){transition-delay:.12s}.g-desc.rv>p:nth-child(3){transition-delay:.24s}.g-desc.rv>p:nth-child(4){transition-delay:.36s}.g-desc.rv>p:nth-child(5){transition-delay:.48s}.g-desc.rv>p:nth-child(n+6){transition-delay:.6s}
 .g-panel{padding:clamp(18px,4.5vw,28px);border-radius:24px;background:rgba(23,17,15,.72);border:1px solid rgba(243,238,230,.16);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
 .g-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px 14px}
 .g-form h2{font-size:26px;font-weight:500;letter-spacing:-.03em;text-transform:none;color:var(--ink);text-align:left}
@@ -111,7 +126,7 @@ button.g-pill:hover{background:rgba(243,238,230,.2)}
 .cf{position:fixed;top:-16px;z-index:30;width:8px;height:14px;border-radius:2px;pointer-events:none;animation:cf-fall var(--t) cubic-bezier(.3,.6,.6,1) forwards}
 @keyframes tk-foil{to{background-position:200% 0}}
 @keyframes cf-fall{to{transform:translate(var(--x),112vh) rotate(var(--r));opacity:.9}}
-@media(prefers-reduced-motion:reduce){.tk-foil{animation:none}.rv{opacity:1;transform:none;transition:none}.g-img{transition:none}}
+@media(prefers-reduced-motion:reduce){.tk-foil{animation:none}.rv{opacity:1;transform:none;transition:none}.g-desc.rv>p{opacity:1;transform:none;transition:none}.g-img{transition:none}}
 .g-go{margin-left:auto;flex:none;display:inline-flex;align-items:center;height:36px;padding:0 14px;border-radius:999px;border:1px solid rgba(243,238,230,.28);font-size:13px;font-weight:600;text-decoration:none;transition:background .2s}
 .g-go:hover{background:rgba(243,238,230,.12)}
 .tk-acts .wide{grid-column:1/-1}
