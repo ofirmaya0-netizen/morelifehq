@@ -44,6 +44,7 @@ button.g-pill:hover{background:rgba(243,238,230,.2)}
 .g-desc .g-spot{max-width:none;margin:12px 0;font-size:12px;line-height:2.1;letter-spacing:.22em;text-transform:uppercase;color:var(--mute)}
 .g-desc .g-spot strong{font-weight:500;color:var(--mute)}
 .g-desc .g-spot strong:first-child{font-size:clamp(20px,5.6vw,26px);letter-spacing:.3em;margin-right:-.3em;color:var(--ink)}
+.g-desc .g-spot-logo{display:block;height:clamp(40px,11vw,54px);width:auto;max-width:78%;margin:0 auto 14px}
 .g-desc .g-kick{max-width:none;margin-top:18px;color:var(--ink)}
 .g-desc .g-kick::before{content:"";display:block;width:28px;height:1px;background:rgba(243,238,230,.38);margin:0 auto 26px}
 .g-desc .g-kick em{display:block;font-size:clamp(26px,7vw,34px);line-height:1.15;letter-spacing:-.015em}
