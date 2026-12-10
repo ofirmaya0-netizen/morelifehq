@@ -25,7 +25,7 @@ try:
     st,j,_=a.req('/api/hq/events/'+ev['id']); ok('publish check lists new URL', j['changes'][0]['type']=='new', j.get('changes'))
     st,j,_=a.req('/api/hq/events/'+ev['id']+'/publish','POST',{}); ok('published', st==200 and j['event']['status']=='published' and j['event']['listed'], j)
     st,t,_=anon.req('/events/acilis-gecesi',raw=True)
-    ok('public event URL opens directly', st==200 and '<h1 class="g-title">Açılış Gecesi</h1>' in t and 'Get tickets' in t and 'Europe/Istanbul' not in t and 'Istanbul time' in t, st)
+    ok('public event URL opens directly', st==200 and '<h1 class="g-title">Açılış <span class="g-it">Gecesi</span></h1>' in t and 'Get tickets' in t and 'Europe/Istanbul' not in t and 'class="g-day"' in t and 'class="g-where"' in t, st)
     ok('event JSON-LD in first HTML', '"@type":"MusicEvent"' in t and '"startDate":"2027-06-16T17:00:00+03:00"' in t and 'schema.org/EventScheduled' in t and 'tickets.example.com' in t)
     st,j,_=anon.req('/api/public/events'); ok('listed in public events API', any(e['slug']=='acilis-gecesi' for e in j['events']), j)
     # --- flow 3: SEO draft vs publish, first HTML, sitemap

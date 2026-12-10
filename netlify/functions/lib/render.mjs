@@ -54,6 +54,15 @@ export function renderHome(pageRec, set, featured, preview) {
 /* ---------- event + invite ---------- */
 // "Series: Name" titles put the name on its own line in the serif accent.
 const titleHtml = (t) => { const k = t.indexOf(': '); return k > 0 && k < t.length - 2 ? esc(t.slice(0, k + 1)) + ' <span class="serif accent">' + esc(t.slice(k + 2)) + '</span>' : esc(t); };
+// The invitation heading sets a name in two voices: the first line plain, the second in the italic serif. The break is
+// the name's own ("Presents: Name", "Plus One, Minus Resolutions"), else the gap between words nearest its middle.
+const titleTwo = (t) => {
+  t = String(t || '').trim();
+  let k = t.indexOf(': '), cut = k > 0 && k < t.length - 2 ? k + 1 : -1;
+  if (cut < 0) { k = t.indexOf(', '); if (k > 0 && k < t.length - 2) cut = k + 1; }
+  if (cut < 0) { let best = -1; for (let i = t.indexOf(' '); i > 0; i = t.indexOf(' ', i + 1)) if (best < 0 || Math.abs(i - t.length / 2) < Math.abs(best - t.length / 2)) best = i; cut = best; }
+  return cut > 0 ? esc(t.slice(0, cut).trim()) + ' <span class="g-it">' + esc(t.slice(cut + 1).trim()) + '</span>' : esc(t);
+};
 const chip = (x) => '<span class="chip" style="cursor:default">' + esc(x) + '</span>';
 // WhatsApp-style marks, so a text written for a broadcast reads the same on the page: *bold* and _italic_.
 const marks = (h) => h.replace(/(^|[\s(])\*(\S(?:[^*\n]*\S)?)\*(?=$|[\s.,!?;:)])/gm, '$1<strong>$2</strong>').replace(/(^|[\s(])_(\S(?:[^_\n]*\S)?)_(?=$|[\s.,!?;:)])/gm, '$1<em>$2</em>');
@@ -107,12 +116,16 @@ export function renderEvent(e, set, { mode, token = '', ga = '', selling = false
     '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&display=swap">\n<link rel="stylesheet" href="/css/site.css">\n<link rel="stylesheet" href="/css/guest.css">\n</head>\n<body>\n' + (e.imageId ? '<div class="g-bg" aria-hidden="true" style="background-image:url(/api/public/image/' + esc(e.imageId) + ')"></div>\n' : '') + '<div class="g-wrap">\n' +
     '<a class="g-logo" href="/"><img src="/img/logo.svg" alt="">more life</a>\n<main class="g-stage' + (e.imageId ? ' has-img' : '') + '" id="card">' +
     (e.imageId ? '<div class="g-poster"><img class="g-img" src="/api/public/image/' + esc(e.imageId) + '" alt="' + esc(e.imageAlt || '') + '"></div>' : '') +
-    '<div class="g-body"><div class="g-top">' + (invite && e.visibility === 'private' ? '<span class="g-pill hot">Private invitation</span>' : '') + (presents ? '' : '<span class="g-pill">More Life presents</span>') + '<span class="g-pill" id="g-when" hidden></span>' + (mode === 'public' ? '<button class="g-pill g-share" id="g-share" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 13v5a2 2 0 002 2h10a2 2 0 002-2v-5"/></svg><span>Share</span></button>' : '') + '</div>' +
-    '<h1 class="g-title">' + titleHtml(shownTitle) + '</h1>' +
+    // The heading reads as an invitation: who presents, the name in two voices, a fine rule, the day, then hour and place.
+    '<div class="g-body"><header class="g-head"><div class="g-top">' + (invite && e.visibility === 'private' ? '<span class="g-pill hot">Private invitation</span>' : presents ? '<span></span>' : '<span class="g-eye">More Life presents</span>') +
+      '<span class="g-top-r"><span class="g-eye g-when" id="g-when" hidden></span>' + (mode === 'public' ? '<button class="g-share" id="g-share" type="button" aria-label="Share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 13v5a2 2 0 002 2h10a2 2 0 002-2v-5"/></svg><span>Share</span></button>' : '') + '</span></div>' +
+    (invite && e.visibility === 'private' && !presents ? '<p class="g-eye g-by">More Life presents</p>' : '') +
+    '<h1 class="g-title">' + titleTwo(shownTitle) + '</h1>' +
     (STATUS_NOTE[e.eventStatus] ? '<p class="g-msg bad" style="font-weight:600">' + STATUS_NOTE[e.eventStatus] + '</p>' : '') +
     (e.artist || e.support ? '<div class="g-lineup"><span>Line-up</span><b>' + esc(e.artist || e.support) + '</b>' + (e.artist && e.support ? '<i>with ' + esc(e.support) + '</i>' : '') + (e.listenUrl ? '<a class="g-go" style="align-self:flex-start;margin:8px 0 0" href="' + esc(e.listenUrl) + '" target="_blank" rel="noopener">Listen ↗</a>' : '') + '</div>' : '') +
-    '<div class="g-facts">' + (e.date ? '<div class="g-fact"><div class="g-cal" aria-hidden="true"><i>' + cal.mon + '</i><b>' + cal.day + '</b></div><div><b>' + esc(cal.long) + '</b><span>' + esc(hours + (hours ? ' · ' : '') + 'Istanbul time') + '</span></div></div>' : '') +
-      (e.venue || e.city ? '<div class="g-fact"><div class="g-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5a7 7 0 10-14 0C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></svg></div><div><b>' + esc(e.venue || e.city) + '</b>' + (e.venue && e.city ? '<span>' + esc(e.city) + '</span>' : '') + '</div><a class="g-go" href="' + esc(mapUrl) + '" target="_blank" rel="noopener">Directions</a></div>' : '') + '</div>' +
+    (e.date || e.venue || e.city ? '<i class="g-rule" aria-hidden="true"></i><div class="g-facts">' + (e.date ? '<b class="g-day">' + esc(new Date(Date.UTC(dp[0], dp[1] - 1, dp[2])).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }) + ', ' + new Date(Date.UTC(dp[0], dp[1] - 1, dp[2])).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })) + '</b>' : '') +
+      '<span class="g-where">' + [hours, e.venue, e.city].filter(Boolean).map(esc).join(' <i aria-hidden="true">·</i> ') + '</span>' +
+      (e.venue || e.city ? '<a class="g-dir" href="' + esc(mapUrl) + '" target="_blank" rel="noopener">Directions</a>' : '') + '</div>' : '') + '</header>' +
     (extra.length ? '<div class="g-meta">' + extra.map(chip).join('') + '</div>' : '') +
     (choice ? '<div class="g-panel g-first">' + form + '</div>' : '') +
     (state === 'open' && !choice ? '<a class="btn g-rsvp" data-rsvp href="#g-form">' + (invite ? 'Request your place' : 'RSVP') + '<span aria-hidden="true">↓</span></a>' : selling && !invite ? '<a class="btn g-rsvp" href="#g-shop">Get tickets<span aria-hidden="true">↓</span></a>' : '') +
