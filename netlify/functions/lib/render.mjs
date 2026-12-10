@@ -57,8 +57,8 @@ const titleHtml = (t) => { const k = t.indexOf(': '); return k > 0 && k < t.leng
 const chip = (x) => '<span class="chip" style="cursor:default">' + esc(x) + '</span>';
 // WhatsApp-style marks, so a text written for a broadcast reads the same on the page: *bold* and _italic_.
 const marks = (h) => h.replace(/(^|[\s(])\*(\S(?:[^*\n]*\S)?)\*(?=$|[\s.,!?;:)])/gm, '$1<strong>$2</strong>').replace(/(^|[\s(])_(\S(?:[^_\n]*\S)?)_(?=$|[\s.,!?;:)])/gm, '$1<em>$2</em>');
-const para = (t) => marks(esc(t)).split(/\n{2,}/).map((p) => { p = p.trim(); return '<p' + (/^<em>[^<]*<\/em>$/.test(p) ? ' class="g-kick"' : '') + '>' + p.replace(/\n/g, '<br>') + '</p>'; }).join('');
-// The event text: a short opening line of its own becomes the headline; a paragraph that is one _italic_ line closes it as the kicker.
+const para = (t) => marks(esc(t)).split(/\n{2,}/).map((p) => { p = p.trim(); return '<p' + (/^<em>[^<]*<\/em>$/.test(p) ? ' class="g-kick"' : /^<strong>[^<]*<\/strong>(\n<strong>[^<]*<\/strong>)*$/.test(p) ? ' class="g-spot"' : '') + '>' + p.replace(/\n/g, '<br>') + '</p>'; }).join('');
+// The event text: a short opening line of its own becomes the headline; a paragraph that is one _italic_ line closes it as the kicker; a paragraph of *bold* lines only is the place and the date.
 const desc = (t) => { const ps = String(t).trim().split(/\n{2,}/), head = ps.length > 1 && ps[0].length <= 60 && !/\n/.test(ps[0].trim()) && !/[*_]/.test(ps[0]); return (head ? '<p class="g-lead">' + esc(ps[0].trim()) + '</p>' : '') + para((head ? ps.slice(1) : ps).join('\n\n')); };
 const STATUS_NOTE = { cancelled: 'This event has been cancelled.', postponed: 'This event has been postponed. A new date will be announced.', rescheduled: 'This event has a new date.' };
 
