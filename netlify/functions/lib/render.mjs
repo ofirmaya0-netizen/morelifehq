@@ -55,7 +55,11 @@ export function renderHome(pageRec, set, featured, preview) {
 // "Series: Name" titles put the name on its own line in the serif accent.
 const titleHtml = (t) => { const k = t.indexOf(': '); return k > 0 && k < t.length - 2 ? esc(t.slice(0, k + 1)) + ' <span class="serif accent">' + esc(t.slice(k + 2)) + '</span>' : esc(t); };
 const chip = (x) => '<span class="chip" style="cursor:default">' + esc(x) + '</span>';
-const para = (t) => esc(t).split(/\n{2,}/).map((p) => '<p>' + p.replace(/\n/g, '<br>') + '</p>').join('');
+// WhatsApp-style marks, so a text written for a broadcast reads the same on the page: *bold* and _italic_.
+const marks = (h) => h.replace(/(^|[\s(])\*(\S(?:[^*\n]*\S)?)\*(?=$|[\s.,!?;:)])/gm, '$1<strong>$2</strong>').replace(/(^|[\s(])_(\S(?:[^_\n]*\S)?)_(?=$|[\s.,!?;:)])/gm, '$1<em>$2</em>');
+const para = (t) => marks(esc(t)).split(/\n{2,}/).map((p) => '<p>' + p.trim().replace(/\n/g, '<br>') + '</p>').join('');
+// The event text: a short opening line of its own becomes the headline, the rest stays quiet.
+const desc = (t) => { const ps = String(t).trim().split(/\n{2,}/), head = ps.length > 1 && ps[0].length <= 60 && !/\n/.test(ps[0].trim()) && !/[*_]/.test(ps[0]); return (head ? '<p class="g-lead">' + esc(ps[0].trim()) + '</p>' : '') + para((head ? ps.slice(1) : ps).join('\n\n')); };
 const STATUS_NOTE = { cancelled: 'This event has been cancelled.', postponed: 'This event has been postponed. A new date will be announced.', rescheduled: 'This event has a new date.' };
 
 // mode: 'public' (/events/slug), 'invite' (/invite?t=…, private or public), 'preview' (admin only)
@@ -111,7 +115,7 @@ export function renderEvent(e, set, { mode, token = '', ga = '', selling = false
     (choice ? '<div class="g-panel g-first">' + form + '</div>' : '') +
     (state === 'open' && !choice ? '<a class="btn g-rsvp" data-rsvp href="#g-form">' + (invite ? 'Request your place' : 'RSVP') + '<span aria-hidden="true">↓</span></a>' : selling && !invite ? '<a class="btn g-rsvp" href="#g-shop">Get tickets<span aria-hidden="true">↓</span></a>' : '') +
     (cfg.guests ? '<section id="g-guests" class="g-guests" aria-label="Guest list" hidden></section>' : '') +
-    (e.description ? '<div class="g-desc" style="display:flex;flex-direction:column;gap:12px;color:var(--mute)">' + para(e.description) + '</div>' : '') +
+    (e.description ? '<div class="g-desc" style="display:flex;flex-direction:column;gap:12px;color:var(--mute)">' + desc(e.description) + '</div>' : '') +
     tickets + (mode !== 'preview' && e.eventStatus !== 'cancelled' ? '<section id="g-shop" class="g-panel" aria-label="Tickets" hidden></section>' : '') + (form && !choice ? '<div class="g-panel">' + form + '</div>' : '') + (mode === 'public' ? '<p><a class="link" href="/#events">All events</a></p>' : '') + '</div></main>\n</div>\n' +
     (choice ? '<nav class="g-dock" id="g-cta" aria-label="How are you joining us?"><a data-way="standing" href="#g-form">Standing</a><a data-way="table" href="' + esc(tableUrl) + '">A table</a></nav>\n' : state === 'open' ? '<a class="btn g-cta" id="g-cta" data-rsvp href="#g-form">' + (invite ? 'Request your place' : 'RSVP') + '</a>\n' : '') +
     (mode === 'preview' ? banner('Taslak önizleme — yayında değil') : '') +
