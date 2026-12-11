@@ -130,6 +130,14 @@ export function sendWaitlist(e, w, typeName, url, onsale, lang) {
   const html = shell(head(tr ? (onsale ? 'Satış açıldı' : 'Bilet açıldı') : (onsale ? 'On sale now' : 'Tickets available'), e) + '<p style="margin:0 0 4px;color:#C9C0B5">' + esc(x.when) + '</p><p style="margin:0 0 22px;color:#C9C0B5">' + esc(x.where) + '</p><p style="margin:0 0 22px">' + body + '</p>' + btn(url, tr ? 'Bilet al' : 'Get tickets') + '<p style="margin:18px 0 0;font-size:13px;color:#8F867D">' + (tr ? 'Bu e-postayı, bu etkinlik için haber verilmesini istediğin için aldın. Başka e-posta gönderilmeyecek.' : 'You are receiving this because you asked to be told about this event. No further emails will follow.') + '</p>');
   return send(w.email, (tr ? (onsale ? 'Satış açıldı — ' : 'Bilet açıldı — ') : (onsale ? 'On sale now — ' : 'Tickets available — ')) + e.title, html, (tr ? 'Bilet al: ' : 'Get tickets: ') + url);
 }
+// Right after somebody asks to be told: says the request is in, and that nothing is held for them.
+export function sendWaitJoined(e, w, typeName, url, onsale, lang) {
+  const tr = lang === 'tr', x = ww(e, tr), hi = w.name ? (tr ? 'Merhaba ' : 'Hi ') + esc(w.name.split(' ')[0]) + ', ' : '';
+  const body = tr ? hi + (onsale ? '<b>' + esc(typeName) + '</b> biletleri satışa çıktığında sana bir kez e-posta göndereceğiz.' : '<b>' + esc(typeName) + '</b> için bekleme listesindesin. Yer açılırsa sana bir kez e-posta göndereceğiz.') + ' Biletler ilk gelene satılır; bu kayıt senin için bilet ayırmaz.'
+    : hi + (onsale ? 'we will email you once when <b>' + esc(typeName) + '</b> tickets go on sale.' : 'you are on the waitlist for <b>' + esc(typeName) + '</b>. We will email you once if a ticket becomes available.') + ' Tickets go to whoever buys first; this does not hold one for you.';
+  const html = shell(head(tr ? 'Talebin alındı' : 'You are on the list', e) + '<p style="margin:0 0 4px;color:#C9C0B5">' + esc(x.when) + '</p><p style="margin:0 0 22px;color:#C9C0B5">' + esc(x.where) + '</p><p style="margin:0 0 22px">' + body + '</p>' + btn(url, tr ? 'Etkinliği gör' : 'View the event') + '<p style="margin:18px 0 0;font-size:13px;color:#8F867D">' + (tr ? 'Bu e-postayı, bu etkinlik için haber verilmesini istediğin için aldın.' : 'You are receiving this because you asked to be told about this event.') + '</p>');
+  return send(w.email, (tr ? 'Talebin alındı — ' : 'You are on the list — ') + e.title, html, (tr ? 'Etkinlik: ' : 'Event: ') + url);
+}
 // One note after an unpaid basket ran out. Sent only when the event has this switched on.
 export function sendCart(e, o, url, lang) {
   const tr = lang === 'tr', x = ww(e, tr), list = o.items.map((i) => i.qty + ' × ' + esc(i.name)).join(', ');

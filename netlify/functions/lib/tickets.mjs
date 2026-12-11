@@ -7,7 +7,7 @@ import { id, token, hash } from './auth.mjs';
 import { json, fail, now, str, int, emailOk, normEmail, normPhone, body, istNow, istToday, csv } from './util.mjs';
 import { live, isListed, SITE_URL } from './model.mjs';
 import { provider, providerStatus } from './payments.mjs';
-import { sendOrder, sendRefund, sendWaitlist, sendCart, sendNotice, sendMyTickets, orderMail, emailStatus } from './email.mjs';
+import { sendOrder, sendRefund, sendWaitlist, sendWaitJoined, sendCart, sendNotice, sendMyTickets, orderMail, emailStatus } from './email.mjs';
 
 export const CURRENCIES = ['TRY', 'EUR', 'USD', 'GBP'];
 const HOLD_MIN = 12, GRACE_MIN = 8; // a basket is held for 12 minutes; its stock is released 8 minutes after that
@@ -229,6 +229,13 @@ export async function notifyWaitlist(s, e, origin) {
   }
   return sent;
 }
+// The scheduled run: a sale that opened by itself (its start time came, or the phase before it sold out) is nobody's
+// action, so nothing else would tell the people waiting for it.
+export async function notifyAllWaiting(s, origin) {
+  const ids = new Set((await s.list('twait/')).map((k) => k.split('/')[1])); let sent = 0;
+  for (const eid of ids) { const e = await s.get('events/' + eid); if (e) sent += await notifyWaitlist(s, e, origin); }
+  return { waitlistMails: sent };
+}
 async function upsertBuyer(s, b, consent) { // consent: the buyer ticked the marketing box; kept as a tag so audiences can be built from it
   const hit = (await s.get('contactEmail/' + hash(b.email))) || (b.phone && normPhone(b.phone).length >= 7 && await s.get('contactPhone/' + hash(normPhone(b.phone))));
   if (hit) { const c = await s.get('contacts/' + hit.id); const add = ['bilet'].concat(consent ? ['pazarlama-izni'] : []).filter((t) => c && !(c.tags || []).includes(t)); if (c && add.length) { c.tags = (c.tags || []).concat(add); c.updatedAt = now(); await s.set('contacts/' + c.id, c); } return hit.id; }
@@ -442,7 +449,11 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
     if (!shop.enabled || shop.waitlist === false || !t || !['soldout', 'soon'].includes(t.state)) return fail(409, tx(L, 'This list is not open.', 'Bu liste açık değil.'));
     if (!emailOk(email)) return fail(400, tx(L, 'Please enter a valid email.', 'Lütfen geçerli bir e-posta girin.'));
     const w = { id: hash(t.id + '|' + email).slice(0, 20), eventId: e.id, typeId: t.id, email, name: str(b.name, 120), qty: int(b.qty, 1, 6, 1), kind: t.state === 'soon' ? 'onsale' : 'waitlist', lang: L, status: 'waiting', at: now() };
-    await s.set('twait/' + e.id + '/' + w.id, w); // one place per e-mail and type; asking again renews it
+    // one place per e-mail and type; asking again renews it, and the "request received" mail goes out once
+    const was = await s.get('twait/' + e.id + '/' + w.id), le = live(e) || e;
+    if (was && was.status === 'waiting' && was.confirm && was.confirm.status === 'sent') w.confirm = was.confirm;
+    else w.confirm = await sendWaitJoined(le, w, t.name, url.origin + (isListed(e) ? '/events/' + le.slug : '/invite?t=' + e.inviteToken), w.kind === 'onsale', L);
+    await s.set('twait/' + e.id + '/' + w.id, w);
     return json({ ok: true });
   }
   // order by its private link
@@ -613,9 +624,9 @@ export async function ticketsAdmin(req, parts, url, s, me, ip) {
     await sweep(s, e.id);
     const [types, os, ts, shop, set] = await Promise.all([typesView(s, e.id), ordersOf(e.id), ticketsOf(e.id), shopOf(s, e.id), tixSettings(s)]), codes = (await all('tcodes/' + e.id + '/')).sort((a, b) => a.code.localeCompare(b.code));
     for (const c of codes) c.uses = await usesOf(s, c);
-    const waits = (await all('twait/' + e.id + '/')).filter((w) => w.status === 'waiting'); for (const t of types) t.waiting = waits.filter((w) => w.typeId === t.id).reduce((n, w) => n + w.qty, 0);
+    const allWaits = (await all('twait/' + e.id + '/')).sort((x, y) => y.at.localeCompare(x.at)), waits = allWaits.filter((w) => w.status === 'waiting'); for (const t of types) t.waiting = waits.filter((w) => w.typeId === t.id).reduce((n, w) => n + w.qty, 0);
     const promoters = (await all('tpromo/' + e.id + '/')).sort((a, b) => a.name.localeCompare(b.name, 'tr')).map((pm) => { const x = promoStats(pm, os); return { ...pm, orders: x.orders, tickets: x.tickets, revenue: x.revenue, commission: x.commission, panelUrl: '/promoter?t=' + pm.token }; });
-    return json({ promoters, map: await mapOf(s, e.id), siteUrl: SITE_URL(), event: { id: e.id, title: e.title, slug: e.live ? e.live.slug : e.slug, inviteToken: e.inviteToken, status: e.status, visibility: e.visibility, inviteUrl: '/invite?t=' + e.inviteToken, listed: isListed(e), externalTickets: !!(e.useTickets && e.ticketUrl) }, shop, types, codes, sales: salesOf(os, ts, types), blocked: blocked(set), provider: set.provider, fee: { mode: set.feeMode, pct: set.feePct, fixed: set.feeFixed }, currencies: CURRENCIES });
+    return json({ waitlist: allWaits.map((w) => ({ id: w.id, typeId: w.typeId, email: w.email, name: w.name || '', qty: w.qty, kind: w.kind, status: w.status, at: w.at, notifiedAt: w.notifiedAt || '', confirm: (w.confirm || {}).status || '' })), promoters, map: await mapOf(s, e.id), siteUrl: SITE_URL(), event: { id: e.id, title: e.title, slug: e.live ? e.live.slug : e.slug, inviteToken: e.inviteToken, status: e.status, visibility: e.visibility, inviteUrl: '/invite?t=' + e.inviteToken, listed: isListed(e), externalTickets: !!(e.useTickets && e.ticketUrl) }, shop, types, codes, sales: salesOf(os, ts, types), blocked: blocked(set), provider: set.provider, fee: { mode: set.feeMode, pct: set.feePct, fixed: set.feeFixed }, currencies: CURRENCIES });
   }
   if (sub === 'shop' && m === 'PUT') {
     const b = await body(req), cur = await shopOf(s, e.id), n = { ...cur };
