@@ -484,3 +484,16 @@ dialog.g-card small{color:var(--mute);font-size:13px}
 .tk-acts .hero{color:var(--ink)}.tk-acts .hero::before{background-color:var(--ink);border-color:var(--ink);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2317110F' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='10' cy='8' r='3.500'/%3E%3Cpath d='M3.500 20c.600-3.500 3.200-5.500 6.500-5.500 1.300 0 2.500.300 3.500.900M18 13v6M15 16h6'/%3E%3C/svg%3E")}
 .tk-acts #cant::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F3EEE6' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.500'/%3E%3Cpath d='M9 9l6 6M15 9l-6 6'/%3E%3C/svg%3E")}
 @media(prefers-reduced-motion:reduce){.tk{animation:none}.tk::after{display:none}}
+
+/* ---- pass, in space: a two-sided ticket that turns. Front = the pass, back = the house side ---- */
+#card{perspective:1000px}
+.tk,.tk.live{filter:none;animation:none;transform-style:preserve-3d;transform-origin:50% 50%;transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));touch-action:pan-y;cursor:grab;-webkit-user-select:none;user-select:none}
+.tk.grab{cursor:grabbing}
+.tk-top,.tk-stub,.tk::after{-webkit-backface-visibility:hidden;backface-visibility:hidden}
+.tk-back{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:28px;border-radius:28px;border:1px solid rgba(243,238,230,.16);background:radial-gradient(90% 60% at 50% 0%,rgba(224,112,95,.28),transparent 70%),linear-gradient(160deg,#2B211E,#151010);text-align:center;transform:rotateY(180deg);-webkit-backface-visibility:hidden;backface-visibility:hidden}
+.tk-back img{width:64px;height:auto;opacity:.95}.tk-back b{font-size:22px;font-weight:500;letter-spacing:-.02em}
+.tk-back-t{margin-top:18px;font:italic 400 34px/1 "Instrument Serif",Georgia,serif;color:var(--accent,#E0705F)}
+.tk-back-n{font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;color:var(--mute)}
+.tk-back i{width:70%;margin:14px 0 6px;border-top:2px dashed rgba(243,238,230,.22)}.tk-back small{font-size:13px;line-height:1.5;color:var(--mute)}
+.tk-floor{width:min(360px,80%);height:26px;margin:18px auto -8px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.6),transparent);filter:blur(6px);transition:none}
+@media(prefers-reduced-motion:reduce){.tk,.tk.live{transform:none}.tk-back,.tk-floor{display:none}}
