@@ -466,3 +466,5 @@ dialog.g-card small{color:var(--mute);font-size:13px}
 #g-shop .sh-row,#g-shop .sh-row:first-child{padding:16px 18px}
 #g-shop .sh-head h2{font-size:clamp(28px,8vw,34px)}
 .sh-mine{font-size:13px}
+#g-shop .sh-row:has([data-inc])::before{display:none}
+#g-shop .sh-row:has([data-inc]){padding-right:124px}
