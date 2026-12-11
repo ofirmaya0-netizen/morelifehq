@@ -378,3 +378,23 @@ dialog.g-card small{color:var(--mute);font-size:13px}
 .sh-a{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 .sh-trust{display:flex;align-items:flex-start;gap:8px;margin:0;font-size:13px;line-height:1.45;color:var(--mute)}.sh-trust svg{flex:none;margin-top:2px}.sh-trust b{color:var(--ink);font-weight:600}
 .sh-light .sh-err{color:#B3402E}
+
+/* ---- shop, glass over the quiet layout: translucent panes, light caught on the top edge, a soft glow behind ---- */
+#g-shop,.g-card:has(>.sh-sum){position:relative;isolation:isolate;--gl:linear-gradient(135deg,rgba(255,255,255,.12),rgba(255,255,255,.03) 55%,rgba(255,255,255,.07));--ln:rgba(255,255,255,.18);--shine:inset 0 1px 0 rgba(255,255,255,.34),inset 0 -1px 0 rgba(255,255,255,.05);--blur:blur(22px) saturate(1.7)}
+#g-shop::before,.g-card:has(>.sh-sum)::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;background:radial-gradient(42% 22% at 10% 6%,color-mix(in srgb,var(--sh-a,#E0705F) 46%,transparent),transparent 70%),radial-gradient(38% 20% at 94% 30%,rgba(126,150,255,.28),transparent 70%),radial-gradient(44% 22% at 18% 70%,rgba(242,196,107,.18),transparent 70%),radial-gradient(40% 20% at 90% 96%,color-mix(in srgb,var(--sh-a,#E0705F) 30%,transparent),transparent 70%);filter:blur(30px);opacity:.85}
+.sh-list,.sh-sum,.sh-bar,.sh-lang,#g-shop .sh-terms,.sh-code input,#g-shop .g-form .field input,#g-shop .g-form .field select,.g-card:has(>.sh-sum) .g-form .field input,#g-shop .btn.quiet,.g-card:has(>.sh-sum) .btn.quiet,.g-card:has(>.sh-sum)>.g-pill{background:var(--gl);border:1px solid var(--ln);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:var(--shine),0 14px 34px -20px rgba(0,0,0,.55)}
+.sh-list,.sh-sum{border-radius:22px}
+.sh-row,.sh-row:first-child{border-top-color:rgba(255,255,255,.1)}
+.sh-row.sel{background:linear-gradient(135deg,color-mix(in srgb,var(--sh-a) 26%,rgba(255,255,255,.08)),color-mix(in srgb,var(--sh-a) 7%,transparent) 65%);border-top-color:rgba(255,255,255,.1);box-shadow:inset 2px 0 0 var(--sh-a)}
+.sh-qty button{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+.sh-qty button[data-inc]:not(:disabled),#g-shop .btn:not(.quiet),.g-card:has(>.sh-sum) .btn:not(.quiet){background:linear-gradient(180deg,color-mix(in srgb,var(--sh-acc,#F3EEE6) 84%,#fff),var(--sh-acc,#F3EEE6));border-color:transparent;color:var(--sh-on,#17110F);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),inset 0 -2px 6px rgba(0,0,0,.1),0 10px 24px -12px var(--sh-acc,rgba(243,238,230,.6))}
+.sh-bar{padding:10px 10px 10px 24px;border-radius:999px;background:linear-gradient(135deg,rgba(255,255,255,.18),rgba(255,255,255,.05)),rgba(28,22,20,.84);-webkit-backdrop-filter:blur(30px) saturate(2);backdrop-filter:blur(30px) saturate(2);box-shadow:var(--shine),0 22px 50px -16px rgba(0,0,0,.7)}
+.sh-bar .btn,.sh-code .btn{border-radius:999px}.sh-bar:has(.g-msg){border-radius:26px}
+.sh-code input,#g-shop .g-form .field input,#g-shop .g-form .field select,#g-shop .sh-terms{border-radius:16px}
+#g-shop .g-form .btn,.sh-acts .btn,.sh-sum #fr-link{border-radius:16px}
+.sh-code input:focus,#g-shop .g-form .field input:focus,#g-shop .g-form .field select:focus{border-color:color-mix(in srgb,var(--sh-a) 70%,#fff);background:var(--gl);box-shadow:var(--shine),0 0 0 4px color-mix(in srgb,var(--sh-a) 26%,transparent)}
+#g-shop .g-form [aria-invalid=true]{border-color:#E0705F}
+.sh-light #g-shop{--gl:linear-gradient(135deg,rgba(255,255,255,.86),rgba(255,255,255,.55));--ln:rgba(23,17,15,.1);--shine:inset 0 1px 0 #fff}
+.sh-light #g-shop::before{opacity:.35}.sh-light .sh-bar{background:linear-gradient(135deg,rgba(255,255,255,.92),rgba(255,255,255,.62))}
+.sh-light .sh-qty button{background:rgba(23,17,15,.06);border-color:rgba(23,17,15,.12)}
+@media (prefers-reduced-transparency:reduce){.sh-list,.sh-sum,.sh-bar,.sh-code input,#g-shop .g-form .field input,#g-shop .g-form .field select{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(40,33,30,.96)}}
