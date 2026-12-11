@@ -48,9 +48,24 @@
       '<div class="tk-stub"><p style="font-weight:600;color:#7FD1A0;position:relative">' + (p.type ? 'Your ticket is valid.' : 'Your attendance is confirmed.') + '</p><div class="g-qr" role="img" aria-label="QR code for entry">' + qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true }) + (p.checkedIn ? '<div class="tk-stamp"><b>USED</b></div>' : '') + '</div>' +
       '<div class="tk-foil" aria-hidden="true"></div><div class="tk-info"><div><span>Name</span><b>' + esc(p.name) + '</b></div>' + (p.type ? '<div><span>Ticket</span><b>' + esc(p.type) + '</b></div>' : '<div><span>Admit</span><b>' + p.guests + '</b></div>') + '</div>' +
       '<p class="tk-hint">' + (p.checkedIn ? 'This pass has already been used at the door.' : 'Show this code at the door. It is valid for this event only and can be scanned once.') + '</p></div></div>' +
-      '<div class="tk-acts">' + (e.date ? '<a class="btn" id="cal" download="more-life.ics" href="#">Add to calendar</a>' : '') + (where ? '<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(where) + '">Directions</a>' : '') +
+      '<div class="tk-acts">' + (e.date ? '<a class="btn" id="cal" download="more-life.ics" href="#">Calendar</a>' : '') + (where ? '<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(where) + '">Directions</a>' : '') +
       (p.friendUrl ? '<button class="btn wide hero" type="button" id="friend">Bring a friend</button>' : '') + (p.canCancel ? '<button class="btn wide quiet" type="button" id="cant">Can’t make it</button>' : '') + '</div>' +
       '<section id="g-guests" class="g-guests g-panel tk-list" aria-label="Guest list" hidden></section>';
+    // the ticket behaves like an object: it unfolds in, leans toward the finger or pointer, sways a little when left alone, and lies flat for ten seconds when the code is tapped so it scans easily
+    (function () {
+      var tk = card.querySelector('.tk'); if (!tk || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+      var tx = 0, ty = 0, cx = 0, cy = 0, hold = 0, flat = 0, t0 = performance.now(), code = tk.querySelector('.g-qr');
+      tk.addEventListener('animationend', function () { tk.classList.add('live'); }, { once: true });
+      function aim(ev) { var r = tk.getBoundingClientRect(), pt = ev.touches ? ev.touches[0] : ev; tx = Math.max(-1, Math.min(1, ((pt.clientX - r.left) / r.width - 0.5) * 2)); ty = Math.max(-1, Math.min(1, ((pt.clientY - r.top) / r.height - 0.5) * 2)); hold = performance.now() + 1600; }
+      window.addEventListener('pointermove', aim, { passive: true }); tk.addEventListener('touchmove', aim, { passive: true });
+      if (code) code.addEventListener('click', function () { flat = performance.now() + 10000; });
+      (function loop(now) {
+        if (!tk.isConnected) return; var idle = now > hold, a = (now - t0) / 1000, gx = idle ? Math.sin(a * 0.6) * 0.35 : tx, gy = idle ? Math.cos(a * 0.45) * 0.2 : ty; if (now < flat) { gx = 0; gy = 0; }
+        cx += (gx - cx) * 0.08; cy += (gy - cy) * 0.08;
+        tk.style.setProperty('--ry', (cx * 9).toFixed(2) + 'deg'); tk.style.setProperty('--rx', (-cy * 7).toFixed(2) + 'deg'); tk.style.setProperty('--gx', (50 + cx * 40).toFixed(1) + '%'); tk.style.setProperty('--gy', (30 + cy * 30).toFixed(1) + '%'); tk.style.setProperty('--go', now < flat ? '0' : '1');
+        requestAnimationFrame(loop);
+      })(t0);
+    })();
     var c = document.getElementById('cal'); if (c) c.href = URL.createObjectURL(new Blob([ics(e)], { type: 'text/calendar' }));
     var fr = document.getElementById('friend');
     if (fr) fr.onclick = function () { // a personal link: requests that come through it are credited to this guest
