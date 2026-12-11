@@ -19,7 +19,7 @@ var EVENTS = [
   { slug: 'themba', artist: 'THEMBA', date: '29.06.2025', venue: LB }
 ];
 var ARTISTS = ['Adam Ten', 'Alex Wann', 'Ankhoi', 'Antdot', 'BLOND:ISH', 'Dorian Craft', 'Francis Mercier', 'Guy Gerber', 'Imad', 'Joezi', 'Joseph (CH)', 'Kaz James', 'Lilya Mandre', 'Liva K', 'Maesic', 'Marc Gonen', 'Maxi Meraki', 'Mayssa', 'Maz', 'MoBlack', 'Monobase', 'Mont Rouge', 'Moojo', 'Nick Morgan', 'Nico Bernardini', 'PAWSA', 'Ralo', 'Sasson', 'Shimza', 'Soubeiran', 'Sparrow & Barbossa', 'Supersnake', 'Themba', 'Villanova'];
-var VENUES = [['Lucca by the Sea', 'lucca-by-the-sea'], ['Lucca Beach', 'lucca-beach'], ['Before Sunset', 'before-sunset'], ['Gospel New York', 'gospel'], ['Istar Madrid', 'istar'], ['Nobu Istanbul', 'nobu'], ['Frankhan', 'frankhan'], ['Sunset Grill & Bar', 'sunset-grill'], ['Emirgan Group', 'emirgan'], ['Mandarin Oriental Bodrum', 'mandarin-oriental'], ['Hillside Beach Club', 'hillside'], ['Upperist', 'upperist']];
+var VENUES = [['Lucca by the Sea', 'lucca-by-the-sea'], ['Lucca Beach', 'lucca-beach'], ['Before Sunset', 'before-sunset'], ['Alice', 'alice'], ['Indochine', 'indochine-cream'], ['Gospel New York', 'gospel'], ['Istar Madrid', 'istar'], ['Nobu Istanbul', 'nobu'], ['Frankhan', 'frankhan'], ['Sunset Grill & Bar', 'sunset-grill'], ['Emirgan Group', 'emirgan'], ['Mandarin Oriental Bodrum', 'mandarin-oriental'], ['Hillside Beach Club', 'hillside'], ['Upperist', 'upperist']];
 var AGENCIES = [['WME', 'wme'], ['Wasserman', 'wasserman'], ['CAA', 'caa'], ['Alegria Agency', 'alegria'], ['NWE Agency', 'nwe'], ['AAA Events & Booking', 'aaa'], ['Primary Talent', 'primary-talent'], ['THE·TEAM', 'the-team']];
 var PROJECTS = ['pawsa', 'francis-mercier-2026', 'adam-ten-2026'];
 var SHOP = ['Cap', 'T-shirt', 'Hoodie', 'Socks'];
