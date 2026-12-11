@@ -74,9 +74,9 @@ const desc = (t) => { const ps = String(t).trim().split(/\n{2,}/), head = ps.len
 const STATUS_NOTE = { cancelled: 'This event has been cancelled.', postponed: 'This event has been postponed. A new date will be announced.', rescheduled: 'This event has a new date.' };
 
 // mode: 'public' (/events/slug), 'invite' (/invite?t=…, private or public), 'preview' (admin only)
-// selling: tickets are on sale on this page. A ticketed public page has no RSVP form; a personal invitation link keeps its own.
+// selling: tickets are on sale on this page. Once an event is ticketed its pages have no RSVP form, an invitation link included: the place is the ticket.
 export function renderEvent(e, set, { mode, token = '', ga = '', selling = false }) {
-  const seo = eventSeo(e, set), invite = mode === 'invite', state = selling && !invite ? 'off' : formState(e);
+  const seo = eventSeo(e, set), invite = mode === 'invite', state = selling ? 'off' : formState(e);
   if (invite || mode === 'preview') seo.noindex = true;
   if (invite) { seo.canonical = SITE_URL() + '/'; seo.title = (e.inviteTitle || e.title) + ' — Invitation | More Life'; seo.ogTitle = seo.title; seo.ogImage = ''; }
   const i = e.invite || {}, when = [dateEn(e.date) + (e.time ? ' · ' + e.time : ''), e.endDate && e.endDate !== e.date ? 'until ' + dateEn(e.endDate) + (e.endTime ? ' · ' + e.endTime : '') : (e.endTime ? 'until ' + e.endTime : '')].filter(Boolean).join(' ');
@@ -128,7 +128,7 @@ export function renderEvent(e, set, { mode, token = '', ga = '', selling = false
       (e.venue || e.city ? '<a class="g-dir" href="' + esc(mapUrl) + '" target="_blank" rel="noopener">Directions</a>' : '') + '</div>' : '') + '</header>' +
     (extra.length ? '<div class="g-meta">' + extra.map(chip).join('') + '</div>' : '') +
     (choice ? '<div class="g-panel g-first">' + form + '</div>' : '') +
-    (state === 'open' && !choice ? '<a class="btn g-rsvp" data-rsvp href="#g-form">' + (invite ? 'Request your place' : 'RSVP') + '<span aria-hidden="true">↓</span></a>' : selling && !invite ? '<a class="btn g-rsvp" href="#g-shop">Get tickets<span aria-hidden="true">↓</span></a>' : '') +
+    (state === 'open' && !choice ? '<a class="btn g-rsvp" data-rsvp href="#g-form">' + (invite ? 'Request your place' : 'RSVP') + '<span aria-hidden="true">↓</span></a>' : selling ? '<a class="btn g-rsvp" href="#g-shop">Get tickets<span aria-hidden="true">↓</span></a>' : '') +
     (cfg.guests ? '<section id="g-guests" class="g-guests" aria-label="Guest list" hidden></section>' : '') +
     (e.description ? '<div class="g-desc" style="display:flex;flex-direction:column;gap:18px;color:var(--mute)">' + desc(e.description) + '</div>' : '') +
     tickets + (mode !== 'preview' && e.eventStatus !== 'cancelled' ? '<section id="g-shop" class="g-panel" aria-label="Tickets" hidden></section>' : '') + (form && !choice ? '<div class="g-panel">' + form + '</div>' : '') + (mode === 'public' ? '<p><a class="link" href="/#events">All events</a></p>' : '') + '</div></main>\n</div>\n' +
