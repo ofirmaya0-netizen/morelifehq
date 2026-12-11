@@ -71,7 +71,7 @@ var MORE = {
     ['Crew', 'Technicians on site from load-in to the last track.']] },
   'ticketing': { title: 'Ticketing', lead: 'From the first release to the door.', blocks: [
     ['Setup', 'Ticket types, release phases and capacity, set up before the announcement.'],
-    ['Sales', 'Ticket purchases are handled by Weeztix. We manage the shop and follow sales through the campaign.'],
+    ['Sales', 'Tickets are sold on our own site. We manage the shop and follow sales through the campaign.'],
     ['At the door', 'Scanning and entry on the night, with reporting after the show.']] },
   'door-security': { title: 'Door & security', lead: 'A smooth entry and a safe night for everyone.', blocks: [
     ['Door', 'Ticket scanning, guest list and table arrivals, run by one team.'],
@@ -103,7 +103,7 @@ var FAQ = [
   ['Can More Life book a DJ for a venue, festival or brand?', 'Yes. More Life handles international DJ and live-act bookings project by project, including agency negotiation, contracts, travel coordination, advancing and on-site artist care. Previous bookings do not imply exclusive artist representation or current availability.', 'View previous bookings', '#artists'],
   ['What should I include in a booking enquiry?', 'Share your city, preferred dates, venue, capacity, artist or musical direction and budget range. Tell us whether you need artist booking, full event production or a brand activation. The team can then assess the brief and discuss availability and scope.', 'Send your brief', '#book'],
   ['What does event production include?', 'More Life works across concept, lineup, venue, stage, sound and lighting, ticketing, door operations, security, food and beverage coordination and hospitality. The scope is agreed for each project.', 'Discuss a production', '#service-event-production'],
-  ['Where can I find tickets and VIP table information?', 'Check the Events page for announced shows and follow the official ticket link when sales are available. Ticket purchases are handled by Weeztix. VIP table and floorplan details depend on the event; contact More Life with the event name and group size for assistance.', 'Ask about an event', '#contact']
+  ['Where can I find tickets and VIP table information?', 'Check the Events page for announced shows and open the Tickets page when sales are available. Tickets are sold on this site. VIP table and floorplan details depend on the event; contact More Life with the event name and group size for assistance.', 'Ask about an event', '#contact']
 ];
 var BUDGETS = [['under-10000', 'Under €10,000'], ['10000-25000', '€10,000–25,000'], ['25000-50000', '€25,000–50,000'], ['50000-100000', '€50,000–100,000'], ['100000-plus', '€100,000+'], ['to-discuss', 'To discuss']];
 var FORMS = {
@@ -122,7 +122,7 @@ var FORMS = {
   partner: { kind: 'partner', subject: 'Partnership enquiry', submit: 'Send request', ok: 'Your message has been received by More Life.', fields: [
     ['name', 'Full name', 'text', 1], ['email', 'Email', 'email', 1], ['company', 'Company / venue (optional)', 'text', 0, 'full'], ['message', 'Your message', 'area', 1, 'full']] }
 };
-var VIEWS = ['home', 'events', 'gallery', 'artists', 'references', 'shop', 'about', 'contact', 'book', 'community', 'partnerships', 'guide', 'privacy'];
+var VIEWS = ['home', 'tickets', 'events', 'gallery', 'artists', 'references', 'shop', 'about', 'contact', 'book', 'community', 'partnerships', 'guide', 'privacy'];
 
 function $(s, r) { return (r || document).querySelector(s); }
 function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
@@ -156,8 +156,8 @@ function ticket(e) {
     (e.time ? '<div><span class="tix-k">Doors</span><b>' + e.time + '</b></div>' : '') +
     '<div style="grid-column:1/-1"><span class="tix-k">Venue</span><b>' + esc(e.venue) + '</b></div></div>' +
     '<div class="tix-cut" aria-hidden="true"></div>' +
-    '<div class="tix-foot"><p>' + (live ? 'Ticket purchases are handled by Weeztix.' : 'This event has ended. Explore the ticket shop for current events.') + '</p>' +
-    '<a class="tix-btn" href="' + (e.ticketUrl || TICKETS) + '" target="_blank" rel="noopener">' + (live ? 'Get tickets' : 'Open ticket shop') + ' ↗</a>' +
+    '<div class="tix-foot"><p>' + (live ? 'Tickets are sold on this site.' : 'This event has ended. See the Tickets page for current events.') + '</p>' +
+    (e.ticketUrl ? '<a class="tix-btn" href="' + e.ticketUrl + '" target="_blank" rel="noopener">' + (live ? 'Get tickets' : 'Open ticket shop') + ' ↗</a>' : '<a class="tix-btn" href="#tickets">' + (live ? 'Get tickets' : 'Current tickets') + ' →</a>') +
     '<a class="tix-link" href="#community">Early ticket updates →</a>' +
     '<div class="tix-bar" aria-hidden="true"></div></div></aside>';
 }
@@ -190,16 +190,52 @@ function renderUpcoming() {
 }
 function loadHqEvents() {
   var req;
-  try { req = fetch('/api/public/events'); } catch (err) { return; }
+  try { req = fetch('/api/public/events?sale=1'); } catch (err) { drawTickets([]); return; }
   req.then(function (r) { return r.ok ? r.json() : { events: [] }; }).then(function (d) {
     var evs = (d && d.events) || [];
+    drawTickets(evs); drawStack(evs);
     if (!evs.length) return;
     $('#upcoming').innerHTML = '<span class="eyebrow">Next up</span><div class="up-grid">' + evs.map(function (e) {
       var dt = e.date ? e.date.split('-').reverse().join('.') : '';
       return '<a class="up-card" href="' + esc(e.url) + '">' + (e.image ? '<img src="' + esc(e.image) + '" alt="' + esc(e.imageAlt || '') + '" style="width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:16px">' : '') +
         '<span class="tix-stamp is-live">Upcoming</span><span class="row-t" style="font-size:clamp(30px,4vw,52px)">' + esc(e.title) + '</span><span style="color:var(--mute)">' + [dt + (e.time ? ' · ' + esc(e.time) : ''), esc(e.venue)].filter(Boolean).join(' · ') + '</span></a>';
     }).join('') + '</div>';
-  }).catch(function () {});
+  }).catch(function () { drawTickets([]); });
+}
+/* ---------- tickets page (one poster per night, swiped sideways) and the home page stack of upcoming nights ---------- */
+function evWhen(e) { if (!e.date) return ''; var p = e.date.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); }
+function evMoney(n, cur) { try { return new Intl.NumberFormat('en-GB', { style: 'currency', currency: cur || 'TRY', currencyDisplay: 'narrowSymbol', minimumFractionDigits: n % 1 ? 2 : 0 }).format(n); } catch (x) { return n + ' ' + (cur || ''); } }
+function evHue(str) { var h = 0, i; for (i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) % 360; return h; } // an event without a picture gets its own colours, always the same ones
+function evTitle(t) { var w = String(t || '').split(' '); return w.length > 1 ? esc(w.slice(0, -1).join(' ')) + ' <span class="serif">' + esc(w[w.length - 1]) + '</span>' : esc(t); }
+function saleLine(e) { var s = e.sale; if (!s) return ['', 'See the night', e.url]; if (s.state === 'on') return [(s.from ? 'from ' + evMoney(s.from, s.currency) : 'Free') + (s.low ? ' · last few' : ''), 'Get tickets', s.url]; if (s.state === 'soon') return ['On sale ' + (s.opens ? s.opens.slice(8, 10) + '.' + s.opens.slice(5, 7) + ' · ' + s.opens.slice(11, 16) : 'soon'), 'Tell me when', s.url]; if (s.state === 'soldout') return ['Sold out', 'Join the waitlist', s.url]; return ['', 'See the night', e.url]; }
+function drawTickets(evs) {
+  var box = $('#txp'); if (!box) return; var on = evs.filter(function (e) { return e.sale && e.sale.state !== 'off'; });
+  if (!on.length) { box.innerHTML = '<div class="wrap" style="padding:60px 24px 90px;text-align:center"><h2 class="h2">Nothing on sale <span class="serif accent">tonight.</span></h2><p style="color:var(--mute);margin:18px auto 28px;max-width:420px">New nights appear here the moment their tickets open.</p><a class="btn" href="#events">See all events</a> <a class="link" style="margin-left:14px" href="' + TICKETS + '" target="_blank" rel="noopener">Weeztix shop ↗</a></div>'; return; }
+  box.innerHTML = '<div class="txp-rail" id="txp-rail" tabindex="0" aria-label="Events on sale">' + on.map(function (e) {
+    var l = saleLine(e), h = evHue(e.slug);
+    return '<article class="txp" style="--h1:' + h + ';--h2:' + ((h + 250) % 360) + ';--h3:' + ((h + 40) % 360) + '">' + (e.image ? '<img class="txp-img" src="' + esc(e.image) + '" alt="' + esc(e.imageAlt || '') + '">' : '') +
+      '<a class="txp-body" href="' + esc(e.url) + '"><span class="txp-meta">' + esc([evWhen(e), e.time, e.venue].filter(Boolean).join(' · ')) + '</span><span class="txp-t">' + evTitle(e.title) + '</span></a>' +
+      '<div class="txp-bar"><span class="txp-from">' + esc(l[0]) + '</span><a class="btn" href="' + esc(l[2]) + '">' + esc(l[1]) + ' →</a></div></article>';
+  }).join('') + '</div>' + (on.length > 1 ? '<div class="txp-dots" aria-hidden="true">' + on.map(function (e, i) { return '<i' + (i ? '' : ' class="on"') + '></i>'; }).join('') + '</div>' : '') + '<p class="txp-mine"><a href="/my-tickets">Already bought? Find my tickets</a></p>';
+  var rail = $('#txp-rail'), dots = $$('.txp-dots i');
+  var go = function (d) { var w = rail.firstElementChild.getBoundingClientRect().width + 14; rail.scrollBy({ left: d * w, behavior: 'smooth' }); };
+  rail.addEventListener('keydown', function (ev) { if (ev.key === 'ArrowRight') go(1); if (ev.key === 'ArrowLeft') go(-1); });
+  rail.addEventListener('scroll', function () { var w = rail.firstElementChild.getBoundingClientRect().width + 14, i = Math.round(rail.scrollLeft / w); dots.forEach(function (d, k) { d.className = k === i ? 'on' : ''; }); }, { passive: true });
+}
+function drawStack(evs) {
+  var sec = $('#home-next'), box = $('#stk'); if (!sec || !box) return; var list = evs.slice(0, 4); if (!list.length) { sec.hidden = true; return; }
+  sec.hidden = false; var order = list.map(function (e, i) { return i; });
+  box.innerHTML = list.map(function (e, i) {
+    var l = saleLine(e), h = evHue(e.slug);
+    return '<article class="stk-t" data-i="' + i + '" style="--h1:' + h + ';--h2:' + ((h + 250) % 360) + '"><span class="stk-meta">' + esc([evWhen(e), e.time, e.venue].filter(Boolean).join(' · ')) + '</span><span class="stk-title">' + evTitle(e.title) + '</span><i class="stk-perf"></i><img class="stk-mark" src="img/logo.svg" alt="">' +
+      '<div class="stk-foot"><span class="stk-from">' + esc(l[0]) + '</span><a class="btn" href="' + esc(l[2]) + '">' + esc(l[1]) + ' →</a></div></article>';
+  }).join('') + (list.length > 1 ? '<button class="stk-next" type="button">Next night ↑</button>' : '');
+  var place = function () { order.forEach(function (idx, pos) { var el = box.querySelector('[data-i="' + idx + '"]'); el.setAttribute('data-pos', pos); el.setAttribute('aria-hidden', pos ? 'true' : 'false'); $$('a', el).forEach(function (a) { a.tabIndex = pos ? -1 : 0; }); }); };
+  var turn = function () { order.push(order.shift()); place(); };
+  place(); if (list.length < 2) return;
+  box.addEventListener('click', function (ev) { var t = ev.target.closest('.stk-t'); if (ev.target.closest('.stk-next') || (t && t.getAttribute('data-pos') !== '0')) { ev.preventDefault(); turn(); } });
+  var y0 = null; box.addEventListener('touchstart', function (ev) { y0 = ev.touches[0].clientY; }, { passive: true });
+  box.addEventListener('touchend', function (ev) { if (y0 != null && y0 - ev.changedTouches[0].clientY > 50) turn(); y0 = null; }, { passive: true });
 }
 function loadHqArchive() {
   var req; try { req = fetch('/api/public/events?scope=all'); } catch (err) { return; }

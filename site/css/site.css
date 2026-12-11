@@ -418,3 +418,32 @@ button[disabled]{opacity:.6;cursor:default}
 .tix{margin:0 auto;max-width:360px}
 details .ans{text-align:left}
 }
+
+/* ---- tickets page: one poster per night, swiped sideways; price and the way in sit on the poster ---- */
+.txp-wrap{padding:6px 0 70px}
+.txp-rail{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding:10px max(18px,calc(50vw - 230px)) 26px;scrollbar-width:none;outline:none}.txp-rail::-webkit-scrollbar{display:none}
+.txp{position:relative;flex:none;width:min(460px,calc(100vw - 52px));height:min(680px,calc(100svh - 190px));min-height:440px;scroll-snap-align:center;border-radius:30px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;border:1px solid rgba(243,238,230,.14);box-shadow:0 30px 60px -24px rgba(0,0,0,.85);background:radial-gradient(80% 60% at 30% 18%,hsl(var(--h1) 68% 58%),transparent 60%),radial-gradient(70% 60% at 82% 66%,hsl(var(--h2) 58% 50%),transparent 65%),radial-gradient(60% 50% at 18% 92%,hsl(var(--h3) 70% 60%),transparent 60%),#1A1312}
+.txp::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.04) 28%,rgba(10,8,7,.9))}
+.txp-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.txp-body{position:relative;z-index:1;display:flex;flex-direction:column;gap:10px;padding:0 22px 18px;text-decoration:none;color:var(--ink)}
+.txp-meta{font-size:12px;letter-spacing:.16em;text-transform:uppercase;opacity:.9}
+.txp-t{font-size:clamp(44px,12vw,60px);line-height:.92;font-weight:500;letter-spacing:-.05em;text-wrap:balance}.txp-t .serif{font-size:1.06em}
+.txp-bar{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 12px 12px;padding:9px 9px 9px 20px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:linear-gradient(135deg,rgba(255,255,255,.2),rgba(255,255,255,.06)),rgba(20,15,14,.55);-webkit-backdrop-filter:blur(22px) saturate(1.7);backdrop-filter:blur(22px) saturate(1.7);box-shadow:inset 0 1px 0 rgba(255,255,255,.34)}
+.txp-from{font-size:17px;font-weight:500;letter-spacing:-.01em}.txp-bar .btn{flex:none;min-height:48px;padding:0 22px;border-radius:999px}
+.txp-dots{display:flex;justify-content:center;gap:6px}.txp-dots i{width:6px;height:6px;border-radius:6px;background:rgba(243,238,230,.25);transition:width .25s,background .25s}.txp-dots i.on{width:22px;background:var(--ink)}
+.txp-mine{margin-top:22px;text-align:center;font-size:14px}.txp-mine a{color:var(--mute);text-underline-offset:3px}
+/* ---- home, next up: upcoming nights as a stack of tickets; the front one leans toward you, the others wait behind ---- */
+.stk{position:relative;height:540px;max-width:420px;margin:34px auto 0;perspective:1000px}
+.stk-t{position:absolute;left:0;right:0;bottom:44px;height:400px;display:flex;flex-direction:column;gap:8px;padding:22px;border-radius:28px;border:1px solid rgba(243,238,230,.16);background:radial-gradient(80% 50% at 20% 0%,hsl(var(--h1) 62% 52% / .6),transparent 70%),radial-gradient(70% 50% at 90% 100%,hsl(var(--h2) 50% 44% / .35),transparent 70%),linear-gradient(160deg,#33262240,#171110),#1A1312;box-shadow:0 30px 50px -22px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.22);transform-origin:50% 100%;transition:transform .55s cubic-bezier(.2,.8,.2,1),opacity .4s,filter .4s;cursor:pointer}
+.stk-t[data-pos="0"]{z-index:4;transform:rotateX(7deg) rotateY(-6deg);cursor:default}
+.stk-t[data-pos="1"]{z-index:3;transform:translateY(-66px) scale(.92);filter:brightness(.7)}
+.stk-t[data-pos="2"]{z-index:2;transform:translateY(-122px) scale(.84);filter:brightness(.48)}
+.stk-t[data-pos="3"]{z-index:1;transform:translateY(-170px) scale(.76);filter:brightness(.32)}
+.stk-meta{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink);opacity:.9}
+.stk-title{font-size:clamp(34px,9vw,42px);line-height:.95;font-weight:500;letter-spacing:-.045em;text-wrap:balance}.stk-title .serif{color:var(--accent)}
+.stk-perf{display:block;margin:14px -8px 0;border-top:2px dashed rgba(243,238,230,.26)}
+.stk-mark{width:64px;margin:auto;opacity:.45}
+.stk-foot{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}.stk-from{font-size:22px;font-weight:500;letter-spacing:-.02em}
+.stk-t:not([data-pos="0"]) .stk-foot,.stk-t:not([data-pos="0"]) .stk-mark,.stk-t:not([data-pos="0"]) .stk-perf{visibility:hidden}
+.stk-next{position:absolute;left:0;right:0;bottom:0;border:0;background:none;color:var(--mute);font:500 12px var(--sans);letter-spacing:.16em;text-transform:uppercase;cursor:pointer}
+@media (prefers-reduced-motion:reduce){.stk-t{transition:none}}

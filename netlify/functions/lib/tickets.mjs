@@ -274,6 +274,16 @@ const ticketsFor = async (s, o) => (await pool(o.tickets || [], 8, (tid) => s.ge
 const refunded = (o) => r2((o.refunds || []).reduce((n, r) => n + r.amount, 0));
 const orderView = (o) => ({ ...o, slots: undefined, payment: o.payment ? { ref: o.payment.ref, provider: o.payment.provider } : null, refunded: refunded(o), orderUrl: '/order?t=' + o.token });
 
+// One line about an event's ticket sale for listings (the Tickets page, the home page): open or not, the lowest price, what is left.
+export async function saleInfo(s, e) {
+  const shop = await shopOf(s, e.id); if (!shop.enabled) return null;
+  const set = feeOf(await tixSettings(s), shop); if (blocked(set)) return null;
+  const ts = (await typesView(s, e.id)).filter((t) => t.state !== 'off' && !t.hidden && !t.addon); if (!ts.length) return null;
+  const on = ts.filter((t) => t.state === 'on'), soon = ts.filter((t) => t.state === 'soon' && t.saleStart).sort((x, y) => x.saleStart.localeCompare(y.saleStart));
+  const from = on.length ? Math.min(...on.map((t) => t.price)) : null, lowAt = shop.lowAt == null ? 10 : shop.lowAt, left = on.reduce((n, t) => (t.left == null || n == null ? null : n + t.left), 0);
+  return { state: on.length ? 'on' : soon.length ? 'soon' : ts.some((t) => t.state === 'soldout') ? 'soldout' : 'off', from, currency: shop.currency, opens: !on.length && soon.length ? soon[0].saleStart : '', low: on.length > 0 && lowAt > 0 && left != null && left <= lowAt, url: '/tickets/' + e.slug };
+}
+
 /* ---------- public: shop, checkout, payment, order page ---------- */
 async function eventFor(s, b) { // by invite key (private events) or slug (public ones)
   let e0 = null;
