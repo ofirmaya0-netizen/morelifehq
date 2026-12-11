@@ -207,7 +207,7 @@ details .ans{display:flex;flex-direction:column;align-items:flex-start;gap:8px;p
 .foot-links{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 28px;padding-bottom:20px;border-bottom:1px solid var(--line)}
 .foot-links a{display:flex;align-items:center;min-height:44px;text-decoration:none}
 .foot-links a:hover{color:var(--accent)}
-.foot-word{text-align:center;font-size:clamp(56px,17.5vw,252px);line-height:.9;font-weight:500;letter-spacing:-.05em;text-transform:uppercase;white-space:nowrap}
+.foot-word{text-align:center;font-size:clamp(40px,8.5vw,124px);line-height:.9;font-weight:500;letter-spacing:-.05em;text-transform:uppercase;white-space:nowrap}
 .foot-base{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;font-size:13px;color:var(--mute)}
 
 @media (max-width:700px){.row-m{align-items:flex-start;text-align:left}.hero{padding:116px 0 20px}.sec{padding:40px 0}.filters .count{margin-left:0}}
@@ -447,3 +447,5 @@ details .ans{text-align:left}
 .stk-t:not([data-pos="0"]) .stk-foot,.stk-t:not([data-pos="0"]) .stk-mark,.stk-t:not([data-pos="0"]) .stk-perf{visibility:hidden}
 .stk-next{position:absolute;left:0;right:0;bottom:0;border:0;background:none;color:var(--mute);font:500 12px var(--sans);letter-spacing:.16em;text-transform:uppercase;cursor:pointer}
 @media (prefers-reduced-motion:reduce){.stk-t{transition:none}}
+
+#home-guests[hidden]{display:none}

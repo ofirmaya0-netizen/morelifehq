@@ -224,7 +224,8 @@ function drawTickets(evs) {
 }
 function drawStack(evs) {
   var sec = $('#home-next'), box = $('#stk'); if (!sec || !box) return; var list = evs.slice(0, 4); if (!list.length) { sec.hidden = true; return; }
-  sec.hidden = false; var order = list.map(function (e, i) { return i; });
+  sec.hidden = false; var gst = $('#home-guests'); if (gst) gst.hidden = true; // the stack already invites guests to the nights; the generic card would say it twice
+  var order = list.map(function (e, i) { return i; });
   box.innerHTML = list.map(function (e, i) {
     var l = saleLine(e), h = evHue(e.slug);
     return '<article class="stk-t" data-i="' + i + '" style="--h1:' + h + ';--h2:' + ((h + 250) % 360) + '"><span class="stk-meta">' + esc([evWhen(e), e.time, e.venue].filter(Boolean).join(' · ')) + '</span><span class="stk-title">' + evTitle(e.title) + '</span><i class="stk-perf"></i><img class="stk-mark" src="img/logo.svg" alt="">' +
