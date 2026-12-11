@@ -40,6 +40,13 @@ export const HOOK_EVENTS = [['order.paid', 'Sipariş ödendi (bilet üretildi)']
 const DEFAULTS = { provider: '', feeMode: 'buyer', feePct: 0, feeFixed: 0, installments: false, seller: '', terms: '', refundPolicy: '', supportEmail: '' };
 export const tixSettings = async (s) => ({ ...DEFAULTS, ...((await s.get('settings/tickets')) || {}) });
 export const shopOf = async (s, eventId) => ({ enabled: false, currency: 'TRY', transfers: true, waitlist: true, resale: false, remind: false, note: '', ...((await s.get('tshop/' + eventId)) || {}) });
+// What the buyer is asked on the details step, per event; everything is on unless the organiser turns it off.
+const formOf = (shop) => { const f = shop.form || {}; return { phone: ['required', 'optional', 'off'].includes(f.phone) ? f.phone : 'required', names: f.names !== false, adult: f.adult !== false, invoice: f.invoice !== false, marketing: f.marketing !== false }; };
+// An event can set its own service fee; otherwise the general setting applies. 'included' charges like 'absorb' (the price is the price) and says so on the page.
+const feeOf = (set, shop) => (shop.fee ? { ...set, feeMode: shop.fee.mode, feePct: shop.fee.pct, feeFixed: shop.fee.fixed } : set);
+// Name changes can close a set number of hours before the event starts (Istanbul time).
+const transferOpen = (shop, le) => shop.transfers !== false && (!shop.transferUntil || !le.date || Date.parse(le.date + 'T' + (/^\d\d:\d\d$/.test(le.time || '') ? le.time : '23:59') + ':00+03:00') - Date.now() > shop.transferUntil * 36e5);
+const holdOf = (shop) => (shop.holdMin >= 5 && shop.holdMin <= 30 ? shop.holdMin : HOLD_MIN);
 // Buyer-facing texts come in the language the buyer used on the shop page.
 const tx = (lang, en, tr) => (lang === 'tr' ? tr : en);
 const langOf = (v) => (v === 'tr' ? 'tr' : 'en');
@@ -275,13 +282,13 @@ async function eventFor(s, b) { // by invite key (private events) or slug (publi
   return e0 && live(e0) ? e0 : null;
 }
 async function shopView(s, e, rawCode) {
-  const shop = await shopOf(s, e.id), set = await tixSettings(s), why = blocked(set), le = live(e) || e;
+  const shop = await shopOf(s, e.id), set0 = await tixSettings(s), set = feeOf(set0, shop), why = blocked(set0), le = live(e) || e, lowAt = shop.lowAt == null ? 10 : shop.lowAt;
   if (!shop.enabled || le.eventStatus === 'cancelled') return { enabled: false };
   await sweep(s, e.id);
   const code = await findCode(s, e.id, rawCode), full = code && code.maxUses && await usesOf(s, code) >= code.maxUses, c = full ? null : code;
   const all = await typesView(s, e.id), types = all.filter((t) => t.state !== 'off' && (!t.hidden || covers(c, t.id))).map((t) => {
     const p = price([{ t, qty: 1 }], c, set).items[0];
-    return { id: t.id, name: t.name, description: t.description || '', price: t.price, now: p.unitNet, pay: p.unitPay, fee: p.unitFee, addon: !!t.addon, state: t.state, min: t.min, max: t.left == null ? t.max : Math.min(t.max, t.left), admits: t.admits || 1, low: t.left != null && t.left > 0 && t.left <= Math.max(5, Math.round(t.stock * 0.1)), opens: t.state === 'soon' ? t.saleStart || '' : '', resale: t.state === 'on' && t.left != null && t.left <= t.resale && t.resale > 0, left: t.left != null && t.left > 0 && t.left <= 10 ? t.left : null, ends: t.state === 'on' && t.saleEnd ? t.saleEnd : '', early: isEarly(t) ? t.earlyUntil : '',
+    return { id: t.id, name: t.name, description: t.description || '', price: t.price, now: p.unitNet, pay: p.unitPay, fee: p.unitFee, addon: !!t.addon, state: t.state, min: t.min, max: t.left == null ? t.max : Math.min(t.max, t.left), admits: t.admits || 1, low: lowAt > 0 && t.left != null && t.left > 0 && t.left <= Math.max(5, Math.round(t.stock * 0.1)), opens: t.state === 'soon' ? t.saleStart || '' : '', resale: t.state === 'on' && t.left != null && t.left <= t.resale && t.resale > 0, left: t.left != null && t.left > 0 && t.left <= lowAt ? t.left : null, ends: t.state === 'on' && t.saleEnd ? t.saleEnd : '', early: isEarly(t) ? t.earlyUntil : '',
       next: (() => { const n = all.find((x) => x.after === t.id && x.status !== 'off' && !x.hidden && x.price > t.price); return n ? n.price : null; })(), // what the same ticket costs once this phase is gone
       notify: shop.waitlist !== false && (t.state === 'soldout' ? 'waitlist' : t.state === 'soon' ? 'onsale' : '') };
   });
@@ -289,7 +296,7 @@ async function shopView(s, e, rawCode) {
   for (const x of types) { const full = all.find((y) => y.id === x.id); x.mapped = !!full.mapped; }
   const plan = map.tables.some((x) => shown.has(x.typeId)) ? { image: map.imageId ? '/api/public/image/' + map.imageId : '', w: map.w, h: map.h, tables: map.tables.filter((x) => shown.has(x.typeId)).map((x) => { const ty = all.find((y) => y.id === x.typeId); return { id: x.id, label: x.label, x: x.x, y: x.y, seats: x.seats, typeId: x.typeId, free: ty.state === 'on' && !(ty.busy && ty.busy.has(String(x.n))) }; }) } : null;
   return { enabled: true, ready: !why, currency: shop.currency, note: shop.note, types, plan, questions: shop.questions || [], code: rawCode ? (c ? { ok: true, code: c.code } : { ok: false, error: full ? 'This code has been used up.' : 'This code is not valid.' }) : null,
-    look: shop.look || {}, seller: set.seller, terms: set.terms, refundPolicy: set.refundPolicy, test: set.provider === 'test', provider: set.provider === 'iyzico' ? 'iyzico' : '', support: set.supportEmail || '', event: { title: le.title, date: le.date, time: le.time, venue: le.venue, city: le.city, image: le.imageId ? '/api/public/image/' + le.imageId : '' }, holdMinutes: HOLD_MIN, installments: set.provider === 'iyzico' && !!set.installments };
+    look: shop.look || {}, seller: set.seller, terms: set.terms, refundPolicy: set.refundPolicy, test: set.provider === 'test', provider: set.provider === 'iyzico' ? 'iyzico' : '', support: set.supportEmail || '', event: { title: le.title, date: le.date, time: le.time, venue: le.venue, city: le.city, image: le.imageId ? '/api/public/image/' + le.imageId : '' }, holdMinutes: holdOf(shop), form: formOf(shop), feeIncluded: set.feeMode === 'included', lang: shop.lang === 'tr' || shop.lang === 'en' ? shop.lang : '', installments: set.provider === 'iyzico' && !!set.installments };
 }
 async function settle(s, e, o, res, origin) { // payment result → tickets, or the stock goes back
   if (o.status === 'paid') return o;
@@ -322,7 +329,7 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
     if (await h.limited('checkout/' + hash(h.ip), 120, 3600)) // generous: a venue's wifi or a mobile carrier puts many buyers behind one address
       return fail(429, say('Too many attempts. Please try again later.', 'Çok fazla deneme. Lütfen biraz sonra tekrar deneyin.'));
     const e = await eventFor(s, b); if (!e) return fail(404, say('This event is not available.', 'Bu etkinlik şu an açık değil.'));
-    const shop = await shopOf(s, e.id), set = await tixSettings(s), why = blocked(set), le = live(e);
+    const shop = await shopOf(s, e.id), set0 = await tixSettings(s), set = feeOf(set0, shop), why = blocked(set0), le = live(e);
     if (!shop.enabled || le.eventStatus === 'cancelled') return fail(409, say('Tickets are not on sale for this event.', 'Bu etkinlik için bilet satışı açık değil.'));
     if (why) return fail(409, say('Ticket sales are not open yet.', 'Bilet satışı henüz açılmadı.'));
     const buyer = { name: str(b.name, 120), email: normEmail(b.email), phone: str(b.phone, 40), city: str(b.city, 80), country: str(b.country, 60) };
@@ -369,7 +376,7 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
     const pr = price(lines, code, set), u = b.utm && typeof b.utm === 'object' ? b.utm : {}, utm = {};
     for (const k of ['source', 'medium', 'campaign', 'content']) if (u[k]) utm[k] = str(u[k], 80).toLowerCase();
     const o = { id: id(), no: orderNo(), token: token(24), eventId: e.id, status: 'pending', channel: 'online', provider: pr.total > 0 ? set.provider : 'free', currency: shop.currency, ...pr, code: code ? code.code : '', buyer, answers, lang: L, utm, promoter: pm && pm.active ? pm.code : '', referredBy: rf && rf.eventId === e.id && rf.orderId ? rf.orderId : '',
-      names, marketing: b.marketing === true ? now() : '', slots: [], tickets: [], refunds: [], terms: { at: now(), hash: hash(set.terms + '|' + set.refundPolicy) }, createdAt: now(), expiresAt: new Date(Date.now() + HOLD_MIN * 60000).toISOString() };
+      names, marketing: b.marketing === true ? now() : '', slots: [], tickets: [], refunds: [], terms: { at: now(), hash: hash(set.terms + '|' + set.refundPolicy) }, createdAt: now(), expiresAt: new Date(Date.now() + holdOf(shop) * 60000).toISOString() };
     for (const ln of lines) {
       const got = ln.tb ? (await reserveTables(s, ln.base, [ln.tb], o.id)).made : await reserve(s, ln.t, ln.qty, o.id);
       if (!got) { await pool(o.slots, 8, (k) => s.del(k)); return fail(409, ln.tb ? say('Table ' + ln.tb.label + ' was just taken. Please pick another.', ln.tb.label + ' masası az önce alındı. Lütfen başka bir masa seçin.') : ln.t.name + say(' just sold out.', ' az önce tükendi.')); }
@@ -447,7 +454,7 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
     return json({ order: { no: o.no, status: o.status, items: o.items.map((i) => ({ name: i.name, qty: i.qty, unit: i.unit, unitNet: i.unitPay != null ? i.unitPay : i.unitNet })), subtotal: o.subtotal, discount: o.discount, fee: o.fee, due: o.collected ? 0 : o.due || 0, total: o.total, currency: o.currency, refunded: refunded(o), name: o.buyer.name, email: o.buyer.email, paidAt: o.paidAt || '', expiresAt: o.expiresAt, error: (o.payment && o.payment.lastError) || '',
         payUrl: o.status === 'pending' && o.provider === 'test' ? '/pay/test?o=' + o.token : '' },
       lang: o.lang || 'en', tickets: ts.map((t) => ({ id: t.id, type: t.typeName, name: t.name, status: t.status, checkedIn: !!t.checkedInAt, url: t.status === 'valid' ? '/pass?t=' + t.token : '', resold: !!t.resoldTo, listed: !!t.listed,
-        canResell: shop.resale === true && !started && !t.table && t.status === 'valid' && !t.checkedInAt && ((types.find((x) => x.id === t.typeId) || {}).admits || 1) === 1, back: t.net != null ? t.net : t.paid || 0 })), transfers: shop.transfers !== false,
+        canResell: shop.resale === true && !started && !t.table && t.status === 'valid' && !t.checkedInAt && ((types.find((x) => x.id === t.typeId) || {}).admits || 1) === 1, back: t.net != null ? t.net : t.paid || 0 })), transfers: transferOpen(shop, le), thanks: shop.thanks || '',
       ga: /^G-[A-Z0-9]{4,}$/.test(process.env.GA4_MEASUREMENT_ID || '') ? process.env.GA4_MEASUREMENT_ID : '',
       friends: o.refCode && isListed(e) && ['paid', 'partial'].includes(o.status) && !started ? { url: '/events/' + le.slug + '?ref=' + o.refCode, bought: (await ordersOf(e.id)).filter((x) => x.referredBy === o.id && ['paid', 'partial'].includes(x.status) && x.buyer.email !== o.buyer.email).reduce((n, x) => n + x.items.reduce((m, i) => m + i.qty * i.admits, 0), 0) } : null,
       event: { title: le.title, date: le.date, time: le.time, venue: le.venue, city: le.city, image: le.imageId ? '/api/public/image/' + le.imageId : '', url: isListed(e) ? '/events/' + le.slug : '' }, support: set.supportEmail });
@@ -459,7 +466,7 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
     if (await h.limited('transfer/' + hash(h.ip), 30, 3600)) return fail(429, 'Too many attempts. Please try again later.');
     if (t.status !== 'valid' || t.checkedInAt) return fail(409, 'This ticket can no longer be changed.');
     if (t.listed) return fail(409, 'This ticket is listed for resale. Take it off sale first.');
-    if ((await shopOf(s, e.id)).transfers === false) return fail(403, 'Tickets for this event cannot be transferred.');
+    { const sh = await shopOf(s, e.id); if (sh.transfers === false) return fail(403, 'Tickets for this event cannot be transferred.'); if (!transferOpen(sh, live(e) || e)) return fail(403, 'Name changes for this event have closed.'); }
     const name = str(b.name, 120), email = b.email ? normEmail(b.email) : t.email;
     if (name.split(/\s+/).length < 2 || !emailOk(email)) return fail(400, 'Please enter the new holder’s full name and a valid email.');
     const moved = email !== t.email;
@@ -558,7 +565,7 @@ export async function ticketsAdmin(req, parts, url, s, me, ip) {
     if (m === 'PUT') {
       const b = await body(req), n = { ...cur };
       if ('provider' in b) n.provider = ['test', 'iyzico'].includes(b.provider) ? b.provider : '';
-      if ('feeMode' in b) n.feeMode = b.feeMode === 'absorb' ? 'absorb' : 'buyer';
+      if ('feeMode' in b) n.feeMode = ['absorb', 'included'].includes(b.feeMode) ? b.feeMode : 'buyer';
       if ('installments' in b) n.installments = !!b.installments;
       if ('feePct' in b) { n.feePct = money(b.feePct); if (n.feePct == null || n.feePct > 30) return fail(400, 'Hizmet bedeli yüzdesi 0–30 arasında olmalı.'); }
       if ('feeFixed' in b) { n.feeFixed = money(b.feeFixed); if (n.feeFixed == null) return fail(400, 'Sabit hizmet bedeli geçersiz.'); }
@@ -605,6 +612,16 @@ export async function ticketsAdmin(req, parts, url, s, me, ip) {
     if ('enabled' in b) n.enabled = !!b.enabled;
     for (const k of ['transfers', 'waitlist', 'resale', 'remind']) if (k in b) n[k] = !!b[k];
     if ('note' in b) n.note = str(b.note, 300);
+    if (b.form && typeof b.form === 'object') n.form = formOf({ form: { phone: b.form.phone, names: !!b.form.names, adult: !!b.form.adult, invoice: !!b.form.invoice, marketing: !!b.form.marketing } });
+    if ('fee' in b) { // null = follow the general setting
+      if (!b.fee) n.fee = null;
+      else { const pct = money(b.fee.pct), fixed = money(b.fee.fixed); if (pct == null || pct > 30 || fixed == null) return fail(400, 'Hizmet bedeli yüzdesi 0–30 arasında, sabit tutar 0 ya da üstü olmalı.'); n.fee = { mode: ['buyer', 'included', 'absorb'].includes(b.fee.mode) ? b.fee.mode : 'buyer', pct, fixed }; }
+    }
+    if ('holdMin' in b) { const h = int(b.holdMin, 0, 60); if (h < 5 || h > 30) return fail(400, 'Tutma süresi 5–30 dakika arasında olmalı.'); n.holdMin = h; }
+    if ('lowAt' in b) n.lowAt = int(b.lowAt, 0, 50);
+    if ('transferUntil' in b) n.transferUntil = int(b.transferUntil, 0, 168);
+    if ('lang' in b) n.lang = b.lang === 'tr' || b.lang === 'en' ? b.lang : 'auto';
+    if ('thanks' in b) n.thanks = str(b.thanks, 140);
     if (Array.isArray(b.questions)) n.questions = b.questions.slice(0, 5).map((q) => ({ id: str(q.id, 12).replace(/[^A-Za-z0-9]/g, '') || id().slice(0, 8), label: str(q.label, 120), required: !!q.required, options: (Array.isArray(q.options) ? q.options : String(q.options || '').split('\n')).map((x) => str(x, 60)).filter(Boolean).slice(0, 12) })).filter((q) => q.label);
     if (b.look && typeof b.look === 'object') { // how the shop looks: theme and accent on the stand-alone / embedded page, heading and button text everywhere
       const k = b.look, acc = str(k.accent, 7);

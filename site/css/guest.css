@@ -398,3 +398,19 @@ dialog.g-card small{color:var(--mute);font-size:13px}
 .sh-light #g-shop::before{opacity:.35}.sh-light .sh-bar{background:linear-gradient(135deg,rgba(255,255,255,.92),rgba(255,255,255,.62))}
 .sh-light .sh-qty button{background:rgba(23,17,15,.06);border-color:rgba(23,17,15,.12)}
 @media (prefers-reduced-transparency:reduce){.sh-list,.sh-sum,.sh-bar,.sh-code input,#g-shop .g-form .field input,#g-shop .g-form .field select{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(40,33,30,.96)}}
+
+/* ---- shop, the basket as a ticket stub: event on top, lines in the middle, total on the tear-off ---- */
+.sh-stub{border-radius:24px;background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,.04) 60%,rgba(255,255,255,.08));border:1px solid var(--ln);box-shadow:var(--shine,none),0 18px 40px -22px rgba(0,0,0,.7);-webkit-backdrop-filter:var(--blur,none);backdrop-filter:var(--blur,none);animation:sh-up .28s cubic-bezier(.2,.8,.2,1) both}
+.sh-stub-top{padding:18px 20px 16px}.sh-stub-eye{margin:0 0 8px;font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.sh-stub-ev{margin:0;font-size:26px;line-height:1.05;font-weight:500;letter-spacing:-.03em}.sh-stub-when{margin:6px 0 0;font-size:13.5px;color:var(--mute)}
+.sh-perf{position:relative;height:0;margin:0 14px;border-top:2px dashed rgba(243,238,230,.26)}
+.sh-perf::before,.sh-perf::after{content:"";position:absolute;top:-12px;width:22px;height:22px;border-radius:50%;background:var(--bg,#0e0b0a);border:1px solid var(--ln)}
+.sh-perf::before{left:-26px}.sh-perf::after{right:-26px}
+.sh-stub-lines{display:flex;flex-direction:column;gap:8px;padding:14px 20px}.sh-stub-lines div{display:flex;justify-content:space-between;gap:12px;color:var(--mute)}.sh-stub-lines b{font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums}
+.sh-stub-lines .off,.sh-stub-lines .off b{color:#7FD1A0}
+.sh-stub-foot{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:14px 20px 18px}
+.sh-stub-foot span{display:block;margin-bottom:4px;font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.sh-stub-foot b{font-size:32px;line-height:1;font-weight:500;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.sh-bars{display:flex;gap:3px;height:34px;opacity:.6}.sh-bars i{width:3px;border-radius:1px;background:var(--ink)}.sh-bars i:nth-child(3n){width:1px}.sh-bars i:nth-child(4n){width:5px}
+.sh-light .sh-stub{background:#fff}.sh-light .sh-perf{border-top-color:rgba(23,17,15,.25)}
+@media (prefers-reduced-motion:reduce){.sh-stub{animation:none}}

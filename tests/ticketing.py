@@ -246,6 +246,19 @@ try:
     ok('marketing consent tags the contact, and only then', 'pazarlama-izni' in cs.get('names@x.com',[]) and 'pazarlama-izni' not in cs.get('bora@x.com',['pazarlama-izni']), cs)
     ok('half an invoice is refused', buy([{'typeId':nt,'qty':1}],email='inv@x.com',name='Yarım Fatura',invoice={'company':'Örnek A.Ş.','no':'12'})[0]==400)
 
+    # ---------- per-event sales options ----------
+    ok('event fee: included in the price, and said so', a.req(T+'/shop','PUT',{'fee':{'mode':'included','pct':10,'fixed':5}})[0]==200 and (lambda v: v['feeIncluded'] is True and all(t['fee']==0 for t in v['types']))(anon.req('/api/public/shop?slug='+slug)[1]))
+    ok('event fee: on top, its own rate', a.req(T+'/shop','PUT',{'fee':{'mode':'buyer','pct':20,'fixed':0}})[0]==200 and {t['id']:t for t in anon.req('/api/public/shop?slug='+slug)[1]['types']}[nt]['fee']==20)
+    ok('event fee bounded', a.req(T+'/shop','PUT',{'fee':{'mode':'buyer','pct':80,'fixed':0}})[0]==400)
+    ok('event fee back to the general setting', a.req(T+'/shop','PUT',{'fee':None})[0]==200 and anon.req('/api/public/shop?slug='+slug)[1]['feeIncluded'] is False)
+    ok('form options reach the shop', a.req(T+'/shop','PUT',{'form':{'phone':'optional','names':False,'adult':True,'invoice':False,'marketing':True},'holdMin':20,'lang':'tr','lowAt':0})[0]==200 and (lambda v: v['form']=={'phone':'optional','names':False,'adult':True,'invoice':False,'marketing':True} and v['holdMinutes']==20 and v['lang']=='tr' and all(t['left'] is None and not t['low'] for t in v['types']))(anon.req('/api/public/shop?slug='+slug)[1]))
+    ok('hold time bounded', a.req(T+'/shop','PUT',{'holdMin':90})[0]==400)
+    import datetime; soon=(datetime.datetime.utcnow()+datetime.timedelta(days=2)).strftime('%Y-%m-%d'); a.req('/api/hq/events/'+eid,'PUT',{'date':soon}); a.req('/api/hq/events/'+eid+'/publish','POST',{})
+    a.req(T+'/shop','PUT',{'transfers':True,'transferUntil':168,'thanks':'See you there.'}); tkn=order(tn2)['tickets'][1]
+    ok('confirmation message on the order', order(tn2)['thanks']=='See you there.')
+    ok('name changes close before the event', order(tn2)['transfers'] is False and anon.req('/api/public/ticket','POST',{'o':tn2,'ticketId':tkn['id'],'name':'Geç Kalan','email':'names@x.com'})[0]==403)
+    ok('and stay open without a deadline', a.req(T+'/shop','PUT',{'transferUntil':0})[0]==200 and order(tn2)['transfers'] is True)
+
     ok('cancelled event stops sales', a.req('/api/hq/events/'+eid,'PUT',{'eventStatus':'cancelled'})[0]==200 and a.req('/api/hq/events/'+eid+'/publish','POST',{})[0]==200 and anon.req('/api/public/shop?slug='+slug)[1]=={'enabled':False})
 finally:
     srv.terminate()
