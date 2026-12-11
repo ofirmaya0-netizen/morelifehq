@@ -414,3 +414,41 @@ dialog.g-card small{color:var(--mute);font-size:13px}
 .sh-bars{display:flex;gap:3px;height:34px;opacity:.6}.sh-bars i{width:3px;border-radius:1px;background:var(--ink)}.sh-bars i:nth-child(3n){width:1px}.sh-bars i:nth-child(4n){width:5px}
 .sh-light .sh-stub{background:#fff}.sh-light .sh-perf{border-top-color:rgba(23,17,15,.25)}
 @media (prefers-reduced-motion:reduce){.sh-stub{animation:none}}
+
+/* ---- shop, next: tickets that look like tickets, segment progress, labels inside fields, numbers that move ---- */
+#g-shop .sh-head h2{font-size:clamp(34px,10vw,44px);line-height:1;font-weight:500;letter-spacing:-.045em}
+.sh-steps{gap:6px;border-bottom:0}
+.sh-steps li{padding:10px 0 0;margin:0;border-bottom:0;border-top:3px solid rgba(243,238,230,.16);border-radius:2px;transition:border-color .3s}
+.sh-steps .on,.sh-steps .done{border-top-color:var(--ink);border-bottom:0}.sh-steps .done{opacity:.6}
+@media (max-width:560px){.sh-steps li{padding:10px 0 0}}
+#g-shop .sh-list{gap:10px;border:0;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;overflow:visible;border-radius:0}
+#g-shop .sh-row,#g-shop .sh-row:first-child{position:relative;padding:18px 18px 16px;border:1px solid var(--ln);border-radius:22px;background:var(--gl);box-shadow:var(--shine),0 14px 34px -22px rgba(0,0,0,.6);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);transition:transform .25s cubic-bezier(.2,.8,.2,1),border-color .25s,box-shadow .25s}
+#g-shop .sh-row:has([data-inc]){padding-right:132px}
+#g-shop .sh-row:has([data-inc])::before{content:"";position:absolute;top:14px;bottom:14px;right:116px;border-left:2px dashed rgba(243,238,230,.22)}
+#g-shop .sh-row:has([data-inc])::after{content:"";position:absolute;right:106px;top:-11px;width:22px;height:22px;border-radius:50%;background:var(--bg,#0e0b0a);box-shadow:0 calc(100% + 0px) 0 var(--bg,#0e0b0a);border:1px solid var(--ln)}
+#g-shop .sh-row:has([data-inc]) .sh-qty{position:absolute;right:14px;top:50%;transform:translateY(-50%);grid-column:auto;grid-row:auto}
+#g-shop .sh-row.sel{transform:translateY(-2px);border-color:color-mix(in srgb,var(--sh-a) 70%,#fff);background:linear-gradient(135deg,color-mix(in srgb,var(--sh-a) 30%,rgba(255,255,255,.1)),color-mix(in srgb,var(--sh-a) 8%,rgba(255,255,255,.03)) 65%);box-shadow:var(--shine),0 0 0 1px color-mix(in srgb,var(--sh-a) 55%,transparent),0 22px 44px -20px var(--sh-a)}
+#g-shop .sh-main b{font-size:18px;letter-spacing:-.01em}
+#g-shop .sh-price b{font-size:22px;font-weight:500;letter-spacing:-.03em}
+#g-shop .sh-row.off{opacity:.62}
+.sh-qty output.pop{animation:sh-pop .3s cubic-bezier(.3,1.6,.5,1)}
+@keyframes sh-pop{0%{transform:scale(.6);opacity:.3}100%{transform:none;opacity:1}}
+.sh-stub{position:relative;overflow:hidden}
+.sh-stub::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.16) 50%,transparent 65%);transform:translateX(-100%);animation:sh-sheen 1.1s .15s cubic-bezier(.3,.6,.3,1) both}
+@keyframes sh-sheen{to{transform:translateX(100%)}}
+.sh-perf{z-index:1}
+/* labels sit inside the field and lift when it has a value or the cursor */
+#g-shop .g-form .field.fl{position:relative}
+#g-shop .g-form .field.fl>label{position:absolute;left:17px;top:9px;z-index:1;margin:0;font-size:11px;letter-spacing:.08em;pointer-events:none;transition:top .16s,font-size .16s,letter-spacing .16s,color .16s}
+#g-shop .g-form .field.fl>input{height:60px;padding-top:20px}
+#g-shop .g-form .field.fl:has(>input:placeholder-shown:not(:focus))>label{top:20px;font-size:16px;letter-spacing:0;text-transform:none;color:var(--mute)}
+#g-shop .g-form .field.fl:has(>input:valid:not(:placeholder-shown):not([aria-invalid]))::after{content:"";position:absolute;right:16px;top:22px;width:16px;height:9px;border-left:2px solid #7FD1A0;border-bottom:2px solid #7FD1A0;transform:rotate(-45deg)}
+/* order page: each ticket arrives like a printed stub; the wait for payment is a ring */
+.g-card>.sh-list{gap:10px;border:0;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;overflow:visible}
+.g-card>.sh-list .sh-row,.g-card>.sh-list .sh-row:first-child{border:1px solid var(--ln);border-radius:20px;background:var(--gl);box-shadow:var(--shine);animation:sh-print .5s cubic-bezier(.2,.8,.2,1) both}
+.g-card>.sh-list .sh-row:nth-child(2){animation-delay:.12s}.g-card>.sh-list .sh-row:nth-child(3){animation-delay:.24s}.g-card>.sh-list .sh-row:nth-child(n+4){animation-delay:.36s}
+@keyframes sh-print{from{opacity:0;transform:translateY(-18px) scaleY(.92);clip-path:inset(0 0 100% 0)}to{opacity:1;transform:none;clip-path:inset(0)}}
+.od-wait{display:flex;align-items:center;gap:14px}
+.od-ring{flex:none;display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:conic-gradient(var(--ink) calc(var(--p,1)*360deg),rgba(243,238,230,.14) 0);font:600 14px/1 var(--sans);font-variant-numeric:tabular-nums}
+.od-ring span{display:grid;place-items:center;width:54px;height:54px;border-radius:50%;background:#1b1513}
+@media (prefers-reduced-motion:reduce){.sh-stub::after,.g-card>.sh-list .sh-row,.sh-qty output.pop{animation:none}.sh-stub::after{display:none}}
