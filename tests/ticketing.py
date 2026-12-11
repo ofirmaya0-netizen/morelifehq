@@ -236,6 +236,16 @@ try:
     after={t['id']:t for t in a.req(T)[1]['types']}[eb]['taken']
     if not os.environ.get('BLOBS'): ok('unpaid baskets give their stock back', after==2 and order(tokx)['order']['status']=='expired', (before,after))
     form(anon,'/api/public/pay/test?o='+tokx,{'result':'ok'}); ok('late payment still gets tickets while stock allows', order(tokx)['order']['status']=='paid' and len(order(tokx)['tickets'])==3)
+    # ---------- guest names, consents, company invoice ----------
+    nt=a.req(T+'/types','POST',{'name':'İsimli','price':100,'stock':10})[1]['type']['id']
+    st,j,tn2=buy([{'typeId':nt,'qty':2}],email='names@x.com',name='İsim Veren',names=['','Misafir İki'],adult=True,marketing=True,invoice={'company':'Örnek A.Ş.','office':'Beşiktaş','no':'1234567890'})
+    ok('second ticket carries the guest name, the first the buyer', [t['name'] for t in order(tn2)['tickets']]==['İsim Veren','Misafir İki'], order(tn2)['tickets'])
+    od=[o for o in a.req(T+'/orders')[1]['orders'] if o['buyer']['email']=='names@x.com'][0]; an={x['id']:x['value'] for x in od['answers']}
+    ok('invoice details and consents are kept on the order', an.get('inv-company')=='Örnek A.Ş.' and an.get('inv-no')=='1234567890' and an.get('marketing')=='Evet' and an.get('adult')=='Evet', an)
+    cs={c['email']:(c.get('tags') or []) for c in a.req('/api/hq/contacts')[1]['contacts']}
+    ok('marketing consent tags the contact, and only then', 'pazarlama-izni' in cs.get('names@x.com',[]) and 'pazarlama-izni' not in cs.get('bora@x.com',['pazarlama-izni']), cs)
+    ok('half an invoice is refused', buy([{'typeId':nt,'qty':1}],email='inv@x.com',name='Yarım Fatura',invoice={'company':'Örnek A.Ş.','no':'12'})[0]==400)
+
     ok('cancelled event stops sales', a.req('/api/hq/events/'+eid,'PUT',{'eventStatus':'cancelled'})[0]==200 and a.req('/api/hq/events/'+eid+'/publish','POST',{})[0]==200 and anon.req('/api/public/shop?slug='+slug)[1]=={'enabled':False})
 finally:
     srv.terminate()

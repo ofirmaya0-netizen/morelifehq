@@ -366,3 +366,15 @@ dialog.g-card small{color:var(--mute);font-size:13px}
 .g-head .g-lineup{align-items:center;padding:0;border:0}
 .g-head .g-msg{margin:0}
 .g-guests[hidden]{display:none}
+
+/* ---- shop, details step: event line, field errors, company invoice, trust line ---- */
+.sh-ev{display:flex;align-items:center;gap:12px}.sh-ev img{flex:none;width:52px;height:52px;border-radius:10px;object-fit:cover}
+.sh-ev div{display:flex;flex-direction:column;gap:1px;min-width:0}.sh-ev b{font-size:16px;font-weight:600}.sh-ev span{font-size:13px;color:var(--mute)}
+.sh-err{margin:0;font-size:13px;line-height:1.4;color:#F0A090}.sh-err:empty{display:none}.check .sh-err{display:block;margin-top:4px}.check .sh-err:empty{display:none}
+#g-shop .g-form [aria-invalid=true]{border-color:#E0705F}
+#g-shop .g-tel select{padding:0 10px}
+.sh-inv-in{display:flex;flex-direction:column;gap:14px;margin-top:14px}
+#g-shop .sh-terms{padding:14px 16px;border:1px solid var(--ln);border-radius:12px}#g-shop .sh-terms summary{padding:0;gap:12px;font-size:14px;font-weight:500;letter-spacing:0;color:var(--ink)}#g-shop .sh-terms summary::after{font-size:18px;line-height:1}
+.sh-a{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.sh-trust{display:flex;align-items:flex-start;gap:8px;margin:0;font-size:13px;line-height:1.45;color:var(--mute)}.sh-trust svg{flex:none;margin-top:2px}.sh-trust b{color:var(--ink);font-weight:600}
+.sh-light .sh-err{color:#B3402E}

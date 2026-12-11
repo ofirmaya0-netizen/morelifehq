@@ -24,7 +24,7 @@
   function load() {
     fetch('/api/public/order?t=' + encodeURIComponent(t)).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (r) {
       if (!r.ok) { card.innerHTML = '<h1 class="g-title">Order <span class="serif accent">not found.</span></h1><p style="color:var(--mute)">' + esc(r.j.error || '') + '</p><a class="btn" href="/">Go to morelife.events</a>'; return; }
-      draw(r.j); purchase(r.j);
+      draw(r.j); purchase(r.j); tick();
       // the payment provider can answer a moment after the buyer is back: look again a few times
       if (r.j.order.status === 'pending' && !r.j.order.payUrl && tries++ < 6) setTimeout(load, 2500);
     }).catch(function () { card.innerHTML = '<p style="color:var(--mute)">Could not load your order. Please refresh.</p>'; });
@@ -40,6 +40,13 @@
   var HEADS = { en: { paid: ['You’re', 'in.'], partial: ['Your', 'order.'], refunded: ['Order', 'refunded.'], pending: ['Payment', 'not completed.'], expired: ['Order', 'expired.'], cancelled: ['Order', 'cancelled.'] }, tr: { paid: ['Biletlerin', 'hazır.'], partial: ['Siparişin', 'burada.'], refunded: ['Sipariş', 'iade edildi.'], pending: ['Ödeme', 'tamamlanmadı.'], expired: ['Siparişin', 'süresi doldu.'], cancelled: ['Sipariş', 'iptal edildi.'] } };
   var lang = 'en', sure = '';
   function S(k) { return lang === 'tr' && TR[k] ? TR[k] : k; }
+  // while payment is open: how long the tickets stay held, counting down
+  var timer = 0, gone = 0;
+  function tick() {
+    clearInterval(timer); var el = document.getElementById('od-left'); if (!el) return;
+    var run = function () { var el = document.getElementById('od-left'); if (!el) { clearInterval(timer); return; } var ms = Date.parse(el.getAttribute('data-until')) - Date.now(); if (ms <= 0) { clearInterval(timer); el.textContent = ''; if (!gone) { gone = 1; tries = 9; load(); } return; } var sec = Math.floor(ms / 1000); el.textContent = ' (' + Math.floor(sec / 60) + ':' + ('0' + sec % 60).slice(-2) + ')'; };
+    run(); timer = setInterval(run, 1000);
+  }
   function draw(d) {
     lang = d.lang === 'tr' ? 'tr' : 'en'; document.documentElement.lang = lang;
     var o = d.order, e = d.event, loc = lang === 'tr' ? 'tr-TR' : 'en-GB', money = function (n) { try { return new Intl.NumberFormat(loc, { style: 'currency', currency: o.currency, currencyDisplay: 'narrowSymbol', minimumFractionDigits: n % 1 ? 2 : 0 }).format(n); } catch (x) { return n + ' ' + o.currency; } };
@@ -48,7 +55,7 @@
     if (e.image) { var bg = document.getElementById('bg'); bg.style.backgroundImage = 'url(' + e.image + ')'; bg.hidden = false; }
     card.innerHTML = '<span class="g-pill">' + S('Order') + ' ' + esc(o.no) + '</span><h1 class="g-title">' + HEAD[0] + ' <span class="serif accent">' + HEAD[1] + '</span></h1>' +
       '<p style="color:var(--mute)"><b style="color:var(--ink)">' + esc(e.title) + '</b><br>' + esc(when + (e.time ? ' · ' + e.time : '')) + (where ? '<br>' + esc(where) : '') + '</p>' +
-      (o.status === 'pending' ? '<p class="g-msg bad">' + (o.error ? esc(o.error) + ' ' : '') + S('No money was taken. Your tickets are held until') + ' ' + new Date(o.expiresAt).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' }) + '.</p>' + (o.payUrl ? '<a class="btn" href="' + esc(o.payUrl) + '">' + S('Complete payment') + '</a>' : (e.url ? '<a class="btn" href="' + esc(e.url) + '">' + S('Back to the event') + '</a>' : '')) : '') +
+      (o.status === 'pending' ? '<p class="g-msg bad">' + (o.error ? esc(o.error) + ' ' : '') + S('No money was taken. Your tickets are held until') + ' ' + new Date(o.expiresAt).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' }) + '<span id="od-left" data-until="' + esc(o.expiresAt) + '"></span>.</p>' + (o.payUrl ? '<a class="btn" href="' + esc(o.payUrl) + '">' + S('Complete payment') + '</a>' : (e.url ? '<a class="btn" href="' + esc(e.url) + '">' + S('Back to the event') + '</a>' : '')) : '') +
       (o.status === 'expired' || o.status === 'cancelled' ? '<p class="g-msg bad">' + S('This order was not paid in time and its tickets went back on sale. No money was taken.') + '</p>' + (e.url ? '<a class="btn" href="' + esc(e.url) + '">' + S('Back to the event') + '</a>' : '') : '') +
       (o.refunded ? '<p class="g-msg">' + S('Refunded') + ': ' + money(o.refunded) + '. ' + S('It can take a few working days to reach your account.') + '</p>' : '') +
       (d.tickets.length ? '<div class="sh-list">' + d.tickets.map(function (x) {

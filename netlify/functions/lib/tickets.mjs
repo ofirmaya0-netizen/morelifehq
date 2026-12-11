@@ -222,10 +222,10 @@ export async function notifyWaitlist(s, e, origin) {
   }
   return sent;
 }
-async function upsertBuyer(s, b) {
+async function upsertBuyer(s, b, consent) { // consent: the buyer ticked the marketing box; kept as a tag so audiences can be built from it
   const hit = (await s.get('contactEmail/' + hash(b.email))) || (b.phone && normPhone(b.phone).length >= 7 && await s.get('contactPhone/' + hash(normPhone(b.phone))));
-  if (hit) { const c = await s.get('contacts/' + hit.id); if (c && !(c.tags || []).includes('bilet')) { c.tags = (c.tags || []).concat('bilet'); c.updatedAt = now(); await s.set('contacts/' + c.id, c); } return hit.id; }
-  const c = { id: id(), name: b.name, email: b.email, phone: b.phone || '', instagram: '', company: '', tags: ['bilet'], source: 'Bilet satışı', notes: '', createdAt: now(), updatedAt: now() };
+  if (hit) { const c = await s.get('contacts/' + hit.id); const add = ['bilet'].concat(consent ? ['pazarlama-izni'] : []).filter((t) => c && !(c.tags || []).includes(t)); if (c && add.length) { c.tags = (c.tags || []).concat(add); c.updatedAt = now(); await s.set('contacts/' + c.id, c); } return hit.id; }
+  const c = { id: id(), name: b.name, email: b.email, phone: b.phone || '', instagram: '', company: '', tags: consent ? ['bilet', 'pazarlama-izni'] : ['bilet'], source: 'Bilet satışı', notes: '', createdAt: now(), updatedAt: now() };
   await s.set('contacts/' + c.id, c); await s.set('contactEmail/' + hash(c.email), { id: c.id });
   if (c.phone && normPhone(c.phone).length >= 7) await s.set('contactPhone/' + hash(normPhone(c.phone)), { id: c.id });
   return c.id;
@@ -233,9 +233,9 @@ async function upsertBuyer(s, b) {
 // Turns a paid (or free, or door-sold) order into tickets: one per person admitted, each with its own QR key.
 async function issue(s, e, o, origin, quiet) {
   if (o.tickets && o.tickets.length) return;
-  o.tickets = []; let seq = 0, unit = 0; // every ticket remembers the unit of stock it came from, so a refund frees exactly that unit
+  o.tickets = []; let seq = 0, unit = 0, solo = 0; const nameOf = (it) => (it.admits === 1 && !it.addon && o.names && o.names[solo++]) || o.buyer.name; // single tickets can carry the guest's own name, given at checkout // every ticket remembers the unit of stock it came from, so a refund frees exactly that unit
   for (const it of o.items) for (let q = 0; q < it.qty; q++, unit++) for (let n = 0; n < it.admits; n++) {
-    const t = { id: id(), eventId: e.id, orderId: o.id, orderNo: o.no, typeId: it.typeId, typeName: it.name, name: o.buyer.name, email: o.buyer.email, token: token(24), slot: (o.slots || [])[unit] || '', table: it.table || '', status: 'valid', checkedInAt: '', scanCount: 0, seq: ++seq, paid: r2(((it.unitPay != null ? it.unitPay : it.unitNet) + it.unitFee) / it.admits), net: r2((it.unitPay != null ? it.unitPay : it.unitNet) / it.admits), ...(it.unitDue && n === 0 ? { due: it.unitDue, currency: o.currency } : {}), ...(it.addon ? { addon: true } : {}), createdAt: now() };
+    const t = { id: id(), eventId: e.id, orderId: o.id, orderNo: o.no, typeId: it.typeId, typeName: it.name, name: nameOf(it), email: o.buyer.email, token: token(24), slot: (o.slots || [])[unit] || '', table: it.table || '', status: 'valid', checkedInAt: '', scanCount: 0, seq: ++seq, paid: r2(((it.unitPay != null ? it.unitPay : it.unitNet) + it.unitFee) / it.admits), net: r2((it.unitPay != null ? it.unitPay : it.unitNet) / it.admits), ...(it.unitDue && n === 0 ? { due: it.unitDue, currency: o.currency } : {}), ...(it.addon ? { addon: true } : {}), createdAt: now() };
     await s.set('tickets/' + e.id + '/' + t.id, t); await s.set('passes/' + t.token, { eventId: e.id, ticketId: t.id }); o.tickets.push(t.id);
   }
   o.status = 'paid'; o.paidAt = o.paidAt || now(); await s.del('pending/' + e.id + '/' + o.id);
@@ -289,7 +289,7 @@ async function shopView(s, e, rawCode) {
   for (const x of types) { const full = all.find((y) => y.id === x.id); x.mapped = !!full.mapped; }
   const plan = map.tables.some((x) => shown.has(x.typeId)) ? { image: map.imageId ? '/api/public/image/' + map.imageId : '', w: map.w, h: map.h, tables: map.tables.filter((x) => shown.has(x.typeId)).map((x) => { const ty = all.find((y) => y.id === x.typeId); return { id: x.id, label: x.label, x: x.x, y: x.y, seats: x.seats, typeId: x.typeId, free: ty.state === 'on' && !(ty.busy && ty.busy.has(String(x.n))) }; }) } : null;
   return { enabled: true, ready: !why, currency: shop.currency, note: shop.note, types, plan, questions: shop.questions || [], code: rawCode ? (c ? { ok: true, code: c.code } : { ok: false, error: full ? 'This code has been used up.' : 'This code is not valid.' }) : null,
-    look: shop.look || {}, seller: set.seller, terms: set.terms, refundPolicy: set.refundPolicy, test: set.provider === 'test', holdMinutes: HOLD_MIN, installments: set.provider === 'iyzico' && !!set.installments };
+    look: shop.look || {}, seller: set.seller, terms: set.terms, refundPolicy: set.refundPolicy, test: set.provider === 'test', provider: set.provider === 'iyzico' ? 'iyzico' : '', support: set.supportEmail || '', event: { title: le.title, date: le.date, time: le.time, venue: le.venue, city: le.city, image: le.imageId ? '/api/public/image/' + le.imageId : '' }, holdMinutes: HOLD_MIN, installments: set.provider === 'iyzico' && !!set.installments };
 }
 async function settle(s, e, o, res, origin) { // payment result → tickets, or the stock goes back
   if (o.status === 'paid') return o;
@@ -358,10 +358,18 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
       if (v && q.options.length && !q.options.includes(v)) return fail(400, say('Please choose one of the options: ', 'Lütfen seçeneklerden birini seçin: ') + q.label);
       if (v) answers.push({ id: q.id, label: q.label, value: v });
     }
+    const inv = b.invoice && typeof b.invoice === 'object' ? { company: str(b.invoice.company, 160).trim(), office: str(b.invoice.office, 80).trim(), no: str(b.invoice.no, 20).replace(/\s/g, '') } : null;
+    if (inv && (inv.company || inv.no)) { // a company invoice: both the name and a 10 or 11 digit tax number, or neither
+      if (!inv.company || !/^\d{10,11}$/.test(inv.no)) return fail(400, say('For a company invoice, enter the company name and a 10 or 11 digit tax number.', 'Kurumsal fatura için firma adını ve 10 ya da 11 haneli vergi numarasını girin.'));
+      answers.push({ id: 'inv-company', label: 'Fatura: firma', value: inv.company }, { id: 'inv-no', label: 'Fatura: vergi no', value: inv.no }); if (inv.office) answers.push({ id: 'inv-office', label: 'Fatura: vergi dairesi', value: inv.office });
+    }
+    if (b.adult === true) answers.push({ id: 'adult', label: '18 yaş onayı', value: 'Evet' });
+    if (b.marketing === true) answers.push({ id: 'marketing', label: 'Pazarlama izni', value: 'Evet' });
+    const names = Array.isArray(b.names) ? b.names.slice(0, 40).map((x) => str(x, 120).trim()) : [];
     const pr = price(lines, code, set), u = b.utm && typeof b.utm === 'object' ? b.utm : {}, utm = {};
     for (const k of ['source', 'medium', 'campaign', 'content']) if (u[k]) utm[k] = str(u[k], 80).toLowerCase();
     const o = { id: id(), no: orderNo(), token: token(24), eventId: e.id, status: 'pending', channel: 'online', provider: pr.total > 0 ? set.provider : 'free', currency: shop.currency, ...pr, code: code ? code.code : '', buyer, answers, lang: L, utm, promoter: pm && pm.active ? pm.code : '', referredBy: rf && rf.eventId === e.id && rf.orderId ? rf.orderId : '',
-      slots: [], tickets: [], refunds: [], terms: { at: now(), hash: hash(set.terms + '|' + set.refundPolicy) }, createdAt: now(), expiresAt: new Date(Date.now() + HOLD_MIN * 60000).toISOString() };
+      names, marketing: b.marketing === true ? now() : '', slots: [], tickets: [], refunds: [], terms: { at: now(), hash: hash(set.terms + '|' + set.refundPolicy) }, createdAt: now(), expiresAt: new Date(Date.now() + HOLD_MIN * 60000).toISOString() };
     for (const ln of lines) {
       const got = ln.tb ? (await reserveTables(s, ln.base, [ln.tb], o.id)).made : await reserve(s, ln.t, ln.qty, o.id);
       if (!got) { await pool(o.slots, 8, (k) => s.del(k)); return fail(409, ln.tb ? say('Table ' + ln.tb.label + ' was just taken. Please pick another.', ln.tb.label + ' masası az önce alındı. Lütfen başka bir masa seçin.') : ln.t.name + say(' just sold out.', ' az önce tükendi.')); }
@@ -379,7 +387,7 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
         }
       }
     }
-    o.contactId = await upsertBuyer(s, buyer);
+    o.contactId = await upsertBuyer(s, buyer, !!o.marketing);
     await s.set(orderKey(o), o); await s.set('orderTok/' + o.token, { eventId: e.id, id: o.id }); await s.set('pending/' + e.id + '/' + o.id, { exp: o.expiresAt });
     if (o.total === 0) { await issue(s, e, o, url.origin); return json({ ok: true, url: '/order?t=' + o.token }); }
     try { const p = provider(set.provider), st = await p.start(o, { origin: url.origin, ip: h.ip, installments: !!set.installments }); o.payment = { provider: set.provider, session: st.session || '' }; await s.set(orderKey(o), o); return json({ ok: true, url: st.url, expiresAt: o.expiresAt }); }
