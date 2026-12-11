@@ -452,3 +452,17 @@ dialog.g-card small{color:var(--mute);font-size:13px}
 .od-ring{flex:none;display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:conic-gradient(var(--ink) calc(var(--p,1)*360deg),rgba(243,238,230,.14) 0);font:600 14px/1 var(--sans);font-variant-numeric:tabular-nums}
 .od-ring span{display:grid;place-items:center;width:54px;height:54px;border-radius:50%;background:#1b1513}
 @media (prefers-reduced-motion:reduce){.sh-stub::after,.g-card>.sh-list .sh-row,.sh-qty output.pop{animation:none}.sh-stub::after{display:none}}
+
+/* ---- shop, calmer: one thing at a time; the rest opens when asked for ---- */
+.sh-steps li{font-size:0;padding:0}.sh-steps i{display:none}
+@media (max-width:560px){.sh-steps li{padding:0}}
+.sh-link{align-self:flex-start;padding:0;border:0;background:none;color:var(--mute);font:500 14px/1.3 inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.sh-link:hover{color:var(--ink)}
+#g-shop #sh-terms-d:not([open]){display:none}
+#g-shop .sh-fold summary b{margin-left:auto;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
+#g-shop .sh-fold .sh-stub{margin-top:14px;border:0;box-shadow:none;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;animation:none}#g-shop .sh-fold .sh-stub::after{display:none}
+#g-shop .sh-fold .sh-stub-top,#g-shop .sh-fold .sh-stub-lines,#g-shop .sh-fold .sh-stub-foot{padding-left:0;padding-right:0}#g-shop .sh-fold .sh-perf{margin:0}#g-shop .sh-fold .sh-perf::before,#g-shop .sh-fold .sh-perf::after{display:none}
+#g-shop .sh-row:has([data-inc])::after{display:none}
+#g-shop .sh-main b{font-size:17px}#g-shop .sh-price b{font-size:17px;font-weight:500}
+#g-shop .sh-row,#g-shop .sh-row:first-child{padding:16px 18px}
+#g-shop .sh-head h2{font-size:clamp(28px,8vw,34px)}
+.sh-mine{font-size:13px}
