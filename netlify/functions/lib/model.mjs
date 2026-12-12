@@ -123,7 +123,7 @@ export const orgJsonLd = (set) => ({ '@context': 'https://schema.org', '@type': 
 
 /* ---------- views of an event ---------- */
 export const guestEvent = (e) => ({ slug: e.slug, title: e.title, artist: e.artist, support: e.support, date: e.date, time: e.time, endDate: e.endDate, endTime: e.endTime, doors: e.doors, ageLimit: e.ageLimit, venue: e.venue, city: e.city, description: e.description, eventStatus: e.eventStatus, dressCode: e.dressCode || '',
-  ticketUrl: e.useTickets ? e.ticketUrl : '', image: e.imageId ? '/api/public/image/' + e.imageId : '', imageAlt: e.imageAlt || '', url: '/events/' + e.slug });
+  ticketUrl: e.useTickets ? e.ticketUrl : '', image: e.imageId ? '/api/public/image/' + e.imageId : '', wide: e.wideImageId ? '/api/public/image/' + e.wideImageId : '', imageAlt: e.imageAlt || '', url: '/events/' + e.slug });
 // Guest list shown on the event page: only approved guests who ticked "show my name". Initials for everyone,
 // full names only for a visitor who holds a valid entry pass for the same event.
 export const initials = (name) => { const w = String(name || '').trim().split(/\s+/).filter(Boolean); return ((w[0] || '').slice(0, 1) + (w.length > 1 ? w[w.length - 1].slice(0, 1) : '')).toLocaleUpperCase('tr'); };
