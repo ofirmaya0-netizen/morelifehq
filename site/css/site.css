@@ -465,6 +465,3 @@ details .ans{text-align:left}
 @media (hover:hover){.stk-next::after{content:" drag"}}
 .stk-eye{display:block;text-align:center}
 .stk-t[data-pos="4"],.stk-t[data-pos="5"]{z-index:0;transform:translateY(-200px) scale(.7);filter:brightness(.2);opacity:0}
-/* every ticket carries its own colour through the whole card, not only in a corner */
-.stk-t{border-color:hsl(var(--h1) 45% 62% / .34);background:radial-gradient(90% 60% at 18% 0%,hsl(var(--h1) 72% 54% / .75),transparent 72%),radial-gradient(80% 60% at 92% 100%,hsl(var(--h2) 66% 46% / .5),transparent 72%),linear-gradient(165deg,hsl(var(--h1) 46% 19%),hsl(var(--h1) 52% 8%))}
-.stk-title .serif{color:hsl(var(--h1) 88% 80%)}
