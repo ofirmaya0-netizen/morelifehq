@@ -7,7 +7,7 @@ import { id, token, hash } from './auth.mjs';
 import { json, fail, now, str, int, emailOk, normEmail, normPhone, body, istNow, istToday, csv } from './util.mjs';
 import { live, isListed, SITE_URL } from './model.mjs';
 import { provider, providerStatus } from './payments.mjs';
-import { sendOrder, sendRefund, sendWaitlist, sendCart, sendNotice, sendMyTickets, orderMail, emailStatus } from './email.mjs';
+import { sendOrder, sendRefund, sendWaitlist, sendWaitJoined, sendCart, sendNotice, sendMyTickets, orderMail, emailStatus } from './email.mjs';
 
 export const CURRENCIES = ['TRY', 'EUR', 'USD', 'GBP'];
 const HOLD_MIN = 12, GRACE_MIN = 8; // a basket is held for 12 minutes; its stock is released 8 minutes after that
@@ -203,7 +203,7 @@ export async function sweep(s, eventId, opt = {}) {
       if (res && res.paid) { await settle(s, e, o, res, origin); recovered += 1; continue; }
     }
     if (!due) continue;
-    o.status = 'expired'; await releaseStock(s, o); freed += 1; touched.add(eid);
+    o.status = 'expired'; await releaseStock(s, o); await depositMark(s, o, 'expired', origin); freed += 1; touched.add(eid);
     const shop = await shopOf(s, eid);
     if (shop.remind && shop.enabled && o.channel === 'online' && o.buyer.email && !(await ordersOf(eid)).some((x) => x.id !== o.id && x.buyer.email === o.buyer.email && ['paid', 'partial'].includes(x.status))) { // one note, and not to someone who bought after all
       const le = live(e) || e, m = await sendCart(le, o, origin + (isListed(e) ? '/events/' + le.slug : '/invite?t=' + e.inviteToken), o.lang); if (m.status !== 'off') o.reminded = m;
@@ -229,6 +229,13 @@ export async function notifyWaitlist(s, e, origin) {
   }
   return sent;
 }
+// The scheduled run: a sale that opened by itself (its start time came, or the phase before it sold out) is nobody's
+// action, so nothing else would tell the people waiting for it.
+export async function notifyAllWaiting(s, origin) {
+  const ids = new Set((await s.list('twait/')).map((k) => k.split('/')[1])); let sent = 0;
+  for (const eid of ids) { const e = await s.get('events/' + eid); if (e) sent += await notifyWaitlist(s, e, origin); }
+  return { waitlistMails: sent };
+}
 async function upsertBuyer(s, b, consent) { // consent: the buyer ticked the marketing box; kept as a tag so audiences can be built from it
   const hit = (await s.get('contactEmail/' + hash(b.email))) || (b.phone && normPhone(b.phone).length >= 7 && await s.get('contactPhone/' + hash(normPhone(b.phone))));
   if (hit) { const c = await s.get('contacts/' + hit.id); const add = ['bilet'].concat(consent ? ['pazarlama-izni'] : []).filter((t) => c && !(c.tags || []).includes(t)); if (c && add.length) { c.tags = (c.tags || []).concat(add); c.updatedAt = now(); await s.set('contacts/' + c.id, c); } return hit.id; }
@@ -250,7 +257,7 @@ async function issue(s, e, o, origin, quiet) {
   for (const k of (o.slots || []).filter((x) => x.startsWith('tresaleTaken/'))) await handOver(s, e, o, k, origin); // units that came from another holder
   o.slots = (o.slots || []).filter((x) => !x.startsWith('tresaleTaken/'));
   if (!quiet && o.buyer.email) { const m = await sendOrder(live(e) || e, o, await ticketsFor(s, o), origin); if (m.status !== 'off') o.mail = m; }
-  await s.set(orderKey(o), o);
+  await s.set(orderKey(o), o); await depositMark(s, o, 'paid', origin);
   await emit(s, 'order.paid', { order: hookOrder(o), tickets: (await ticketsFor(s, o)).map((x) => ({ id: x.id, type: x.typeName, name: x.name, email: x.email, table: x.table || '' })) });
 }
 // A resold ticket: the old one stops working and its holder gets the ticket price back (the service fee is not returned).
@@ -282,6 +289,43 @@ export async function saleInfo(s, e) {
   const on = ts.filter((t) => t.state === 'on'), soon = ts.filter((t) => t.state === 'soon' && t.saleStart).sort((x, y) => x.saleStart.localeCompare(y.saleStart));
   const from = on.length ? Math.min(...on.map((t) => t.price)) : null, lowAt = shop.lowAt == null ? 10 : shop.lowAt, left = on.reduce((n, t) => (t.left == null || n == null ? null : n + t.left), 0);
   return { state: on.length ? 'on' : soon.length ? 'soon' : ts.some((t) => t.state === 'soldout') ? 'soldout' : 'off', from, currency: shop.currency, opens: !on.length && soon.length ? soon[0].saleStart : '', low: on.length > 0 && lowAt > 0 && left != null && left <= lowAt, url: '/tickets/' + e.slug };
+}
+
+/* ---------- table deposit: a table request that is paid for when it is made ---------- */
+// The deposit is an order like any other (payment, mail, refund, reports), for one hidden system item kept per event.
+// No service fee is added to it. The request reaches HQ once the deposit is paid; unpaid, it lets go of its table.
+const DEPOSIT = 'table-deposit';
+export async function depositInfo(s, e) {
+  const shop = await shopOf(s, e.id), set = await tixSettings(s), d = shop.tableDeposit || 0;
+  return d > 0 && !blocked(set) ? { amount: d, currency: shop.currency, test: set.provider === 'test' } : null;
+}
+async function depositType(s, e, amount) {
+  let t = (await typesOf(e.id)).find((x) => x.system === DEPOSIT);
+  if (!t) t = { id: id(), eventId: e.id, system: DEPOSIT, name: 'Table deposit', description: '', stock: 0, min: 1, max: 1, admits: 1, order: 999, status: 'on', hidden: true, addon: true, createdAt: now() };
+  if (t.price !== amount) { t.price = amount; t.updatedAt = now(); await s.set('ttypes/' + e.id + '/' + t.id, t); }
+  return t;
+}
+export async function startDeposit(s, e, q, h) { // → { url } to the payment page, or { error }
+  const info = await depositInfo(s, e); if (!info) return { error: 'off' };
+  const set = await tixSettings(s), shop = await shopOf(s, e.id), t = await depositType(s, e, info.amount);
+  const line = { ...t, name: 'Table deposit' + (q.pickLabel ? ' · ' + q.pickLabel : '') }, pr = price([{ t: line, qty: 1 }], null, { ...set, feeMode: 'absorb' });
+  const o = { id: id(), no: orderNo(), token: token(24), eventId: e.id, status: 'pending', channel: 'online', provider: set.provider, currency: shop.currency, ...pr, code: '', buyer: { name: q.name, email: q.email, phone: q.phone || '', city: '', country: '' }, answers: [{ id: 'table-request', label: 'Masa talebi', value: (q.pickLabel || 'Masa') + ' · ' + q.party + ' kişi' }], lang: 'en', utm: {}, promoter: '', referredBy: '',
+    enquiryId: q.id, names: [], marketing: '', slots: [], tickets: [], refunds: [], terms: { at: now(), hash: hash(set.terms + '|' + set.refundPolicy) }, createdAt: now(), expiresAt: new Date(Date.now() + holdOf(shop) * 60000).toISOString() };
+  o.slots = await reserve(s, t, 1, o.id) || [];
+  await s.set(orderKey(o), o); await s.set('orderTok/' + o.token, { eventId: e.id, id: o.id }); await s.set('pending/' + e.id + '/' + o.id, { exp: o.expiresAt });
+  try { const p = provider(set.provider), st = await p.start(o, { origin: h.origin, ip: h.ip, installments: false }); o.payment = { provider: set.provider, session: st.session || '' }; await s.set(orderKey(o), o); return { url: st.url, order: { id: o.id, no: o.no, amount: o.total } }; }
+  catch (err) { o.status = 'cancelled'; await releaseStock(s, o); o.payment = { lastError: String(err.message || err) }; await s.set(orderKey(o), o); await s.del('pending/' + e.id + '/' + o.id); console.error('deposit start', err); return { error: 'pay' }; }
+}
+// A request with a deposit waits outside HQ (`enqPending/<id>`) until its order is paid; then it becomes an ordinary table
+// request that says what was paid. Unpaid, it lets go of its table. A refund is written on the request too.
+async function depositMark(s, o, status, origin) {
+  if (!o.enquiryId) return;
+  if (status === 'refunded') { const q = await s.get('enquiries/' + o.enquiryId); if (q && q.deposit) { q.deposit = { ...q.deposit, status, at: now() }; q.updatedAt = now(); await s.set('enquiries/' + q.id, q); } return; }
+  const p = await s.get('enqPending/' + o.enquiryId); if (!p) return;
+  if (status === 'expired') { p.expired = true; await s.set('enqPending/' + o.enquiryId, p); return; }
+  const q = p.q; q.deposit = { status: 'paid', amount: o.total, currency: o.currency, orderNo: o.no, orderId: o.id, at: now() }; q.createdAt = now(); q.updatedAt = now();
+  const { notifyEnquiry } = await import('./email.mjs'); q.notify = await notifyEnquiry(q, origin);
+  await s.set('enquiries/' + q.id, q); await s.del('enqPending/' + o.enquiryId);
 }
 
 /* ---------- public: shop, checkout, payment, order page ---------- */
@@ -442,7 +486,11 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
     if (!shop.enabled || shop.waitlist === false || !t || !['soldout', 'soon'].includes(t.state)) return fail(409, tx(L, 'This list is not open.', 'Bu liste açık değil.'));
     if (!emailOk(email)) return fail(400, tx(L, 'Please enter a valid email.', 'Lütfen geçerli bir e-posta girin.'));
     const w = { id: hash(t.id + '|' + email).slice(0, 20), eventId: e.id, typeId: t.id, email, name: str(b.name, 120), qty: int(b.qty, 1, 6, 1), kind: t.state === 'soon' ? 'onsale' : 'waitlist', lang: L, status: 'waiting', at: now() };
-    await s.set('twait/' + e.id + '/' + w.id, w); // one place per e-mail and type; asking again renews it
+    // one place per e-mail and type; asking again renews it, and the "request received" mail goes out once
+    const was = await s.get('twait/' + e.id + '/' + w.id), le = live(e) || e;
+    if (was && was.status === 'waiting' && was.confirm && was.confirm.status === 'sent') w.confirm = was.confirm;
+    else w.confirm = await sendWaitJoined(le, w, t.name, url.origin + (isListed(e) ? '/events/' + le.slug : '/invite?t=' + e.inviteToken), w.kind === 'onsale', L);
+    await s.set('twait/' + e.id + '/' + w.id, w);
     return json({ ok: true });
   }
   // order by its private link
@@ -559,7 +607,7 @@ async function refund(s, e, o, b, me, url, ip) {
     await pool(free, 8, (k) => s.del(k)); o.slots = (o.slots || []).filter((k) => !free.includes(k));
   }
   o.refunds.push({ at: now(), by: me.name, amount, ticketIds: keep ? [] : pick.map((t) => t.id), reason: str(b.reason, 200), ok: true, ref: rf.ref || '' });
-  o.status = !keep && wholeOrder ? 'refunded' : 'partial'; await s.set(orderKey(o), o);
+  o.status = !keep && wholeOrder ? 'refunded' : 'partial'; await s.set(orderKey(o), o); if (o.status === 'refunded') await depositMark(s, o, 'refunded', '');
   if (!keep) for (const t of pick) if (t.listed) { await s.del('tresale/' + t.typeId + '/' + t.id); await s.del('tresaleTaken/' + t.typeId + '/' + t.id); }
   if (b.notify !== false && o.buyer.email) await sendRefund(live(e) || e, o, amount, keep ? 0 : pick.length, url.origin, o.lang);
   if (b.restock !== false) await notifyWaitlist(s, e, url.origin);
@@ -613,15 +661,16 @@ export async function ticketsAdmin(req, parts, url, s, me, ip) {
     await sweep(s, e.id);
     const [types, os, ts, shop, set] = await Promise.all([typesView(s, e.id), ordersOf(e.id), ticketsOf(e.id), shopOf(s, e.id), tixSettings(s)]), codes = (await all('tcodes/' + e.id + '/')).sort((a, b) => a.code.localeCompare(b.code));
     for (const c of codes) c.uses = await usesOf(s, c);
-    const waits = (await all('twait/' + e.id + '/')).filter((w) => w.status === 'waiting'); for (const t of types) t.waiting = waits.filter((w) => w.typeId === t.id).reduce((n, w) => n + w.qty, 0);
+    const allWaits = (await all('twait/' + e.id + '/')).sort((x, y) => y.at.localeCompare(x.at)), waits = allWaits.filter((w) => w.status === 'waiting'); for (const t of types) t.waiting = waits.filter((w) => w.typeId === t.id).reduce((n, w) => n + w.qty, 0);
     const promoters = (await all('tpromo/' + e.id + '/')).sort((a, b) => a.name.localeCompare(b.name, 'tr')).map((pm) => { const x = promoStats(pm, os); return { ...pm, orders: x.orders, tickets: x.tickets, revenue: x.revenue, commission: x.commission, panelUrl: '/promoter?t=' + pm.token }; });
-    return json({ promoters, map: await mapOf(s, e.id), siteUrl: SITE_URL(), event: { id: e.id, title: e.title, slug: e.live ? e.live.slug : e.slug, inviteToken: e.inviteToken, status: e.status, visibility: e.visibility, inviteUrl: '/invite?t=' + e.inviteToken, listed: isListed(e), externalTickets: !!(e.useTickets && e.ticketUrl) }, shop, types, codes, sales: salesOf(os, ts, types), blocked: blocked(set), provider: set.provider, fee: { mode: set.feeMode, pct: set.feePct, fixed: set.feeFixed }, currencies: CURRENCIES });
+    return json({ waitlist: allWaits.map((w) => ({ id: w.id, typeId: w.typeId, email: w.email, name: w.name || '', qty: w.qty, kind: w.kind, status: w.status, at: w.at, notifiedAt: w.notifiedAt || '', confirm: (w.confirm || {}).status || '' })), promoters, map: await mapOf(s, e.id), siteUrl: SITE_URL(), event: { id: e.id, title: e.title, slug: e.live ? e.live.slug : e.slug, inviteToken: e.inviteToken, status: e.status, visibility: e.visibility, inviteUrl: '/invite?t=' + e.inviteToken, listed: isListed(e), externalTickets: !!(e.useTickets && e.ticketUrl) }, shop, types, codes, sales: salesOf(os, ts, types), blocked: blocked(set), provider: set.provider, fee: { mode: set.feeMode, pct: set.feePct, fixed: set.feeFixed }, currencies: CURRENCIES });
   }
   if (sub === 'shop' && m === 'PUT') {
     const b = await body(req), cur = await shopOf(s, e.id), n = { ...cur };
     if ('enabled' in b) n.enabled = !!b.enabled;
     for (const k of ['transfers', 'waitlist', 'resale', 'remind']) if (k in b) n[k] = !!b[k];
     if ('note' in b) n.note = str(b.note, 300);
+    if ('tableDeposit' in b) { const d = b.tableDeposit === '' || b.tableDeposit == null ? 0 : money(b.tableDeposit); if (d == null || d > 100000) return fail(400, 'Masa depozitosu geçersiz.'); n.tableDeposit = d; }
     if (b.form && typeof b.form === 'object') n.form = formOf({ form: { phone: b.form.phone, names: !!b.form.names, adult: !!b.form.adult, invoice: !!b.form.invoice, marketing: !!b.form.marketing } });
     if ('fee' in b) { // null = follow the general setting
       if (!b.fee) n.fee = null;

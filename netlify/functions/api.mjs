@@ -7,7 +7,7 @@ import { bearer, keyUser, keysRoute } from './lib/apikeys.mjs';
 import { bookingsRoute, bookingAlerts } from './lib/bookings.mjs';
 import { backupsRoute } from './lib/backup.mjs';
 import { pnlRoute } from './lib/pnl.mjs';
-import { ticketsPublic, ticketsAdmin, testPayPage, eventSales, eventTickets, ticketGuest, findTicket, shopOf, emit, saleInfo } from './lib/tickets.mjs';
+import { ticketsPublic, ticketsAdmin, testPayPage, eventSales, eventTickets, ticketGuest, findTicket, shopOf, emit, saleInfo, notifyAllWaiting, depositInfo, startDeposit } from './lib/tickets.mjs';
 import { json, fail, page, gated, now, str, int, emailOk, normEmail, normPhone, intlPhone, PHONE_HINT, body, ipOf, istToday, csv, isBot, slugify } from './lib/util.mjs';
 import { eventInput, snapshot, isDirty, live, isListed, formState, guestEvent, guestList, counts, guestsOf, DEFAULT_SEO_SETTINGS, eventSeo, RSVP_STATUS } from './lib/model.mjs';
 import { renderHome, renderEvent, renderShop, notFound, sitemap, robots } from './lib/render.mjs';
@@ -66,7 +66,7 @@ async function publicPage(req, url, parts) {
     const it = str(url.searchParams.get('t'), 60), ref = await s.get('invites/' + it), e0 = ref && await s.get('events/' + ref.eventId), e = e0 && live(e0);
     if (!e || !(await inviteOk(s, e0, it)) || (e.invite && e.invite.enabled === false)) return page(notFound('Invitation unavailable.', 'This invitation link is not active.'), 404, { 'x-robots-tag': 'noindex', 'cache-control': 'no-store' });
     if ((ref.contactId || ref.rsvpId) && !isBot(req.headers.get('user-agent'))) await personalOpen(s, e0, ref.contactId || 'r-' + ref.rsvpId); // how often a personal link was opened
-    return page(renderEvent(e, set, { mode: 'invite', token: it }), 200, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer' });
+    return page(renderEvent(e, set, { mode: 'invite', token: it, selling: !!(await shopOf(s, e.id)).enabled }), 200, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer' });
   }
   if (parts[0] === 'tickets') { // the shop alone: /tickets/slug for public events, /tickets?t=invite-key for private ones; ?embed=1 inside an iframe
     const tk = str(url.searchParams.get('t'), 60), ref = parts[1] ? await s.get('slugs/' + slugify(parts[1])) : tk ? await s.get('invites/' + tk) : null, e0 = ref && await s.get('events/' + (ref.id || ref.eventId)), e = e0 && live(e0);
@@ -109,7 +109,7 @@ async function publicApi(req, ctx, parts, url) {
     if (!e0 || e0.status !== 'published' || !e0.live || (e0.live.date && (e0.live.endDate || e0.live.date) < istToday())) return fail(404, 'Not found');
     const st = await pickState(s, e0);
     // the event's own name comes along, so a link made for one event never depends on the list of events to know which it is
-    const ev = { id: e0.id, title: e0.live.title, date: e0.live.date || '' };
+    const ev = { id: e0.id, title: e0.live.title, date: e0.live.date || '' }, dp = await depositInfo(s, e0); if (dp) ev.deposit = { amount: dp.amount, currency: dp.currency };
     return json(st ? { event: ev, plan: { name: st.plan.name, w: st.plan.w, h: st.plan.h, shapes: st.plan.shapes }, taken: [...st.taken] } : { event: ev, plan: null }, 200, { 'cache-control': 'no-store' });
   }
   if (parts[0] === 'image' && req.method === 'GET') {
@@ -133,7 +133,7 @@ async function publicApi(req, ctx, parts, url) {
     else if (b.slug) { const ref = await s.get('slugs/' + slugify(b.slug)); e0 = ref && await s.get('events/' + ref.id); if (e0 && !isListed(e0)) e0 = null; }
     const e = e0 && live(e0);
     if (!e) return fail(404, 'This event is not available.');
-    if (!b.t && (await shopOf(s, e.id)).enabled) return fail(409, 'This event is ticketed. Please get your ticket on the event page.');
+    if ((await shopOf(s, e.id)).enabled) return fail(409, 'This event is ticketed. Please get your ticket on the event page.');
     const st = formState(e);
     if (st !== 'open') return fail(409, st === 'early' ? 'Requests for this event are not open yet.' : 'Requests for this event are closed.');
     const iv = e.invite || {}, r = { name: str(b.name, 120), email: normEmail(b.email), phone: iv.askPhone === 'off' ? '' : str(b.phone, 40), note: iv.askNote ? str(b.note, 600) : '', guests: 1 + int(b.plus, 0, iv.plusOnes || 0) };
@@ -198,6 +198,8 @@ async function publicApi(req, ctx, parts, url) {
       const st = await pickState(s, await s.get('events/' + q.eventId)), tbl = st && st.plan.shapes.find((x) => x.k === 'table' && x.id === pickId);
       if (!tbl) return fail(400, 'Please choose a table on the plan.');
       if (st.holds.some((h) => h.email === q.email)) return fail(409, 'You already have a table on hold for this event. We will be in touch to confirm it.');
+      // the same person coming back to a payment they left: their own unpaid hold makes way
+      for (const p of (st.pend || []).filter((x) => x.q.email === q.email)) { await s.del('enqPending/' + p.q.id); if (!st.holds.some((h) => h.pick === p.q.pick) && !(st.pend || []).some((x) => x !== p && x.q.pick === p.q.pick)) st.taken.delete(p.q.pick); }
       if (st.taken.has(pickId)) return fail(409, 'That table has just been taken. Please choose another one.', { taken: true });
       q.pick = tbl.id; q.pickLabel = tbl.label;
     }
@@ -208,6 +210,17 @@ async function publicApi(req, ctx, parts, url) {
       const c = { id: id(), name: q.name, email: q.email, phone: bio || table ? q.phone : '', instagram: bio ? q.instagram : '', company: q.company, tags, source: bio ? 'Link sayfası (Instagram bio)' : 'Site formu: ' + q.kindLabel, notes: '', createdAt: now(), updatedAt: now() };
       await s.set('contacts/' + c.id, c); await s.set('contactEmail/' + hash(c.email), { id: c.id }); q.contactId = c.id;
       if (normPhone(c.phone).length >= 7 && !(await s.get('contactPhone/' + hash(normPhone(c.phone))))) await s.set('contactPhone/' + hash(normPhone(c.phone)), { id: c.id });
+    }
+    // A deposit is asked for this event's tables: the request waits until it is paid, and the guest goes to the payment page.
+    const de = table && q.eventId ? await s.get('events/' + q.eventId) : null, dep = de ? await depositInfo(s, de) : null;
+    if (dep) {
+      if (b.depositOk !== true) return fail(400, 'Please accept the deposit terms to continue.');
+      q.deposit = { status: 'pending', amount: dep.amount, currency: dep.currency };
+      await s.set('enqPending/' + q.id, { q, eventId: q.eventId, at: now() });
+      if (q.pick && (await all('enqPending/')).some((p) => p.q && p.q.id !== q.id && !p.expired && p.q.eventId === q.eventId && p.q.pick === q.pick && (p.at < q.createdAt || (p.at === q.createdAt && p.q.id < q.id)))) { await s.del('enqPending/' + q.id); return fail(409, 'That table has just been taken. Please choose another one.', { taken: true }); }
+      const pay = await startDeposit(s, de, q, { origin: url.origin, ip: ipOf(req, ctx) });
+      if (pay.error) { await s.del('enqPending/' + q.id); return fail(502, 'The payment page could not be opened. Please try again.'); }
+      return json({ ok: true, url: pay.url });
     }
     await s.set('enquiries/' + q.id, q);
     // two people picking the same table at the same moment: the first one keeps it
@@ -501,7 +514,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
   }
 
   // The same run the schedule makes in production; here so it can be tried on a preview.
-  if (parts[0] === 'automation' && parts[1] === 'run' && m === 'POST') return json(await runSchedule(s, url.origin));
+  if (parts[0] === 'automation' && parts[1] === 'run' && m === 'POST') return json({ ...(await runSchedule(s, url.origin)), ...(await notifyAllWaiting(s, url.origin)) });
   if (parts[0] === 'rsvps.csv') {
     const e = await s.get('events/' + str(url.searchParams.get('event'), 40)); if (!e) return fail(404, 'Etkinlik bulunamadı.');
     const st = url.searchParams.get('status') || '', q = (url.searchParams.get('q') || '').toLocaleLowerCase('tr');

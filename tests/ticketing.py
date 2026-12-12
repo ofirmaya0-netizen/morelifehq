@@ -31,7 +31,14 @@ try:
     ga=a.req(T+'/types','POST',{'name':'General','price':1500,'stock':50,'after':eb})[1]['type']['id']
     vip=a.req(T+'/types','POST',{'name':'VIP Masa (4 kişi)','price':20000,'stock':2,'admits':4,'hidden':True})[1]['type']['id']
     free=a.req(T+'/types','POST',{'name':'Guest','price':0,'stock':5})[1]['type']['id']
+    inv=a.req('/api/hq/events/'+eid)[1]['event']['inviteUrl']; ik=inv.split('t=')[-1]; page=lambda: urllib.request.build_opener(urllib.request.ProxyHandler({})).open(B+inv).read().decode()
+    rq={'t':ik,'name':'Lale Kor','email':'lale@x.com','phone':'+905321112233','consent':True}
+    h=page(); ok('before sales: the invitation link takes place requests', 'id="g-form"' in h and anon.req('/api/public/rsvp','POST',rq)[0] in (200,201), h.count('g-form'))
     ok('shop opens', a.req(T+'/shop','PUT',{'enabled':True,'currency':'TRY'})[0]==200)
+    h=page(); ok('on sale: the invitation link has no RSVP form; the tickets sit right under the event details, with no button in between', 'id="g-form"' not in h and 'data-rsvp' not in h and 'href="#g-shop"' not in h and h.count('id="g-shop"')==1 and h.index('id="g-shop"')<(h.index('class="g-desc"') if 'class="g-desc"' in h else len(h)))
+    ok('on sale: the invitation link offers a table, keeping its key', 'For table inquiries' in h and '/tables?e='+eid+'&amp;t='+ik in h, h[h.find('g-tbl')-40:h.find('g-tbl')+160])
+    hp=urllib.request.build_opener(urllib.request.ProxyHandler({})).open(B+'/events/'+slug).read().decode(); ok('on sale: the public page shows the tickets in place too', 'href="#g-shop"' not in hp and hp.count('id="g-shop"')==1)
+    st,j,_=anon.req('/api/public/rsvp','POST',dict(rq,email='mert@x.com',name='Mert Ak')); ok('on sale: a place request through the invitation link is refused', st==409, (st,j))
     st,j,_=anon.req('/api/public/shop?slug='+slug); ok('no provider chosen: shown but not ready', j['enabled'] and j['ready'] is False, j)
     ok('checkout refused until payments are set up', buy([{'typeId':eb,'qty':1}])[0]==409)
     ok('settings: fee percent bounded', a.req('/api/hq/tickets/settings','PUT',{'feePct':80})[0]==400)
