@@ -31,6 +31,7 @@
             F({ name: 'phone', label: 'Telefon', type: 'select', value: fm.phone || 'required', options: [['required', 'Zorunlu'], ['optional', 'İsteğe bağlı'], ['off', 'Sorma']] }) +
             '<div class="f" style="grid-column:1/-1"><span class="lab">Formda gösterilenler</span><div class="row" style="gap:16px;margin-top:6px">' + ck('names', 'Bilet başına isim', fm.names !== false) + ck('adult', '18 yaş onayı', fm.adult !== false) + ck('invoice', 'Kurumsal fatura', fm.invoice !== false) + ck('marketing', 'Pazarlama izni kutusu', fm.marketing !== false) + '</div></div>' +
             F({ name: 'holdMin', label: 'Ödeme için tutma süresi (dk)', value: sh.holdMin || 12, hint: '5–30 dakika' }) + F({ name: 'lowAt', label: '“Son X bilet” uyarısı', value: sh.lowAt == null ? 10 : sh.lowAt, hint: 'Kaç bilet kalınca görünsün; 0 = gösterme' }) +
+            F({ name: 'tableDeposit', label: 'Masa depozitosu (' + cur + ')', type: 'number', value: sh.tableDeposit || '', attrs: ' min="0" step="1" inputmode="numeric"', hint: 'Masa talebi formunda online alınır, hizmet bedeli eklenmez. Boş ya da 0: depozito yok.' }) +
             F({ name: 'transferUntil', label: 'İsim değişikliği son saati', value: sh.transferUntil || 0, hint: 'Etkinlikten kaç saat öncesine kadar; 0 = sınır yok' }) +
             F({ name: 'lang', label: 'Sayfanın açılış dili', type: 'select', value: sh.lang || 'auto', options: [['auto', 'Alıcının tarayıcısına göre'], ['en', 'İngilizce'], ['tr', 'Türkçe']] }) +
             F({ name: 'thanks', label: 'Onay ekranı mesajı', value: sh.thanks || '', ph: 'See you on the dance floor.', max: 140, full: 1 }) +
@@ -187,7 +188,7 @@
     }
     root.onsubmit = function (x) {
       if (x.target.id === 'opf') { x.preventDefault(); var o = H.vals(x.target), q = function (n) { var el = x.target.querySelector('[name=' + n + ']'); return !!(el && el.checked); };
-        shop({ fee: o.feeMode ? { mode: o.feeMode, pct: o.feePct === '' ? d.fee.pct || 0 : o.feePct, fixed: o.feeFixed === '' ? d.fee.fixed || 0 : o.feeFixed } : null, form: { phone: o.phone, names: q('names'), adult: q('adult'), invoice: q('invoice'), marketing: q('marketing') }, holdMin: o.holdMin, lowAt: o.lowAt, transferUntil: o.transferUntil, lang: o.lang, thanks: o.thanks }, 'Satış ayarları kaydedildi'); return; }
+        shop({ fee: o.feeMode ? { mode: o.feeMode, pct: o.feePct === '' ? d.fee.pct || 0 : o.feePct, fixed: o.feeFixed === '' ? d.fee.fixed || 0 : o.feeFixed } : null, form: { phone: o.phone, names: q('names'), adult: q('adult'), invoice: q('invoice'), marketing: q('marketing') }, holdMin: o.holdMin, lowAt: o.lowAt, transferUntil: o.transferUntil, tableDeposit: o.tableDeposit, lang: o.lang, thanks: o.thanks }, 'Satış ayarları kaydedildi'); return; }
       if (x.target.id !== 'lkf') return; x.preventDefault(); var v = H.vals(x.target); shop({ look: { theme: v.theme, accent: root.querySelector('#lk-on').checked ? v.accent : '', title: v.title, button: v.button } }, 'Tasarım kaydedildi'); };
     var timer;
     // A notice to ticket holders: counted first, then sent in windows so a large list cannot time out
