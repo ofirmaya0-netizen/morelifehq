@@ -36,6 +36,7 @@ try:
     h=page(); ok('before sales: the invitation link takes place requests', 'id="g-form"' in h and anon.req('/api/public/rsvp','POST',rq)[0] in (200,201), h.count('g-form'))
     ok('shop opens', a.req(T+'/shop','PUT',{'enabled':True,'currency':'TRY'})[0]==200)
     h=page(); ok('on sale: the invitation link has no RSVP form; the tickets sit right under the event details, with no button in between', 'id="g-form"' not in h and 'data-rsvp' not in h and 'href="#g-shop"' not in h and h.count('id="g-shop"')==1 and h.index('id="g-shop"')<(h.index('class="g-desc"') if 'class="g-desc"' in h else len(h)))
+    ok('on sale: the invitation link offers a table, keeping its key', 'For table inquiries' in h and '/tables?e='+eid+'&amp;t='+ik in h, h[h.find('g-tbl')-40:h.find('g-tbl')+160])
     hp=urllib.request.build_opener(urllib.request.ProxyHandler({})).open(B+'/events/'+slug).read().decode(); ok('on sale: the public page shows the tickets in place too', 'href="#g-shop"' not in hp and hp.count('id="g-shop"')==1)
     st,j,_=anon.req('/api/public/rsvp','POST',dict(rq,email='mert@x.com',name='Mert Ak')); ok('on sale: a place request through the invitation link is refused', st==409, (st,j))
     st,j,_=anon.req('/api/public/shop?slug='+slug); ok('no provider chosen: shown but not ready', j['enabled'] and j['ready'] is False, j)

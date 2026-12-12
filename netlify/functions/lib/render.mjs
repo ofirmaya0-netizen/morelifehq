@@ -129,7 +129,7 @@ export function renderEvent(e, set, { mode, token = '', ga = '', selling = false
       (e.venue || e.city ? '<a class="g-dir" href="' + esc(mapUrl) + '" target="_blank" rel="noopener">Directions</a>' : '') + '</div>' : '') + '</header>' +
     (extra.length ? '<div class="g-meta">' + extra.map(chip).join('') + '</div>' : '') +
     (choice ? '<div class="g-panel g-first">' + form + '</div>' : '') +
-    (state === 'open' && !choice ? '<a class="btn g-rsvp" data-rsvp href="#g-form">' + (invite ? 'Request your place' : 'RSVP') + '<span aria-hidden="true">↓</span></a>' : selling ? shop : '') + // on sale: the tickets themselves sit here, not a button that scrolls to them
+    (state === 'open' && !choice ? '<a class="btn g-rsvp" data-rsvp href="#g-form">' + (invite ? 'Request your place' : 'RSVP') + '<span aria-hidden="true">↓</span></a>' : selling ? shop + (i.tableChoice !== false && mode !== 'preview' && e.eventStatus !== 'cancelled' ? '<a class="btn quiet g-tbl" href="' + esc(tableUrl) + '">For table inquiries<span aria-hidden="true">→</span></a>' : '') : '') + // on sale: the tickets themselves sit here, not a button that scrolls to them
     (cfg.guests ? '<section id="g-guests" class="g-guests" aria-label="Guest list" hidden></section>' : '') +
     (e.description ? '<div class="g-desc" style="display:flex;flex-direction:column;gap:18px;color:var(--mute)">' + desc(e.description) + '</div>' : '') +
     tickets + (selling ? '' : shop) + (form && !choice ? '<div class="g-panel">' + form + '</div>' : '') + (mode === 'public' ? '<p><a class="link" href="/#events">All events</a></p>' : '') + '</div></main>\n</div>\n' +
