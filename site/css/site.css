@@ -207,7 +207,7 @@ details .ans{display:flex;flex-direction:column;align-items:flex-start;gap:8px;p
 .foot-links{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 28px;padding-bottom:20px;border-bottom:1px solid var(--line)}
 .foot-links a{display:flex;align-items:center;min-height:44px;text-decoration:none}
 .foot-links a:hover{color:var(--accent)}
-.foot-word{text-align:center;font-size:clamp(56px,17.5vw,252px);line-height:.9;font-weight:500;letter-spacing:-.05em;text-transform:uppercase;white-space:nowrap}
+.foot-word{text-align:center;font-size:clamp(40px,8.5vw,124px);line-height:.9;font-weight:500;letter-spacing:-.05em;text-transform:uppercase;white-space:nowrap}
 .foot-base{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;font-size:13px;color:var(--mute)}
 
 @media (max-width:700px){.row-m{align-items:flex-start;text-align:left}.hero{padding:116px 0 20px}.sec{padding:40px 0}.filters .count{margin-left:0}}
@@ -447,3 +447,21 @@ details .ans{text-align:left}
 .stk-t:not([data-pos="0"]) .stk-foot,.stk-t:not([data-pos="0"]) .stk-mark,.stk-t:not([data-pos="0"]) .stk-perf{visibility:hidden}
 .stk-next{position:absolute;left:0;right:0;bottom:0;border:0;background:none;color:var(--mute);font:500 12px var(--sans);letter-spacing:.16em;text-transform:uppercase;cursor:pointer}
 @media (prefers-reduced-motion:reduce){.stk-t{transition:none}}
+
+#home-guests[hidden]{display:none}
+/* the ticket with the event's wide cover in its middle, and the same ticket laid out in a grid on the Events page */
+.stk-art{flex:1;min-height:0;width:100%;margin:4px 0 6px;border-radius:16px;object-fit:cover;border:1px solid rgba(243,238,230,.14)}
+.stk-t:not([data-pos="0"]) .stk-art{visibility:hidden}
+.stk:has(.has-art){height:600px}.stk:has(.has-art) .stk-t{height:460px}.tkt-grid .stk-t.has-art{height:460px}
+.tkt-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:20px;margin-top:18px}
+.tkt-grid .stk-t{position:relative;inset:auto;bottom:auto;transform:none;filter:none;cursor:default;transition:transform .3s,border-color .3s}
+.tkt-grid .stk-t:hover{border-color:rgba(243,238,230,.3)}
+.tkt-grid{perspective:1100px}
+/* the front ticket answers the hand: light follows the finger, and it can be carried upwards */
+.stk-t[data-pos="0"]{cursor:grab;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+.stk-t[data-pos="0"]::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(60% 50% at var(--gx,30%) var(--gy,0%),rgba(255,255,255,.13),transparent 70%)}
+.stk-t img{-webkit-user-drag:none;pointer-events:none}
+.stk-next::after{content:" swipe";opacity:.6}
+@media (hover:hover){.stk-next::after{content:" drag"}}
+.stk-eye{display:block;text-align:center}
+.stk-t[data-pos="4"],.stk-t[data-pos="5"]{z-index:0;transform:translateY(-200px) scale(.7);filter:brightness(.2);opacity:0}
