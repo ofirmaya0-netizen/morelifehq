@@ -203,7 +203,7 @@ export async function sweep(s, eventId, opt = {}) {
       if (res && res.paid) { await settle(s, e, o, res, origin); recovered += 1; continue; }
     }
     if (!due) continue;
-    o.status = 'expired'; await releaseStock(s, o); freed += 1; touched.add(eid);
+    o.status = 'expired'; await releaseStock(s, o); await depositMark(s, o, 'expired', origin); freed += 1; touched.add(eid);
     const shop = await shopOf(s, eid);
     if (shop.remind && shop.enabled && o.channel === 'online' && o.buyer.email && !(await ordersOf(eid)).some((x) => x.id !== o.id && x.buyer.email === o.buyer.email && ['paid', 'partial'].includes(x.status))) { // one note, and not to someone who bought after all
       const le = live(e) || e, m = await sendCart(le, o, origin + (isListed(e) ? '/events/' + le.slug : '/invite?t=' + e.inviteToken), o.lang); if (m.status !== 'off') o.reminded = m;
@@ -257,7 +257,7 @@ async function issue(s, e, o, origin, quiet) {
   for (const k of (o.slots || []).filter((x) => x.startsWith('tresaleTaken/'))) await handOver(s, e, o, k, origin); // units that came from another holder
   o.slots = (o.slots || []).filter((x) => !x.startsWith('tresaleTaken/'));
   if (!quiet && o.buyer.email) { const m = await sendOrder(live(e) || e, o, await ticketsFor(s, o), origin); if (m.status !== 'off') o.mail = m; }
-  await s.set(orderKey(o), o);
+  await s.set(orderKey(o), o); await depositMark(s, o, 'paid', origin);
   await emit(s, 'order.paid', { order: hookOrder(o), tickets: (await ticketsFor(s, o)).map((x) => ({ id: x.id, type: x.typeName, name: x.name, email: x.email, table: x.table || '' })) });
 }
 // A resold ticket: the old one stops working and its holder gets the ticket price back (the service fee is not returned).
@@ -289,6 +289,43 @@ export async function saleInfo(s, e) {
   const on = ts.filter((t) => t.state === 'on'), soon = ts.filter((t) => t.state === 'soon' && t.saleStart).sort((x, y) => x.saleStart.localeCompare(y.saleStart));
   const from = on.length ? Math.min(...on.map((t) => t.price)) : null, lowAt = shop.lowAt == null ? 10 : shop.lowAt, left = on.reduce((n, t) => (t.left == null || n == null ? null : n + t.left), 0);
   return { state: on.length ? 'on' : soon.length ? 'soon' : ts.some((t) => t.state === 'soldout') ? 'soldout' : 'off', from, currency: shop.currency, opens: !on.length && soon.length ? soon[0].saleStart : '', low: on.length > 0 && lowAt > 0 && left != null && left <= lowAt, url: '/tickets/' + e.slug };
+}
+
+/* ---------- table deposit: a table request that is paid for when it is made ---------- */
+// The deposit is an order like any other (payment, mail, refund, reports), for one hidden system item kept per event.
+// No service fee is added to it. The request reaches HQ once the deposit is paid; unpaid, it lets go of its table.
+const DEPOSIT = 'table-deposit';
+export async function depositInfo(s, e) {
+  const shop = await shopOf(s, e.id), set = await tixSettings(s), d = shop.tableDeposit || 0;
+  return d > 0 && !blocked(set) ? { amount: d, currency: shop.currency, test: set.provider === 'test' } : null;
+}
+async function depositType(s, e, amount) {
+  let t = (await typesOf(e.id)).find((x) => x.system === DEPOSIT);
+  if (!t) t = { id: id(), eventId: e.id, system: DEPOSIT, name: 'Table deposit', description: '', stock: 0, min: 1, max: 1, admits: 1, order: 999, status: 'on', hidden: true, addon: true, createdAt: now() };
+  if (t.price !== amount) { t.price = amount; t.updatedAt = now(); await s.set('ttypes/' + e.id + '/' + t.id, t); }
+  return t;
+}
+export async function startDeposit(s, e, q, h) { // → { url } to the payment page, or { error }
+  const info = await depositInfo(s, e); if (!info) return { error: 'off' };
+  const set = await tixSettings(s), shop = await shopOf(s, e.id), t = await depositType(s, e, info.amount);
+  const line = { ...t, name: 'Table deposit' + (q.pickLabel ? ' · ' + q.pickLabel : '') }, pr = price([{ t: line, qty: 1 }], null, { ...set, feeMode: 'absorb' });
+  const o = { id: id(), no: orderNo(), token: token(24), eventId: e.id, status: 'pending', channel: 'online', provider: set.provider, currency: shop.currency, ...pr, code: '', buyer: { name: q.name, email: q.email, phone: q.phone || '', city: '', country: '' }, answers: [{ id: 'table-request', label: 'Masa talebi', value: (q.pickLabel || 'Masa') + ' · ' + q.party + ' kişi' }], lang: 'en', utm: {}, promoter: '', referredBy: '',
+    enquiryId: q.id, names: [], marketing: '', slots: [], tickets: [], refunds: [], terms: { at: now(), hash: hash(set.terms + '|' + set.refundPolicy) }, createdAt: now(), expiresAt: new Date(Date.now() + holdOf(shop) * 60000).toISOString() };
+  o.slots = await reserve(s, t, 1, o.id) || [];
+  await s.set(orderKey(o), o); await s.set('orderTok/' + o.token, { eventId: e.id, id: o.id }); await s.set('pending/' + e.id + '/' + o.id, { exp: o.expiresAt });
+  try { const p = provider(set.provider), st = await p.start(o, { origin: h.origin, ip: h.ip, installments: false }); o.payment = { provider: set.provider, session: st.session || '' }; await s.set(orderKey(o), o); return { url: st.url, order: { id: o.id, no: o.no, amount: o.total } }; }
+  catch (err) { o.status = 'cancelled'; await releaseStock(s, o); o.payment = { lastError: String(err.message || err) }; await s.set(orderKey(o), o); await s.del('pending/' + e.id + '/' + o.id); console.error('deposit start', err); return { error: 'pay' }; }
+}
+// A request with a deposit waits outside HQ (`enqPending/<id>`) until its order is paid; then it becomes an ordinary table
+// request that says what was paid. Unpaid, it lets go of its table. A refund is written on the request too.
+async function depositMark(s, o, status, origin) {
+  if (!o.enquiryId) return;
+  if (status === 'refunded') { const q = await s.get('enquiries/' + o.enquiryId); if (q && q.deposit) { q.deposit = { ...q.deposit, status, at: now() }; q.updatedAt = now(); await s.set('enquiries/' + q.id, q); } return; }
+  const p = await s.get('enqPending/' + o.enquiryId); if (!p) return;
+  if (status === 'expired') { p.expired = true; await s.set('enqPending/' + o.enquiryId, p); return; }
+  const q = p.q; q.deposit = { status: 'paid', amount: o.total, currency: o.currency, orderNo: o.no, orderId: o.id, at: now() }; q.createdAt = now(); q.updatedAt = now();
+  const { notifyEnquiry } = await import('./email.mjs'); q.notify = await notifyEnquiry(q, origin);
+  await s.set('enquiries/' + q.id, q); await s.del('enqPending/' + o.enquiryId);
 }
 
 /* ---------- public: shop, checkout, payment, order page ---------- */
@@ -570,7 +607,7 @@ async function refund(s, e, o, b, me, url, ip) {
     await pool(free, 8, (k) => s.del(k)); o.slots = (o.slots || []).filter((k) => !free.includes(k));
   }
   o.refunds.push({ at: now(), by: me.name, amount, ticketIds: keep ? [] : pick.map((t) => t.id), reason: str(b.reason, 200), ok: true, ref: rf.ref || '' });
-  o.status = !keep && wholeOrder ? 'refunded' : 'partial'; await s.set(orderKey(o), o);
+  o.status = !keep && wholeOrder ? 'refunded' : 'partial'; await s.set(orderKey(o), o); if (o.status === 'refunded') await depositMark(s, o, 'refunded', '');
   if (!keep) for (const t of pick) if (t.listed) { await s.del('tresale/' + t.typeId + '/' + t.id); await s.del('tresaleTaken/' + t.typeId + '/' + t.id); }
   if (b.notify !== false && o.buyer.email) await sendRefund(live(e) || e, o, amount, keep ? 0 : pick.length, url.origin, o.lang);
   if (b.restock !== false) await notifyWaitlist(s, e, url.origin);
@@ -633,6 +670,7 @@ export async function ticketsAdmin(req, parts, url, s, me, ip) {
     if ('enabled' in b) n.enabled = !!b.enabled;
     for (const k of ['transfers', 'waitlist', 'resale', 'remind']) if (k in b) n[k] = !!b[k];
     if ('note' in b) n.note = str(b.note, 300);
+    if ('tableDeposit' in b) { const d = b.tableDeposit === '' || b.tableDeposit == null ? 0 : money(b.tableDeposit); if (d == null || d > 100000) return fail(400, 'Masa depozitosu geçersiz.'); n.tableDeposit = d; }
     if (b.form && typeof b.form === 'object') n.form = formOf({ form: { phone: b.form.phone, names: !!b.form.names, adult: !!b.form.adult, invoice: !!b.form.invoice, marketing: !!b.form.marketing } });
     if ('fee' in b) { // null = follow the general setting
       if (!b.fee) n.fee = null;
