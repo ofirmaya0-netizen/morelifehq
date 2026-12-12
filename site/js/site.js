@@ -237,10 +237,43 @@ function drawStack(evs) {
   }).join('') + (list.length > 1 ? '<button class="stk-next" type="button">Next night ↑</button>' : '');
   var place = function () { order.forEach(function (idx, pos) { var el = box.querySelector('[data-i="' + idx + '"]'); el.setAttribute('data-pos', pos); el.setAttribute('aria-hidden', pos ? 'true' : 'false'); $$('a', el).forEach(function (a) { a.tabIndex = pos ? -1 : 0; }); }); };
   var turn = function () { order.push(order.shift()); place(); };
-  place(); if (list.length < 2) return;
-  box.addEventListener('click', function (ev) { var t = ev.target.closest('.stk-t'); if (ev.target.closest('.stk-next') || (t && t.getAttribute('data-pos') !== '0')) { ev.preventDefault(); turn(); } });
-  var y0 = null; box.addEventListener('touchstart', function (ev) { y0 = ev.touches[0].clientY; }, { passive: true });
-  box.addEventListener('touchend', function (ev) { if (y0 != null && y0 - ev.changedTouches[0].clientY > 50) turn(); y0 = null; }, { passive: true });
+  place();
+  var front = function () { return box.querySelector('.stk-t[data-pos="0"]'); }, busy = false, many = list.length > 1;
+  var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // the ticket leans towards the finger or the pointer, like a card held by its lower edge
+  var lean = function (el, x, y, lift) { var r = el.getBoundingClientRect(), px = (x - r.left) / r.width - .5, py = (y - r.top) / r.height - .5; el.style.transition = 'transform .12s ease-out'; el.style.transform = 'translateY(' + (lift || 0) + 'px) rotateX(' + (7 - py * 14).toFixed(1) + 'deg) rotateY(' + (px * 16).toFixed(1) + 'deg) scale(' + (lift == null ? 1.02 : 1) + ')'; el.style.setProperty('--gx', ((px + .5) * 100).toFixed(0) + '%'); el.style.setProperty('--gy', ((py + .5) * 100).toFixed(0) + '%'); };
+  var rest = function (el) { el.style.transition = ''; el.style.transform = ''; };
+  // the front ticket leaves upwards and comes back at the bottom of the stack; the next night is now on top
+  var away = function (el) {
+    if (busy || !many) return; busy = true;
+    if (still) { turn(); rest(el); busy = false; return; }
+    el.style.transition = 'transform .34s cubic-bezier(.5,0,.9,.5),opacity .3s ease-in'; el.style.transform = 'translateY(-115%) rotateZ(-7deg) scale(.96)'; el.style.opacity = '0';
+    setTimeout(function () { el.style.transition = 'none'; turn(); el.style.transform = ''; void el.offsetWidth; el.style.transition = 'opacity .35s'; el.style.opacity = ''; setTimeout(function () { el.style.transition = ''; busy = false; }, 360); }, 330);
+  };
+  box.addEventListener('click', function (ev) {
+    var t = ev.target.closest('.stk-t');
+    if (ev.target.closest('.stk-next') || (t && t.getAttribute('data-pos') !== '0')) { ev.preventDefault(); away(front()); return; }
+    if (t && !ev.target.closest('a') && !still && !drag.moved) { t.style.transition = 'transform .18s ease-out'; t.style.transform = 'translateY(-14px) rotateX(2deg) rotateY(6deg)'; setTimeout(function () { rest(t); }, 190); } // a tap on the ticket itself: it answers with a nod
+  });
+  // mouse: hover leans it, a drag upwards sends it away
+  var drag = { on: false, moved: false, x: 0, y: 0, el: null };
+  box.addEventListener('pointermove', function (ev) { if (ev.pointerType !== 'mouse' || busy || still) return; var el = front(); if (!el) return; if (drag.on) { var dy = Math.min(40, ev.clientY - drag.y); drag.moved = drag.moved || Math.abs(dy) > 6; el.style.transition = 'none'; el.style.transform = 'translateY(' + dy + 'px) rotateZ(' + ((ev.clientX - drag.x) / 30).toFixed(1) + 'deg)'; el.style.opacity = String(Math.max(.35, 1 + dy / 420)); } else if (ev.target.closest('.stk-t[data-pos="0"]')) lean(el, ev.clientX, ev.clientY); else rest(el); });
+  box.addEventListener('pointerdown', function (ev) { if (ev.pointerType !== 'mouse' || busy || ev.target.closest('a,button') || !ev.target.closest('.stk-t[data-pos="0"]')) return; drag.on = true; drag.moved = false; drag.x = ev.clientX; drag.y = ev.clientY; drag.el = front(); ev.preventDefault(); });
+  var drop = function (ev) { if (!drag.on) return; drag.on = false; var el = drag.el, dy = ev.clientY - drag.y; el.style.opacity = ''; if (many && dy < -80) away(el); else rest(el); setTimeout(function () { drag.moved = false; }, 0); };
+  window.addEventListener('pointerup', function (ev) { if (ev.pointerType === 'mouse') drop(ev); });
+  box.addEventListener('pointerleave', function (ev) { if (ev.pointerType === 'mouse' && !drag.on && !busy) { var el = front(); if (el) rest(el); } });
+  // touch: the ticket leans under the finger; an upward swipe carries it with the finger and away. A sideways or
+  // downward move stays the page's own scroll.
+  var tc = null;
+  box.addEventListener('touchstart', function (ev) { var el = ev.target.closest('.stk-t[data-pos="0"]'); if (!el || busy) { tc = null; return; } var t = ev.touches[0]; tc = { el: el, x: t.clientX, y: t.clientY, mine: null, at: Date.now() }; if (!still) lean(el, t.clientX, t.clientY, 0); }, { passive: true });
+  box.addEventListener('touchmove', function (ev) {
+    if (!tc) return; var t = ev.touches[0], dx = t.clientX - tc.x, dy = t.clientY - tc.y;
+    if (tc.mine == null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) tc.mine = many && dy < 0 && Math.abs(dy) > Math.abs(dx);
+    if (tc.mine === false) { rest(tc.el); tc = null; return; }
+    if (tc.mine) { ev.preventDefault(); drag.moved = true; tc.el.style.transition = 'none'; tc.el.style.transform = 'translateY(' + Math.min(0, dy) + 'px) rotateZ(' + (dx / 28).toFixed(1) + 'deg)'; tc.el.style.opacity = String(Math.max(.35, 1 + dy / 420)); }
+  }, { passive: false });
+  var lift = function (ev) { if (!tc) return; var el = tc.el, dy = ev.changedTouches[0].clientY - tc.y, fast = dy < -30 && Date.now() - tc.at < 260; var mine = tc.mine; tc = null; el.style.opacity = ''; if (mine && (dy < -70 || fast)) away(el); else rest(el); setTimeout(function () { drag.moved = false; }, 0); };
+  box.addEventListener('touchend', lift, { passive: true }); box.addEventListener('touchcancel', lift, { passive: true });
 }
 function loadHqArchive() {
   var req; try { req = fetch('/api/public/events?scope=all'); } catch (err) { return; }
