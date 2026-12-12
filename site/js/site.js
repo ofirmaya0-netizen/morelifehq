@@ -195,10 +195,8 @@ function loadHqEvents() {
     var evs = (d && d.events) || [];
     drawTickets(evs); drawStack(evs);
     if (!evs.length) return;
-    $('#upcoming').innerHTML = '<span class="eyebrow">Next up</span><div class="tkt-grid">' + evs.map(function (e, i) {
-      return ticketCard(e, i).replace('data-i=', 'data-pos="0" data-i=');
-    }).join('') + '</div>';
-    liveTickets($('#upcoming .tkt-grid'));
+    $('#upcoming').innerHTML = '<span class="eyebrow stk-eye">Next up</span><div class="stk" id="stk-ev" aria-label="Upcoming events"></div>';
+    stackInto($('#stk-ev'), evs.slice(0, 6));
   }).catch(function () { drawTickets([]); });
 }
 /* ---------- tickets page (one poster per night, swiped sideways) and the home page stack of upcoming nights ---------- */
@@ -246,6 +244,10 @@ function liveTickets(grid) {
 function drawStack(evs) {
   var sec = $('#home-next'), box = $('#stk'); if (!sec || !box) return; var list = evs.slice(0, 4); if (!list.length) { sec.hidden = true; return; }
   sec.hidden = false; var gst = $('#home-guests'); if (gst) gst.hidden = true; // the stack already invites guests to the nights; the generic card would say it twice
+  stackInto(box, list);
+}
+// The stack of tickets itself, wherever it stands: the home page and the Events page.
+function stackInto(box, list) {
   var order = list.map(function (e, i) { return i; });
   box.innerHTML = list.map(function (e, i) {
     return ticketCard(e, i);

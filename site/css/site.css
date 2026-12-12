@@ -463,3 +463,5 @@ details .ans{text-align:left}
 .stk-t img{-webkit-user-drag:none;pointer-events:none}
 .stk-next::after{content:" swipe";opacity:.6}
 @media (hover:hover){.stk-next::after{content:" drag"}}
+.stk-eye{display:block;text-align:center}
+.stk-t[data-pos="4"],.stk-t[data-pos="5"]{z-index:0;transform:translateY(-200px) scale(.7);filter:brightness(.2);opacity:0}
