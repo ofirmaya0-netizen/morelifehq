@@ -221,8 +221,9 @@ function drawTickets(evs) {
 }
 // The ticket: one look for an upcoming night on the home page stack and on the Events page. Its middle holds the
 // event's wide cover (1.91:1) when HQ has one, and the More Life mark when it does not.
+var TK_HUES = [215, 330, 36, 176, 270, 8]; // blue, pink, amber, teal, violet, ember: the dark ticket stays, every one in a stack lights its corner in its own colour
 function ticketCard(e, i) {
-  var l = saleLine(e), h = evHue(e.slug);
+  var l = saleLine(e), h = TK_HUES[i % TK_HUES.length];
   return '<article class="stk-t' + (e.wide ? ' has-art' : '') + '" data-i="' + i + '" style="--h1:' + h + ';--h2:' + ((h + 250) % 360) + '"><span class="stk-meta">' + esc([evWhen(e), e.time, e.venue].filter(Boolean).join(' · ')) + '</span><span class="stk-title">' + evTitle(e.title) + '</span><i class="stk-perf"></i>' +
     (e.wide ? '<img class="stk-art" src="' + esc(e.wide) + '" alt="' + esc(e.imageAlt || '') + '" loading="lazy">' : '<img class="stk-mark" src="img/logo.svg" alt="">') +
     '<div class="stk-foot"><span class="stk-from">' + esc(l[0]) + '</span><a class="btn" href="' + esc(l[2]) + '">' + esc(l[1]) + ' →</a></div></article>';
