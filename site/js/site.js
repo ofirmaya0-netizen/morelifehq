@@ -195,10 +195,8 @@ function loadHqEvents() {
     var evs = (d && d.events) || [];
     drawTickets(evs); drawStack(evs);
     if (!evs.length) return;
-    $('#upcoming').innerHTML = '<span class="eyebrow">Next up</span><div class="up-grid">' + evs.map(function (e) {
-      var dt = e.date ? e.date.split('-').reverse().join('.') : '';
-      return '<a class="up-card" href="' + esc(e.url) + '">' + (e.image ? '<img src="' + esc(e.image) + '" alt="' + esc(e.imageAlt || '') + '" style="width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:16px">' : '') +
-        '<span class="tix-stamp is-live">Upcoming</span><span class="row-t" style="font-size:clamp(30px,4vw,52px)">' + esc(e.title) + '</span><span style="color:var(--mute)">' + [dt + (e.time ? ' · ' + esc(e.time) : ''), esc(e.venue)].filter(Boolean).join(' · ') + '</span></a>';
+    $('#upcoming').innerHTML = '<span class="eyebrow">Next up</span><div class="tkc-grid">' + evs.map(function (e) {
+      return nightCard(e);
     }).join('') + '</div>';
   }).catch(function () { drawTickets([]); });
 }
@@ -208,14 +206,20 @@ function evMoney(n, cur) { try { return new Intl.NumberFormat('en-GB', { style: 
 function evHue(str) { var h = 0, i; for (i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) % 360; return h; } // an event without a picture gets its own colours, always the same ones
 function evTitle(t) { var w = String(t || '').split(' '); return w.length > 1 ? esc(w.slice(0, -1).join(' ')) + ' <span class="serif">' + esc(w[w.length - 1]) + '</span>' : esc(t); }
 function saleLine(e) { var s = e.sale; if (!s) return ['', 'See the night', e.url]; if (s.state === 'on') return [(s.from ? 'from ' + evMoney(s.from, s.currency) : 'Free') + (s.low ? ' · last few' : ''), 'Get tickets', s.url]; if (s.state === 'soon') return ['On sale ' + (s.opens ? s.opens.slice(8, 10) + '.' + s.opens.slice(5, 7) + ' · ' + s.opens.slice(11, 16) : 'soon'), 'Tell me when', s.url]; if (s.state === 'soldout') return ['Sold out', 'Join the waitlist', s.url]; return ['', 'See the night', e.url]; }
+// One card for every upcoming night, wherever it is listed: the event's 4:5 flyer shown whole, and under it a stub
+// with the night, its name and the way in. Without a flyer the name itself fills the art.
+function nightCard(e, cls) {
+  var l = saleLine(e), h = evHue(e.slug);
+  return '<article class="tkc' + (cls ? ' ' + cls : '') + '" style="--h1:' + h + ';--h2:' + ((h + 250) % 360) + '"><a class="tkc-art" href="' + esc(e.url) + '"' + (e.image ? ' aria-label="' + esc(e.title) + '"' : '') + '>' +
+    (e.image ? '<img src="' + esc(e.image) + '" alt="' + esc(e.imageAlt || e.title) + '" loading="lazy">' : '<span class="tkc-name">' + evTitle(e.title) + '</span>') + '</a>' +
+    '<div class="tkc-stub"><span class="tkc-meta">' + esc([evWhen(e), e.time, e.venue].filter(Boolean).join(' · ')) + '</span><a class="tkc-t" href="' + esc(e.url) + '">' + esc(e.title) + '</a>' +
+    '<div class="tkc-foot"><span class="tkc-from">' + esc(l[0]) + '</span><a class="btn" href="' + esc(l[2]) + '">' + esc(l[1]) + ' →</a></div></div></article>';
+}
 function drawTickets(evs) {
   var box = $('#txp'); if (!box) return; var on = evs.filter(function (e) { return e.sale && e.sale.state !== 'off'; });
   if (!on.length) { box.innerHTML = '<div class="wrap" style="padding:60px 24px 90px;text-align:center"><h2 class="h2">Nothing on sale <span class="serif accent">tonight.</span></h2><p style="color:var(--mute);margin:18px auto 28px;max-width:420px">New nights appear here the moment their tickets open.</p><a class="btn" href="#events">See all events</a> <a class="link" style="margin-left:14px" href="' + TICKETS + '" target="_blank" rel="noopener">Weeztix shop ↗</a></div>'; return; }
   box.innerHTML = '<div class="txp-rail" id="txp-rail" tabindex="0" aria-label="Events on sale">' + on.map(function (e) {
-    var l = saleLine(e), h = evHue(e.slug);
-    return '<article class="txp" style="--h1:' + h + ';--h2:' + ((h + 250) % 360) + ';--h3:' + ((h + 40) % 360) + '">' + (e.image ? '<img class="txp-img" src="' + esc(e.image) + '" alt="' + esc(e.imageAlt || '') + '">' : '') +
-      '<a class="txp-body" href="' + esc(e.url) + '"><span class="txp-meta">' + esc([evWhen(e), e.time, e.venue].filter(Boolean).join(' · ')) + '</span><span class="txp-t">' + evTitle(e.title) + '</span></a>' +
-      '<div class="txp-bar"><span class="txp-from">' + esc(l[0]) + '</span><a class="btn" href="' + esc(l[2]) + '">' + esc(l[1]) + ' →</a></div></article>';
+    return nightCard(e, 'tkc-lg');
   }).join('') + '</div>' + (on.length > 1 ? '<div class="txp-dots" aria-hidden="true">' + on.map(function (e, i) { return '<i' + (i ? '' : ' class="on"') + '></i>'; }).join('') + '</div>' : '') + '<p class="txp-mine"><a href="/my-tickets">Already bought? Find my tickets</a></p>';
   var rail = $('#txp-rail'), dots = $$('.txp-dots i');
   var go = function (d) { var w = rail.firstElementChild.getBoundingClientRect().width + 14; rail.scrollBy({ left: d * w, behavior: 'smooth' }); };
@@ -227,9 +231,7 @@ function drawStack(evs) {
   sec.hidden = false; var gst = $('#home-guests'); if (gst) gst.hidden = true; // the stack already invites guests to the nights; the generic card would say it twice
   var order = list.map(function (e, i) { return i; });
   box.innerHTML = list.map(function (e, i) {
-    var l = saleLine(e), h = evHue(e.slug);
-    return '<article class="stk-t" data-i="' + i + '" style="--h1:' + h + ';--h2:' + ((h + 250) % 360) + '"><span class="stk-meta">' + esc([evWhen(e), e.time, e.venue].filter(Boolean).join(' · ')) + '</span><span class="stk-title">' + evTitle(e.title) + '</span><i class="stk-perf"></i><img class="stk-mark" src="img/logo.svg" alt="">' +
-      '<div class="stk-foot"><span class="stk-from">' + esc(l[0]) + '</span><a class="btn" href="' + esc(l[2]) + '">' + esc(l[1]) + ' →</a></div></article>';
+    return '<div class="stk-t" data-i="' + i + '">' + nightCard(e) + '</div>';
   }).join('') + (list.length > 1 ? '<button class="stk-next" type="button">Next night ↑</button>' : '');
   var place = function () { order.forEach(function (idx, pos) { var el = box.querySelector('[data-i="' + idx + '"]'); el.setAttribute('data-pos', pos); el.setAttribute('aria-hidden', pos ? 'true' : 'false'); $$('a', el).forEach(function (a) { a.tabIndex = pos ? -1 : 0; }); }); };
   var turn = function () { order.push(order.shift()); place(); };
