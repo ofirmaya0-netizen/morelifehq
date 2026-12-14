@@ -12,7 +12,7 @@
     window.gtag('js', new Date()); window.gtag('config', ID, { anonymize_ip: true }); // the one and only page_view for this load
     var s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(ID); document.head.appendChild(s);
     window.addEventListener('hashchange', function () { window.gtag('event', 'page_view', { page_path: '/' + location.hash.replace(/^#/, ''), page_location: location.origin + '/' + location.hash.replace(/^#/, '') }); });
-    document.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('a[href]'); if (a && (a.id === 'g-tix' || /weeztix\.com/.test(a.href))) window.gtag('event', 'ticket_click', { link_domain: a.hostname }); });
+    document.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('a[href]'); if (a && a.id === 'g-tix') window.gtag('event', 'ticket_click', { link_domain: a.hostname }); });
   }
   function banner() {
     if (document.getElementById('ml-consent')) return;
