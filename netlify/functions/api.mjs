@@ -10,7 +10,7 @@ import { pnlRoute } from './lib/pnl.mjs';
 import { ticketsPublic, ticketsAdmin, testPayPage, eventSales, eventTickets, ticketGuest, findTicket, shopOf, emit, saleInfo, notifyAllWaiting, depositInfo, startDeposit, tablePay } from './lib/tickets.mjs';
 import { json, fail, page, gated, now, str, int, emailOk, normEmail, normPhone, intlPhone, PHONE_HINT, body, ipOf, istToday, csv, isBot, slugify } from './lib/util.mjs';
 import { eventInput, snapshot, isDirty, live, isListed, formState, guestEvent, guestList, counts, guestsOf, DEFAULT_SEO_SETTINGS, eventSeo, RSVP_STATUS } from './lib/model.mjs';
-import { renderHome, renderEvent, renderShop, notFound, sitemap, robots } from './lib/render.mjs';
+import { renderHome, renderLegal, LEGAL_PAGES, renderEvent, renderShop, notFound, sitemap, robots } from './lib/render.mjs';
 import { approve, offerNext, cancelByGuest, runSchedule } from './lib/guestflow.mjs';
 import { reminderMail, offerMail, thanksMail } from './lib/email.mjs';
 import { migrate } from './lib/migrations.mjs';
@@ -23,7 +23,7 @@ import { APP_HTML, LOGIN_HTML, DOOR_HTML } from './lib/hq-html.mjs';
 import { LEGACY_EVENTS } from './lib/legacy-events.mjs';
 import { venuePublic, venueAdmin, inviteOk, venueOfInvite, pickState } from './lib/venue.mjs';
 
-export const config = { path: ['/', '/events/*', '/invite', '/sitemap.xml', '/robots.txt', '/door', '/pay/*', '/tickets', '/tickets/*', '/hq', '/hq/*', '/api/hq/*', '/api/public/*', '/api/door/*'] };
+export const config = { path: ['/', '/hakkimizda', '/gizlilik', '/teslimat-iade', '/mesafeli-satis', '/on-bilgilendirme', '/events/*', '/invite', '/sitemap.xml', '/robots.txt', '/door', '/pay/*', '/tickets', '/tickets/*', '/hq', '/hq/*', '/api/hq/*', '/api/public/*', '/api/door/*'] };
 
 export async function limited(key, max, windowSec) {
   const s = await store(), k = 'rate/' + key, t = Date.now();
@@ -56,11 +56,12 @@ async function publicPage(req, url, parts) {
     const home = await s.get('pages/home'), evs = (await all('events/')).filter(isListed).map(live);
     return new Response(sitemap(!(home && home.live && home.live.seo && home.live.seo.index === 'noindex'), evs, set), { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=300' } });
   }
-  if (url.pathname === '/') {
+  if (url.pathname === '/' || LEGAL_PAGES[url.pathname]) {
     const rec = await s.get('pages/home'), c = (preview ? rec && rec.draft : rec && rec.live) || {};
     let featured = null;
     if (c.featuredEventId) { const fe = await s.get('events/' + c.featuredEventId); if (fe && isListed(fe)) featured = live(fe); }
-    return page(renderHome(rec, set, featured, preview), 200, cache);
+    const home = renderHome(rec, set, featured, preview);
+    return page(LEGAL_PAGES[url.pathname] ? renderLegal(home, url.pathname) : home, 200, cache);
   }
   if (url.pathname === '/invite') {
     const it = str(url.searchParams.get('t'), 60), ref = await s.get('invites/' + it), e0 = ref && await s.get('events/' + ref.eventId), e = e0 && live(e0);
@@ -702,7 +703,7 @@ async function route(req, ctx) {
     return await publicPage(req, url, parts);
   } catch (err) {
     console.error(err);
-    if (url.pathname === '/') { const { SITE_HTML } = await import('./lib/site-html.mjs'); return page(SITE_HTML, 200); } // never take the home page down with the database
+    if (url.pathname === '/' || LEGAL_PAGES[url.pathname]) { const { SITE_HTML } = await import('./lib/site-html.mjs'); return page(LEGAL_PAGES[url.pathname] ? renderLegal(SITE_HTML, url.pathname) : SITE_HTML, 200); } // never take the home page down with the database
     return parts[0] === 'api' ? fail(500, 'Sunucu hatası.') : page(notFound('Something went wrong.', 'Please try again in a moment.'), 500, { 'x-robots-tag': 'noindex' });
   }
 }

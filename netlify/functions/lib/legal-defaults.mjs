@@ -1,7 +1,7 @@
 // The sale texts used while the HQ fields (Biletler → Ayarlar → Satış metinleri) are still empty.
 // They say the same as the site's legal pages; what is typed in HQ always replaces them.
 export const LEGAL_DEFAULTS = {
-  seller: 'Ofir Maya · More Life Events\nLevazım Mah. Yazgülü Sk. Nazlı Apt. No: 3A İç Kapı No: 9, Beşiktaş / İstanbul\nVergi Dairesi: Beşiktaş · Vergi Kimlik No: 6130505040\ninfo@morelife.events',
+  seller: 'Ofir Maya · More Life Events\nLevazım Mah. Yazgülü Sk. Nazlı Apt. No: 3A İç Kapı No: 9, Beşiktaş / İstanbul\nVergi Dairesi: Beşiktaş · Vergi Kimlik No: 6130505040\nTelefon: +90 530 170 27 97\ninfo@morelife.events',
   refundPolicy: [
     'Cayma hakkı: Etkinlik biletleri, belirli bir tarihte yapılması gereken ve boş zamanın eğlence amacıyla değerlendirilmesine ilişkin bir hizmettir. Mesafeli Sözleşmeler Yönetmeliği’nin 15. maddesi uyarınca bu satışlarda 14 günlük cayma hakkı bulunmaz; satın alınan biletler bu nedenle kural olarak iade edilmez ve değiştirilmez.',
     'Etkinliğin iptali: Etkinlik More Life tarafından iptal edilirse ödediğiniz tutarın tamamı, ödemeyi yaptığınız karta iade edilir. İade en geç 14 gün içinde başlatılır; tutarın hesabınıza yansıması bankanıza bağlı olarak birkaç iş günü sürebilir.',
@@ -21,8 +21,8 @@ export const LEGAL_DEFAULTS = {
     '7. İptal, erteleme ve iade: Etkinliğin iptali, ertelenmesi, bilet devri, yeniden satış ve masa depozitosuna ilişkin koşullar iade ve iptal koşullarında yer alır ve bu sözleşmenin parçasıdır. İadeler, ödemenin yapıldığı karta yapılır.',
     '8. Alıcı’nın yükümlülükleri: Alıcı, verdiği bilgilerin doğru olduğunu ve etkinlik için belirtilen yaş sınırını karşıladığını kabul eder. Etkinliğe giriş, geçerli bilet ve gerektiğinde kimlik ibrazıyla yapılır. Mekânın giriş, güvenlik ve davranış kuralları geçerlidir; bu kurallara uymayan kişiler etkinliğe alınmayabilir veya etkinlikten çıkarılabilir, bu durumda iade yapılmaz. Bilet, ticari amaçla veya üzerindeki bedelin üstünde bir fiyatla üçüncü kişilere satılamaz. Programda, sahne saatlerinde ve sanatçı kadrosunda zorunlu hâllerde değişiklik olabilir.',
     '9. Mücbir sebep: Doğal afet, salgın, resmî makam kararı, sanatçının sağlık durumu gibi tarafların kontrolü dışındaki hâllerde etkinlik ertelenebilir veya iptal edilebilir. Bu durumda 7. madde uygulanır.',
-    '10. Kişisel veriler: Alıcı’nın kişisel verileri morelife.events/#gizlilik adresindeki Gizlilik Sözleşmesi’nde açıklanan şekilde işlenir.',
+    '10. Kişisel veriler: Alıcı’nın kişisel verileri morelife.events/gizlilik adresindeki Gizlilik Sözleşmesi’nde açıklanan şekilde işlenir.',
     '11. Uyuşmazlıkların çözümü: Bu sözleşmeden doğan uyuşmazlıklarda, Ticaret Bakanlığı’nca her yıl ilan edilen parasal sınırlar dâhilinde Alıcı’nın yerleşim yerindeki veya hizmeti satın aldığı yerdeki Tüketici Hakem Heyetleri ile Tüketici Mahkemeleri yetkilidir.',
-    '12. Yürürlük: Alıcı, ödeme öncesinde bu sözleşmeyi ve ön bilgilendirmeyi okuduğunu, satış koşullarını kabul ettiğini elektronik ortamda onaylar. Sözleşme, ödemenin onaylandığı anda kurulur; onay tarihi siparişle birlikte kaydedilir.'
+    '12. Yürürlük: Alıcı, ödeme öncesinde bu sözleşmeyi ve morelife.events/on-bilgilendirme adresindeki Ön Bilgilendirme Formu’nu okuduğunu, satış koşullarını kabul ettiğini elektronik ortamda onaylar. Sözleşme, ödemenin onaylandığı anda kurulur; onay tarihi siparişle birlikte kaydedilir.'
   ].join('\n\n')
 };
