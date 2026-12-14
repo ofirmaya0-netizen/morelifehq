@@ -417,3 +417,14 @@ th{background:rgba(255,255,255,.03)}
 }
 @media (prefers-reduced-motion:reduce){.drawer,.modal,.scrim{animation:none}}
 select{padding-right:38px}
+
+/* multi-select dropdown (CRM tags) and the floating selection bar */
+.msel{position:relative}.msel>summary{list-style:none;cursor:pointer;gap:8px}.msel>summary::-webkit-details-marker{display:none}.msel>summary svg{width:15px;height:15px;opacity:.7}
+.msel-p{position:absolute;z-index:30;top:calc(100% + 8px);left:0;width:min(300px,82vw);display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:18px;border:1px solid var(--ln);background:var(--gl2),rgba(24,19,18,.9);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:var(--shine),0 24px 60px -20px rgba(0,0,0,.85)}
+.msel-l{display:flex;flex-direction:column;max-height:300px;overflow-y:auto;margin:0 -4px}.msel-l label{display:flex;align-items:center;gap:10px;min-height:38px;padding:0 8px;border-radius:10px;cursor:pointer;font-size:14px}.msel-l label[hidden]{display:none}.msel-l label:hover{background:rgba(255,255,255,.07)}
+.msel-l span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.msel-l i{font-style:normal;font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}.msel-l input{accent-color:var(--acc);width:16px;height:16px;flex:none}
+button.pill{cursor:pointer;font:inherit;font-size:12px}
+.selbar{position:fixed;z-index:60;left:50%;bottom:22px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;max-width:calc(100vw - 24px);padding:8px 8px 8px 18px;border-radius:999px;border:1px solid var(--ln);background:var(--gl2),rgba(24,19,18,.82);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:var(--shine),0 24px 60px -18px rgba(0,0,0,.9);font-size:14px;font-weight:500;white-space:nowrap}
+.selbar[hidden]{display:none}.selbar #crm-sel-count{margin-right:6px}
+@media (min-width:901px){.selbar{left:calc(50% + var(--side) / 2)}}
+@supports not ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))){.msel-p,.selbar{background:#17110F}}

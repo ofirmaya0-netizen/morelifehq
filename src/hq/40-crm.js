@@ -21,27 +21,30 @@
   H.views.crm = async function (main) {
     if (H.q().get('tab') === 'kitleler') return H.audiences(main);
     // The list comes one page at a time; search and the tag filter run on the server, so the screen stays quick however large the CRM gets.
-    var PAGE = 100, st = { q: H.q().get('ara') || '', tag: H.q().get('etiket') || '' }, d = { contacts: [], matched: 0, total: 0, next: null, tags: [] }, seq = 0;
+    var PAGE = 100, st = { q: H.q().get('ara') || '', tags: (H.q().get('etiket') || '').split(',').filter(Boolean), open: false, tq: '' }, d = { contacts: [], matched: 0, total: 0, next: null, tags: [] }, seq = 0;
+    function tagQs() { return st.tags.map(function (x) { return '&tag=' + encodeURIComponent(x); }).join(''); }
     async function load(more, focus) {
-      var n = ++seq, r = await H.api('contacts?limit=' + PAGE + '&offset=' + (more ? d.next : 0) + (st.q.trim() ? '&q=' + encodeURIComponent(st.q.trim()) : '') + (st.tag ? '&tag=' + encodeURIComponent(st.tag) : ''));
+      var n = ++seq, r = await H.api('contacts?limit=' + PAGE + '&offset=' + (more ? d.next : 0) + (st.q.trim() ? '&q=' + encodeURIComponent(st.q.trim()) : '') + tagQs());
       if (n !== seq) return; // a newer search has started
       r.contacts = more ? d.contacts.concat(r.contacts) : r.contacts; d = r; draw(focus);
     }
     function draw(focus) {
-      var r = d.contacts, qs = (st.q.trim() ? '&q=' + encodeURIComponent(st.q.trim()) : '') + (st.tag ? '&tag=' + encodeURIComponent(st.tag) : '');
+      var r = d.contacts, qs = (st.q.trim() ? '&q=' + encodeURIComponent(st.q.trim()) : '') + tagQs();
       main.innerHTML = H.head({ title: 'CRM', sub: 'Kişiler, etiketler ve etkinlik geçmişi. Başvuru yapan herkes tek bir kişi kartında toplanır.', acts: '<button class="btn pri" type="button" id="c-new">' + H.ico('plus') + 'Kişi ekle</button><label class="btn" for="csv-file">CSV içe aktar</label><input class="sr" id="csv-file" type="file" accept=".csv,text/csv"><a class="btn" href="/api/hq/contacts.csv?' + qs.slice(1) + '">' + H.ico('down') + (qs ? 'Filtreyi dışa aktar (' + d.matched + ')' : 'CSV dışa aktar') + '</a>' }) +
         H.crmTabs('kisiler') +
-        '<div class="row" style="margin-bottom:14px"><label class="search"><span class="sr">Ara</span>' + H.ico('search') + '<input id="c-q" type="search" placeholder="İsim, e-posta, telefon, etiket…" value="' + e(st.q) + '"></label><label class="sr" for="c-tag">Etiket</label><select id="c-tag" style="width:auto;min-width:160px"><option value="">Tüm etiketler</option>' + d.tags.map(function (x) { return '<option value="' + e(x.name) + '"' + (x.name === st.tag ? ' selected' : '') + '>' + e(x.name) + ' (' + x.count + ')</option>'; }).join('') + '</select><span class="small dim">' + d.matched + ' / ' + d.total + ' kişi</span></div>' +
+        '<div class="row" style="margin-bottom:14px"><label class="search"><span class="sr">Ara</span>' + H.ico('search') + '<input id="c-q" type="search" placeholder="İsim, e-posta, telefon, etiket…" value="' + e(st.q) + '"></label><details class="msel" id="c-tags"' + (st.open ? ' open' : '') + '><summary class="btn">' + (st.tags.length ? 'Etiketler · ' + st.tags.length : 'Tüm etiketler') + '<span aria-hidden="true" style="opacity:.6;font-size:11px">▾</span></summary><div class="msel-p"><input id="c-tq" type="search" placeholder="Etiket ara…" aria-label="Etiket ara" value="' + e(st.tq) + '"><div class="msel-l">' + d.tags.map(function (x) { return '<label data-tn="' + e(x.name.toLocaleLowerCase('tr')) + '"><input type="checkbox" class="c-tagchk" value="' + e(x.name) + '"' + (st.tags.indexOf(x.name) > -1 ? ' checked' : '') + '><span>' + e(x.name) + '</span><i>' + x.count + '</i></label>'; }).join('') + '</div>' + (st.tags.length ? '<button class="btn sm ghost" type="button" id="c-tclear">Seçimi temizle</button>' : '') + '</div></details>' + st.tags.map(function (x) { return '<button class="pill plain" type="button" data-untag="' + e(x) + '" aria-label="' + e(x) + ' filtresini kaldır">' + e(x) + ' ×</button>'; }).join('') + '<span class="small dim">' + d.matched + ' / ' + d.total + ' kişi</span></div>' +
         (r.length ? '<div class="card flat"><div class="scroll"><table><thead><tr><th style="width:38px"></th><th>Kişi</th><th>İletişim</th><th>Etiketler</th><th>Kaynak</th><th></th></tr></thead><tbody>' + r.map(function (c) {
           return '<tr class="click crm-row" data-open="' + c.id + '" data-cid="' + c.id + '" style="cursor:pointer"><td style="width:38px;padding-right:4px" onclick="event.stopPropagation()"><input type="checkbox" class="crm-chk" data-cid="' + c.id + '" data-cname="' + e(c.name) + '" onclick="event.stopPropagation()"></td><td><div class="row" style="flex-wrap:nowrap"><span class="av">' + H.initials(c.name) + '</span><b>' + e(c.name) + '</b></div></td><td class="small mute">' + [c.email, c.phone].filter(Boolean).map(e).join('<br>') + '</td><td>' + (c.tags || []).map(function (x) { return '<span class="pill plain">' + e(x) + '</span>'; }).join(' ') + '</td><td class="small mute">' + e(c.source || '—') + '</td><td class="r"><button class="btn sm" type="button" data-open="' + c.id + '">Aç</button></td></tr>';
         }).join('') + '</tbody></table></div></div>' +
-        '<div id="crm-sel-bar" hidden style="position:fixed;bottom:0;left:0;right:0;background:var(--acc);color:#fff;padding:14px 24px;display:flex;align-items:center;gap:14px;z-index:999;box-shadow:0 -2px 16px rgba(0,0,0,.18)"><span id="crm-sel-count" style="flex:1;font-weight:600"></span><button class="btn" id="crm-clear-sel" type="button" style="background:rgba(255,255,255,.18);color:#fff;border:none">Seçimi temizle</button><button class="btn pri" id="crm-send-link" type="button" style="background:#fff;color:var(--acc)">Etkinlik linki gönder</button></div>' +
+        '<div id="crm-sel-bar" class="selbar" hidden><span id="crm-sel-count"></span><button class="btn sm ghost" id="crm-clear-sel" type="button">Temizle</button><button class="btn sm pri" id="crm-send-link" type="button">Etkinlik linki gönder</button></div>' +
         (d.next != null ? '<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" type="button" id="c-more">Sonraki ' + Math.min(PAGE, d.matched - r.length) + ' kişiyi göster</button><span class="small dim">' + r.length + ' / ' + d.matched + '</span></div>' : '') : H.empty('users', d.total ? 'Kişi bulunamadı.' : 'Henüz kişi yok.', d.total ? 'Aramayı ya da etiket filtresini değiştirin.' : 'Kişileri elle ekleyin, CSV\'den aktarın ya da başvurularla kendiliğinden oluşsun.'));
       var qi = main.querySelector('#c-q'); if (focus) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); }
+      var dt = main.querySelector('#c-tags'); if (dt) { dt.ontoggle = function () { st.open = dt.open; }; filterTags(); }
     }
     await load();
     var timer, oops = function (err) { H.toast(err.message, 'bad'); };
-    main.oninput = function (ev) { if (ev.target.id === 'c-q') { st.q = ev.target.value; clearTimeout(timer); timer = setTimeout(function () { load(false, 1).catch(oops); }, 250); } };
+    function filterTags() { var q = st.tq.trim().toLocaleLowerCase('tr'); main.querySelectorAll('#c-tags .msel-l label').forEach(function (l) { l.hidden = !!q && l.getAttribute('data-tn').indexOf(q) < 0; }); }
+    main.oninput = function (ev) { if (ev.target.id === 'c-tq') { st.tq = ev.target.value; filterTags(); return; } if (ev.target.id === 'c-q') { st.q = ev.target.value; clearTimeout(timer); timer = setTimeout(function () { load(false, 1).catch(oops); }, 250); } };
     var sel = {};
     function selCount() { return Object.keys(sel).length; }
     function updateBar() {
@@ -51,7 +54,7 @@
       else bar.hidden = true;
     }
     main.onchange = function (ev) {
-      if (ev.target.id === 'c-tag') { st.tag = ev.target.value; load().catch(oops); }
+      if (ev.target.classList.contains('c-tagchk')) { var tv = ev.target.value, sc = main.querySelector('#c-tags .msel-l').scrollTop; st.tags = ev.target.checked ? st.tags.concat(tv) : st.tags.filter(function (x) { return x !== tv; }); st.open = true; load().then(function () { var l = main.querySelector('#c-tags .msel-l'); if (l) l.scrollTop = sc; }).catch(oops); return; }
       if (ev.target.id === 'csv-file') importCsv(ev.target);
       if (ev.target.classList.contains('crm-chk')) {
         var cid = ev.target.dataset.cid, cname = ev.target.dataset.cname;
@@ -60,6 +63,9 @@
       }
     };
     main.onclick = function (ev) {
+      var un = ev.target.closest('[data-untag]'); if (un) { st.tags = st.tags.filter(function (x) { return x !== un.getAttribute('data-untag'); }); load().catch(oops); return; }
+      if (ev.target.closest('#c-tclear')) { st.tags = []; st.tq = ''; st.open = false; load().catch(oops); return; }
+      var dtg = main.querySelector('#c-tags'); if (dtg && dtg.open && !ev.target.closest('#c-tags')) { dtg.open = false; st.open = false; }
       if (ev.target.closest('#crm-send-link')) { sendLinkModal(); return; }
       if (ev.target.closest('#crm-clear-sel')) { sel = {}; main.querySelectorAll('.crm-chk').forEach(function (x) { x.checked = false; }); updateBar(); return; }
       var more = ev.target.closest('#c-more'); if (more) { H.busy(more, 1, 'Yükleniyor…'); load(true).catch(oops); return; }

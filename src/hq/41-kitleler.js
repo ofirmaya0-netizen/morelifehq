@@ -3,9 +3,11 @@
   var H = HQ, e = H.esc;
   var REACH = { any: 'Herkes', phone: 'Telefonu olanlar', email: 'E-postası olanlar', both: 'Telefonu ve e-postası olanlar' };
   var STATE = { applied: 'başvuranlar', approved: 'onaylananlar', attended: 'katılanlar', noshow: 'onaylanıp gelmeyenler', none: 'başvurmayanlar' };
-  function blank() { return { tags: [], tagMode: 'any', exclude: [], source: '', reach: 'any', eventId: '', eventState: 'applied' }; }
+  function blank() { return { tags: [], tagMode: 'any', exclude: [], source: '', reach: 'any', eventId: '', eventState: 'applied', union: [] }; }
+  var AUD = [];
   function summary(r, evs) {
     var out = [], ev = evs.filter(function (x) { return x.id === r.eventId; })[0];
+    if (r.union && r.union.length) out.push('Birleşim: ' + r.union.map(function (i) { var a = AUD.filter(function (x) { return x.id === i; })[0]; return a ? a.name : 'silinmiş kitle'; }).join(' + '));
     if (r.tags.length) out.push('Etiket: ' + r.tags.join(r.tagMode === 'all' ? ' ve ' : ' veya '));
     if (r.exclude.length) out.push('Hariç: ' + r.exclude.join(', '));
     if (r.source) out.push('Kaynak: ' + r.source);
@@ -16,12 +18,13 @@
   function sizes(a) { return '<div class="astats"><span><b>' + a.count + '</b> kişi</span><span><b>' + a.phone + '</b> telefon</span><span><b>' + a.email + '</b> e-posta</span></div>'; }
 
   H.audiences = async function (main) {
-    var d = await H.api('audiences'), O = d.options;
-    main.innerHTML = H.head({ title: 'CRM', sub: 'Kitleler, CRM’deki kişileri kurallara göre gruplar. Kurala uyan yeni kişiler kitleye kendiliğinden girer.', acts: '<button class="btn pri" type="button" id="a-new">' + H.ico('plus') + 'Kitle oluştur</button>' }) + H.crmTabs('kitleler') +
+    var d = await H.api('audiences'), O = d.options; AUD = d.audiences;
+    main.innerHTML = H.head({ title: 'CRM', sub: 'Kitleler, CRM’deki kişileri kurallara göre gruplar. Kurala uyan yeni kişiler kitleye kendiliğinden girer.', acts: (d.audiences.length > 1 ? '<button class="btn" type="button" id="a-merge">Kitleleri birleştir</button>' : '') + '<button class="btn pri" type="button" id="a-new">' + H.ico('plus') + 'Kitle oluştur</button>' }) + H.crmTabs('kitleler') +
       (d.audiences.length ? '<div class="grid g2">' + d.audiences.map(function (a) {
         return '<button class="card aud" type="button" data-aud="' + a.id + '" style="text-align:left"><b style="font-size:17px">' + e(a.name) + '</b><p class="small mute" style="margin-top:6px">' + e(summary(a.rules, O.events)) + '</p>' + (a.note ? '<p class="small dim" style="margin-top:4px">' + e(a.note) + '</p>' : '') + sizes(a) + '</button>';
       }).join('') + '</div>' : H.empty('users', 'Henüz kitle yok.', d.total ? 'Etiket, kaynak ya da etkinlik katılımına göre ilk kitlenizi oluşturun.' : 'Önce CRM’e kişi ekleyin ya da CSV içe aktarın; kitleler o kişilerden oluşur.', '<button class="btn pri" type="button" id="a-new2" style="margin-top:14px">Kitle oluştur</button>'));
     main.onclick = function (ev) {
+      if (ev.target.closest('#a-merge')) return edit(null, true);
       if (ev.target.closest('#a-new, #a-new2')) return edit(null);
       var c = ev.target.closest('[data-aud]'); if (c) open(c.getAttribute('data-aud'));
     };
@@ -47,11 +50,12 @@
       };
     }
 
-    function edit(a) {
-      var r = a ? a.rules : blank(), F = H.field;
+    function edit(a, merge) {
+      var r = a ? a.rules : blank(), F = H.field, others = AUD.filter(function (x) { return !a || x.id !== a.id; }), showUnion = merge || (r.union && r.union.length);
       function chips(name, on) { return O.tags.length ? '<div class="chips">' + O.tags.map(function (t) { return '<label><input type="checkbox" data-chip="' + name + '" value="' + e(t.name) + '"' + (on.indexOf(t.name) > -1 ? ' checked' : '') + '><span>' + e(t.name) + ' <i>' + t.count + '</i></span></label>'; }).join('') + '</div>' : '<p class="small mute">CRM’de henüz etiket yok.</p>'; }
-      var dr = H.drawer({ title: a ? 'Kitleyi düzenle' : 'Kitle oluştur', body: '<form class="form" id="af">' +
+      var dr = H.drawer({ title: a ? 'Kitleyi düzenle' : merge ? 'Kitleleri birleştir' : 'Kitle oluştur', body: '<form class="form" id="af">' +
         F({ name: 'name', label: 'Kitle adı', value: a && a.name, required: 1, max: 80, ph: 'Örn. Bodrum VIP', full: 1 }) +
+        (showUnion && others.length ? '<div class="f full"><label>Şu kitlelerin birleşimi</label><div class="chips">' + others.map(function (x) { return '<label><input type="checkbox" data-chip="union" value="' + x.id + '"' + ((r.union || []).indexOf(x.id) > -1 ? ' checked' : '') + '><span>' + e(x.name) + ' <i>' + x.count + '</i></span></label>'; }).join('') + '</div><p class="small mute" style="margin-top:8px">Seçilen kitlelerin herhangi birinde olan herkes bu kitleye girer; aynı kişi bir kez sayılır. Aşağıdaki kurallar birleşimin üzerine ayrıca uygulanır.</p></div>' : '') +
         '<div class="f full"><label>Şu etiketlere sahip olanlar</label>' + chips('tags', r.tags) + '</div>' +
         F({ name: 'tagMode', label: 'Etiket eşleşmesi', type: 'select', value: r.tagMode, options: [['any', 'Seçilenlerden herhangi biri'], ['all', 'Seçilenlerin hepsi']] }) +
         F({ name: 'reach', label: 'Ulaşılabilirlik', type: 'select', value: r.reach, options: Object.keys(REACH).map(function (k) { return [k, REACH[k]]; }) }) +
@@ -63,10 +67,10 @@
         '<p class="msg bad full" id="af-msg" role="alert"></p></form><div class="card" id="a-live" style="margin-top:16px" aria-live="polite"></div>',
         foot: '<button class="btn ghost" type="button" id="af-x">Vazgeç</button><button class="btn pri" type="submit" form="af">' + (a ? 'Kaydet' : 'Kitleyi oluştur') + '</button>' });
       var form = dr.querySelector('#af'), live = dr.querySelector('#a-live'), timer, seq = 0;
-      function rules() { var v = H.vals(form), pick = function (n) { return [].map.call(form.querySelectorAll('[data-chip=' + n + ']:checked'), function (x) { return x.value; }); }; return { tags: pick('tags'), tagMode: v.tagMode, exclude: pick('exclude'), source: v.source, reach: v.reach, eventId: v.eventId, eventState: v.eventState }; }
+      function rules() { var v = H.vals(form), pick = function (n) { return [].map.call(form.querySelectorAll('[data-chip=' + n + ']:checked'), function (x) { return x.value; }); }; return { tags: pick('tags'), tagMode: v.tagMode, exclude: pick('exclude'), source: v.source, reach: v.reach, eventId: v.eventId, eventState: v.eventState, union: showUnion ? pick('union') : [] }; }
       async function count() {
         var n = ++seq; form.eventState.disabled = !form.eventId.value;
-        try { var p = await H.api('audiences/preview', 'POST', { rules: rules() }); if (n !== seq) return;
+        try { var p = await H.api('audiences/preview', 'POST', { rules: rules(), id: a ? a.id : '' }); if (n !== seq) return;
           live.innerHTML = '<p class="eye">Bu kurallara uyan</p>' + sizes(p) + '' + (p.sample.length ? '<p class="small mute" style="margin-top:8px">' + p.sample.map(e).join(', ') + (p.count > p.sample.length ? ' ve ' + (p.count - p.sample.length) + ' kişi daha' : '') + '</p>' : '<p class="small mute" style="margin-top:8px">Bu kurallara uyan kişi yok. Kitleyi yine de kaydedebilirsiniz; uyan kişiler eklendikçe dolar.</p>');
         } catch (err) { if (n === seq) live.innerHTML = '<p class="small" style="color:var(--bad)">' + e(err.message) + '</p>'; }
       }
@@ -74,7 +78,9 @@
       count();
       dr.querySelector('#af-x').onclick = function () { H.closeLayer(); if (a) open(a.id); };
       form.onsubmit = async function (ev) {
-        ev.preventDefault(); var btn = dr.querySelector('button[type=submit]'), v = H.vals(form); H.busy(btn, 1);
+        ev.preventDefault(); var btn = dr.querySelector('button[type=submit]'), v = H.vals(form);
+        if (merge && rules().union.length < 2) { dr.querySelector('#af-msg').textContent = 'Birleştirmek için en az iki kitle seçin.'; return; }
+        H.busy(btn, 1);
         try { await H.api(a ? 'audiences/' + a.id : 'audiences', a ? 'PUT' : 'POST', { name: v.name, note: v.note, rules: rules() }); H.closeLayer(); H.toast(a ? 'Kitle güncellendi' : 'Kitle oluşturuldu', 'ok'); H.render(); }
         catch (err) { dr.querySelector('#af-msg').textContent = err.message; H.busy(btn, 0); }
       };
