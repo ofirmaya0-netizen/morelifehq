@@ -465,3 +465,23 @@ details .ans{text-align:left}
 @media (hover:hover){.stk-next::after{content:" drag"}}
 .stk-eye{display:block;text-align:center}
 .stk-t[data-pos="4"],.stk-t[data-pos="5"]{z-index:0;transform:translateY(-200px) scale(.7);filter:brightness(.2);opacity:0}
+
+/* legal pages, footer legal row and payment logos */
+.legal{display:flex;flex-direction:column;gap:16px;max-width:760px;color:var(--mute);font-size:16px;line-height:1.6}
+.legal h2{font-size:clamp(30px,4vw,48px);line-height:1.05;font-weight:500;letter-spacing:-.03em;color:var(--ink)}
+.legal h3{margin-top:14px;font-size:18px;font-weight:600;color:var(--ink)}
+.legal b{color:var(--ink);font-weight:600}
+.legal a{color:var(--ink);text-underline-offset:3px}
+.legal ul{display:flex;flex-direction:column;gap:10px;padding-left:20px}
+.legal-meta{font-size:13px;color:var(--dim)}
+.legal-box{display:flex;flex-direction:column;gap:8px;margin:8px 0;padding:18px 20px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+.legal-box .eyebrow{text-align:left}
+.legal-box p,.legal [data-legal="seller"]{color:var(--ink)}
+.legal-links{display:flex;flex-wrap:wrap;gap:6px 22px}
+.legal-links a{display:inline-flex;align-items:center;min-height:44px}
+.foot-legal{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 26px;font-size:14px;color:var(--mute)}
+.foot-legal a{display:flex;align-items:center;min-height:44px;text-decoration:none}
+.foot-legal a:hover{color:var(--accent)}
+.foot-pay{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:14px 28px;font-size:13px;color:var(--mute)}
+.foot-pay img{width:min(456px,100%);height:auto;opacity:.92}
+.foot-pay span{display:inline-flex;align-items:center;gap:6px}
