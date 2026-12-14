@@ -672,30 +672,50 @@ function waves() {
   });
 }
 
-/* ---------- assistant: a question written here opens as a WhatsApp message to More Life ---------- */
+/* ---------- assistant: a chat-style panel; what the visitor writes is handed over as a WhatsApp message to More Life ---------- */
 function assist() {
-  var b = $('#as-btn'), p = $('#as-panel'), text = $('#as-text'), send = $('#as-send'), topic = '';
-  function link() {
-    var m = text.value.trim(), t = topic && topic !== 'Something else' ? topic : '';
-    var msg = m ? (t ? t + ': ' : '') + m : 'Hi More Life, I have a question' + (t ? ' about ' + t.toLowerCase().replace('&', 'and') : '') + '.';
-    send.href = 'https://wa.me/447418313478?text=' + encodeURIComponent(msg);
+  var b = $('#as-btn'), p = $('#as-panel'), log = $('#as-log'), text = $('#as-text'), form = $('#as-form'), sugs = $('#as-sugs');
+  var said = [], greeted = false, busy = false, calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function down() { log.scrollTop = log.scrollHeight; }
+  function row(who) { var d = document.createElement('div'); d.className = 'as-msg as-' + who; log.appendChild(d); down(); return d; }
+  // the assistant's lines arrive a few characters at a time, with a caret
+  function stream(el, t, done) {
+    if (calm) { el.textContent = t; down(); if (done) done(); return; }
+    var i = 0; el.classList.add('is-typing');
+    (function step() { i = Math.min(t.length, i + 2); el.textContent = t.slice(0, i); down(); if (i < t.length) setTimeout(step, 16); else { el.classList.remove('is-typing'); if (done) done(); } })();
   }
+  function waLink() { return 'https://wa.me/447418313478?text=' + encodeURIComponent(said.join('\n')); }
+  function handoff() {
+    var old = $('.as-hand', log); if (old) old.parentNode.removeChild(old);
+    var a = document.createElement('a'); a.className = 'as-hand'; a.href = waLink(); a.target = '_blank'; a.rel = 'noopener';
+    a.innerHTML = '<span><b>Continue on WhatsApp</b><i>Your message is ready to send</i></span><span aria-hidden="true">↗</span>';
+    log.appendChild(a); down();
+  }
+  function ask(q) {
+    q = String(q || '').trim(); if (!q || busy) return;
+    busy = true; said.push(q); row('me').textContent = q; text.value = ''; size(); sugs.hidden = true;
+    var w = row('ai'); w.innerHTML = '<span class="as-dots" aria-label="Typing"><i></i><i></i><i></i></span>';
+    setTimeout(function () {
+      w.textContent = '';
+      stream(w, said.length > 1 ? 'Added. Send it all in one message:' : 'Got it. The team answers on WhatsApp, usually within the day. One tap sends it:', function () { handoff(); busy = false; });
+    }, calm ? 0 : 650);
+  }
+  function size() { text.style.height = 'auto'; text.style.height = Math.min(text.scrollHeight, 96) + 'px'; }
   function set(open) {
     if (open && !$('#sp-panel').hidden) $('#sp-close').click(); // one panel at a time
-    p.hidden = !open; b.setAttribute('aria-expanded', String(open)); $('#as-label').textContent = open ? 'Close' : 'Ask us';
-    if (open) text.focus();
+    p.hidden = !open; b.setAttribute('aria-expanded', String(open)); $('#as-label').textContent = open ? 'Close' : 'Ask More Life';
+    if (!open) return;
+    if (!greeted) { greeted = true; stream(row('ai'), 'Hi. Tickets, tables, bookings: ask anything and it goes straight to the team.'); }
+    text.focus();
   }
-  $$('#as-topics .chip').forEach(function (c) { c.setAttribute('aria-pressed', 'false'); c.addEventListener('click', function () {
-    topic = topic === c.getAttribute('data-t') ? '' : c.getAttribute('data-t');
-    $$('#as-topics .chip').forEach(function (x) { var on = x.getAttribute('data-t') === topic; x.classList.toggle('is-on', on); x.setAttribute('aria-pressed', String(on)); });
-    link();
-  }); });
-  text.addEventListener('input', link);
+  $$('button', sugs).forEach(function (c) { c.addEventListener('click', function () { ask(c.getAttribute('data-q')); }); });
+  form.addEventListener('submit', function (e) { e.preventDefault(); ask(text.value); });
+  text.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(text.value); } });
+  text.addEventListener('input', size);
   b.addEventListener('click', function () { set(p.hidden); });
   $('#as-close').addEventListener('click', function () { set(false); b.focus(); });
   $('#sp-btn').addEventListener('click', function () { if (!p.hidden) set(false); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !p.hidden) { set(false); b.focus(); } });
-  link();
 }
 
 /* ---------- spotify ---------- */

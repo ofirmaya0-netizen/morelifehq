@@ -35,14 +35,13 @@
 <a class="serif accent" href="#tickets">Tickets</a>
 </div>
 
-<button class="as-btn" id="as-btn" type="button" aria-expanded="false" aria-controls="as-panel"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4 19.5l1.4-4.3A7.5 7.5 0 1 1 20 11.5Z"/></svg><span id="as-label">Ask us</span></button>
-<aside class="as-panel" id="as-panel" aria-label="Ask More Life" hidden>
-<div class="sp-head"><span class="sp-title">How can we help?</span><button class="round" id="as-close" type="button" aria-label="Close" style="width:36px;height:36px">×</button></div>
-<p class="as-sub">Choose a topic, write your question, and it reaches us on WhatsApp.</p>
-<div class="as-topics" id="as-topics" role="group" aria-label="Topic"><button class="chip" type="button" data-t="Tickets">Tickets</button><button class="chip" type="button" data-t="Tables">Tables</button><button class="chip" type="button" data-t="Booking &amp; production">Booking &amp; production</button><button class="chip" type="button" data-t="Something else">Something else</button></div>
-<label class="sr" for="as-text">Your message</label>
-<textarea class="as-text" id="as-text" rows="3" maxlength="600" placeholder="Your message"></textarea>
-<a class="btn as-send" id="as-send" href="https://wa.me/447418313478" target="_blank" rel="noopener">Continue on WhatsApp ↗</a>
+<button class="as-btn" id="as-btn" type="button" aria-expanded="false" aria-controls="as-panel"><span class="as-orb" aria-hidden="true"></span><span id="as-label">Ask More Life</span></button>
+<aside class="as-panel" id="as-panel" aria-label="More Life assistant" hidden>
+<div class="as-head"><span class="as-orb as-orb-lg" aria-hidden="true"></span><div class="as-id"><b>More Life</b><span>assistant · replies on WhatsApp</span></div><button class="round" id="as-close" type="button" aria-label="Close" style="width:36px;height:36px">×</button></div>
+<div class="as-log" id="as-log" role="log" aria-live="polite"></div>
+<div class="as-sugs" id="as-sugs"><button type="button" data-q="I have a question about tickets.">Tickets</button><button type="button" data-q="I would like a table.">Reserve a table</button><button type="button" data-q="I want to book an artist or produce an event.">Booking &amp; production</button></div>
+<form class="as-bar" id="as-form" novalidate><label class="sr" for="as-text">Message</label><textarea id="as-text" rows="1" maxlength="600" placeholder="Ask anything…"></textarea><button class="as-go" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></form>
+<p class="as-foot">Your message opens in WhatsApp. A person from the team answers.</p>
 </aside>
 <button class="sp-btn" id="sp-btn" type="button" aria-expanded="false" aria-controls="sp-panel"><span class="sp-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="sp-label">Listen on Spotify</span></button>
 <aside class="sp-panel" id="sp-panel" aria-label="More Life playlist" hidden>
