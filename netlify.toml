@@ -65,39 +65,24 @@
 [build.environment]
   SECRETS_SCAN_OMIT_KEYS = "HQ_ADMIN_EMAIL"
 
-# Plain addresses for the legal pages (they open the matching section of the home page).
-[[redirects]]
-  from = "/hakkimizda"
-  to = "/#hakkimizda"
-  status = 302
-
-[[redirects]]
-  from = "/gizlilik"
-  to = "/#gizlilik"
-  status = 302
-
+# The legal pages (/hakkimizda, /gizlilik, /teslimat-iade, /mesafeli-satis, /on-bilgilendirme) are served by the function
+# under their own addresses. These are the longer spellings people type, sent to the same pages.
 [[redirects]]
   from = "/gizlilik-sozlesmesi"
-  to = "/#gizlilik"
-  status = 302
-
-[[redirects]]
-  from = "/teslimat-iade"
-  to = "/#teslimat-iade"
-  status = 302
-
-[[redirects]]
-  from = "/mesafeli-satis"
-  to = "/#mesafeli-satis"
-  status = 302
+  to = "/gizlilik"
+  status = 301
 
 [[redirects]]
   from = "/mesafeli-satis-sozlesmesi"
-  to = "/#mesafeli-satis"
-  status = 302
+  to = "/mesafeli-satis"
+  status = 301
+
+[[redirects]]
+  from = "/on-bilgilendirme-formu"
+  to = "/on-bilgilendirme"
+  status = 301
 
 [[redirects]]
   from = "/iletisim"
   to = "/#contact"
   status = 302
-

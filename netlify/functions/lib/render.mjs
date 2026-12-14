@@ -51,6 +51,22 @@ export function renderHome(pageRec, set, featured, preview) {
   return h;
 }
 
+/* ---------- legal pages ---------- */
+// Each legal page has an address of its own (/gizlilik, /mesafeli-satis …). It is the home document with that page's
+// title and canonical address, and with its section already open, so it also reads without scripts.
+export const LEGAL_PAGES = {
+  '/hakkimizda': ['about', 'Hakkımızda'], '/gizlilik': ['privacy', 'Gizlilik Sözleşmesi'], '/teslimat-iade': ['teslimat-iade', 'Teslimat ve İade Şartları'],
+  '/mesafeli-satis': ['mesafeli-satis', 'Mesafeli Satış Sözleşmesi'], '/on-bilgilendirme': ['on-bilgilendirme', 'Ön Bilgilendirme Formu']
+};
+export function renderLegal(home, path) {
+  const [view, title] = LEGAL_PAGES[path], url = SITE_URL() + path, t = title + ' — More Life';
+  return home.replace(/<base [^>]*>/, '')
+    .replace(/<title>[\s\S]*?<\/title>/, () => '<title>' + esc(t) + '</title>')
+    .replace(/(<link rel="canonical" href=")[^"]*/, (_, a) => a + esc(url)).replace(/(<meta property="og:url" content=")[^"]*/, (_, a) => a + esc(url))
+    .replace(/(<meta (?:property="og:title"|name="twitter:title") content=")[^"]*/g, (_, a) => a + esc(t))
+    .replace(new RegExp('(<section class="view[^"]*)(" id="v-' + view + '")'), '$1 is-active$2');
+}
+
 /* ---------- event + invite ---------- */
 // "Series: Name" titles put the name on its own line in the serif accent.
 const titleHtml = (t) => { const k = t.indexOf(': '); return k > 0 && k < t.length - 2 ? esc(t.slice(0, k + 1)) + ' <span class="serif accent">' + esc(t.slice(k + 2)) + '</span>' : esc(t); };
@@ -157,7 +173,7 @@ export const notFound = (title, text) => '<!DOCTYPE html><html lang="en"><head><
 /* ---------- sitemap + robots ---------- */
 export function sitemap(homeIndexable, events, set) {
   const urls = [];
-  if (homeIndexable) urls.push({ loc: SITE_URL() + '/' });
+  if (homeIndexable) { urls.push({ loc: SITE_URL() + '/' }); for (const p of Object.keys(LEGAL_PAGES)) urls.push({ loc: SITE_URL() + p }); }
   for (const e of events) { const s = eventSeo(e, set); if (!s.noindex && s.canonical === s.url) urls.push({ loc: s.url, lastmod: str(e.publishedAt, 10) }); }
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls.map((u) => '<url><loc>' + esc(u.loc) + '</loc>' + (u.lastmod ? '<lastmod>' + u.lastmod + '</lastmod>' : '') + '</url>').join('\n') + '\n</urlset>\n';
 }

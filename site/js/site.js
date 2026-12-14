@@ -121,7 +121,8 @@ var FORMS = {
   partner: { kind: 'partner', subject: 'Partnership enquiry', submit: 'Send request', ok: 'Your message has been received by More Life.', fields: [
     ['name', 'Full name', 'text', 1], ['email', 'Email', 'email', 1], ['company', 'Company / venue (optional)', 'text', 0, 'full'], ['message', 'Your message', 'area', 1, 'full']] }
 };
-var VIEWS = ['home', 'tickets', 'events', 'gallery', 'artists', 'references', 'shop', 'about', 'contact', 'book', 'community', 'partnerships', 'guide', 'privacy', 'teslimat-iade', 'mesafeli-satis'];
+var VIEWS = ['home', 'tickets', 'events', 'gallery', 'artists', 'references', 'shop', 'about', 'contact', 'book', 'community', 'partnerships', 'guide', 'privacy', 'teslimat-iade', 'mesafeli-satis', 'on-bilgilendirme'];
+var PATHS = { '/hakkimizda': 'hakkimizda', '/gizlilik': 'gizlilik', '/teslimat-iade': 'teslimat-iade', '/mesafeli-satis': 'mesafeli-satis', '/on-bilgilendirme': 'on-bilgilendirme' }; // the legal pages have addresses of their own
 var ALIAS = { hakkimizda: 'about', gizlilik: 'privacy' }; // Turkish addresses for the pages a payment provider looks for
 
 function $(s, r) { return (r || document).querySelector(s); }
@@ -547,7 +548,7 @@ function queue() { if (!raf) raf = requestAnimationFrame(tick); }
 /* ---------- router ---------- */
 var current = null, timer = 0;
 function parse() {
-  var h = location.hash.replace(/^#/, '');
+  var h = location.hash.replace(/^#/, '') || PATHS[location.pathname.replace(/\/$/, '')] || '';
   if (h.indexOf('event-') === 0) return { view: 'event', arg: h.slice(6), nav: 'events' };
   if (h.indexOf('service-') === 0) return { view: 'service', arg: h.slice(8), nav: '' };
   var anchor = h === 'hakkimizda' ? 'hakkimizda-tr' : '';
