@@ -49,9 +49,9 @@ export function allowed(u, m, parts) {
 }
 // The screens each role gets in the menu (the server check above is what actually protects the data).
 export function screens(role) {
-  if (role === 'owner') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'talepler', 'gorevler', 'mekanlar', 'website', 'seo', 'marketing', 'ekip', 'yedekler', 'ayarlar'];
-  if (role === 'manager') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'talepler', 'gorevler', 'mekanlar', 'website', 'seo', 'marketing', 'ekip', 'ayarlar'];
-  if (role === 'viewer') return ['ozet', 'etkinlikler', 'satislar', 'rsvp', 'crm', 'mesajlar', 'talepler', 'gorevler', 'mekanlar', 'website', 'seo', 'marketing', 'ayarlar'];
+  if (role === 'owner') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'talepler', 'gorevler', 'mekanlar', 'uyeler', 'website', 'seo', 'marketing', 'ekip', 'yedekler', 'ayarlar'];
+  if (role === 'manager') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'talepler', 'gorevler', 'mekanlar', 'uyeler', 'website', 'seo', 'marketing', 'ekip', 'ayarlar'];
+  if (role === 'viewer') return ['ozet', 'etkinlikler', 'satislar', 'rsvp', 'crm', 'mesajlar', 'talepler', 'gorevler', 'mekanlar', 'uyeler', 'website', 'seo', 'marketing', 'ayarlar'];
   if (role === 'rsvp') return ['ozet', 'rsvp', 'kapi'];
   return ['ozet', 'kapi'];
 }

@@ -8,6 +8,7 @@ import { json, fail, now, str, int, emailOk, normEmail, normPhone, body, istNow,
 import { live, isListed, SITE_URL } from './model.mjs';
 import { provider, providerStatus } from './payments.mjs';
 import { LEGAL_DEFAULTS } from './legal-defaults.mjs';
+import { memberOf, priorityOf } from './loyalty.mjs';
 import { sendOrder, sendRefund, sendWaitlist, sendWaitJoined, sendCart, sendNotice, sendMyTickets, orderMail, emailStatus } from './email.mjs';
 
 export const CURRENCIES = ['TRY', 'EUR', 'USD', 'GBP'];
@@ -222,9 +223,10 @@ export async function notifyWaitlist(s, e, origin) {
   const waiting = (await all('twait/' + e.id + '/')).filter((w) => w.status === 'waiting'); if (!waiting.length) return 0;
   const shop = await shopOf(s, e.id), le = live(e); if (!shop.enabled || !le) return 0;
   const url = origin + (isListed(e) ? '/events/' + le.slug : '/invite?t=' + e.inviteToken); let sent = 0;
+  const pri = await priorityOf(s); // members with waitlist priority are told first, then first come, first served
   for (const t of (await typesView(s, e.id)).filter((x) => x.state === 'on')) {
     let room = t.left == null ? 50 : t.left;
-    for (const w of waiting.filter((x) => x.typeId === t.id).sort((a, b) => a.at.localeCompare(b.at))) {
+    for (const w of waiting.filter((x) => x.typeId === t.id).sort((a, b) => pri(b.email) - pri(a.email) || a.at.localeCompare(b.at))) {
       if (room <= 0) break;
       const m = await sendWaitlist(le, w, t.name, url, w.kind === 'onsale', w.lang); if (m.status === 'off') return sent;
       w.status = 'notified'; w.notifiedAt = now(); w.mail = m; await s.set('twait/' + e.id + '/' + w.id, w); room -= w.qty; sent += 1;
@@ -414,7 +416,8 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
     if (lines.every((x) => x.t.addon)) return fail(400, say('Extras are sold together with a ticket. Please add a ticket.', 'Ek ürünler biletle birlikte satılır. Lütfen bir bilet ekleyin.'));
     for (const { t } of lines.filter((x) => isEarly(x.t))) {
       const { audienceMembers } = await import('./admin2.mjs'), au = await s.get('audiences/' + t.earlyFor);
-      if (!au || !(await audienceMembers(au)).some((c) => c.email === buyer.email)) return fail(403, t.name + say(' is in early access for invited guests until ' + t.earlyUntil.replace('T', ' ') + '. Use the email address we invited you on.', ' şu an yalnızca davetli misafirlere açık (' + t.earlyUntil.replace('T', ' ') + ' tarihine kadar). Sizi davet ettiğimiz e-posta adresini kullanın.'));
+      const mem = await memberOf(s, buyer.email); // members whose level carries early access get in with the invited guests
+      if (!(mem && mem.early) && (!au || !(await audienceMembers(au)).some((c) => c.email === buyer.email))) return fail(403, t.name + say(' is in early access for invited guests until ' + t.earlyUntil.replace('T', ' ') + '. Use the email address we invited you on.', ' şu an yalnızca davetli misafirlere açık (' + t.earlyUntil.replace('T', ' ') + ' tarihine kadar). Sizi davet ettiğimiz e-posta adresini kullanın.'));
     }
     const pm = b.promo ? await s.get('tpromo/' + e.id + '/' + normCode(b.promo)) : null, rf = b.ref ? await s.get('refs/' + str(b.ref, 20).replace(/[^A-Za-z0-9_-]/g, '')) : null;
     const answers = [];
@@ -516,6 +519,7 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
     const le = live(e) || e, shop = await shopOf(s, e.id), ts = await ticketsFor(s, o), set = await tixSettings(s), types = await typesOf(e.id), started = !!le.date && le.date < istToday();
     return json({ order: { no: o.no, status: o.status, items: o.items.map((i) => ({ name: i.name, qty: i.qty, unit: i.unit, unitNet: i.unitPay != null ? i.unitPay : i.unitNet })), subtotal: o.subtotal, discount: o.discount, fee: o.fee, due: o.collected ? 0 : o.due || 0, total: o.total, currency: o.currency, refunded: refunded(o), name: o.buyer.name, email: o.buyer.email, paidAt: o.paidAt || '', expiresAt: o.expiresAt, error: (o.payment && o.payment.lastError) || '',
         payUrl: o.status === 'pending' && o.provider === 'test' ? '/pay/test?o=' + o.token : '' },
+      member: ['paid', 'partial'].includes(o.status) ? await memberOf(s, o.buyer.email) : null,
       lang: o.lang || 'en', tickets: ts.map((t) => ({ id: t.id, type: t.typeName, name: t.name, status: t.status, checkedIn: !!t.checkedInAt, url: t.status === 'valid' ? '/pass?t=' + t.token : '', resold: !!t.resoldTo, listed: !!t.listed,
         canResell: shop.resale === true && !started && !t.table && t.status === 'valid' && !t.checkedInAt && ((types.find((x) => x.id === t.typeId) || {}).admits || 1) === 1, back: t.net != null ? t.net : t.paid || 0 })), transfers: transferOpen(shop, le), thanks: shop.thanks || '',
       ga: /^G-[A-Z0-9]{4,}$/.test(process.env.GA4_MEASUREMENT_ID || '') ? process.env.GA4_MEASUREMENT_ID : '',

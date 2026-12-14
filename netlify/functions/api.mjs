@@ -296,7 +296,8 @@ async function publicApi(req, ctx, parts, url) {
 // The check-in record is created atomically: of two devices scanning the same pass, exactly one gets true.
 // Whoever walks through the door is tagged in the CRM, so the regulars are visible later.
 async function markAttended(s, r) { const c = r.contactId && await s.get('contacts/' + r.contactId); if (c && !(c.tags || []).includes('katıldı')) { c.tags = (c.tags || []).concat('katıldı'); c.updatedAt = now(); await s.set('contacts/' + c.id, c); } }
-async function checkIn(s, r, undo, by, when) {
+async function checkIn(s, r, undo, by, when) { const res = await checkInRaw(s, r, undo, by, when); if (res && ['ok', 'duplicate', 'undone'].includes(res.result) && r.email && !r.addon) { const { memberOf, noteNight } = await import('./lib/loyalty.mjs'); if (res.result !== 'duplicate') await noteNight(s, r.email, r.eventId, r.checkedInAt, res.result === 'undone').catch(() => {}); const mem = res.result === 'undone' ? null : await memberOf(s, r.email).catch(() => null); if (mem && mem.level) res.member = { name: mem.name, nights: mem.nights, priority: mem.priority }; } return res; }
+async function checkInRaw(s, r, undo, by, when) {
   // r is an RSVP or a bought ticket (r.ticket set); both get one atomic check-in record
   const key = 'checkins/' + r.eventId + '/' + (r.ticket ? 'tk-' : '') + r.id, save = () => s.set((r.ticket ? 'tickets/' : 'rsvps/') + r.eventId + '/' + r.id, r), out = (o) => (r.ticket ? { ...o, rsvp: { ...ticketGuest(r), email: r.email } } : o);
   if (undo) { await s.del(key); r.checkedInAt = ''; r.checkedInBy = ''; r.scanCount = 0; await save(); return out({ result: 'undone', rsvp: r }); }
@@ -414,6 +415,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
   if (parts[0] === 'bookings') return bookingsRoute(req, parts, url, s, me);
   if (parts[0] === 'backups') return backupsRoute(req, parts, url, s, me);
   if (parts[0] === 'tickets') return ticketsAdmin(req, parts, url, s, me, ipOf(req, ctx));
+  if (parts[0] === 'loyalty') { const { loyaltyAdmin } = await import('./lib/loyalty.mjs'); return loyaltyAdmin(req, parts, s, me); }
   if (parts[0] === 'pnl') return pnlRoute(req, parts, s, me);
   if (parts[0] === 'inbox') return inboxRoute(req, parts, url, s, me);
 
