@@ -181,7 +181,7 @@
     var LBL = { ok: ['ok', 'Giriş onaylandı'], duplicate: ['duplicate', 'Daha önce kullanıldı'], invalid: ['bad', 'Geçersiz kart'], 'wrong-event': ['wrong', 'Başka etkinliğin kartı'], 'not-approved': ['bad', 'Onaylı değil'], undone: ['', 'Giriş geri alındı'] };
     function show(r) {
       var L = LBL[r.result] || ['bad', r.message]; res.className = 'door ' + L[0];
-      res.innerHTML = '<span class="st">' + e(L[1]) + '</span>' + (r.rsvp ? '<span class="who">' + e(r.rsvp.name) + ' · ' + (r.rsvp.ticket ? e(r.rsvp.ticket) : r.rsvp.guests + ' kişi') + '</span>' : '') + '<span class="ex">' + e(r.result === 'duplicate' ? 'İlk giriş: ' + H.fmtTime(r.rsvp.checkedInAt) + ' · ' + r.rsvp.scanCount + '. okutma. Yeni giriş kaydedilmedi.' : r.result === 'ok' ? H.fmtTime(r.rsvp.checkedInAt) : r.result === 'undone' ? '' : r.message) + '</span>';
+      res.innerHTML = '<span class="st">' + e(L[1]) + '</span>' + (r.rsvp ? '<span class="who">' + e(r.rsvp.name) + ' · ' + (r.rsvp.ticket ? e(r.rsvp.ticket) : r.rsvp.guests + ' kişi') + '</span>' : '') + (r.member ? '<span class="who">' + e(r.member.name) + ' · ' + r.member.nights + ' gece' + (r.member.priority ? ' · öncelikli' : '') + '</span>' : '') + '<span class="ex">' + e(r.result === 'duplicate' ? 'İlk giriş: ' + H.fmtTime(r.rsvp.checkedInAt) + ' · ' + r.rsvp.scanCount + '. okutma. Yeni giriş kaydedilmedi.' : r.result === 'ok' ? H.fmtTime(r.rsvp.checkedInAt) : r.result === 'undone' ? '' : r.message) + '</span>';
       if (navigator.vibrate) navigator.vibrate(r.result === 'ok' ? 60 : [80, 60, 80]);
       if (r.rsvp && r.rsvp.eventId === eventId) { var hit = false; list = list.map(function (x) { if (x.id === r.rsvp.id) { hit = true; return r.rsvp; } return x; }); if (hit) draw(); }
     }
