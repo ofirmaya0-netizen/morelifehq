@@ -122,7 +122,8 @@ var FORMS = {
   partner: { kind: 'partner', subject: 'Partnership enquiry', submit: 'Send request', ok: 'Your message has been received by More Life.', fields: [
     ['name', 'Full name', 'text', 1], ['email', 'Email', 'email', 1], ['company', 'Company / venue (optional)', 'text', 0, 'full'], ['message', 'Your message', 'area', 1, 'full']] }
 };
-var VIEWS = ['home', 'tickets', 'events', 'gallery', 'artists', 'references', 'shop', 'about', 'contact', 'book', 'community', 'partnerships', 'guide', 'privacy'];
+var VIEWS = ['home', 'tickets', 'events', 'gallery', 'artists', 'references', 'shop', 'about', 'contact', 'book', 'community', 'partnerships', 'guide', 'privacy', 'teslimat-iade', 'mesafeli-satis'];
+var ALIAS = { hakkimizda: 'about', gizlilik: 'privacy' }; // Turkish addresses for the pages a payment provider looks for
 
 function $(s, r) { return (r || document).querySelector(s); }
 function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
@@ -543,6 +544,8 @@ function parse() {
   var h = location.hash.replace(/^#/, '');
   if (h.indexOf('event-') === 0) return { view: 'event', arg: h.slice(6), nav: 'events' };
   if (h.indexOf('service-') === 0) return { view: 'service', arg: h.slice(8), nav: '' };
+  var anchor = h === 'hakkimizda' ? 'hakkimizda-tr' : '';
+  if (ALIAS[h]) return { view: ALIAS[h], nav: ALIAS[h], anchor: anchor };
   if (VIEWS.indexOf(h) > -1) return { view: h, nav: h };
   return { view: 'home', nav: '' };
 }
@@ -556,6 +559,7 @@ function activate(r) {
   void el.offsetWidth;
   el.classList.add('is-in');
   window.scrollTo(0, 0);
+  if (r.anchor && $('#' + r.anchor)) window.scrollTo(0, $('#' + r.anchor).getBoundingClientRect().top + window.pageYOffset - 70);
   $$('.nav [data-nav]').forEach(function (a) {
     if (a.getAttribute('data-nav') === r.nav) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
@@ -564,7 +568,7 @@ function activate(r) {
   tick();
 }
 function route() {
-  var r = parse(), key = r.view + ':' + (r.arg || '');
+  var r = parse(), key = r.view + ':' + (r.arg || '') + ':' + (r.anchor || '');
   closeMenu();
   if (key === current) return;
   var first = current === null;
@@ -700,6 +704,20 @@ waves();
 spotify();
 window.addEventListener('scroll', queue, { passive: true });
 window.addEventListener('resize', queue);
+/* ---------- legal pages: seller details and sale texts come from HQ (the texts a buyer accepts at checkout) ---------- */
+(function () {
+  var req; try { req = fetch('/api/public/legal'); } catch (err) { return; }
+  req.then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+    if (!d) return;
+    function lines(t) { return esc(t).replace(/\n/g, '<br>'); }
+    function paras(t) { return String(t).split(/\n\s*\n/).map(function (x) { return '<p>' + lines(x.trim()) + '</p>'; }).join(''); }
+    if ((d.seller || '').trim()) $$('[data-legal="seller"]').forEach(function (el) { el.innerHTML = lines(d.seller.trim()); });
+    if ((d.refundPolicy || '').trim()) $$('[data-legal="refund"]').forEach(function (el) { el.innerHTML = paras(d.refundPolicy); });
+    if ((d.terms || '').trim()) $$('[data-legal="terms"]').forEach(function (el) { el.innerHTML = ((d.seller || '').trim() ? '<p><b>Satıcı / Hizmet sağlayıcı</b><br>' + lines(d.seller.trim()) + '</p>' : '') + paras(d.terms); });
+    if (/^[^@\s]+@[^@\s]+$/.test(d.support || '')) $$('[data-legal-mail]').forEach(function (el) { el.href = 'mailto:' + d.support; el.textContent = d.support; });
+  }).catch(function () {});
+})();
+
 window.addEventListener('hashchange', route);
 route();
 })();

@@ -373,6 +373,8 @@ const payPage = (o, e) => '<!DOCTYPE html><html lang="en"><head><meta charset="u
 
 export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limited, ip }
   const m = req.method;
+  // The seller details and sale texts kept in HQ, for the site's legal pages (the same texts a buyer accepts at checkout).
+  if (parts[0] === 'legal' && m === 'GET') { const set = await tixSettings(s); return json({ seller: set.seller, terms: set.terms, refundPolicy: set.refundPolicy, support: set.supportEmail || '' }, 200, { 'cache-control': 'public, max-age=300' }); }
   if (parts[0] === 'shop' && m === 'GET') {
     const e = await eventFor(s, { slug: url.searchParams.get('slug') || '', t: url.searchParams.get('t') || '' }); if (!e) return fail(404, 'Not found');
     return json(await shopView(s, e, url.searchParams.get('code') || ''));
