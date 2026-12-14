@@ -455,7 +455,13 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
 
   if (parts[0] === 'events') {
     if (!parts[1] && m === 'GET') {
-      const out = []; for (const e of await all('events/')) out.push(adminEvent(e, await rsvpsOf(e.id)));
+      const out = [], seeMoney = ['owner', 'manager'].includes(me.role);
+      for (const e of await all('events/')) {
+        const v = adminEvent(e, await rsvpsOf(e.id));
+        // what the priced tables of a coming event add up to; only for the roles that see money
+        if (seeMoney && e.status !== 'archived' && (!e.date || (e.endDate || e.date) >= istToday())) { const sh = await shopOf(s, e.id); if (sh.tablePrices && Object.keys(sh.tablePrices).length) { const { tableRevenue } = await import('./lib/venue.mjs'); v.tableRevenue = await tableRevenue(s, e, sh).catch(() => null); } }
+        out.push(v);
+      }
       return json({ events: out.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt.localeCompare(a.createdAt)) });
     }
     if (!parts[1] && m === 'POST') {

@@ -42,6 +42,11 @@ try:
     ok('and is recorded as a deposit', enq()['cem@x.com']['deposit']['kind']=='deposit')
     st,j,_=ask('Derin Ak','derin@x.com','table-1'); o=order(pay(j['url']))['order']; ok('a priced table still pays its price', o['total']==25000, o)
     a.req(T+'/shop','PUT',{'tablePay':'deposit'}); st,j,_=ask('Ece Er','ece@x.com','table-6'); o=order(pay(j['url']))['order']; ok('back in deposit mode every table pays the deposit', o['total']==1000 and 'tablePrices' not in anon.req(PP)[1]['event'], o)
+    # ---------- what the tables add up to, on the event card ----------
+    rv=[x for x in a.req('/api/hq/events')[1]['events'] if x['id']==eid][0].get('tableRevenue'); ok('event card: potential, expected and paid from the table prices', rv and rv['potential']==65000 and rv['expected']==65000 and rv['priced']==2 and rv['paid']==40000+1000+25000+1000 and rv['taken']>=5 and rv['currency']=='TRY', rv)
+    pl=anon.req(PP)[1]; free=[x['id'] for x in pl['plan']['shapes'] if x['k']=='table' and x['id'] not in pl['taken']][0]
+    a.req(T+'/shop','PUT',{'tablePrices':{'table-1':25000,'table-2':40000,free:10000}}); rv=[x for x in a.req('/api/hq/events')[1]['events'] if x['id']==eid][0]['tableRevenue']; ok('a free priced table raises the potential, not the expected', rv['potential']==75000 and rv['expected']==65000, rv)
+    e2=a.req('/api/hq/events','POST',{'title':'No Prices','venue':'Alice','date':'2027-12-21'})[1]['event']; ok('no prices: nothing on the card', 'tableRevenue' not in [x for x in a.req('/api/hq/events')[1]['events'] if x['id']==e2['id']][0])
 finally:
     srv.terminate()
 print('\n%d passed, %d failed' % (sum(R), len(R)-sum(R)))
