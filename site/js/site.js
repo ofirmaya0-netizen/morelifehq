@@ -1,6 +1,5 @@
 (function () {
 'use strict';
-var TICKETS = 'https://shop.weeztix.com/fe62448d-f428-11ef-a9cb-7e126431635e';
 var MAIL = 'info@morelife.events';
 var HQ = /(^|\.)morelife\.events$/.test(location.hostname) ? '' : 'https://morelife.events';
 var LB = 'Lucca Beach, Bodrum', BS = 'Before Sunset, Çeşme';
@@ -208,7 +207,7 @@ function evTitle(t) { var w = String(t || '').split(' '); return w.length > 1 ? 
 function saleLine(e) { var s = e.sale; if (!s) return ['', 'See the night', e.url]; if (s.state === 'on') return [(s.from ? 'from ' + evMoney(s.from, s.currency) : 'Free') + (s.low ? ' · last few' : ''), 'Get tickets', s.url]; if (s.state === 'soon') return ['On sale ' + (s.opens ? s.opens.slice(8, 10) + '.' + s.opens.slice(5, 7) + ' · ' + s.opens.slice(11, 16) : 'soon'), 'Tell me when', s.url]; if (s.state === 'soldout') return ['Sold out', 'Join the waitlist', s.url]; return ['', 'See the night', e.url]; }
 function drawTickets(evs) {
   var box = $('#txp'); if (!box) return; var on = evs.filter(function (e) { return e.sale && e.sale.state !== 'off'; });
-  if (!on.length) { box.innerHTML = '<div class="wrap" style="padding:60px 24px 90px;text-align:center"><h2 class="h2">Nothing on sale <span class="serif accent">tonight.</span></h2><p style="color:var(--mute);margin:18px auto 28px;max-width:420px">New nights appear here the moment their tickets open.</p><a class="btn" href="#events">See all events</a> <a class="link" style="margin-left:14px" href="' + TICKETS + '" target="_blank" rel="noopener">Weeztix shop ↗</a></div>'; return; }
+  if (!on.length) { box.innerHTML = '<div class="wrap" style="padding:60px 24px 90px;text-align:center"><h2 class="h2">Nothing on sale <span class="serif accent">tonight.</span></h2><p style="color:var(--mute);margin:18px auto 28px;max-width:420px">New nights appear here the moment their tickets open.</p><a class="btn" href="#events">See all events</a></div>'; return; }
   box.innerHTML = '<div class="txp-rail" id="txp-rail" tabindex="0" aria-label="Events on sale">' + on.map(function (e) {
     var l = saleLine(e), h = evHue(e.slug);
     return '<article class="txp" style="--h1:' + h + ';--h2:' + ((h + 250) % 360) + ';--h3:' + ((h + 40) % 360) + '">' + (e.image ? '<img class="txp-img" src="' + esc(e.image) + '" alt="' + esc(e.imageAlt || '') + '">' : '') +
