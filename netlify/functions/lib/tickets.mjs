@@ -598,7 +598,12 @@ function salesOf(orders, tickets, types) {
 export async function eventSales(s, eventId) {
   if (!(await s.list('ttypes/' + eventId + '/')).length) return null;
   const [os, ts, types, shop] = await Promise.all([ordersOf(eventId), ticketsOf(eventId), typesOf(eventId), shopOf(s, eventId)]), x = salesOf(os, ts, types);
-  return { enabled: shop.enabled, currency: shop.currency, tickets: x.tickets, net: x.net, last7: x.last7, prev7: x.prev7, stock: types.every((t) => t.stock) ? types.reduce((n, t) => n + t.stock * (t.admits || 1), 0) : null };
+  // an order that paid for a table (deposit or full price) is money, not a ticket: kept apart so tickets and tables never count twice
+  const tb = os.filter((o) => o.enquiryId && ['paid', 'partial', 'refunded'].includes(o.status)), at = (o) => Date.parse(o.paidAt || o.createdAt), w1 = Date.now() - 7 * 864e5, w2 = Date.now() - 14 * 864e5;
+  const tableNet = r2(tb.reduce((n, o) => n + o.total - refunded(o), 0)), t7 = tb.filter((o) => at(o) >= w1).length, tp7 = tb.filter((o) => at(o) < w1 && at(o) >= w2).length;
+  return { enabled: shop.enabled, currency: shop.currency, tickets: x.tickets, net: x.net, ticketNet: r2(x.net - tableNet), tableNet, last7: Math.max(0, x.last7 - t7), prev7: Math.max(0, x.prev7 - tp7), stock: types.every((t) => t.stock) ? types.reduce((n, t) => n + t.stock * (t.admits || 1), 0) : null,
+    // what the tickets add up to if every one of them sells at its listed price (extras and the table deposit line are not tickets)
+    potential: (() => { const real = types.filter((t) => !t.addon && !t.system && t.status !== 'off'); return real.length && real.every((t) => t.stock) ? r2(real.reduce((n, t) => n + t.stock * (t.price || 0), 0)) : null; })() };
 }
 export const eventTickets = async (eventId) => (await ticketsOf(eventId)).filter((t) => t.status === 'valid');
 export async function findTicket(s, eventId, ticketId) { return s.get('tickets/' + eventId + '/' + ticketId); }

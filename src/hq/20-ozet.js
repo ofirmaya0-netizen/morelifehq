@@ -39,19 +39,31 @@
       (canRsvp && !money ? stat('view=rsvp&durum=approved', s.approvedGuests, 'Onaylanan misafir', 'check') : '');
 
     var sales = s.upcoming.some(function (x) { return x.useTickets && x.ticketUrl && !x.sales; });
-    var events = s.upcoming.length ? s.upcoming.map(function (x) {
+    var events = s.upcoming.length ? '<div class="evv-grid">' + s.upcoming.map(function (x) {
       var p = x.pace, up = p.last7 > p.prev7, down = p.last7 < p.prev7, fill = x.capacity ? Math.round(x.counts.approved / x.capacity * 100) : null;
       var acts = (canRsvp ? '<button class="btn sm" type="button" data-nav="view=' + (H.can('etkinlikler') ? 'etkinlik&id=' + x.id + '&tab=basvurular' : 'rsvp&event=' + x.id) + '">Başvurular' + (x.counts.pending ? ' (' + x.counts.pending + ')' : '') + '</button>' : '') +
         (H.can('kapi') ? '<button class="btn sm" type="button" data-nav="view=kapi&event=' + x.id + '">' + H.ico('qr') + 'Check-in</button>' : '') +
         (H.can('etkinlikler') && !me.readOnly ? '<button class="btn sm" type="button" data-copy="' + e(x.inviteUrl) + '" data-copied="Davet linki kopyalandı">' + H.ico('copy') + 'Davet linki</button>' : '');
-      return '<article class="ev">' + H.cover(x) + '<div><div class="row">' + (H.can('etkinlikler') ? '<a class="t" href="/hq?view=etkinlik&id=' + x.id + '" data-nav="view=etkinlik&id=' + x.id + '">' + e(x.title) + '</a>' : '<span class="t">' + e(x.title) + '</span>') +
-        (x.daysLeft != null ? '<span class="pill plain ' + (x.daysLeft <= 3 ? 'warn' : 'info') + '">' + H.ico('clock') + left(x.daysLeft) + '</span>' : '') + (x.visibility === 'private' ? H.pill('private') : '') + '</div>' +
-        '<p class="mute small">' + H.fmtDate(x.date) + (x.time ? ' · ' + e(x.time) : '') + (x.venue ? ' · ' + e(x.venue) : '') + '</p>' +
-        '<div class="stats"><span><b>' + x.counts.pending + '</b> bekleyen</span><span><b>' + x.counts.approved + (x.capacity ? ' / ' + x.capacity : '') + '</b> onaylı' + (fill != null ? ' · %' + fill + ' dolu' : '') + '</span><span><b>' + x.counts.checkedIn + '</b> giriş</span></div>' + (x.capacity ? '<div style="margin-top:8px;max-width:320px">' + H.meter(x.counts.approved, x.capacity) + '</div>' : '') +
-        (full ? '<p class="pace small"><span class="' + (up ? 'up' : down ? 'down' : '') + '">' + (up ? '▲' : down ? '▼' : '■') + ' Son 7 gün <b>' + p.last7 + '</b> başvuru</span><span class="dim">önceki 7 gün ' + p.prev7 + '</span><span class="dim">' + p.views7 + ' ziyaret</span>' + (x.useTickets && x.ticketUrl ? '<span class="dim">' + p.clicks7 + ' bilet linki tıklaması</span>' : '') + '</p>' : '') +
-        (x.sales ? '<p class="pace small"><span class="' + (x.sales.last7 > x.sales.prev7 ? 'up' : x.sales.last7 < x.sales.prev7 ? 'down' : '') + '">' + (x.sales.last7 > x.sales.prev7 ? '▲' : x.sales.last7 < x.sales.prev7 ? '▼' : '■') + ' Son 7 gün <b>' + x.sales.last7 + '</b> bilet</span><span class="dim">önceki 7 gün ' + x.sales.prev7 + '</span><span><b>' + x.sales.tickets + (x.sales.stock ? ' / ' + x.sales.stock : '') + '</b> bilet satıldı</span>' + (H.can('booking') ? '<span><b>' + H.money(x.sales.net, x.sales.currency) + '</b> net</span>' : '') + (x.sales.enabled ? '' : '<span class="dim">satış kapalı</span>') + '</p>' : '') +
-        '</div><div class="acts">' + acts + '</div></article>';
-    }).join('') : H.empty('cal', 'Yayında yaklaşan etkinlik yok.', H.can('etkinlikler') && !me.readOnly ? 'İlk etkinliği oluşturun; yayınladığınızda burada görünür.' : '', H.can('etkinlikler') && !me.readOnly ? '<button class="btn pri" type="button" data-nav="view=etkinlikler&yeni=1">Yeni etkinlik</button>' : '');
+      // A tall card per event: the poster, then money (for the roles that see it), attendance and the week's pace.
+      var sl = x.sales, tr = x.tableRevenue, cur = (sl && sl.currency) || (tr && tr.currency) || 'TRY', seeMoney = H.can('booking');
+      var tnet = sl ? (sl.ticketNet != null ? sl.ticketNet : sl.net || 0) : 0, tbPaid = tr ? tr.paid : sl ? sl.tableNet || 0 : 0;
+      // expected = tickets already sold + the price of every reserved table (or, without table prices, what tables have paid so far)
+      var exp = tnet + (tr ? tr.expected || 0 : tbPaid), pot = (sl && sl.potential != null ? sl.potential : tnet) + (tr ? tr.potential || 0 : tbPaid);
+      var line = function (k, v, sub) { return '<div class="evv-row"><span>' + k + (sub ? '<small>' + sub + '</small>' : '') + '</span><b>' + v + '</b></div>'; };
+      var bar = function (a, b, label) { if (!b) return ''; var pc = Math.min(100, Math.round(a / b * 100)); return '<div class="meter" role="img" aria-label="' + label + ': yüzde ' + pc + '"><i style="width:' + pc + '%"></i></div>'; };
+      var trend = function (a, b) { return a > b ? '<i class="up">▲</i>' : a < b ? '<i class="down">▼</i>' : '<i>■</i>'; };
+      return '<article class="evv">' + '<div class="evv-cover">' + (x.imageId ? '<img src="/api/public/image/' + e(x.imageId) + '" alt="">' : '<span class="evv-date">' + (x.date ? parseInt(x.date.split('-')[2], 10) : '—') + '</span>') +
+        (x.daysLeft != null ? '<span class="pill plain ' + (x.daysLeft <= 3 ? 'warn' : 'info') + '">' + H.ico('clock') + left(x.daysLeft) + '</span>' : '') + '</div>' +
+        '<div class="evv-b"><div>' + (H.can('etkinlikler') ? '<a class="t" href="/hq?view=etkinlik&id=' + x.id + '" data-nav="view=etkinlik&id=' + x.id + '">' + e(x.title) + '</a>' : '<span class="t">' + e(x.title) + '</span>') +
+        '<p class="mute small" style="margin-top:4px">' + H.fmtDate(x.date) + (x.time ? ' · ' + e(x.time) : '') + (x.venue ? ' · ' + e(x.venue) : '') + (x.visibility === 'private' ? ' · özel' : '') + '</p></div>' +
+        (seeMoney && (sl || tr) ? '<div class="evv-sec"><p class="eye">Beklenen gelir</p><p class="evv-big">' + H.money(exp, cur) + '</p>' + (pot > exp ? '<p class="small mute">hepsi satılırsa ' + H.money(pot, cur) + '</p>' + bar(exp, pot, 'Beklenen gelirin potansiyele oranı') : '') +
+          (sl ? line('Bilet', H.money(tnet, cur), sl.tickets + (sl.stock ? ' / ' + sl.stock : '') + ' satıldı' + (sl.enabled ? '' : ' · satış kapalı')) : '') +
+          (tr ? line('Masa', H.money(tr.expected, cur), tr.taken + ' / ' + tr.tables + ' dolu · tümü ' + H.money(tr.potential, cur)) + (tr.paid ? line('Masadan online tahsil', H.money(tr.paid, cur)) : '') : tbPaid ? line('Masa', H.money(tbPaid, cur), 'online tahsil edilen') : '') + '</div>' : '') +
+        '<div class="evv-sec"><p class="eye">Katılım</p>' + line('Onaylı', x.counts.approved + (x.capacity ? ' / ' + x.capacity : ''), fill != null ? '%' + fill + ' dolu' : '') + (x.capacity ? bar(x.counts.approved, x.capacity, 'Doluluk') : '') +
+          line('Bekleyen', x.counts.pending) + line('Bekleme listesi', x.counts.waitlist) + line('Giriş yapan', x.counts.checkedIn) + (!seeMoney && sl ? line('Bilet', sl.tickets + (sl.stock ? ' / ' + sl.stock : ''), 'satıldı') : '') + '</div>' +
+        (full ? '<div class="evv-sec"><p class="eye">Son 7 gün</p>' + line(trend(p.last7, p.prev7) + 'Başvuru', p.last7, 'önceki 7 gün ' + p.prev7) + (sl ? line(trend(sl.last7, sl.prev7) + 'Bilet', sl.last7, 'önceki 7 gün ' + sl.prev7) : '') + line('Sayfa ziyareti', p.views7) + (x.useTickets && x.ticketUrl ? line('Bilet linki tıklaması', p.clicks7) : '') + '</div>' : '') +
+        '<div class="evv-acts">' + acts + '</div></div></article>';
+    }).join('') + '</div>' : H.empty('cal', 'Yayında yaklaşan etkinlik yok.', H.can('etkinlikler') && !me.readOnly ? 'İlk etkinliği oluşturun; yayınladığınızda burada görünür.' : '', H.can('etkinlikler') && !me.readOnly ? '<button class="btn pri" type="button" data-nav="view=etkinlikler&yeni=1">Yeni etkinlik</button>' : '');
 
     main.innerHTML = H.head({ eye: new Date().toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul', weekday: 'long', day: 'numeric', month: 'long' }), title: hi + (me.role !== 'owner' && s.name ? ', ' + e(s.name.split(' ')[0]) : '') + ' <i>.</i>',
       sub: now.length ? 'Bugün senden <b style="color:var(--ink)">' + now.length + '</b> şey bekleniyor.' : 'Bugün bekleyen bir şey yok.',
