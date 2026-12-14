@@ -31,6 +31,8 @@
             F({ name: 'phone', label: 'Telefon', type: 'select', value: fm.phone || 'required', options: [['required', 'Zorunlu'], ['optional', 'İsteğe bağlı'], ['off', 'Sorma']] }) +
             '<div class="f" style="grid-column:1/-1"><span class="lab">Formda gösterilenler</span><div class="row" style="gap:16px;margin-top:6px">' + ck('names', 'Bilet başına isim', fm.names !== false) + ck('adult', '18 yaş onayı', fm.adult !== false) + ck('invoice', 'Kurumsal fatura', fm.invoice !== false) + ck('marketing', 'Pazarlama izni kutusu', fm.marketing !== false) + '</div></div>' +
             F({ name: 'holdMin', label: 'Ödeme için tutma süresi (dk)', value: sh.holdMin || 12, hint: '5–30 dakika' }) + F({ name: 'lowAt', label: '“Son X bilet” uyarısı', value: sh.lowAt == null ? 10 : sh.lowAt, hint: 'Kaç bilet kalınca görünsün; 0 = gösterme' }) +
+            F({ name: 'tablePay', label: 'Masa seçince online ödeme', type: 'select', value: sh.tablePay === 'full' ? 'full' : 'deposit', options: [['deposit', 'Depozito: her masada aynı tutar'], ['full', 'Tam ödeme: masanın kendi fiyatı']], hint: 'Tam ödemede fiyatı girilmemiş masa depozitoya döner; depozito da yoksa yalnızca talep alınır.' }) +
+            '<div class="f"><span class="lab">Masa fiyatları</span><button class="btn" type="button" id="tb-prices" style="margin-top:6px">' + (Object.keys(sh.tablePrices || {}).length ? Object.keys(sh.tablePrices).length + ' masanın fiyatı girili · düzenle' : 'Masa fiyatlarını gir') + '</button></div>' +
             F({ name: 'tableDeposit', label: 'Masa depozitosu (' + cur + ')', type: 'number', value: sh.tableDeposit || '', attrs: ' min="0" step="1" inputmode="numeric"', hint: 'Masa talebi formunda online alınır, hizmet bedeli eklenmez. Boş ya da 0: depozito yok.' }) +
             F({ name: 'transferUntil', label: 'İsim değişikliği son saati', value: sh.transferUntil || 0, hint: 'Etkinlikten kaç saat öncesine kadar; 0 = sınır yok' }) +
             F({ name: 'lang', label: 'Sayfanın açılış dili', type: 'select', value: sh.lang || 'auto', options: [['auto', 'Alıcının tarayıcısına göre'], ['en', 'İngilizce'], ['tr', 'Türkçe']] }) +
@@ -186,9 +188,25 @@
       dr.querySelector('#pmf').onsubmit = async function (x) { x.preventDefault(); var b = dr.querySelector('button[type=submit]'), v = H.vals(this); if (v.pct === '') v.pct = 0; if (v.fixed === '') v.fixed = 0; H.busy(b, 1); try { await H.api(P + '/promoters' + (isNew ? '' : '/' + pm.code), isNew ? 'POST' : 'PUT', v); H.closeLayer(); H.toast('Promoter kaydedildi', 'ok'); await load(); } catch (err) { this.querySelector('.msg').textContent = err.message; H.busy(b, 0); } };
       var del = dr.querySelector('#pm-del'); if (del) del.onclick = async function () { if (!(await H.modal({ title: 'Promoter silinsin mi?', text: 'Linki ve paneli çalışmaz olur. Geçmiş siparişlerdeki promoter kodu kalır.', ok: 'Sil', danger: 1 }))) return; try { await H.api(P + '/promoters/' + pm.code, 'DELETE', {}); H.toast('Promoter silindi', 'ok'); await load(); } catch (err) { oops(err); } };
     }
+    // One price per table of the venue's floor plan, for this event. The mode above decides whether it is charged online.
+    async function tablePrices() {
+      var pl; try { pl = await H.api('venue-links/plan?event=' + eventId); } catch (err) { oops(err); return; }
+      var ts = pl.plan ? pl.plan.shapes.filter(function (z) { return z.k === 'table'; }).sort(function (a, b) { return String(a.label).localeCompare(String(b.label), 'tr', { numeric: true }); }) : [], cp = d.shop.tablePrices || {};
+      if (!ts.length) { H.toast('Bu etkinliğin mekânında masa planı yok. Önce Mekânlar’dan planı tanımlayın.', 'bad'); return; }
+      var dr = H.drawer({ title: 'Masa fiyatları', body: '<p class="mute" style="margin-bottom:14px">Her masanın bu etkinlikteki fiyatı (' + e(cur) + '). Boş bıraktığınız masada fiyat yoktur. “Tam ödeme” seçiliyken misafir seçtiği masanın fiyatını online öder; tutar gece hesabından düşülür.</p>' +
+        '<form id="tpf"><div class="row" style="gap:8px;margin-bottom:14px;align-items:flex-end"><div class="f" style="flex:1"><label for="tp-all">Hepsine aynı fiyat</label><input id="tp-all" type="number" min="0" step="1" inputmode="numeric" placeholder="Örn. 25000"></div><button class="btn" type="button" id="tp-fill">Uygula</button></div>' +
+        '<div class="grid g2">' + ts.map(function (t) { return '<div class="f"><label for="tp-' + e(t.id) + '">' + e(t.label) + '</label><input id="tp-' + e(t.id) + '" data-tp="' + e(t.id) + '" type="number" min="0" step="1" inputmode="numeric" value="' + (cp[t.id] || '') + '"></div>'; }).join('') + '</div><p class="msg bad" role="alert" style="margin-top:10px"></p></form>',
+        foot: '<button class="btn ghost" type="button" id="tp-x">Vazgeç</button><button class="btn pri" type="submit" form="tpf">Fiyatları kaydet</button>' });
+      dr.querySelector('#tp-x').onclick = function () { H.closeLayer(); };
+      dr.querySelector('#tp-fill').onclick = function () { var v = dr.querySelector('#tp-all').value; dr.querySelectorAll('[data-tp]').forEach(function (i) { i.value = v; }); };
+      dr.querySelector('#tpf').onsubmit = async function (x) {
+        x.preventDefault(); var out = {}, btn = dr.querySelector('button[type=submit]'); dr.querySelectorAll('[data-tp]').forEach(function (i) { if (i.value !== '' && +i.value > 0) out[i.getAttribute('data-tp')] = i.value; });
+        H.busy(btn, 1); try { await H.api(P + '/shop', 'PUT', { tablePrices: out }); H.closeLayer(); H.toast('Masa fiyatları kaydedildi', 'ok'); await load(); } catch (err) { dr.querySelector('.msg').textContent = err.message; H.busy(btn, 0); }
+      };
+    }
     root.onsubmit = function (x) {
       if (x.target.id === 'opf') { x.preventDefault(); var o = H.vals(x.target), q = function (n) { var el = x.target.querySelector('[name=' + n + ']'); return !!(el && el.checked); };
-        shop({ fee: o.feeMode ? { mode: o.feeMode, pct: o.feePct === '' ? d.fee.pct || 0 : o.feePct, fixed: o.feeFixed === '' ? d.fee.fixed || 0 : o.feeFixed } : null, form: { phone: o.phone, names: q('names'), adult: q('adult'), invoice: q('invoice'), marketing: q('marketing') }, holdMin: o.holdMin, lowAt: o.lowAt, transferUntil: o.transferUntil, tableDeposit: o.tableDeposit, lang: o.lang, thanks: o.thanks }, 'Satış ayarları kaydedildi'); return; }
+        shop({ fee: o.feeMode ? { mode: o.feeMode, pct: o.feePct === '' ? d.fee.pct || 0 : o.feePct, fixed: o.feeFixed === '' ? d.fee.fixed || 0 : o.feeFixed } : null, form: { phone: o.phone, names: q('names'), adult: q('adult'), invoice: q('invoice'), marketing: q('marketing') }, holdMin: o.holdMin, lowAt: o.lowAt, transferUntil: o.transferUntil, tableDeposit: o.tableDeposit, tablePay: o.tablePay, lang: o.lang, thanks: o.thanks }, 'Satış ayarları kaydedildi'); return; }
       if (x.target.id !== 'lkf') return; x.preventDefault(); var v = H.vals(x.target); shop({ look: { theme: v.theme, accent: root.querySelector('#lk-on').checked ? v.accent : '', title: v.title, button: v.button } }, 'Tasarım kaydedildi'); };
     var timer;
     // A notice to ticket holders: counted first, then sent in windows so a large list cannot time out
@@ -212,6 +230,7 @@
     root.oninput = function (x) { if (x.target.id === 'or-q') { st.q = x.target.value; clearTimeout(timer); timer = setTimeout(async function () { try { st.orders = await H.api(P + '/orders' + (st.q ? '?q=' + encodeURIComponent(st.q) : '')); draw(1); } catch (err) { oops(err); } }, 250); } };
     root.onchange = function (x) { if (x.target.id === 'tx-cur') shop({ currency: x.target.value }, 'Para birimi: ' + x.target.value); var tg = x.target.closest('[data-tg]'); if (tg) { var o = {}; o[tg.getAttribute('data-tg')] = tg.checked; shop(o, tg.checked ? 'Açıldı' : 'Kapatıldı'); } };
     root.onclick = function (x) {
+      if (x.target.closest('#tb-prices')) { tablePrices(); return; }
       var q = function (sel) { return x.target.closest(sel); }, el;
       if (q('#tx-on')) shop({ enabled: !d.shop.enabled }, d.shop.enabled ? 'Satış kapatıldı' : 'Satış açıldı');
       else if (q('#ty-new,#ty-new2')) typeForm(null);

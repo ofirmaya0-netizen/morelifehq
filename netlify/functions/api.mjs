@@ -7,7 +7,7 @@ import { bearer, keyUser, keysRoute } from './lib/apikeys.mjs';
 import { bookingsRoute, bookingAlerts } from './lib/bookings.mjs';
 import { backupsRoute } from './lib/backup.mjs';
 import { pnlRoute } from './lib/pnl.mjs';
-import { ticketsPublic, ticketsAdmin, testPayPage, eventSales, eventTickets, ticketGuest, findTicket, shopOf, emit, saleInfo, notifyAllWaiting, depositInfo, startDeposit } from './lib/tickets.mjs';
+import { ticketsPublic, ticketsAdmin, testPayPage, eventSales, eventTickets, ticketGuest, findTicket, shopOf, emit, saleInfo, notifyAllWaiting, depositInfo, startDeposit, tablePay } from './lib/tickets.mjs';
 import { json, fail, page, gated, now, str, int, emailOk, normEmail, normPhone, intlPhone, PHONE_HINT, body, ipOf, istToday, csv, isBot, slugify } from './lib/util.mjs';
 import { eventInput, snapshot, isDirty, live, isListed, formState, guestEvent, guestList, counts, guestsOf, DEFAULT_SEO_SETTINGS, eventSeo, RSVP_STATUS } from './lib/model.mjs';
 import { renderHome, renderEvent, renderShop, notFound, sitemap, robots } from './lib/render.mjs';
@@ -109,7 +109,9 @@ async function publicApi(req, ctx, parts, url) {
     if (!e0 || e0.status !== 'published' || !e0.live || (e0.live.date && (e0.live.endDate || e0.live.date) < istToday())) return fail(404, 'Not found');
     const st = await pickState(s, e0);
     // the event's own name comes along, so a link made for one event never depends on the list of events to know which it is
-    const ev = { id: e0.id, title: e0.live.title, date: e0.live.date || '' }, dp = await depositInfo(s, e0); if (dp) ev.deposit = { amount: dp.amount, currency: dp.currency };
+    const ev = { id: e0.id, title: e0.live.title, date: e0.live.date || '' }, dp = await depositInfo(s, e0); if (dp && dp.amount > 0) ev.deposit = { amount: dp.amount, currency: dp.currency };
+    // each table's own price, when HQ asks for the full amount online: only tables that are on this plan
+    if (dp && dp.mode === 'full' && st) { const pr = {}; for (const sh of st.plan.shapes) if (sh.k === 'table' && dp.prices[sh.id] > 0) pr[sh.id] = dp.prices[sh.id]; if (Object.keys(pr).length) ev.tablePrices = { currency: dp.currency, prices: pr }; }
     return json(st ? { event: ev, plan: { name: st.plan.name, w: st.plan.w, h: st.plan.h, shapes: st.plan.shapes }, taken: [...st.taken] } : { event: ev, plan: null }, 200, { 'cache-control': 'no-store' });
   }
   if (parts[0] === 'image' && req.method === 'GET') {
@@ -212,10 +214,10 @@ async function publicApi(req, ctx, parts, url) {
       if (normPhone(c.phone).length >= 7 && !(await s.get('contactPhone/' + hash(normPhone(c.phone))))) await s.set('contactPhone/' + hash(normPhone(c.phone)), { id: c.id });
     }
     // A deposit is asked for this event's tables: the request waits until it is paid, and the guest goes to the payment page.
-    const de = table && q.eventId ? await s.get('events/' + q.eventId) : null, dep = de ? await depositInfo(s, de) : null;
+    const de = table && q.eventId ? await s.get('events/' + q.eventId) : null, dep = tablePay(de ? await depositInfo(s, de) : null, q.pick);
     if (dep) {
       if (b.depositOk !== true) return fail(400, 'Please accept the deposit terms to continue.');
-      q.deposit = { status: 'pending', amount: dep.amount, currency: dep.currency };
+      q.deposit = { status: 'pending', amount: dep.amount, currency: (await shopOf(s, de.id)).currency, kind: dep.kind };
       await s.set('enqPending/' + q.id, { q, eventId: q.eventId, at: now() });
       if (q.pick && (await all('enqPending/')).some((p) => p.q && p.q.id !== q.id && !p.expired && p.q.eventId === q.eventId && p.q.pick === q.pick && (p.at < q.createdAt || (p.at === q.createdAt && p.q.id < q.id)))) { await s.del('enqPending/' + q.id); return fail(409, 'That table has just been taken. Please choose another one.', { taken: true }); }
       const pay = await startDeposit(s, de, q, { origin: url.origin, ip: ipOf(req, ctx) });
