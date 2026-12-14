@@ -110,7 +110,7 @@ export function renderEvent(e, set, { mode, token = '', ga = '', selling = false
   const hours = [e.time, e.endDate && e.endDate !== e.date ? 'until ' + dateEn(e.endDate) + (e.endTime ? ' ' + e.endTime : '') : (e.endTime ? 'until ' + e.endTime : '')].filter(Boolean).join(' ');
   const extra = [e.doors ? 'Doors ' + e.doors : '', e.ageLimit ? 'Age ' + e.ageLimit : '', e.dressCode ? 'Dress code: ' + e.dressCode : ''].filter(Boolean);
   const mapUrl = e.venue || e.city ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([e.venue, e.city].filter(Boolean).join(', ')) : '';
-  const shownTitle = invite && e.inviteTitle ? e.inviteTitle : e.title, presents = /^more life presents/i.test(shownTitle);
+  const shownTitle = invite && e.inviteTitle ? e.inviteTitle : e.title, presents = /^more life presents/i.test(shownTitle), lineupStyle = e.lineupStyle || (e.lineupEqual ? 'stack' : '');
   return '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
     headTags(seo, mode === 'public' ? ld(eventJsonLd(e, set)) + '\n' : '') +
     (invite ? '<meta name="referrer" content="no-referrer">\n' : '') +
@@ -123,7 +123,7 @@ export function renderEvent(e, set, { mode, token = '', ga = '', selling = false
     (invite && e.visibility === 'private' && !presents ? '<p class="g-eye g-by">More Life presents</p>' : '') +
     '<h1 class="g-title">' + titleTwo(shownTitle) + '</h1>' +
     (STATUS_NOTE[e.eventStatus] ? '<p class="g-msg bad" style="font-weight:600">' + STATUS_NOTE[e.eventStatus] + '</p>' : '') +
-    (e.artist || e.support ? '<div class="g-lineup"><span>Line-up</span>' + (e.lineupEqual ? [e.artist].concat(String(e.support || '').split(',')).map((n) => String(n || '').trim()).filter(Boolean).map((n) => '<b>' + esc(n) + '</b>').join('') : '<b>' + esc(e.artist || e.support) + '</b>' + (e.artist && e.support ? '<i>with ' + esc(e.support) + '</i>' : '')) + (e.listenUrl ? '<a class="g-go" style="align-self:flex-start;margin:8px 0 0" href="' + esc(e.listenUrl) + '" target="_blank" rel="noopener">Listen ↗</a>' : '') + '</div>' : '') +
+    (e.artist || e.support ? '<div class="g-lineup"><span>Line-up</span>' + (lineupStyle ? '<div class="g-acts' + (lineupStyle === 'side' ? ' side' : '') + '">' + [e.artist].concat(String(e.support || '').split(',')).map((n) => String(n || '').trim()).filter(Boolean).map((n) => '<b>' + esc(n) + '</b>').join('') + '</div>' : '<b>' + esc(e.artist || e.support) + '</b>' + (e.artist && e.support ? '<i>with ' + esc(e.support) + '</i>' : '')) + (e.listenUrl ? '<a class="g-go" style="align-self:flex-start;margin:8px 0 0" href="' + esc(e.listenUrl) + '" target="_blank" rel="noopener">Listen ↗</a>' : '') + '</div>' : '') +
     (e.date || e.venue || e.city ? '<i class="g-rule" aria-hidden="true"></i><div class="g-facts">' + (e.date ? '<b class="g-day">' + esc(new Date(Date.UTC(dp[0], dp[1] - 1, dp[2])).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }) + ', ' + new Date(Date.UTC(dp[0], dp[1] - 1, dp[2])).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })) + '</b>' : '') +
       '<span class="g-where">' + [hours, e.venue, e.city].filter(Boolean).map(esc).join(' <i aria-hidden="true">·</i> ') + '</span>' +
       (e.venue || e.city ? '<a class="g-dir" href="' + esc(mapUrl) + '" target="_blank" rel="noopener">Directions</a>' : '') + '</div>' : '') + '</header>' +
