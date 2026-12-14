@@ -691,12 +691,15 @@ function assist() {
     a.innerHTML = '<span><b>Continue on WhatsApp</b><i>Your message is ready to send</i></span><span aria-hidden="true">↗</span>';
     log.appendChild(a); down();
   }
-  function ask(q) {
+  function ask(q, tip) {
     q = String(q || '').trim(); if (!q || busy) return;
     busy = true; said.push(q); row('me').textContent = q; text.value = ''; size(); sugs.hidden = true;
     var w = row('ai'); w.innerHTML = '<span class="as-dots" aria-label="Typing"><i></i><i></i><i></i></span>';
     setTimeout(function () {
       w.textContent = '';
+      // a lost ticket has an answer of its own: the My tickets page finds every ticket by the buyer's email
+      if (tip === 'mine') { stream(w, 'Your tickets are always on the My tickets page: enter the email you bought with. Still missing? Send it to the team:', function () {
+        var a = document.createElement('a'); a.className = 'as-link'; a.href = '/my-tickets'; a.textContent = 'Open My tickets ↗'; log.appendChild(a); handoff(); busy = false; }); return; }
       stream(w, said.length > 1 ? 'Added. Send it all in one message:' : 'Got it. The team answers on WhatsApp, usually within the day. One tap sends it:', function () { handoff(); busy = false; });
     }, calm ? 0 : 650);
   }
@@ -708,7 +711,7 @@ function assist() {
     if (!greeted) { greeted = true; stream(row('ai'), 'Hi. Tickets, tables, bookings: ask anything and it goes straight to the team.'); }
     text.focus();
   }
-  $$('button', sugs).forEach(function (c) { c.addEventListener('click', function () { ask(c.getAttribute('data-q')); }); });
+  $$('button', sugs).forEach(function (c) { c.addEventListener('click', function () { ask(c.getAttribute('data-q'), c.getAttribute('data-tip')); }); });
   form.addEventListener('submit', function (e) { e.preventDefault(); ask(text.value); });
   text.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(text.value); } });
   text.addEventListener('input', size);

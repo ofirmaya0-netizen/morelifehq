@@ -530,6 +530,8 @@ details .ans{text-align:left}
 .as-hand span:first-child{display:flex;flex-direction:column;gap:2px}
 .as-hand b{font-size:14px;font-weight:600}
 .as-hand i{font-style:normal;font-size:12px;opacity:.65}
+.as-link{align-self:flex-start;display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid rgba(243,238,230,.22);color:var(--ink);font-size:14px;text-decoration:none;animation:fade-up .35s ease both}
+.as-link:hover{border-color:rgba(var(--accent-rgb),.8)}
 .as-sugs{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 12px}
 .as-sugs[hidden]{display:none}
 .as-sugs button{height:34px;padding:0 13px;border-radius:999px;border:1px solid rgba(243,238,230,.2);background:rgba(243,238,230,.04);color:var(--ink);font:inherit;font-size:13px;cursor:pointer;transition:border-color .2s,background .2s}
