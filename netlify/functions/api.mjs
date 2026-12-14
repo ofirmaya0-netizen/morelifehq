@@ -91,6 +91,10 @@ async function publicPage(req, url, parts) {
 async function publicApi(req, ctx, parts, url) {
   const s = await store();
   if (parts[0] === 'wa-hook') return waHook(req, s, url); // Bird → HQ: incoming WhatsApp messages, signed
+  if (parts[0] === 'advent' && req.method === 'GET') { // the advent calendar: a door's content is sent only from its day on
+    const { adventPublic } = await import('./lib/advent.mjs'), pv = url.searchParams.get('preview') === '1' && !!(await currentUser(req, s));
+    return adventPublic(istToday(), pv, url.searchParams.has('day') ? int(url.searchParams.get('day'), 0, 24, -1) : -1);
+  }
   if (parts[0] === 'events' && req.method === 'GET') {
     const evs = (await all('events/')).filter(isListed).map(live).filter((e) => url.searchParams.get('scope') === 'all' || !e.date || (e.endDate || e.date) >= istToday());
     const out = evs.sort((a, b) => (a.date || '').localeCompare(b.date || '')).map(guestEvent);
