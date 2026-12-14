@@ -500,3 +500,17 @@ details .ans{text-align:left}
 .txg-foot{display:flex;align-items:center;justify-content:space-between;gap:12px}.txg-from{font-size:16px}.txg-go{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:17px}
 .txg-none{grid-column:1/-1;padding:40px 0;text-align:center;color:var(--mute)}
 @media (prefers-reduced-motion:reduce){.txg-poster{transition:none}}
+
+/* assistant: the pill on the right mirrors the playlist pill on the left */
+.as-btn{position:fixed;right:20px;bottom:20px;z-index:44;display:flex;align-items:center;gap:10px;height:46px;padding:0 18px;border-radius:999px;border:1px solid rgba(243,238,230,.22);background:rgba(34,24,22,.78);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);color:var(--ink);font-size:14px;font-weight:500;cursor:pointer;transition:border-color .25s,transform .25s}
+.as-btn:hover{border-color:rgba(243,238,230,.6);transform:translateY(-2px)}
+.as-btn svg{color:var(--accent)}
+.as-panel{position:fixed;right:20px;bottom:78px;z-index:45;width:min(340px,calc(100vw - 40px));display:flex;flex-direction:column;gap:14px;padding:16px;border-radius:22px;border:1px solid rgba(243,238,230,.18);background:rgba(23,17,15,.92);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);animation:fade-up .35s ease both}
+.as-panel[hidden]{display:none}
+.as-sub{font-size:14px;line-height:1.5;color:var(--mute)}
+.as-topics{display:flex;flex-wrap:wrap;gap:8px}
+.as-topics .chip.is-on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.as-text{width:100%;min-height:84px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:rgba(243,238,230,.04);color:var(--ink);font:inherit;font-size:16px;line-height:1.45;resize:vertical}
+.as-text:focus{outline:none;border-color:rgba(243,238,230,.6)}
+.as-send{justify-content:center;height:48px;border-radius:12px;font-size:14px}
+@media (max-width:640px){.as-btn{right:12px;bottom:12px;height:44px;padding:0 14px}.as-panel{right:12px;bottom:66px;width:calc(100vw - 24px)}}
