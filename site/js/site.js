@@ -672,6 +672,32 @@ function waves() {
   });
 }
 
+/* ---------- assistant: a question written here opens as a WhatsApp message to More Life ---------- */
+function assist() {
+  var b = $('#as-btn'), p = $('#as-panel'), text = $('#as-text'), send = $('#as-send'), topic = '';
+  function link() {
+    var m = text.value.trim(), t = topic && topic !== 'Something else' ? topic : '';
+    var msg = m ? (t ? t + ': ' : '') + m : 'Hi More Life, I have a question' + (t ? ' about ' + t.toLowerCase().replace('&', 'and') : '') + '.';
+    send.href = 'https://wa.me/447418313478?text=' + encodeURIComponent(msg);
+  }
+  function set(open) {
+    if (open && !$('#sp-panel').hidden) $('#sp-close').click(); // one panel at a time
+    p.hidden = !open; b.setAttribute('aria-expanded', String(open)); $('#as-label').textContent = open ? 'Close' : 'Ask us';
+    if (open) text.focus();
+  }
+  $$('#as-topics .chip').forEach(function (c) { c.setAttribute('aria-pressed', 'false'); c.addEventListener('click', function () {
+    topic = topic === c.getAttribute('data-t') ? '' : c.getAttribute('data-t');
+    $$('#as-topics .chip').forEach(function (x) { var on = x.getAttribute('data-t') === topic; x.classList.toggle('is-on', on); x.setAttribute('aria-pressed', String(on)); });
+    link();
+  }); });
+  text.addEventListener('input', link);
+  b.addEventListener('click', function () { set(p.hidden); });
+  $('#as-close').addEventListener('click', function () { set(false); b.focus(); });
+  $('#sp-btn').addEventListener('click', function () { if (!p.hidden) set(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !p.hidden) { set(false); b.focus(); } });
+  link();
+}
+
 /* ---------- spotify ---------- */
 function spotify() {
   var b = $('#sp-btn'), p = $('#sp-panel');
@@ -709,6 +735,7 @@ carousel();
 dragStrip();
 waves();
 spotify();
+assist();
 window.addEventListener('scroll', queue, { passive: true });
 window.addEventListener('resize', queue);
 /* ---------- legal pages: seller details and sale texts come from HQ (the texts a buyer accepts at checkout) ---------- */
