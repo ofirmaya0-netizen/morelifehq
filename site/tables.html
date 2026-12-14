@@ -142,8 +142,8 @@
     <div class="field"><label for="t-phone">Phone / WhatsApp</label><div class="tel"><select name="cc" aria-label="Country code"><option value="+90" selected>TR +90</option><option value="+44">UK +44</option><option value="+1">US/CA +1</option><option value="+49">DE +49</option><option value="+33">FR +33</option><option value="+31">NL +31</option><option value="+39">IT +39</option><option value="+34">ES +34</option><option value="+30">GR +30</option><option value="+41">CH +41</option><option value="+7">RU +7</option><option value="+971">UAE +971</option><option value="+972">IL +972</option><option value="+966">SA +966</option><option value="+994">AZ +994</option><option value="">Other</option></select><input id="t-phone" name="phone" type="tel" autocomplete="tel-national" inputmode="tel" required maxlength="40" placeholder="532 123 45 67"></div></div>
     <div class="field"><label for="t-email">Email</label><input id="t-email" name="email" type="email" autocomplete="email" inputmode="email" required maxlength="200"></div>
     <div class="field"><label for="t-note">Anything we should know (optional)</label><textarea id="t-note" name="message" rows="3" maxlength="2000"></textarea></div>
-    <div class="dep" id="dep" hidden><p><b id="dep-amt"></b> deposit holds your table. It is deducted from your bill on the night. Cancel at least 48 hours before the event and it is refunded in full; after that it is not refundable.</p>
-      <label class="dep-ok" for="t-dep"><input id="t-dep" name="depositOk" type="checkbox"><span>I accept the deposit terms.</span></label></div>
+    <div class="dep" id="dep" hidden><p><b id="dep-amt"></b> <span id="dep-txt"></span> It is deducted from your bill on the night. Cancel at least 48 hours before the event and it is refunded in full; after that it is not refundable.</p>
+      <label class="dep-ok" for="t-dep"><input id="t-dep" name="depositOk" type="checkbox"><span id="dep-ok-txt">I accept the deposit terms.</span></label></div>
     <div class="hp" aria-hidden="true"><label for="t-web">Website</label><input id="t-web" name="website" type="text" tabindex="-1" autocomplete="off"></div>
     <p class="msg" id="msg" role="alert"></p>
     <button class="act" type="submit" id="send">Request my table</button>
@@ -200,7 +200,7 @@
       if (s.k === 'seat') return geo(s, 'fx', 8);
       if (s.k !== 'table') return '';
       var off = !!taken[s.id], on = pick === s.id, r = Math.min(s.w, s.h) / 2;
-      return '<g class="tb' + (off ? ' off' : '') + (on ? ' sel' : '') + '" data-t="' + esc(s.id) + '"' + (off ? ' aria-hidden="true"' : ' tabindex="0" role="button" aria-pressed="' + on + '"') + '><title>' + esc(s.label + (off ? ' — taken' : ' — available')) + '</title>' +
+      return '<g class="tb' + (off ? ' off' : '') + (on ? ' sel' : '') + '" data-t="' + esc(s.id) + '"' + (off ? ' aria-hidden="true"' : ' tabindex="0" role="button" aria-pressed="' + on + '"') + '><title>' + esc(s.label + (off ? ' — taken' : ' — available' + (prices[s.id] ? ' · ' + money({ amount: prices[s.id], currency: priceCur }) : ''))) + '</title>' +
         geo({ s: s.s, x: s.x - 5, y: s.y - 5, w: s.w + 10, h: s.h + 10 }, 'ring', r + 5) + geo(s, 'top', s.s === 'e' ? r : 9) + tableText(s) + '</g>';
     }).join('') + '</svg>';
   }
@@ -211,29 +211,33 @@
     var on = free.length > 0; box.hidden = !on; where.hidden = on;
     if (!on) { pick = ''; send.textContent = sendLabel(); return; }
     document.getElementById('plan-svg').innerHTML = planSvg();
-    picked.innerHTML = pick ? '<b>' + esc(label[pick]) + '</b> selected' : free.length + ' of ' + ts.length + ' tables available';
-    send.textContent = sendLabel();
+    picked.innerHTML = pick ? '<b>' + esc(label[pick]) + '</b> selected' + (prices[pick] ? ' · ' + money({ amount: prices[pick], currency: priceCur }) : '') : free.length + ' of ' + ts.length + ' tables available';
+    showDue();
   }
   function choose(el) { var g = el.closest('[data-t]'); if (!g || !box.contains(g)) return; var t = g.getAttribute('data-t'); if (taken[t]) return; pick = pick === t ? '' : t; msg.textContent = ''; drawPlan(); var g2 = box.querySelector('.tb[data-t="' + t + '"]'); if (g2) g2.focus({ preventScroll: true }); }
   box.addEventListener('click', function (ev) { choose(ev.target); });
   box.addEventListener('keydown', function (ev) { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.closest('.tb')) { ev.preventDefault(); choose(ev.target); } });
   function loadPlan() {
-    var id = cur(); plan = null; taken = {}; label = {}; setDep(null);
+    var id = cur(); plan = null; taken = {}; label = {}; prices = {}; setDep(null);
     if (!id) { drawPlan(); return Promise.resolve(); }
     return fetch('/api/public/table-plan?e=' + encodeURIComponent(id)).then(function (r) { return r.status === 404 ? { gone: true } : r.ok ? r.json() : null; }).then(function (j) {
       if (cur() !== id) return;
       if (j && j.gone) { if (fixed) unlock(); drawPlan(); return; }
       if (fixed && j && j.event) document.getElementById('kick').textContent = 'Tables · ' + j.event.title;
+      var tp = j && j.event && j.event.tablePrices; prices = (tp && tp.prices) || {}; priceCur = (tp && tp.currency) || 'TRY';
       setDep(j && j.event && j.event.deposit);
       if (j && j.plan) { plan = j.plan; (j.taken || []).forEach(function (t) { taken[t] = 1; }); plan.shapes.forEach(function (s) { if (s.k === 'table') label[s.id] = s.label; }); }
       drawPlan();
     }).catch(function () { drawPlan(); });
   }
   // a deposit set for this event in HQ: the terms are shown, and sending the form goes on to the payment page
-  var dep = null;
+  // HQ can also ask for a table's own price in full: then the chosen table decides what is paid
+  var dep = null, prices = {}, priceCur = 'TRY';
+  function due() { return pick && prices[pick] ? { amount: prices[pick], currency: priceCur, kind: 'full' } : dep ? { amount: dep.amount, currency: dep.currency, kind: 'deposit' } : null; }
+  function showDue() { var d = due(), box2 = document.getElementById('dep'); box2.hidden = !d; if (d) { document.getElementById('dep-amt').textContent = (d.kind === 'full' ? '' : 'A ') + money(d); document.getElementById('dep-txt').textContent = d.kind === 'full' ? 'is the price of this table, paid now to reserve it.' : 'deposit holds your table.'; document.getElementById('dep-ok-txt').textContent = d.kind === 'full' ? 'I accept the payment and cancellation terms.' : 'I accept the deposit terms.'; } if (!send.disabled) send.textContent = sendLabel(); }
   function money(d) { var n = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 }).format(d.amount); return (d.currency || 'TRY') === 'TRY' ? '₺' + n : d.currency + ' ' + n; }
-  function sendLabel() { var what = pick && label[pick] ? 'Request ' + label[pick] : 'Request my table'; return dep ? what + ' · pay ' + money(dep) + ' deposit' : what; }
-  function setDep(d) { dep = d || null; document.getElementById('dep').hidden = !dep; if (dep) document.getElementById('dep-amt').textContent = 'A ' + money(dep); if (!send.disabled) send.textContent = sendLabel(); }
+  function sendLabel() { var what = pick && label[pick] ? 'Request ' + label[pick] : 'Request my table'; var d = due(); return d ? (d.kind === 'full' ? what.replace('Request', 'Reserve') + ' · pay ' + money(d) : what + ' · pay ' + money(d) + ' deposit') : what; }
+  function setDep(d) { dep = d || null; showDue(); }
   sel.addEventListener('change', function () { pick = ''; msg.textContent = ''; loadPlan(); });
   narrow.addEventListener('change', function () { if (plan) drawPlan(); });
   loadPlan();
@@ -258,7 +262,7 @@
     var phone = mlPhone(v.cc.value, v.phone.value);
     if (!box.hidden && !pick) { msg.textContent = 'Please choose a table on the plan.'; box.scrollIntoView({ block: 'center' }); return; }
     if (!phone) { msg.textContent = 'Please enter your phone number with its country code, for example +90 532 123 45 67.'; return; }
-    if (dep && !v.depositOk.checked) { msg.textContent = 'Please accept the deposit terms to continue.'; return; }
+    if (due() && !v.depositOk.checked) { msg.textContent = due().kind === 'full' ? 'Please accept the payment and cancellation terms to continue.' : 'Please accept the deposit terms to continue.'; return; }
     var mine = !box.hidden ? pick : '', mineLabel = mine ? label[mine] : '';
     send.disabled = true; send.textContent = 'Sending…';
     fetch('/api/public/enquiries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'table', name: v.name.value, email: v.email.value, phone: phone, party: n, area: mine ? 'either' : v.area.value, tableId: mine, eventId: cur(), message: v.message.value, website: v.website.value, analyticsPath: '/tables', t: inv, depositOk: !!(dep && v.depositOk.checked) }) })

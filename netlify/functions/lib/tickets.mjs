@@ -300,10 +300,15 @@ export async function saleInfo(s, e) {
 // The deposit is an order like any other (payment, mail, refund, reports), for one hidden system item kept per event.
 // No service fee is added to it. The request reaches HQ once the deposit is paid; unpaid, it lets go of its table.
 const DEPOSIT = 'table-deposit';
+// What a table costs online for this event. HQ picks the mode per event: 'deposit' takes the same deposit for every table,
+// 'full' takes each table's own price (a table without a price falls back to the deposit, or to a plain request).
 export async function depositInfo(s, e) {
-  const shop = await shopOf(s, e.id), set = await tixSettings(s), d = shop.tableDeposit || 0;
-  return d > 0 && !blocked(set) ? { amount: d, currency: shop.currency, test: set.provider === 'test' } : null;
+  const shop = await shopOf(s, e.id), set = await tixSettings(s), d = shop.tableDeposit || 0, mode = shop.tablePay === 'full' ? 'full' : 'deposit', prices = shop.tablePrices || {};
+  if (blocked(set) || !(d > 0 || (mode === 'full' && Object.values(prices).some((v) => v > 0)))) return null;
+  return { amount: d, currency: shop.currency, test: set.provider === 'test', mode, prices };
 }
+// The amount one table (or a request without a picked table) pays now, and what it is: { amount, kind: 'full' | 'deposit' } or null.
+export const tablePay = (info, tableId) => { if (!info) return null; const p = info.mode === 'full' && tableId ? info.prices[tableId] || 0 : 0; return p > 0 ? { amount: p, kind: 'full' } : info.amount > 0 ? { amount: info.amount, kind: 'deposit' } : null; };
 async function depositType(s, e, amount) {
   let t = (await typesOf(e.id)).find((x) => x.system === DEPOSIT);
   if (!t) t = { id: id(), eventId: e.id, system: DEPOSIT, name: 'Table deposit', description: '', stock: 0, min: 1, max: 1, admits: 1, order: 999, status: 'on', hidden: true, addon: true, createdAt: now() };
@@ -311,9 +316,9 @@ async function depositType(s, e, amount) {
   return t;
 }
 export async function startDeposit(s, e, q, h) { // → { url } to the payment page, or { error }
-  const info = await depositInfo(s, e); if (!info) return { error: 'off' };
-  const set = await tixSettings(s), shop = await shopOf(s, e.id), t = await depositType(s, e, info.amount);
-  const line = { ...t, name: 'Table deposit' + (q.pickLabel ? ' · ' + q.pickLabel : '') }, pr = price([{ t: line, qty: 1 }], null, { ...set, feeMode: 'absorb' });
+  const info = await depositInfo(s, e), pay = tablePay(info, q.pick); if (!pay) return { error: 'off' };
+  const set = await tixSettings(s), shop = await shopOf(s, e.id), t = await depositType(s, e, pay.amount);
+  const line = { ...t, price: pay.amount, name: (pay.kind === 'full' ? 'Table' : 'Table deposit') + (q.pickLabel ? ' · ' + q.pickLabel : '') }, pr = price([{ t: line, qty: 1 }], null, { ...set, feeMode: 'absorb' });
   const o = { id: id(), no: orderNo(), token: token(24), eventId: e.id, status: 'pending', channel: 'online', provider: set.provider, currency: shop.currency, ...pr, code: '', buyer: { name: q.name, email: q.email, phone: q.phone || '', city: '', country: '' }, answers: [{ id: 'table-request', label: 'Masa talebi', value: (q.pickLabel || 'Masa') + ' · ' + q.party + ' kişi' }], lang: 'en', utm: {}, promoter: '', referredBy: '',
     enquiryId: q.id, names: [], marketing: '', slots: [], tickets: [], refunds: [], terms: { at: now(), hash: hash(set.terms + '|' + set.refundPolicy) }, createdAt: now(), expiresAt: new Date(Date.now() + holdOf(shop) * 60000).toISOString() };
   o.slots = await reserve(s, t, 1, o.id) || [];
@@ -328,7 +333,7 @@ async function depositMark(s, o, status, origin) {
   if (status === 'refunded') { const q = await s.get('enquiries/' + o.enquiryId); if (q && q.deposit) { q.deposit = { ...q.deposit, status, at: now() }; q.updatedAt = now(); await s.set('enquiries/' + q.id, q); } return; }
   const p = await s.get('enqPending/' + o.enquiryId); if (!p) return;
   if (status === 'expired') { p.expired = true; await s.set('enqPending/' + o.enquiryId, p); return; }
-  const q = p.q; q.deposit = { status: 'paid', amount: o.total, currency: o.currency, orderNo: o.no, orderId: o.id, at: now() }; q.createdAt = now(); q.updatedAt = now();
+  const q = p.q; q.deposit = { status: 'paid', amount: o.total, currency: o.currency, kind: (q.deposit && q.deposit.kind) || 'deposit', orderNo: o.no, orderId: o.id, at: now() }; q.createdAt = now(); q.updatedAt = now();
   const { notifyEnquiry } = await import('./email.mjs'); q.notify = await notifyEnquiry(q, origin);
   await s.set('enquiries/' + q.id, q); await s.del('enqPending/' + o.enquiryId);
 }
@@ -679,6 +684,12 @@ export async function ticketsAdmin(req, parts, url, s, me, ip) {
     if ('enabled' in b) n.enabled = !!b.enabled;
     for (const k of ['transfers', 'waitlist', 'resale', 'remind']) if (k in b) n[k] = !!b[k];
     if ('note' in b) n.note = str(b.note, 300);
+    if ('tablePay' in b) n.tablePay = b.tablePay === 'full' ? 'full' : 'deposit';
+    if ('tablePrices' in b) { // per table of the floor plan, for this event; empty or 0 removes the price
+      const src = b.tablePrices && typeof b.tablePrices === 'object' ? b.tablePrices : {}, out = {};
+      for (const k of Object.keys(src).slice(0, 300)) { const id2 = str(k, 60); if (src[k] === '' || src[k] == null) continue; const v = money(src[k]); if (v == null || v > 5000000) return fail(400, 'Masa fiyatı geçersiz.'); if (v > 0) out[id2] = v; }
+      n.tablePrices = out;
+    }
     if ('tableDeposit' in b) { const d = b.tableDeposit === '' || b.tableDeposit == null ? 0 : money(b.tableDeposit); if (d == null || d > 100000) return fail(400, 'Masa depozitosu geçersiz.'); n.tableDeposit = d; }
     if (b.form && typeof b.form === 'object') n.form = formOf({ form: { phone: b.form.phone, names: !!b.form.names, adult: !!b.form.adult, invoice: !!b.form.invoice, marketing: !!b.form.marketing } });
     if ('fee' in b) { // null = follow the general setting
