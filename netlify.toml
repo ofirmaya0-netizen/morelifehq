@@ -64,3 +64,40 @@
 # The admin e-mail is the public contact address already shown on the site, so it is not a secret to scan for.
 [build.environment]
   SECRETS_SCAN_OMIT_KEYS = "HQ_ADMIN_EMAIL"
+
+# Plain addresses for the legal pages (they open the matching section of the home page).
+[[redirects]]
+  from = "/hakkimizda"
+  to = "/#hakkimizda"
+  status = 302
+
+[[redirects]]
+  from = "/gizlilik"
+  to = "/#gizlilik"
+  status = 302
+
+[[redirects]]
+  from = "/gizlilik-sozlesmesi"
+  to = "/#gizlilik"
+  status = 302
+
+[[redirects]]
+  from = "/teslimat-iade"
+  to = "/#teslimat-iade"
+  status = 302
+
+[[redirects]]
+  from = "/mesafeli-satis"
+  to = "/#mesafeli-satis"
+  status = 302
+
+[[redirects]]
+  from = "/mesafeli-satis-sozlesmesi"
+  to = "/#mesafeli-satis"
+  status = 302
+
+[[redirects]]
+  from = "/iletisim"
+  to = "/#contact"
+  status = 302
+
