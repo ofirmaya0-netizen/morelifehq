@@ -6,7 +6,7 @@ import { json, fail, now, str, int, body, normPhone, csv } from './util.mjs';
 import { live } from './model.mjs';
 import { audienceMembers } from './admin2.mjs';
 import { emailStatus, sendInvite, inviteMail } from './email.mjs';
-import { waStatus, waSettings, waSend, inviteParams } from './whatsapp.mjs';
+import { waStatus, waSettings, waSend, inviteParams, lineOf, lineName, lineReady, tplFor, LINE_OFF } from './whatsapp.mjs';
 import { token, id } from './auth.mjs';
 import { inviteGen } from './venue.mjs';
 import { normEmail } from './util.mjs';
@@ -56,9 +56,9 @@ const key = (e, c, ch) => 'sent/' + e.id + '/c-' + c.id + '/invite-' + ch;
 const phoneOk = (c) => /^\+\d{8,15}$/.test(normPhone(c.phone || ''));
 
 async function ready(s, e) {
-  const ws = await waSettings(s), wa = waStatus().connected && !!(ws.invite.projectId && ws.invite.version), mail = emailStatus().connected;
+  const ws = await waSettings(s), line = lineOf(e), tpl = tplFor(ws, 'invite', line), on = lineReady(ws, line), wa = waStatus().connected && on && !!(tpl.projectId && tpl.version), mail = emailStatus().connected;
   const block = !live(e) ? 'Etkinlik henüz yayınlanmadı. Davet göndermek için önce yayınlayın.' : (e.invite || {}).enabled === false ? 'Bu etkinliğin davet linki kapalı. “Davet Ayarları”ndan açın.' : '';
-  return { wa, mail, waWhy: wa ? '' : waStatus().connected ? 'Davet şablonu Ayarlar’da tanımlı değil.' : 'WhatsApp bağlı değil.', mailWhy: mail ? '' : 'E-posta servisi bağlı değil.', block, tpl: ws.invite };
+  return { wa, mail, waWhy: wa ? '' : !waStatus().connected ? 'WhatsApp bağlı değil.' : !on ? LINE_OFF : 'Davet şablonu Ayarlar’da tanımlı değil.', mailWhy: mail ? '' : 'E-posta servisi bağlı değil.', block, tpl, line, lineName: lineName(ws, line) };
 }
 
 export async function inviteRoute(req, s, e, url, sub) {
@@ -141,7 +141,7 @@ export async function inviteRoute(req, s, e, url, sub) {
   };
   await pool(todo, 2, async (t) => { // two at a time keeps under the mail provider's per-second limit
     const pt = await personalToken(s, e, t.c); // each person's own link, so what comes back can be traced to them
-    if (t.wa) await one(t.c, 'wa', () => waSend(s, t.c.phone, rd.tpl, inviteParams(le, t.c, url.origin, pt)));
+    if (t.wa) await one(t.c, 'wa', () => waSend(s, t.c.phone, rd.tpl, inviteParams(le, t.c, url.origin, pt), rd.line));
     if (t.mail) await one(t.c, 'mail', () => sendInvite(le, t.c, url.origin, pt));
   });
   return json({ sent, failed, skip: plan.skip, total: mem.length, next: to < mem.length ? to : null });

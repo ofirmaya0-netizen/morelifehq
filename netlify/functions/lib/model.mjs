@@ -28,6 +28,7 @@ export function eventInput(b, prev = {}) {
   if ('slug' in b) e.slug = slugify(b.slug);
   if ('capacity' in b) e.capacity = int(b.capacity, 0, 100000);
   if ('visibility' in b) e.visibility = b.visibility === 'private' ? 'private' : 'public';
+  if ('waLine' in b) e.waLine = b.waLine === 'private' ? 'private' : 'main'; // which WhatsApp number this event's messages leave from
   if ('useTickets' in b) e.useTickets = !!b.useTickets;
   if ('useRsvp' in b) e.useRsvp = !!b.useRsvp;
   if ('lineupEqual' in b) e.lineupEqual = !!b.lineupEqual;

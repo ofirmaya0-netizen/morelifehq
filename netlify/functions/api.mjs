@@ -17,7 +17,7 @@ import { migrate } from './lib/migrations.mjs';
 import { admin2 } from './lib/admin2.mjs';
 import { inviteRoute, personalOf, markPersonal, personalOpen, shareToken, shareUrl } from './lib/invites.mjs';
 import { emailStatus, sendPass, sendTable, passMail, notifyEnquiry } from './lib/email.mjs';
-import { waStatus, waSettings, sendPassWa, sendTableWa, sendGuestNamesWa, guestNamesParams, guestNamesText, sendGuestsChangedWa, guestsChangedParams, guestsChangedText, passParams, invitePreview, passQrPng } from './lib/whatsapp.mjs';
+import { waStatus, waSettings, lineOf, lineName, lineReady, tplFor, sendPassWa, sendTableWa, sendGuestNamesWa, guestNamesParams, guestNamesText, sendGuestsChangedWa, guestsChangedParams, guestsChangedText, passParams, invitePreview, passQrPng } from './lib/whatsapp.mjs';
 import { waHook, inboxRoute, unreadThreads } from './lib/inbox.mjs';
 import { APP_HTML, LOGIN_HTML, DOOR_HTML } from './lib/hq-html.mjs';
 import { LEGACY_EVENTS } from './lib/legacy-events.mjs';
@@ -466,7 +466,8 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
       return json({ events: out.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt.localeCompare(a.createdAt)) });
     }
     if (!parts[1] && m === 'POST') {
-      const r = eventInput(await body(req), { visibility: 'public' }); if (r.error) return fail(400, r.error);
+      const nb = await body(req), r = eventInput(nb, { visibility: 'public' }); if (r.error) return fail(400, r.error);
+      if (r.event.visibility === 'private' && !('waLine' in nb) && (await waSettings(s)).lines.private.channelId) r.event.waLine = 'private'; // private events write from the Inner Circle line once it is set up
       const e = { ...r.event, id: id(), status: 'draft', inviteToken: token(24), createdAt: now(), updatedAt: now(), live: null };
       await saveSlug(s, e, ''); await s.set('events/' + e.id, e); await s.set('invites/' + e.inviteToken, { eventId: e.id });
       return json({ event: adminEvent(e, []) }, 201);
@@ -474,9 +475,9 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     const e = await s.get('events/' + parts[1]);
     if (!e) return fail(404, 'Etkinlik bulunamadı.');
     if (parts[2] === 'messages' && m === 'GET') {
-      const sample = { name: 'Ada Yılmaz', email: 'ada@example.com', guests: 1, passToken: 'ornek', offer: { token: 'ornek' } }, pm = passMail(e, sample, url.origin), ws = await waSettings(s), iv = e.invite || {};
+      const sample = { name: 'Ada Yılmaz', email: 'ada@example.com', guests: 1, passToken: 'ornek', offer: { token: 'ornek' } }, pm = passMail(e, sample, url.origin), ws = await waSettings(s), ln = lineOf(e), tp = (k) => { const x = tplFor(ws, k, ln); return lineReady(ws, ln) && !!(x.projectId && x.version); }, iv = e.invite || {};
       const pv = (key, label, on, m) => ({ key, label, on, subject: m.subject, html: m.html });
-      return json({ email: { status: emailStatus(), pass: { subject: pm.subject, html: pm.html }, all: [pv('pass', 'Giriş kartı (onayda)', true, pm), pv('d1', 'Hatırlatma: bir gün önce', iv.reminders !== false, reminderMail(e, sample, url.origin, 'd1')), pv('h4', 'Hatırlatma: son 4 saat', iv.reminders !== false, reminderMail(e, sample, url.origin, 'h4')), pv('offer', 'Bekleme listesi: yer açıldı', iv.autoWaitlist === true, offerMail(e, sample, url.origin)), pv('thanks', 'Teşekkür (ertesi gün)', iv.thanks !== false, thanksMail(e, sample, url.origin))] }, whatsapp: { status: waStatus(), inviteReady: !!(ws.invite.projectId && ws.invite.version), passReady: !!(ws.pass.projectId && ws.pass.version), invite: invitePreview(e, sample), pass: passParams(e, sample) } });
+      return json({ email: { status: emailStatus(), pass: { subject: pm.subject, html: pm.html }, all: [pv('pass', 'Giriş kartı (onayda)', true, pm), pv('d1', 'Hatırlatma: bir gün önce', iv.reminders !== false, reminderMail(e, sample, url.origin, 'd1')), pv('h4', 'Hatırlatma: son 4 saat', iv.reminders !== false, reminderMail(e, sample, url.origin, 'h4')), pv('offer', 'Bekleme listesi: yer açıldı', iv.autoWaitlist === true, offerMail(e, sample, url.origin)), pv('thanks', 'Teşekkür (ertesi gün)', iv.thanks !== false, thanksMail(e, sample, url.origin))] }, whatsapp: { status: waStatus(), line: ln, lineName: lineName(ws, ln), lineReady: lineReady(ws, ln), lines: [['main', lineName(ws, 'main')]].concat(ws.lines.private.channelId || ln === 'private' ? [['private', lineName(ws, 'private')]] : []), inviteReady: tp('invite'), passReady: tp('pass'), invite: invitePreview(e, sample), pass: passParams(e, sample) } });
     }
     if (['invite-sends', 'invite-send', 'invite-tracking', 'invite-links.csv'].includes(parts[2])) return inviteRoute(req, s, e, url, parts[2]);
     if (!parts[2] && m === 'GET') return json({ event: adminEvent(e, await rsvpsOf(e.id)), changes: routeChanges(e), seo: eventSeo(e, await seoSettings(s)) });
@@ -538,7 +539,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     if (!parts[2] && m === 'GET') {
       // the door role gets what a door link gets: approved guests, name and party size only
       if (me.role === 'door') return json({ event: { id: e.id, title: e.title, date: e.date, venue: e.venue, status: e.status, counts: counts(rs) }, rsvps: rs.filter((r) => r.status === 'approved').map((r) => ({ ...doorGuest(r), status: r.status, email: '', phone: '' })), tickets: (await eventTickets(e.id)).map(ticketGuest), email: { connected: false }, whatsapp: { connected: false } });
-      return json({ event: adminEvent(e, rs), rsvps: rs.sort((a, b) => b.createdAt.localeCompare(a.createdAt)), tickets: (await eventTickets(e.id)).map((x) => ({ ...ticketGuest(x), email: x.email })), email: emailStatus(), whatsapp: { ...waStatus(), table: !!(await waSettings(s)).table.projectId, guestNames: !!(await waSettings(s)).guestNames.projectId, guestNamesText: guestNamesText(guestNamesParams(e, { name: 'Ada Yılmaz', guests: 3 })), guestsChanged: !!(await waSettings(s)).guestsChanged.projectId, guestsChangedText: guestsChangedText(guestsChangedParams(e, { name: 'Ada Yılmaz', guests: 4 })) } });
+      return json({ event: adminEvent(e, rs), rsvps: rs.sort((a, b) => b.createdAt.localeCompare(a.createdAt)), tickets: (await eventTickets(e.id)).map((x) => ({ ...ticketGuest(x), email: x.email })), email: emailStatus(), whatsapp: { ...waStatus(), line: lineOf(e), lineName: lineName(await waSettings(s), lineOf(e)), table: !!tplFor(await waSettings(s), 'table', lineOf(e)).projectId, guestNames: !!tplFor(await waSettings(s), 'guestNames', lineOf(e)).projectId, guestNamesText: guestNamesText(guestNamesParams(e, { name: 'Ada Yılmaz', guests: 3 })), guestsChanged: !!tplFor(await waSettings(s), 'guestsChanged', lineOf(e)).projectId, guestsChangedText: guestsChangedText(guestsChangedParams(e, { name: 'Ada Yılmaz', guests: 4 })) } });
     }
     let freed = false;
     const decide = async (r, dec) => {
@@ -573,7 +574,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
       if (r.status !== 'approved') return fail(400, 'İsimler yalnızca onaylı misafire sorulur.');
       if ((r.guests || 1) < 2) return fail(400, 'Bu misafir yanında kimseyi getirmiyor.');
       if (!waStatus().connected) return fail(409, 'WhatsApp bağlı değil.');
-      if (!(await waSettings(s)).guestNames.projectId) return fail(409, 'Misafir isimleri şablonu Ayarlar’da tanımlı değil.');
+      if (!tplFor(await waSettings(s), 'guestNames', lineOf(e)).projectId) return fail(409, 'Misafir isimleri şablonu Ayarlar’da tanımlı değil.');
       if (!r.phone) return fail(400, 'Bu başvuruda telefon numarası yok.');
       r.namesWa = await sendGuestNamesWa(s, live(e) || e, r); await s.set('rsvps/' + e.id + '/' + r.id, r);
       return r.namesWa.status === 'sent' ? json({ rsvp: r }) : fail(502, 'WhatsApp gönderilemedi: ' + (r.namesWa.error || ''), { rsvp: r });
@@ -602,7 +603,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
       if (b.notify && now2 !== was) {
         if (r.status !== 'approved') told = 'Yalnızca onaylı misafire bildirilir.';
         else if (!waStatus().connected) told = 'WhatsApp bağlı değil.';
-        else if (!(await waSettings(s)).guestsChanged.projectId) told = 'Misafir sayısı şablonu Ayarlar’da tanımlı değil.';
+        else if (!tplFor(await waSettings(s), 'guestsChanged', lineOf(e)).projectId) told = 'Misafir sayısı şablonu Ayarlar’da tanımlı değil.';
         else if (!r.phone) told = 'Bu başvuruda telefon numarası yok.';
         else { r.guestsWa = await sendGuestsChangedWa(s, live(e) || e, r); await s.set('rsvps/' + e.id + '/' + r.id, r); told = r.guestsWa.status === 'sent' ? 'sent' : 'WhatsApp gönderilemedi: ' + (r.guestsWa.error || ''); }
       }

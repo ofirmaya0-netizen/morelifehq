@@ -1,17 +1,22 @@
-// Incoming WhatsApp messages. Bird posts every message sent to the More Life line to /api/public/wa-hook; each one is
+// Incoming WhatsApp messages. Bird posts every message sent to a More Life line to /api/public/wa-hook; each one is
 // checked against the signing key, stored once and shown in HQ → Mesajlar, where it can be answered inside WhatsApp's
 // 24-hour window. The signing key is made by the server when the hook is connected and never leaves it.
+// Each line (More Life, Inner Circle) has its own subscription and key; a conversation belongs to the line it came in on.
 import crypto from 'node:crypto';
 import { json, fail, now, str, normPhone, body } from './util.mjs';
 import { hash, id } from './auth.mjs';
 import { all } from './store.mjs';
-import { waStatus, waCall, channelId, waSettings, tplText, waRecordOut, waThreadKey } from './whatsapp.mjs';
+import { waStatus, waCall, channelId, waSettings, tplText, waRecordOut, waThreadKey, lineName } from './whatsapp.mjs';
 
-const CFG = 'config/waHook', WINDOW = 24 * 3600 * 1000, MAX_BODY = 256 * 1024;
+const CFG = (line) => 'config/waHook' + (line === 'private' ? '-private' : ''), LINE = (v) => (v === 'private' ? 'private' : 'main'), WINDOW = 24 * 3600 * 1000, MAX_BODY = 256 * 1024;
 const OPT_OUT = /^\s*(stop|unsubscribe|dur|durdur)\s*[.!]?\s*$/i, OPT_TAG = 'mesaj-istemiyor';
 const same = (a, b) => a.length === b.length && crypto.timingSafeEqual(a, b);
-const hookKey = async (s) => process.env.BIRD_WEBHOOK_SECRET || ((await s.get(CFG)) || {}).key || '';
-export async function hookStatus(s) { const c = (await s.get(CFG)) || {}; return { connected: !!(c.id || process.env.BIRD_WEBHOOK_SECRET), url: c.url || '', at: c.at || '', manual: !c.id && !!process.env.BIRD_WEBHOOK_SECRET }; }
+const hookKeys = async (s) => [{ line: 'main', key: process.env.BIRD_WEBHOOK_SECRET || ((await s.get(CFG('main'))) || {}).key || '' }, { line: 'private', key: ((await s.get(CFG('private'))) || {}).key || '' }].filter((x) => x.key);
+// The main line's state as before, plus the second line's: set (a channel is chosen in Ayarlar) and connected.
+export async function hookStatus(s) {
+  const c = (await s.get(CFG('main'))) || {}, p = (await s.get(CFG('private'))) || {}, set = await waSettings(s), manual = !c.id && !!process.env.BIRD_WEBHOOK_SECRET;
+  return { connected: !!(c.id || process.env.BIRD_WEBHOOK_SECRET), url: c.url || '', at: c.at || '', manual, private: { set: !!set.lines.private.channelId, name: lineName(set, 'private'), connected: !!p.id && p.channelId === set.lines.private.channelId, at: p.at || '' } };
+}
 
 // Bird's Channels API signs: timestamp \n request URL \n sha256(body), HMAC-SHA256 with the subscription's signing key.
 function signedChannels(raw, h, urls, key) {
@@ -34,7 +39,7 @@ export function parseInbound(j) {
   if (j && j.event === 'whatsapp.inbound' && j.payload) {
     const p = j.payload, c = (p.sender && p.sender.contact) || {}, b = p.body || {}, kind = str(b.type, 20) || 'text', part = b[kind] || {};
     const text = str((b.text && b.text.text) || part.text || part.caption || '', 4000);
-    return { birdId: str(p.id, 80), phone: normPhone(c.identifierValue), name: str((c.annotations && c.annotations.name) || '', 120), at: p.createdAt, kind, text };
+    return { birdId: str(p.id, 80), phone: normPhone(c.identifierValue), name: str((c.annotations && c.annotations.name) || '', 120), at: p.createdAt, kind, text, channelId: str(p.channelId, 80) };
   }
   if (j && j.type === 'whatsapp.received' && j.data) {
     const d = j.data, f = d.from || {}, kind = ['text', 'image', 'video', 'audio', 'document', 'sticker', 'location', 'contact_cards'].find((k) => d[k]) || (d.interactive_reply ? 'text' : 'unsupported');
@@ -55,23 +60,26 @@ const iso = (t) => { const ms = Date.parse(t || ''); return ms && ms <= Date.now
 
 export async function waHook(req, s, url) {
   if (req.method !== 'POST') return fail(405, 'Method not allowed');
-  const key = await hookKey(s);
-  if (!key) return fail(503, 'Not connected');
+  const keys = await hookKeys(s);
+  if (!keys.length) return fail(503, 'Not connected');
   const raw = Buffer.from(await req.arrayBuffer());
   if (raw.length > MAX_BODY) return fail(413, 'Too large');
-  const cfg = (await s.get(CFG)) || {}, urls = [...new Set([req.url, url.origin + url.pathname, cfg.url].filter(Boolean))];
-  if (!signedChannels(raw, req.headers, urls, key) && !signedStandard(raw, req.headers, key)) return fail(401, 'Bad signature');
+  const cfg = (await s.get(CFG('main'))) || {}, urls = [...new Set([req.url, url.origin + url.pathname, cfg.url].filter(Boolean))];
+  const hit = keys.find((k) => signedChannels(raw, req.headers, urls, k.key) || signedStandard(raw, req.headers, k.key));
+  if (!hit) return fail(401, 'Bad signature');
   let j = null; try { j = JSON.parse(raw.toString('utf8')); } catch {}
-  return json({ ok: true, stored: await storeInbound(s, parseInbound(j)) }); // other events are acknowledged and dropped
+  // The line is the one whose key signed the request; a message that names the other line's channel goes to that line.
+  const m = parseInbound(j), other = (await waSettings(s)).lines.private.channelId, line = m && m.channelId && other ? (m.channelId === other ? 'private' : 'main') : hit.line;
+  return json({ ok: true, stored: await storeInbound(s, m, false, line) }); // other events are acknowledged and dropped
 }
 // Stores one incoming message once. history: it comes from Bird's message list, so one older than the reply window arrives already read.
-async function storeInbound(s, m, history) {
+async function storeInbound(s, m, history, line) {
   if (!m || !m.birdId || !/^\+\d{8,15}$/.test(m.phone)) return false;
   if (!(await s.create('waseen/' + hash(m.birdId), { at: now() }))) return false; // Bird delivers at least once
-  const k = threadKey(m.phone), at = iso(m.at), hit = await s.get('contactPhone/' + hash(m.phone)), c = hit && await s.get('contacts/' + hit.id);
+  const k = threadKey(m.phone, line), at = iso(m.at), hit = await s.get('contactPhone/' + hash(m.phone)), c = hit && await s.get('contacts/' + hit.id);
   const stop = m.kind === 'text' && OPT_OUT.test(m.text);
   await s.set('wamsgs/' + k + '/' + at + '~' + id(), { dir: 'in', at, kind: m.kind, text: m.text, birdId: m.birdId });
-  const t = (await s.get('wathreads/' + k)) || { key: k, phone: m.phone, createdAt: now(), readAt: '' };
+  const t = (await s.get('wathreads/' + k)) || { key: k, phone: m.phone, createdAt: now(), readAt: '', ...(line === 'private' ? { line } : {}) };
   Object.assign(t, { name: m.name || t.name || '', contactId: c ? c.id : '', lastAt: at > (t.lastAt || '') ? at : t.lastAt, lastInAt: at > (t.lastInAt || '') ? at : t.lastInAt });
   if (t.lastAt === at) { t.lastText = preview(m); t.lastDir = 'in'; }
   if (history && Date.now() - Date.parse(at) > WINDOW && at > (t.readAt || '')) t.readAt = at;
@@ -82,12 +90,12 @@ async function storeInbound(s, m, history) {
   return true;
 }
 // One page of the channel's messages from Bird, incoming or sent; the screen asks page by page until there is no next page.
-async function importPage(s, pageToken, out) {
-  const j = await waCall('/channels/' + (await channelId(s)) + '/messages?direction=' + (out ? 'outgoing' : 'incoming') + '&limit=' + (out ? 50 : 25) + (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : ''), 'GET');
+async function importPage(s, pageToken, out, line) {
+  const j = await waCall('/channels/' + (await channelId(s, line)) + '/messages?direction=' + (out ? 'outgoing' : 'incoming') + '&limit=' + (out ? 50 : 25) + (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : ''), 'GET');
   let stored = 0; const rows = Array.isArray(j.results) ? j.results : [], set = out ? await waSettings(s) : null;
   for (const p of rows) {
     const dir = p.direction || (out ? 'outgoing' : 'incoming');
-    if (out ? dir === 'outgoing' && ['accepted', 'processing', 'sent', 'delivered', 'read', ''].includes(str(p.status, 30)) && await storeOut(s, parseOutbound(p, set)) : dir === 'incoming' && await storeInbound(s, parseInbound({ event: 'whatsapp.inbound', payload: p }), true)) stored += 1;
+    if (out ? dir === 'outgoing' && ['accepted', 'processing', 'sent', 'delivered', 'read', ''].includes(str(p.status, 30)) && await storeOut(s, { ...parseOutbound(p, set), line }) : dir === 'incoming' && await storeInbound(s, parseInbound({ event: 'whatsapp.inbound', payload: p }), true, line)) stored += 1;
   }
   return { read: rows.length, stored, nextPageToken: str(j.nextPageToken, 600) };
 }
@@ -96,39 +104,43 @@ const preview = (m) => (m.kind === 'text' || !KIND[m.kind] ? m.text || (m.kind =
 const unread = (t) => !!t.lastInAt && t.lastInAt > (t.readAt || '');
 export const unreadThreads = async () => (await all('wathreads/')).filter(unread).length;
 
-async function connect(s, origin, me) {
-  const url = origin + '/api/public/wa-hook', prev = (await s.get(CFG)) || {}, key = crypto.randomBytes(32).toString('base64');
+export async function connect(s, origin, me, line) {
+  const cfg = CFG(line), url = origin + '/api/public/wa-hook', prev = (await s.get(cfg)) || {}, key = crypto.randomBytes(32).toString('base64');
   if (prev.id) { try { await waCall('/webhook-subscriptions/' + prev.id, 'DELETE'); } catch {} }
-  const ch = await channelId(s);
-  await s.set(CFG, { key, url, at: '', id: '' }); // the key is in place before Bird can send the first message
+  const ch = await channelId(s, line);
+  await s.set(cfg, { key, url, at: '', id: '' }); // the key is in place before Bird can send the first message
   let j; try { j = await waCall('/webhook-subscriptions', 'POST', { service: 'channels', event: 'whatsapp.inbound', url, signingKey: key, eventFilters: [{ key: 'channelId', value: ch }] }); }
-  catch (e) { await s.del(CFG); throw e; }
-  await s.set(CFG, { key, url, id: str(j.id, 80), channelId: ch, at: now(), by: me.name });
+  catch (e) { await s.del(cfg); throw e; }
+  await s.set(cfg, { key, url, id: str(j.id, 80), channelId: ch, at: now(), by: (me && me.name) || '' });
 }
+// Removes a line's subscription at Bird and its key here. Messages already stored stay.
+export async function disconnect(s, line) { const c = (await s.get(CFG(line))) || {}; if (c.id) await waCall('/webhook-subscriptions/' + c.id, 'DELETE'); await s.del(CFG(line)); }
 
 export async function inboxRoute(req, parts, url, s, me) {
   const m = req.method;
   if (!parts[1] && m === 'GET') {
     const names = new Map(); const ts = (await all('wathreads/')).sort((a, b) => (b.lastAt || '').localeCompare(a.lastAt || ''));
     for (const t of ts) if (t.contactId && !names.has(t.contactId)) { const c = await s.get('contacts/' + t.contactId); names.set(t.contactId, c ? c.name : ''); }
-    return json({ whatsapp: waStatus(), hook: await hookStatus(s), hookUrl: url.origin + '/api/public/wa-hook', threads: ts.map((t) => ({ ...t, contactName: names.get(t.contactId) || '', unread: unread(t) })) });
+    const set = await waSettings(s);
+    return json({ whatsapp: waStatus(), hook: await hookStatus(s), hookUrl: url.origin + '/api/public/wa-hook', lines: { main: lineName(set, 'main'), private: lineName(set, 'private') }, threads: ts.map((t) => ({ ...t, line: LINE(t.line), contactName: names.get(t.contactId) || '', unread: unread(t) })) });
   }
   if (parts[1] === 'connect') {
     if (!waStatus().connected) return fail(409, 'WhatsApp bağlı değil.');
-    if (m === 'POST') { try { await connect(s, url.origin, me); } catch (e) { return fail(502, 'Bird bağlantıyı kabul etmedi: ' + String(e.message || e)); } return json({ hook: await hookStatus(s) }); }
-    if (m === 'DELETE') { const c = (await s.get(CFG)) || {}; if (c.id) { try { await waCall('/webhook-subscriptions/' + c.id, 'DELETE'); } catch (e) { return fail(502, 'Bird bağlantıyı kaldırmadı: ' + String(e.message || e)); } } await s.del(CFG); return json({ hook: await hookStatus(s) }); }
+    // POST { line: 'private' } connects only the second line; without it the main line is connected, and the second one too when its channel is set.
+    if (m === 'POST') { const only = (await body(req)).line === 'private', st = await hookStatus(s); try { if (!only) await connect(s, url.origin, me, 'main'); if (st.private.set && (only || !st.private.connected)) await connect(s, url.origin, me, 'private'); else if (only) return fail(409, 'Inner Circle hattının kanalı Ayarlar → WhatsApp’ta seçili değil.'); } catch (e) { return fail(502, 'Bird bağlantıyı kabul etmedi: ' + String(e.message || e)); } return json({ hook: await hookStatus(s) }); }
+    if (m === 'DELETE') { try { await disconnect(s, 'private'); await disconnect(s, 'main'); } catch (e) { return fail(502, 'Bird bağlantıyı kaldırmadı: ' + String(e.message || e)); } return json({ hook: await hookStatus(s) }); }
     return fail(404, 'Bulunamadı.');
   }
   if (parts[1] === 'import' && m === 'POST') {
     if (!waStatus().connected) return fail(409, 'WhatsApp bağlı değil.');
-    try { const b = await body(req); return json(await importPage(s, str(b.pageToken, 600), b.direction === 'outgoing')); } catch (e) { return fail(502, 'Bird mesaj listesini vermedi: ' + String(e.message || e)); }
+    try { const b = await body(req); return json(await importPage(s, str(b.pageToken, 600), b.direction === 'outgoing', LINE(b.line))); } catch (e) { return fail(502, 'Bird mesaj listesini vermedi: ' + String(e.message || e)); }
   }
   const k = str(parts[1], 40).replace(/[^a-f0-9]/g, ''), t = k && await s.get('wathreads/' + k);
   if (!t) return fail(404, 'Konuşma bulunamadı.');
-  const open = !!t.lastInAt && Date.now() - Date.parse(t.lastInAt) < WINDOW;
+  const open = !!t.lastInAt && Date.now() - Date.parse(t.lastInAt) < WINDOW, line = LINE(t.line);
   if (!parts[2] && m === 'GET') {
     const c = t.contactId && await s.get('contacts/' + t.contactId);
-    return json({ thread: { ...t, contactName: c ? c.name : '', unread: unread(t) }, messages: (await all('wamsgs/' + k + '/')).sort((a, b) => a.at.localeCompare(b.at)), canReply: open && waStatus().connected, windowEnds: t.lastInAt ? new Date(Date.parse(t.lastInAt) + WINDOW).toISOString() : '' });
+    return json({ thread: { ...t, line, lineName: lineName(await waSettings(s), line), contactName: c ? c.name : '', unread: unread(t) }, messages: (await all('wamsgs/' + k + '/')).sort((a, b) => a.at.localeCompare(b.at)), canReply: open && waStatus().connected, windowEnds: t.lastInAt ? new Date(Date.parse(t.lastInAt) + WINDOW).toISOString() : '' });
   }
   if (parts[2] === 'read' && m === 'POST') { t.readAt = now(); await s.set('wathreads/' + k, t); return json({ ok: true }); }
   if (parts[2] === 'reply' && m === 'POST') {
@@ -136,9 +148,9 @@ export async function inboxRoute(req, parts, url, s, me) {
     if (!text) return fail(400, 'Mesaj boş.');
     if (!waStatus().connected) return fail(409, 'WhatsApp bağlı değil.');
     if (!open) return fail(409, 'Bu kişinin son mesajının üzerinden 24 saat geçti. WhatsApp bu süreden sonra yalnızca onaylı şablon mesajına izin verir.');
-    let j; try { j = await waCall('/channels/' + (await channelId(s)) + '/messages', 'POST', { receiver: { contacts: [{ identifierValue: t.phone, identifierKey: 'phonenumber' }] }, body: { type: 'text', text: { text } } }); }
+    let j; try { j = await waCall('/channels/' + (await channelId(s, line)) + '/messages', 'POST', { receiver: { contacts: [{ identifierValue: t.phone, identifierKey: 'phonenumber' }] }, body: { type: 'text', text: { text } } }); }
     catch (e) { return fail(502, 'WhatsApp gönderilemedi: ' + String(e.message || e)); }
-    const msg = await waRecordOut(s, t.phone, { birdId: str(j.id, 80), at: now(), text, by: me.name, read: true });
+    const msg = await waRecordOut(s, t.phone, { birdId: str(j.id, 80), at: now(), text, by: me.name, read: true, line });
     return json({ message: msg, thread: await s.get('wathreads/' + k) });
   }
   return fail(404, 'Bulunamadı.');

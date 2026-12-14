@@ -9,7 +9,8 @@ import { HOME_FIELDS, homeDefaults } from './render.mjs';
 import { SCHEMA_VERSION } from './migrations.mjs';
 import { SITE_HTML } from './site-html.mjs';
 import { emailStatus, confirmMail, sendConfirm } from './email.mjs';
-import { waStatus, waSettings, waChannels, waSend, confirmParams, confirmText } from './whatsapp.mjs';
+import { waStatus, waSettings, waChannels, waSend, confirmParams, confirmText, channelId, lineOf, lineName, lineReady, tplFor, TPL_KEYS, LINE_OFF } from './whatsapp.mjs';
+import { connect as hookConnect, disconnect as hookDisconnect, hookStatus } from './inbox.mjs';
 import { eventSales } from './tickets.mjs';
 import { seatPick, unseatRequest, planFor } from './venue.mjs';
 
@@ -213,14 +214,14 @@ async function enquiries(req, parts, url, s, me) {
     if (q.kind !== 'table') return fail(400, 'Yalnızca masa talepleri onaylanabilir.');
     const b = await body(req), ev = q.eventId ? await s.get('events/' + q.eventId) : null, e = live(ev || {});
     const c = { area: ['backstage', 'standard'].includes(b.area) ? b.area : q.area === 'backstage' ? 'backstage' : 'standard', party: int(b.party, 1, 200, q.party || 1) };
-    const p = confirmParams(q, e, c), tpl = (await waSettings(s)).tableOk, phone = intlPhone(q.phone);
-    const waWhy = !waStatus().connected ? 'WhatsApp bağlı değil.' : !(tpl.projectId && tpl.version) ? 'Masa onayı şablonu Ayarlar’da tanımlı değil.' : !phone ? 'Telefon numarası uluslararası biçimde değil.' : !(p.event && p.line) ? 'Talep, tarihi ya da mekânı girilmiş yayında bir etkinliğe bağlı değil.' : '';
+    const wset = await waSettings(s), line = lineOf(ev), p = confirmParams(q, e, c), tpl = tplFor(wset, 'tableOk', line), phone = intlPhone(q.phone);
+    const waWhy = !waStatus().connected ? 'WhatsApp bağlı değil.' : !lineReady(wset, line) ? LINE_OFF : !(tpl.projectId && tpl.version) ? 'Masa onayı şablonu Ayarlar’da tanımlı değil.' : !phone ? 'Telefon numarası uluslararası biçimde değil.' : !(p.event && p.line) ? 'Talep, tarihi ya da mekânı girilmiş yayında bir etkinliğe bağlı değil.' : '';
     const preview = { ...c, text: confirmText(p), mail: { on: emailStatus().connected, to: q.email, subject: confirmMail(p).subject, why: emailStatus().connected ? '' : 'E-posta servisi bağlı değil.' }, wa: { on: !waWhy, to: phone || q.phone || '', why: waWhy } };
     if (b.dryRun) return json({ preview, table: q.table || null });
     if (!preview.mail.on && !preview.wa.on) return fail(409, 'Onay mesajı gönderilemiyor. ' + preview.mail.why + ' ' + preview.wa.why);
     const claim = 'sent/enq/' + q.id + '/confirm'; // one confirmation per request, unless it is sent again on purpose
     if (!(await s.create(claim, { at: now() })) && b.again !== true) return fail(409, 'Bu talep için onay mesajı zaten gönderildi.', { already: true });
-    const mail = preview.mail.on ? await sendConfirm(q, p) : { status: 'off' }, wa = preview.wa.on ? await waSend(s, phone, tpl, p) : { status: 'off' };
+    const mail = preview.mail.on ? await sendConfirm(q, p) : { status: 'off' }, wa = preview.wa.on ? await waSend(s, phone, tpl, p, line) : { status: 'off' };
     if (mail.status !== 'sent' && wa.status !== 'sent') { if (!q.table) await s.del(claim); return fail(502, 'Onay mesajı gönderilemedi: ' + [mail.error, wa.error].filter(Boolean).join(' · '), { mail, wa }); }
     const first = !q.table;
     delete q.cancelled; q.table = { status: 'confirmed', ...c, at: now(), by: (me && me.name) || '', mail, wa }; q.status = 'done'; q.updatedAt = now(); await s.set('enquiries/' + q.id, q);
@@ -483,15 +484,37 @@ async function google(url) {
 }
 
 /* ---------- WhatsApp (Bird) ---------- */
-async function whatsapp(req, parts, s) {
+async function whatsapp(req, parts, s, url, me) {
   const m = req.method, st = waStatus(), set = await waSettings(s);
   const tpl = (b, prev) => ({ projectId: str(b && b.projectId, 60).replace(/[^a-f0-9-]/gi, '') || '', version: str(b && b.version, 60).replace(/[^a-f0-9-]/gi, '') || '', locale: str(b && b.locale, 10) || prev.locale || 'en' });
-  if (!parts[1] && m === 'GET') { let channels = [], error = ''; if (st.connected) { try { channels = await waChannels(); } catch (e) { error = String(e.message || e); } } return json({ status: st, settings: set, channels, error, envChannel: !!process.env.BIRD_CHANNEL_ID }); }
-  if (parts[1] === 'settings' && m === 'PUT') { const b = await body(req); const n = { ...set, channelId: 'channelId' in b ? str(b.channelId, 60) : set.channelId, pass: b.pass ? { ...tpl(b.pass, set.pass), qr: 'qr' in b.pass ? b.pass.qr === true : !!set.pass.qr } : set.pass, invite: b.invite ? tpl(b.invite, set.invite) : set.invite, table: b.table ? tpl(b.table, set.table) : set.table, tableOk: b.tableOk ? tpl(b.tableOk, set.tableOk) : set.tableOk, guestNames: b.guestNames ? tpl(b.guestNames, set.guestNames) : set.guestNames, guestsChanged: b.guestsChanged ? tpl(b.guestsChanged, set.guestsChanged) : set.guestsChanged }; await s.set('settings/whatsapp', n); return json({ settings: n }); }
+  if (!parts[1] && m === 'GET') { let channels = [], error = ''; if (st.connected) { try { channels = await waChannels(); } catch (e) { error = String(e.message || e); } } let main = ''; if (st.connected && !error) { try { main = await channelId(s, 'main'); } catch {} } return json({ status: st, settings: set, channels, error, envChannel: !!process.env.BIRD_CHANNEL_ID, mainChannel: main, hook: await hookStatus(s) }); }
+  if (parts[1] === 'settings' && m === 'PUT') { const b = await body(req); const n = { ...set, channelId: 'channelId' in b ? str(b.channelId, 60) : set.channelId, pass: b.pass ? { ...tpl(b.pass, set.pass), qr: 'qr' in b.pass ? b.pass.qr === true : !!set.pass.qr } : set.pass, invite: b.invite ? tpl(b.invite, set.invite) : set.invite, table: b.table ? tpl(b.table, set.table) : set.table, tableOk: b.tableOk ? tpl(b.tableOk, set.tableOk) : set.tableOk, guestNames: b.guestNames ? tpl(b.guestNames, set.guestNames) : set.guestNames, guestsChanged: b.guestsChanged ? tpl(b.guestsChanged, set.guestsChanged) : set.guestsChanged };
+    // The second line (Inner Circle): its channel, the name shown in HQ, and template ids of its own where they differ.
+    const lp = b.lines && b.lines.private, prev = set.lines.private; let hook = '';
+    if (lp && typeof lp === 'object') {
+      const next = { channelId: 'channelId' in lp ? str(lp.channelId, 60).replace(/[^a-z0-9-]/gi, '') : prev.channelId, name: 'name' in lp ? str(lp.name, 60) || 'More Life Inner Circle' : prev.name, tpl: { ...prev.tpl } };
+      for (const k of TPL_KEYS) if (lp.tpl && lp.tpl[k]) next.tpl[k] = { ...tpl(lp.tpl[k], prev.tpl[k]), ...(k === 'pass' ? { qr: 'qr' in lp.tpl[k] ? lp.tpl[k].qr === true : !!prev.tpl.pass.qr } : {}) };
+      if (next.channelId && next.channelId !== prev.channelId) {
+        if (!st.connected) return fail(409, 'WhatsApp bağlı değil.');
+        let main = ''; try { main = await channelId(s, 'main'); } catch {}
+        if (next.channelId === main) return fail(400, 'Bu kanal zaten More Life ana hattı. Inner Circle için ikinci numaranın kanalını seçin.');
+        let list; try { list = await waChannels(); } catch (e) { return fail(502, 'Bird kanal listesini vermedi: ' + String(e.message || e)); }
+        if (!list.some((c) => c.id === next.channelId)) return fail(400, 'Bu kanal Bird’deki WhatsApp kanalları arasında yok.');
+      }
+      n.lines = { private: next };
+      await s.set('settings/whatsapp', n);
+      // Incoming messages follow the channel: a new channel is connected when the main line already is, a removed one is disconnected.
+      if (next.channelId !== prev.channelId) {
+        try { if (!next.channelId) await hookDisconnect(s, 'private'); else if ((await hookStatus(s)).connected) await hookConnect(s, url.origin, me, 'private'); }
+        catch (e) { hook = 'Hat kaydedildi, ama gelen mesajlar bağlanamadı: ' + String(e.message || e) + ' Mesajlar ekranından yeniden deneyin.'; }
+      }
+    } else await s.set('settings/whatsapp', n);
+    return json({ settings: await waSettings(s), hook: await hookStatus(s), hookError: hook }); }
   if (parts[1] === 'test' && m === 'POST') {
     if (!st.connected) return fail(409, 'WhatsApp bağlı değil.');
     const b = await body(req), params = {}; for (const [k, v] of Object.entries(b.parameters && typeof b.parameters === 'object' ? b.parameters : {})) params[str(k, 40)] = str(v, 300);
-    const r = await waSend(s, b.to, tpl(b, {}), params);
+    const line = b.line === 'private' ? 'private' : 'main';
+    const r = await waSend(s, b.to, tpl(b, {}), params, line);
     return r.status === 'sent' ? json({ result: r }) : fail(502, 'Gönderilemedi: ' + (r.error || ''), { result: r });
   }
   return fail(404, 'Bulunamadı.');
@@ -511,7 +534,7 @@ export async function admin2(req, ctx, parts, url, s, h) {
   const { storeName } = await import('./store.mjs');
   if (parts[0] === 'contacts' || parts[0] === 'contacts.csv') return contacts(req, parts, url, s);
   if (parts[0] === 'audiences') return audiences(req, parts, s);
-  if (parts[0] === 'whatsapp') return whatsapp(req, parts, s);
+  if (parts[0] === 'whatsapp') return whatsapp(req, parts, s, url, h.me);
   if (parts[0] === 'enquiries' || parts[0] === 'enquiries.csv') return enquiries(req, parts, url, s, h.me);
   if (parts[0] === 'tasks') return tasks(req, parts, s);
   if (parts[0] === 'site') return site(req, parts, s);
