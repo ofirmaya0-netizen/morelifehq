@@ -36,12 +36,12 @@ async function saveContact(s, c, prev) {
   if (c.email) await s.set(emailKey(c.email), { id: c.id });
   if (c.phone && normPhone(c.phone).length >= 7) await s.set(phoneKey(c.phone), { id: c.id });
 }
-const matchC = (c, q, tag) => (!q || [c.name, c.email, c.phone, c.instagram, c.company, c.source, (c.tags || []).join(' '), c.notes].join(' ').toLocaleLowerCase('tr').includes(q)) && (!tag || (c.tags || []).includes(tag));
+const matchC = (c, q, tag) => (!q || [c.name, c.email, c.phone, c.instagram, c.company, c.source, (c.tags || []).join(' '), c.notes].join(' ').toLocaleLowerCase('tr').includes(q)) && (!tag.length || tag.some((x) => (c.tags || []).includes(x))); // several tags: anyone carrying at least one of them
 
 async function contacts(req, parts, url, s) {
   const m = req.method;
   if (parts[0] === 'contacts.csv') {
-    const q = (url.searchParams.get('q') || '').toLocaleLowerCase('tr'), tag = url.searchParams.get('tag') || '';
+    const q = (url.searchParams.get('q') || '').toLocaleLowerCase('tr'), tag = url.searchParams.getAll('tag').filter(Boolean);
     const rows = (await allContacts()).filter((c) => matchC(c, q, tag)).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
     return csv('kisiler.csv', [['Ad Soyad', 'E-posta', 'Telefon', 'Instagram', 'Şirket', 'Etiketler', 'Kaynak', 'Not', 'Eklendi']].concat(rows.map((c) => [c.name, c.email, c.phone, c.instagram, c.company, (c.tags || []).join(', '), c.source, c.notes, c.createdAt])));
   }
@@ -49,7 +49,7 @@ async function contacts(req, parts, url, s) {
     const list = (await allContacts()).slice().sort((a, b) => a.name.localeCompare(b.name, 'tr'));
     if (!url.searchParams.has('limit')) return json({ contacts: list });
     // One page at a time for the CRM screen: search and tag filter run here, the browser only ever holds what it shows.
-    const q = (url.searchParams.get('q') || '').trim().toLocaleLowerCase('tr'), tag = url.searchParams.get('tag') || '', limit = int(url.searchParams.get('limit'), 1, 200, 100), offset = int(url.searchParams.get('offset'), 0, 1e6), tags = {};
+    const q = (url.searchParams.get('q') || '').trim().toLocaleLowerCase('tr'), tag = url.searchParams.getAll('tag').filter(Boolean), limit = int(url.searchParams.get('limit'), 1, 200, 100), offset = int(url.searchParams.get('offset'), 0, 1e6), tags = {};
     for (const c of list) for (const x of c.tags || []) tags[x] = (tags[x] || 0) + 1;
     const hit = list.filter((c) => matchC(c, q, tag));
     return json({ contacts: hit.slice(offset, offset + limit), matched: hit.length, total: list.length, next: offset + limit < hit.length ? offset + limit : null, tags: Object.keys(tags).sort((a, b) => a.localeCompare(b, 'tr')).map((name) => ({ name, count: tags[name] })) });
@@ -123,11 +123,19 @@ const A_REACH = ['any', 'phone', 'email', 'both'], A_STATE = ['applied', 'approv
 const hasPhone = (c) => !!c.phone && normPhone(c.phone).length >= 7;
 function audienceRules(b) {
   const r = b && typeof b === 'object' ? b : {};
-  return { tags: tagList(r.tags), tagMode: r.tagMode === 'all' ? 'all' : 'any', exclude: tagList(r.exclude), source: str(r.source, 80), reach: A_REACH.includes(r.reach) ? r.reach : 'any', eventId: str(r.eventId, 40), eventState: A_STATE.includes(r.eventState) ? r.eventState : 'applied' };
+  return { tags: tagList(r.tags), tagMode: r.tagMode === 'all' ? 'all' : 'any', exclude: tagList(r.exclude), source: str(r.source, 80), reach: A_REACH.includes(r.reach) ? r.reach : 'any', eventId: str(r.eventId, 40), eventState: A_STATE.includes(r.eventState) ? r.eventState : 'applied', union: [...new Set((Array.isArray(r.union) ? r.union : []).map((x) => str(x, 40)).filter(Boolean))].slice(0, 12) };
+}
+// A merged audience names other audiences: whoever is in any of them is in. The rules of those audiences are read in here (`subs`), so a merge follows its parts as they change.
+const flatRules = (r) => [r].concat((r.subs || []).flatMap(flatRules));
+async function expand(list, selfIds = []) {
+  if (!list.some((r) => r.union && r.union.length)) return list.map((r) => ({ ...r, subs: [] }));
+  const byId = Object.fromEntries((await all('audiences/')).map((a) => [a.id, a]));
+  const ex = (r, seen) => ({ ...r, subs: (r.union || []).filter((i) => byId[i] && !seen.includes(i)).map((i) => ex(audienceRules(byId[i].rules), seen.concat(i))) });
+  return list.map((r, n) => ex(r, selfIds[n] ? [selfIds[n]] : []));
 }
 async function audienceEvents(list) { // the RSVPs of every event a rule points at, read once
   const ev = {};
-  await pool([...new Set(list.map((r) => r.eventId).filter(Boolean))], 4, async (eid) => {
+  await pool([...new Set(list.flatMap(flatRules).map((r) => r.eventId).filter(Boolean))], 4, async (eid) => {
     const byId = new Map(), byEmail = new Map();
     for (const r of await all('rsvps/' + eid + '/')) { if (r.contactId) byId.set(r.contactId, r); if (r.email) byEmail.set(r.email, r); }
     ev[eid] = { byId, byEmail };
@@ -136,6 +144,7 @@ async function audienceEvents(list) { // the RSVPs of every event a rule points 
 }
 function inAudience(c, r, ev) {
   const t = c.tags || [];
+  if (r.union && r.union.length && !(r.subs || []).some((x) => inAudience(c, x, ev))) return false;
   if (r.tags.length && !(r.tagMode === 'all' ? r.tags.every((x) => t.includes(x)) : r.tags.some((x) => t.includes(x)))) return false;
   if (r.exclude.some((x) => t.includes(x))) return false;
   if (r.source && (c.source || '') !== r.source) return false;
@@ -151,7 +160,7 @@ function inAudience(c, r, ev) {
   }
   return true;
 }
-export async function audienceMembers(a) { const ev = await audienceEvents([a.rules]); return (await allContacts()).filter((c) => inAudience(c, a.rules, ev)); }
+export async function audienceMembers(a) { const [r] = await expand([audienceRules(a.rules)], [a.id]), ev = await audienceEvents([r]); return (await allContacts()).filter((c) => inAudience(c, r, ev)); }
 const audienceSize = (m) => ({ count: m.length, phone: m.filter(hasPhone).length, email: m.filter((c) => c.email).length });
 async function audiences(req, parts, s) {
   const m = req.method, people = async () => (await allContacts()).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
@@ -159,18 +168,21 @@ async function audiences(req, parts, s) {
     const a = { ...prev, name: 'name' in b ? str(b.name, 80) : prev.name, note: 'note' in b ? str(b.note, 300) : prev.note || '', rules: audienceRules(b.rules || prev.rules) };
     if (!a.name) return { error: 'Kitleye bir ad verin.' };
     if (a.rules.eventId && !(await s.get('events/' + a.rules.eventId))) return { error: 'Seçilen etkinlik bulunamadı.' };
+    if (a.rules.union.includes(prev.id)) return { error: 'Bir kitle kendisiyle birleştirilemez.' };
+    for (const i of a.rules.union) if (!(await s.get('audiences/' + i))) return { error: 'Birleştirilecek kitlelerden biri bulunamadı.' };
     return { audience: a };
   };
   if (!parts[1] && m === 'GET') {
-    const [cs, list, evs] = await Promise.all([people(), all('audiences/'), all('events/')]), ev = await audienceEvents(list.map((a) => a.rules));
+    const [cs, list, evs] = await Promise.all([people(), all('audiences/'), all('events/')]), rl = await expand(list.map((a) => audienceRules(a.rules)), list.map((a) => a.id)), ev = await audienceEvents(rl);
     const tags = {}, sources = {};
     for (const c of cs) { for (const t of c.tags || []) tags[t] = (tags[t] || 0) + 1; if (c.source) sources[c.source] = (sources[c.source] || 0) + 1; }
     const top = (o) => Object.entries(o).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'tr')).map(([name, count]) => ({ name, count }));
-    return json({ audiences: list.sort((a, b) => a.name.localeCompare(b.name, 'tr')).map((a) => ({ ...a, ...audienceSize(cs.filter((c) => inAudience(c, a.rules, ev))) })), total: cs.length,
+    const ruleOf = new Map(list.map((a, n) => [a.id, rl[n]]));
+    return json({ audiences: list.sort((a, b) => a.name.localeCompare(b.name, 'tr')).map((a) => ({ ...a, rules: audienceRules(a.rules), ...audienceSize(cs.filter((c) => inAudience(c, ruleOf.get(a.id), ev))) })), total: cs.length,
       options: { tags: top(tags), sources: top(sources), events: evs.filter((e) => e.status !== 'archived' || list.some((a) => a.rules.eventId === e.id)).sort((a, b) => (b.date || '').localeCompare(a.date || '')).map((e) => ({ id: e.id, title: e.title, date: e.date })) } });
   }
   if (parts[1] === 'preview' && m === 'POST') { // live count while the rules are being edited; saves nothing
-    const rules = audienceRules((await body(req)).rules), mem = (await people()).filter(((ev) => (c) => inAudience(c, rules, ev))(await audienceEvents([rules])));
+    const pb = await body(req), [rules] = await expand([audienceRules(pb.rules)], [str(pb.id, 40)]), mem = (await people()).filter(((ev) => (c) => inAudience(c, rules, ev))(await audienceEvents([rules])));
     return json({ ...audienceSize(mem), sample: mem.slice(0, 6).map((c) => c.name) });
   }
   if (!parts[1] && m === 'POST') {
@@ -179,7 +191,8 @@ async function audiences(req, parts, s) {
   }
   const isCsv = /\.csv$/.test(parts[1] || ''), a = await s.get('audiences/' + (parts[1] || '').replace(/\.csv$/, '')); if (!a) return fail(404, 'Kitle bulunamadı.');
   if (m === 'GET') {
-    const ev = await audienceEvents([a.rules]), mem = (await people()).filter((c) => inAudience(c, a.rules, ev));
+    const [ar] = await expand([audienceRules(a.rules)], [a.id]), ev = await audienceEvents([ar]), mem = (await people()).filter((c) => inAudience(c, ar, ev));
+    a.rules = audienceRules(a.rules);
     if (isCsv) return csv('kitle-' + (slugify(a.name) || a.id) + '.csv', [['Ad Soyad', 'E-posta', 'Telefon', 'Instagram', 'Şirket', 'Etiketler', 'Kaynak']].concat(mem.map((c) => [c.name, c.email, c.phone, c.instagram, c.company, (c.tags || []).join(', '), c.source])));
     return json({ audience: { ...a, ...audienceSize(mem) }, members: mem.map((c) => ({ id: c.id, name: c.name, email: c.email, phone: c.phone, tags: c.tags || [] })) });
   }
