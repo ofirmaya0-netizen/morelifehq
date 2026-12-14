@@ -7,6 +7,7 @@ import { id, token, hash } from './auth.mjs';
 import { json, fail, now, str, int, emailOk, normEmail, normPhone, body, istNow, istToday, csv } from './util.mjs';
 import { live, isListed, SITE_URL } from './model.mjs';
 import { provider, providerStatus } from './payments.mjs';
+import { LEGAL_DEFAULTS } from './legal-defaults.mjs';
 import { sendOrder, sendRefund, sendWaitlist, sendWaitJoined, sendCart, sendNotice, sendMyTickets, orderMail, emailStatus } from './email.mjs';
 
 export const CURRENCIES = ['TRY', 'EUR', 'USD', 'GBP'];
@@ -38,7 +39,9 @@ export const HOOK_EVENTS = [['order.paid', 'Sipariş ödendi (bilet üretildi)']
 
 /* ---------- settings ---------- */
 const DEFAULTS = { provider: '', feeMode: 'buyer', feePct: 0, feeFixed: 0, installments: false, seller: '', terms: '', refundPolicy: '', supportEmail: '' };
-export const tixSettings = async (s) => ({ ...DEFAULTS, ...((await s.get('settings/tickets')) || {}) });
+// An empty sale text falls back to the standard one, so the buyer always has something to read and accept.
+const filled = (set) => { for (const k of ['seller', 'refundPolicy', 'terms']) if (!String(set[k] || '').trim()) set[k] = LEGAL_DEFAULTS[k]; return set; };
+export const tixSettings = async (s) => filled({ ...DEFAULTS, ...((await s.get('settings/tickets')) || {}) });
 export const shopOf = async (s, eventId) => ({ enabled: false, currency: 'TRY', transfers: true, waitlist: true, resale: false, remind: false, note: '', ...((await s.get('tshop/' + eventId)) || {}) });
 // What the buyer is asked on the details step, per event; everything is on unless the organiser turns it off.
 const formOf = (shop) => { const f = shop.form || {}; return { phone: ['required', 'optional', 'off'].includes(f.phone) ? f.phone : 'required', names: f.names !== false, adult: f.adult !== false, invoice: f.invoice !== false, marketing: f.marketing !== false }; };
@@ -373,8 +376,8 @@ const payPage = (o, e) => '<!DOCTYPE html><html lang="en"><head><meta charset="u
 
 export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limited, ip }
   const m = req.method;
-  // The seller details and sale texts kept in HQ, for the site's legal pages (the same texts a buyer accepts at checkout).
-  if (parts[0] === 'legal' && m === 'GET') { const set = await tixSettings(s); return json({ seller: set.seller, terms: set.terms, refundPolicy: set.refundPolicy, support: set.supportEmail || '' }, 200, { 'cache-control': 'public, max-age=300' }); }
+  // The seller details and sale texts typed in HQ, for the site's legal pages; empty fields stay empty here because the pages carry the standard texts themselves.
+  if (parts[0] === 'legal' && m === 'GET') { const set = { ...DEFAULTS, ...((await s.get('settings/tickets')) || {}) }; return json({ seller: set.seller, terms: set.terms, refundPolicy: set.refundPolicy, support: set.supportEmail || '' }, 200, { 'cache-control': 'public, max-age=300' }); }
   if (parts[0] === 'shop' && m === 'GET') {
     const e = await eventFor(s, { slug: url.searchParams.get('slug') || '', t: url.searchParams.get('t') || '' }); if (!e) return fail(404, 'Not found');
     return json(await shopView(s, e, url.searchParams.get('code') || ''));
