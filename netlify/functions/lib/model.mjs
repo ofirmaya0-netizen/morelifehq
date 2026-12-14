@@ -6,7 +6,7 @@ export const RSVP_STATUS = ['pending', 'approved', 'waitlist', 'rejected', 'canc
 
 // Fields a visitor can see. They are copied into event.live when the event is published;
 // edits stay in the draft until "Değişiklikleri yayınla".
-export const PUBLIC_FIELDS = ['slug', 'title', 'artist', 'support', 'venue', 'city', 'date', 'time', 'endDate', 'endTime', 'doors', 'ageLimit', 'description', 'imageId', 'imageAlt', 'ticketUrl', 'useTickets', 'useRsvp', 'eventStatus', 'inviteTitle', 'inviteText', 'wideImageId', 'dressCode', 'listenUrl', 'seo'];
+export const PUBLIC_FIELDS = ['slug', 'title', 'artist', 'support', 'venue', 'city', 'date', 'time', 'endDate', 'endTime', 'doors', 'ageLimit', 'description', 'imageId', 'imageAlt', 'ticketUrl', 'useTickets', 'useRsvp', 'eventStatus', 'inviteTitle', 'inviteText', 'wideImageId', 'dressCode', 'listenUrl', 'lineupEqual', 'seo'];
 const TEXT = { title: 160, artist: 160, support: 300, venue: 160, city: 80, description: 4000, imageId: 60, wideImageId: 60, waPromo: 300, dressCode: 120, listenUrl: 500, galleryUrl: 500, imageAlt: 200, ticketUrl: 500, ageLimit: 20, inviteTitle: 160, inviteText: 1500 };
 const SEO_TEXT = { title: 120, description: 320, canonical: 300, ogTitle: 120, ogDescription: 320, ogImageId: 60 };
 const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v), isTime = (v) => /^\d{2}:\d{2}$/.test(v), isDT = (v) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v);
@@ -30,6 +30,7 @@ export function eventInput(b, prev = {}) {
   if ('visibility' in b) e.visibility = b.visibility === 'private' ? 'private' : 'public';
   if ('useTickets' in b) e.useTickets = !!b.useTickets;
   if ('useRsvp' in b) e.useRsvp = !!b.useRsvp;
+  if ('lineupEqual' in b) e.lineupEqual = !!b.lineupEqual;
   if ('eventStatus' in b) e.eventStatus = ['cancelled', 'postponed', 'rescheduled'].includes(b.eventStatus) ? b.eventStatus : 'scheduled';
   if (b.invite && typeof b.invite === 'object') {
     const i = b.invite, t = e.invite;
@@ -51,11 +52,12 @@ export function eventInput(b, prev = {}) {
   e.tz = TZ;
   if (e.useTickets == null) e.useTickets = !!e.ticketUrl;
   if (e.useRsvp == null) e.useRsvp = true;
+  e.lineupEqual = !!e.lineupEqual;
   e.eventStatus = e.eventStatus || 'scheduled';
   return { event: e };
 }
 
-export const snapshot = (e) => { const o = {}; for (const f of PUBLIC_FIELDS) o[f] = f === 'seo' ? { ...(e.seo || {}) } : e[f]; return o; };
+export const snapshot = (e) => { const o = {}; for (const f of PUBLIC_FIELDS) o[f] = f === 'seo' ? { ...(e.seo || {}) } : f === 'lineupEqual' ? !!e[f] : e[f]; return o; };
 export const isDirty = (e) => !!e.live && JSON.stringify(snapshot(e)) !== JSON.stringify(snapshot({ ...e.live }));
 export const live = (e) => (e.status === 'published' && e.live ? { ...e, ...e.live } : null); // what the public sees
 export const isListed = (e) => e.status === 'published' && e.visibility === 'public' && !!e.live;
