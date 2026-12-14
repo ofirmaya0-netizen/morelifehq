@@ -80,6 +80,11 @@ try:
     # --- page details + previews
     e7=event('Details', 100, dressCode='All black', listenUrl='https://open.spotify.com/artist/x', artist='Nick Jojo')
     st,t,_=anon.req('/events/'+e7['slug'],raw=True); ok('page shows dress code, directions, listen', 'Dress code: All black' in t and 'google.com/maps/search' in t and 'href="https://open.spotify.com/artist/x"' in t)
+    ok('line-up default: headliner large, support small', '<b>Nick Jojo</b>' in t and 'with ' not in t.split('g-lineup')[1].split('</div>')[0])
+    e8=event('Equal', 100, artist='Nick Jojo', support='Emir S, Third Name')
+    st,t,_=anon.req('/events/'+e8['slug'],raw=True); ok('line-up default shows support as "with"', '<b>Nick Jojo</b><i>with Emir S, Third Name</i>' in t, t[t.find('g-lineup'):t.find('g-lineup')+200])
+    e9=event('Equal on', 100, artist='Nick Jojo', support='Emir S, Third Name', lineupEqual=True)
+    st,t,_=anon.req('/events/'+e9['slug'],raw=True); ok('equal line-up: every name the same size, no "with"', '<b>Nick Jojo</b><b>Emir S</b><b>Third Name</b>' in t and '<i>with' not in t, t[t.find('g-lineup'):t.find('g-lineup')+200])
     st,j,_=a.req('/api/hq/events','POST',{'title':'Bad','listenUrl':'javascript:alert(1)'}); ok('listen link must be https', st==400, st)
     st,j,_=a.req('/api/hq/events/'+e4['id']+'/messages'); ok('five mail previews, switches reflected', [x['key'] for x in j['email']['all']]==['pass','d1','h4','offer','thanks'] and j['email']['all'][3]['on'] is True, [ (x['key'],x['on']) for x in j['email']['all']])
 finally:
