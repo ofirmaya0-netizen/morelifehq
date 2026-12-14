@@ -166,3 +166,14 @@ her birinin açıklaması `db/migrations/` altındadır. Migration'lar ilk istek
 - A shape is `{ k, s, x, y, w, h, label, id?, c? }`: `k` = `table` (can be given to a party), `seat` (seating drawn but not given out), `fix` (walls, bar, sofas) or `text`. In the Alice Club plan the tables are the drawing's "Launch" shapes (named "Table 1" … "Table 8", "Table Sol", "Table Sağ") and its Back 1–5, Sedir 1–6, Sedir Son and Paris spots: 23 in all. Kabin stays seating that is not given out.
 - `GET /api/hq/venue-links/plan?event=<id>` returns the plan of the event's venue, the seating and who can be seated (approved guests and the event's tables). `PUT … { event, table, add | remove | clear }`; seating somebody again moves them. HQ → event → Masalar.
 - A seated table entry shows the plan table as its `label` (`placed: true`); a seated guest gets `table` in the venue portal. Guests who are no longer approved and deleted tables drop out of the seating when it is read.
+
+## Two WhatsApp lines (no migration needed; new fields and one new key)
+
+The workspace has two WhatsApp numbers: the main More Life line and a second one for private events (More Life Inner Circle).
+
+- `settings/whatsapp.lines.private` — the second line: `channelId` (its Bird channel; empty = line off), `name` (shown in HQ), `tpl.<pass|invite|table|tableOk|guestNames|guestsChanged>` — template ids of its own. A template left empty goes out with the main line's ids.
+- `events/<id>.waLine` — `main` or `private`: the number this event's invitation, entry pass, table and guest messages leave from. Operational, not published. Missing = `main`, so events made before the second line are unchanged. A new event created as a private invitation gets `private` when the second line has a channel. An event on `private` while the line is off sends nothing (the failure says why); it never falls back to the main number.
+- `config/waHook-private` — the second line's webhook subscription and signing key, same shape and rules as `config/waHook`. Made when the line's channel is saved (if the main line is connected) or from Mesajlar; removed when the channel is cleared.
+- `wathreads/<key>.line` — `private` on conversations of the second line; missing = main. The key is the hash of the number for the main line (unchanged) and of `private:<number>` for the second, so the same person has one conversation per line. A reply leaves from the conversation's line.
+- An incoming message belongs to the line whose key signed the request; when the message names a channel, the channel decides.
+- `POST /api/hq/inbox/connect` connects the main line and, when it has a channel, the second; `{ line: 'private' }` connects only the second. `POST /api/hq/inbox/import` and `POST /api/hq/whatsapp/test` take `line`.
