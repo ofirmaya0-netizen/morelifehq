@@ -208,16 +208,23 @@ function saleLine(e) { var s = e.sale; if (!s) return ['', 'See the night', e.ur
 function drawTickets(evs) {
   var box = $('#txp'); if (!box) return; var on = evs.filter(function (e) { return e.sale && e.sale.state !== 'off'; });
   if (!on.length) { box.innerHTML = '<div class="wrap" style="padding:60px 24px 90px;text-align:center"><h2 class="h2">Nothing on sale <span class="serif accent">tonight.</span></h2><p style="color:var(--mute);margin:18px auto 28px;max-width:420px">New nights appear here the moment their tickets open.</p><a class="btn" href="#events">See all events</a></div>'; return; }
-  box.innerHTML = '<div class="txp-rail" id="txp-rail" tabindex="0" aria-label="Events on sale">' + on.map(function (e) {
-    var l = saleLine(e), h = evHue(e.slug);
-    return '<article class="txp" style="--h1:' + h + ';--h2:' + ((h + 250) % 360) + ';--h3:' + ((h + 40) % 360) + '">' + (e.image ? '<img class="txp-img" src="' + esc(e.image) + '" alt="' + esc(e.imageAlt || '') + '">' : '') +
-      '<a class="txp-body" href="' + esc(e.url) + '"><span class="txp-meta">' + esc([evWhen(e), e.time, e.venue].filter(Boolean).join(' · ')) + '</span><span class="txp-t">' + evTitle(e.title) + '</span></a>' +
-      '<div class="txp-bar"><span class="txp-from">' + esc(l[0]) + '</span><a class="btn" href="' + esc(l[2]) + '">' + esc(l[1]) + ' →</a></div></article>';
-  }).join('') + '</div>' + (on.length > 1 ? '<div class="txp-dots" aria-hidden="true">' + on.map(function (e, i) { return '<i' + (i ? '' : ' class="on"') + '></i>'; }).join('') + '</div>' : '') + '<p class="txp-mine"><a href="/my-tickets">Already bought? Find my tickets</a></p>';
-  var rail = $('#txp-rail'), dots = $$('.txp-dots i');
-  var go = function (d) { var w = rail.firstElementChild.getBoundingClientRect().width + 14; rail.scrollBy({ left: d * w, behavior: 'smooth' }); };
-  rail.addEventListener('keydown', function (ev) { if (ev.key === 'ArrowRight') go(1); if (ev.key === 'ArrowLeft') go(-1); });
-  rail.addEventListener('scroll', function () { var w = rail.firstElementChild.getBoundingClientRect().width + 14, i = Math.round(rail.scrollLeft / w); dots.forEach(function (d, k) { d.className = k === i ? 'on' : ''; }); }, { passive: true });
+  // A grid of posters, shown clean: the night's details sit under the flyer, never on top of it. The city menu appears once there is more than one city.
+  var cities = [], city = '';
+  on.forEach(function (e) { if (e.city && cities.indexOf(e.city) < 0) cities.push(e.city); });
+  var TAG = { on: 'On sale', soon: 'Opens soon', soldout: 'Sold out' };
+  function cards() {
+    var list = on.filter(function (e) { return !city || e.city === city; });
+    return list.map(function (e) {
+      var l = saleLine(e), h = evHue(e.slug), s = e.sale, tag = s.state === 'on' && s.low ? 'Last few' : TAG[s.state] || '';
+      return '<a class="txg-card" href="' + esc(l[2]) + '"><span class="txg-poster" style="--h1:' + h + ';--h2:' + ((h + 250) % 360) + '">' + (e.image ? '<img src="' + esc(e.image) + '" alt="' + esc(e.imageAlt || e.title) + '" loading="lazy">' : '') + (tag ? '<span class="txg-tag' + (s.state === 'on' ? ' on' : '') + '">' + tag + '</span>' : '') + '</span>' +
+        '<span class="txg-info"><span class="txg-when">' + esc([evWhen(e), e.time].filter(Boolean).join(' · ')) + '</span><span class="txg-t">' + esc(e.title) + '</span><span class="txg-where">' + esc([e.venue, e.city].filter(Boolean).join(' · ')) + '</span></span>' +
+        '<span class="txg-foot"><span class="txg-from">' + esc(l[0] || l[1]) + '</span><span class="txg-go" aria-hidden="true">→</span></span></a>';
+    }).join('') || '<p class="txg-none">Nothing in this city yet.</p>';
+  }
+  box.innerHTML = '<div class="wrap"><div class="txg-head"><h2 class="txg-h">What’s <span class="serif">on</span></h2>' +
+    (cities.length > 1 ? '<label class="txg-city"><span class="sr">City</span><select id="txg-city"><option value="">All cities</option>' + cities.sort().map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') + '</select><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></label>' : '') +
+    '</div><div class="txg" id="txg">' + cards() + '</div><p class="txp-mine"><a href="/my-tickets">Already bought? Find my tickets</a></p></div>';
+  var sel = $('#txg-city'); if (sel) sel.addEventListener('change', function () { city = sel.value; $('#txg').innerHTML = cards(); });
 }
 // The ticket: one look for an upcoming night on the home page stack and on the Events page. Its middle holds the
 // event's wide cover (1.91:1) when HQ has one, and the More Life mark when it does not.
