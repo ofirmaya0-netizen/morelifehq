@@ -428,3 +428,15 @@ button.pill{cursor:pointer;font:inherit;font-size:12px}
 .selbar[hidden]{display:none}.selbar #crm-sel-count{margin-right:6px}
 @media (min-width:901px){.selbar{left:calc(50% + var(--side) / 2)}}
 @supports not ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))){.msel-p,.selbar{background:#17110F}}
+
+/* Özet: tall event cards */
+.evv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;align-items:start}
+.evv{display:flex;flex-direction:column;overflow:hidden;border-radius:26px;border:1px solid var(--ln);background:var(--gl),rgba(20,16,15,.55);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:var(--shine),0 24px 60px -30px rgba(0,0,0,.8)}
+.evv-cover{position:relative;aspect-ratio:4/5;background:linear-gradient(140deg,#5A211D,#1F1513 70%);display:grid;place-items:center}.evv-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.evv-cover .pill{position:absolute;left:12px;top:12px;background:rgba(14,11,10,.72);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.evv-date{font-size:72px;font-weight:600;letter-spacing:-.05em;opacity:.9}
+.evv-b{display:flex;flex-direction:column;gap:16px;padding:18px}.evv .t{font-size:20px;font-weight:600;letter-spacing:-.02em;text-decoration:none;line-height:1.15}.evv .t:hover{text-decoration:underline;text-underline-offset:3px}
+.evv-sec{display:flex;flex-direction:column;gap:7px;padding-top:14px;border-top:1px solid var(--line)}.evv-sec .eye{margin:0 0 2px}.evv-sec .meter{margin:2px 0 4px}
+.evv-big{font-size:30px;font-weight:600;letter-spacing:-.03em;line-height:1.05;font-variant-numeric:tabular-nums}
+.evv-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:14px;color:var(--mute)}.evv-row b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}.evv-row small{display:block;font-size:12px;color:var(--dim)}.evv-row i{font-style:normal;font-size:10px;margin-right:6px;color:var(--dim)}.evv-row i.up{color:var(--ok)}.evv-row i.down{color:var(--bad)}
+.evv-acts{display:flex;flex-wrap:wrap;gap:6px;padding-top:14px;border-top:1px solid var(--line)}.evv-acts .btn{flex:1;justify-content:center}
+@supports not ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))){.evv{background:#17110F}}
