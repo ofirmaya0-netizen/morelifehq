@@ -38,7 +38,7 @@ try:
     rows={r['name']:r for r in a.req(E+'/invite-tracking')[1]['rows']}; ok('opens are counted per person; link-preview robots and the shared link are not', rows['Ada Yılmaz']['opens']==2 and rows['Bora Kaya']['opens']==0, rows['Ada Yılmaz'])
 
     # ---------- own request, forwarded request ----------
-    RS=lambda t,n,e,**k: anon.req('/api/public/rsvp','POST',dict({'t':t,'name':n,'email':e,'consent':True},**k))
+    RS=lambda t,n,e,**k: anon.req('/api/public/rsvp','POST',dict({'t':t,'name':n,'email':e,'consent':True,'guestNames':['Misafir %d Ad'%i for i in range(k.get('plus',0))]},**k))
     ok('Ada asks for a place through her own link', RS(mk['ada@x.com'],'Ada Yılmaz','ada@x.com')[1]['created'])
     ok('two friends ask through Ada’s link', RS(mk['ada@x.com'],'Zeynep Arkadaş','zeynep@y.com',plus=1)[1]['created'] and RS(mk['ada@x.com'],'Mert Arkadaş','mert@y.com')[1]['created'])
     ok('Cem (no e-mail in the CRM) asks with a new e-mail: matched by phone, still his own', RS(wk['+905321110003'],'C. Demir','cem.new@y.com',phone='0532 111 00 03')[1]['created'])

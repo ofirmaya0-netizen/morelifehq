@@ -144,6 +144,12 @@ async function publicApi(req, ctx, parts, url) {
     if (iv.askPhone === 'required' && !r.phone) return fail(400, 'Please enter your phone number.');
     // kept in international form, so the entry pass can always go out by WhatsApp
     if (r.phone) { r.phone = intlPhone(r.phone); if (!r.phone) return fail(400, PHONE_HINT); }
+    // bringing people: every one of them is named, or the request is not taken
+    if (r.guests > 1) {
+      const gn = (Array.isArray(b.guestNames) ? b.guestNames : []).map((x) => str(x, 80).replace(/[,;\s]+/g, ' ').trim()).filter(Boolean);
+      if (gn.length < r.guests - 1) return fail(400, 'Please enter the full name of each guest you are bringing.');
+      r.guestNames = gn.slice(0, r.guests - 1).join(', ');
+    }
     if (b.consent !== true) return fail(400, 'Please tick the box so we can manage your attendance.');
     const u = b.utm && typeof b.utm === 'object' ? b.utm : {}, utm = {};
     for (const k of ['source', 'medium', 'campaign', 'content']) if (u[k]) utm[k] = str(u[k], 80).toLowerCase();

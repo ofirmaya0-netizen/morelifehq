@@ -18,8 +18,16 @@ try:
     ev=a.req('/api/hq/events','POST',{'title':'Santa','venue':'V','city':'Istanbul','date':'2027-12-20','time':'22:00','visibility':'private'})[1]['event']
     a.req('/api/hq/events/'+ev['id'],'PUT',{'invite':{'plusOnes':3}}); tok=a.req('/api/hq/events/'+ev['id']+'/publish','POST',{})[1]['event']['inviteToken']
     for n,e,p,pl in [('Ada Yılmaz','ada@x.com','0532 111 22 33',2),('Bora Tek','bora@x.com','0532 111 22 34',0),('Cem Telefonsuz','cem@x.com','',1),('Derin Bekleyen','derin@x.com','0532 111 22 36',1),('Ece Bir','ece@x.com','0532 111 22 37',1)]:
-        anon.req('/api/public/rsvp','POST',{'t':tok,'name':n,'email':e,'phone':p,'plus':pl,'consent':True})
-    L='/api/hq/rsvps/'+ev['id']; rs={r['email']:r for r in a.req(L)[1]['rsvps']}; S=lambda em: L+'/'+rs[em]['id']+'/send-guest-names'
+        anon.req('/api/public/rsvp','POST',{'t':tok,'name':n,'email':e,'phone':p,'plus':pl,'guestNames':['Misafir %d Ad'%k for k in range(pl)],'consent':True})
+    R0={'t':tok,'name':'Fer Eksik','email':'fer@x.com','phone':'0532 111 22 38','consent':True}
+    st,j,_=anon.req('/api/public/rsvp','POST',{**R0,'plus':2}); ok('+2 with no names: refused', st==400 and 'full name of each guest' in j['error'], (st,j))
+    ok('+2 with one real name and a blank: refused', anon.req('/api/public/rsvp','POST',{**R0,'plus':2,'guestNames':['Tek İsim','   ']})[0]==400)
+    st,j,_=anon.req('/api/public/rsvp','POST',{**R0,'plus':3,'guestNames':[' Zeynep Ak ','Mert, Aydın','Lale Su','Fazla Kişi']}); ok('+3 with every name: saved', st==200 and j['created'], (st,j))
+    pg=anon.req('/invite?t='+tok,raw=True)[1]; ok('the form has the place for the name fields', 'id="g-names"' in pg and 'guest.js?v=2' in pg)
+    L='/api/hq/rsvps/'+ev['id']; rs={r['email']:r for r in a.req(L)[1]['rsvps']}
+    ok('names kept on the guest, one per person brought, in HQ and the export', rs['fer@x.com']['guestNames']=='Zeynep Ak, Mert Aydın, Lale Su' and rs['fer@x.com']['guests']==4 and rs['ada@x.com']['guestNames']=='Misafir 0 Ad, Misafir 1 Ad' and not rs['bora@x.com'].get('guestNames') and 'Zeynep Ak, Mert Aydın, Lale Su' in a.req('/api/hq/rsvps.csv?event='+ev['id'],raw=True)[1], rs['fer@x.com'])
+    a.req(L+'/'+rs['ada@x.com']['id']+'/guest-names','PUT',{'names':''})
+    rs={r['email']:r for r in a.req(L)[1]['rsvps']}; S=lambda em: L+'/'+rs[em]['id']+'/send-guest-names'
     for em in ['ada@x.com','bora@x.com','cem@x.com','ece@x.com']: a.req(L+'/'+rs[em]['id']+'/decision','POST',{'decision':'approved'})
     n0=len(WA)
     st,j,_=a.req(L); ok('list says the template is not set, and shows the wording', j['whatsapp']['guestNames'] is False and 'full name of each guest' in j['whatsapp']['guestNamesText'] and 'with 2 guests' in j['whatsapp']['guestNamesText'], j['whatsapp'])
