@@ -37,10 +37,10 @@ const rsvpsOf = (eventId) => all('rsvps/' + eventId + '/');
 const inviteUrl = (e) => '/invite?t=' + e.inviteToken;
 
 async function upsertContactFromRsvp(s, r) {
-  const hit = (await s.get('contactEmail/' + hash(r.email))) || (r.phone && await s.get('contactPhone/' + hash(normPhone(r.phone))));
+  const hit = (r.email && await s.get('contactEmail/' + hash(r.email))) || (r.phone && await s.get('contactPhone/' + hash(normPhone(r.phone))));
   if (hit) return hit.id;
   const c = { id: id(), name: r.name, email: r.email, phone: r.phone, instagram: '', company: '', tags: ['rsvp'], source: 'RSVP', notes: '', createdAt: now(), updatedAt: now() };
-  await s.set('contacts/' + c.id, c); await s.set('contactEmail/' + hash(c.email), { id: c.id });
+  await s.set('contacts/' + c.id, c); if (c.email) await s.set('contactEmail/' + hash(c.email), { id: c.id });
   if (c.phone) await s.set('contactPhone/' + hash(normPhone(c.phone)), { id: c.id });
   return c.id;
 }
@@ -139,6 +139,7 @@ async function publicApi(req, ctx, parts, url) {
     if ((await shopOf(s, e.id)).enabled) return fail(409, 'This event is ticketed. Please get your ticket on the event page.');
     const st = formState(e);
     if (st !== 'open') return fail(409, st === 'early' ? 'Requests for this event are not open yet.' : 'Requests for this event are closed.');
+    const plusList = [];
     const iv = e.invite || {}, r = { name: str(b.name, 120), email: normEmail(b.email), phone: iv.askPhone === 'off' ? '' : str(b.phone, 40), note: iv.askNote ? str(b.note, 600) : '', guests: 1 + int(b.plus, 0, iv.plusOnes || 0) };
     if (!r.name || !emailOk(r.email)) return fail(400, 'Please enter your name and a valid email.');
     if (iv.askPhone === 'required' && !r.phone) return fail(400, 'Please enter your phone number.');
@@ -149,6 +150,14 @@ async function publicApi(req, ctx, parts, url) {
       const gn = (Array.isArray(b.guestNames) ? b.guestNames : []).map((x) => str(x, 80).replace(/[,;\s]+/g, ' ').trim()).filter(Boolean);
       if (gn.length < r.guests - 1) return fail(400, 'Please enter the full name of each guest you are bringing.');
       r.guestNames = gn.slice(0, r.guests - 1).join(', ');
+      // …and a phone number: each of them gets an entry pass (QR) of their own on WhatsApp, so nobody waits at the door for the host
+      const seenP = new Set([normPhone(r.phone || '')].filter(Boolean));
+      for (let k = 0; iv.plusPass === true && k < r.guests - 1; k++) {
+        const ph = intlPhone(str((Array.isArray(b.guestPhones) ? b.guestPhones : [])[k], 40));
+        if (!ph) return fail(400, 'Please enter a phone number with its country code for each guest you are bringing.');
+        if (seenP.has(normPhone(ph))) return fail(400, 'Each guest needs a phone number of their own.');
+        seenP.add(normPhone(ph)); plusList.push({ name: gn[k], phone: ph });
+      }
     }
     if (b.consent !== true) return fail(400, 'Please tick the box so we can manage your attendance.');
     const u = b.utm && typeof b.utm === 'object' ? b.utm : {}, utm = {};
@@ -165,6 +174,16 @@ async function publicApi(req, ctx, parts, url) {
     r.contactId = await upsertContactFromRsvp(s, r);
     // their own link to pass on (a CRM person keeps the one they were sent), so the next ring is traced to them
     if (b.t && !byVenue) await shareToken(s, e0, r, owner && !owner.rsvp && r.personal ? str(b.t, 60) : '');
+    // The people they bring are guests in their own right: one record each, tied to the host, decided together with the host.
+    if (plusList.length) {
+      r.guests = 1; r.plus = [];
+      for (const p of plusList) {
+        const c = { id: id(), eventId: e.id, name: p.name, email: '', phone: p.phone, note: '', guests: 1, status: 'pending', createdAt: r.createdAt, decidedAt: '', passToken: '', checkedInAt: '', scanCount: 0, showName: r.showName, referredBy: '', utm, via: r.via, plusOf: r.id, plusOfName: r.name };
+        if (r.invitedBy) c.invitedBy = r.invitedBy;
+        c.contactId = await upsertContactFromRsvp(s, c);
+        await s.set('rsvps/' + e.id + '/' + c.id, c); r.plus.push(c.id);
+      }
+    }
     await s.set('rsvps/' + e.id + '/' + r.id, r);
     return json({ ok: true, created: true, ref: hash(r.id).slice(0, 16), share: shareUrl(e0, r) });
   }
@@ -281,6 +300,7 @@ async function publicApi(req, ctx, parts, url) {
     if (req.method === 'GET') return json({ name: r.name.split(' ')[0], expiresAt: r.offer.expiresAt, event: guestEvent(noVenue(live(e) || e)) });
     if (req.method !== 'POST' || !(await s.create('offerTaken/' + t, { at: now() }))) return fail(409, 'This offer has already been used.');
     await approve(s, e, r, url.origin); await s.del('offers/' + t);
+    for (const c of (await all('rsvps/' + e.id + '/')).filter((x) => x.plusOf === r.id && x.status === 'waitlist')) await approve(s, e, c, url.origin);
     return json({ ok: true, pass: '/pass?t=' + r.passToken });
   }
   if (parts[0] === 'hit' && req.method === 'POST') {
@@ -548,13 +568,16 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
       return json({ event: adminEvent(e, rs), rsvps: rs.sort((a, b) => b.createdAt.localeCompare(a.createdAt)), tickets: (await eventTickets(e.id)).map((x) => ({ ...ticketGuest(x), email: x.email })), email: emailStatus(), whatsapp: { ...waStatus(), line: lineOf(e), lineName: lineName(await waSettings(s), lineOf(e)), table: !!tplFor(await waSettings(s), 'table', lineOf(e)).projectId, guestNames: !!tplFor(await waSettings(s), 'guestNames', lineOf(e)).projectId, guestNamesText: guestNamesText(guestNamesParams(e, { name: 'Ada Yılmaz', guests: 3 })), guestsChanged: !!tplFor(await waSettings(s), 'guestsChanged', lineOf(e)).projectId, guestsChangedText: guestsChangedText(guestsChangedParams(e, { name: 'Ada Yılmaz', guests: 4 })) } });
     }
     let freed = false;
-    const decide = async (r, dec) => {
+    const plusOf = (r) => rs.filter((x) => x.plusOf === r.id);
+    const decide1 = async (r, dec) => {
       r.decidedBy = me.name;
       if (dec === 'approved') return approve(s, e, r, url.origin);
       if (r.status === 'approved') freed = true;
       r.status = dec; r.decidedAt = now(); delete r.offer;
       await s.set('rsvps/' + e.id + '/' + r.id, r);
     };
+    // The people a guest brings follow the guest: approved, waitlisted or turned down together (each gets a pass of their own).
+    const decide = async (r, dec) => { const was = r.status; await decide1(r, dec); for (const c of plusOf(r)) if (c.status === was && c.status !== dec) await decide1(c, dec); };
     if (parts[2] === 'bulk' && m === 'POST') {
       const b = await body(req), dec = b.decision, ids = Array.isArray(b.ids) ? b.ids.map(String) : [];
       if (!RSVP_STATUS.includes(dec) || dec === 'pending') return fail(400, 'Geçersiz karar.');
@@ -650,7 +673,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     if (parts[3] === 'decision' && m === 'POST') {
       const b = await body(req), dec = b.decision;
       if (!RSVP_STATUS.includes(dec)) return fail(400, 'Geçersiz karar.');
-      if (dec === 'approved' && r.status !== 'approved' && e.capacity && guestsOf(rs, 'approved') + r.guests > e.capacity && !b.force) return fail(409, 'Kapasite doldu (' + guestsOf(rs, 'approved') + ' / ' + e.capacity + ').', { overCapacity: true });
+      if (dec === 'approved' && r.status !== 'approved' && e.capacity && guestsOf(rs, 'approved') + r.guests + plusOf(r).filter((c) => c.status === r.status).length > e.capacity && !b.force) return fail(409, 'Kapasite doldu (' + guestsOf(rs, 'approved') + ' / ' + e.capacity + ').', { overCapacity: true });
       await decide(r, dec);
       if (freed) await offerNext(s, e, url.origin);
       return json({ rsvp: r });
