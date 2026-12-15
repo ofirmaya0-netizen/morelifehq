@@ -37,3 +37,7 @@ export function csvCell(v) {
 }
 export const csv = (name, rows) => new Response('﻿' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n'), { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="' + name + '"', 'cache-control': 'no-store' } });
 export const isBot = (ua) => !ua || /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram|headless|lighthouse|curl|wget|python|monitor/i.test(ua);
+
+// An event whose place is kept back until a guest is approved (Davet → Form ayarları → “Mekânı gizle”): pages and
+// messages a not-yet-approved person sees are built from this copy, which has no venue and no city.
+export const noVenue = (e) => (e && e.invite && e.invite.hideVenue ? { ...e, venue: '', city: '' } : e);
