@@ -54,6 +54,11 @@ her birinin açıklaması `db/migrations/` altındadır. Migration'lar ilk istek
 - `sent/<event>/c-<contactId>/invite-wa`, `.../invite-mail` — atomic claim so a contact gets an event's invitation once per channel; holds `{at, id, audienceId}` and is removed again when the provider refuses the message.
 - Contacts tagged `mesaj-istemiyor` are never sent an invitation.
 
+## Lists uploaded for one event (no migration needed)
+- `audiences/<id>.members` — CRM ids of the people in an uploaded file; such an audience is a fixed list, not worked out from rules (its rules, usually empty, are applied on top). Never sent to the browser: the API answers `list: true` and `uploaded` (how many).
+- `audiences/<id>.forEvent` — the event the list was uploaded for (event → Mesajlar → “Etkinliğe özel kitle yükle”). It is offered only in that event's invitations; `invite-send` and `invite-links.csv` of another event refuse it.
+- `POST /api/hq/audiences { name, forEvent }` makes the empty list; `POST /api/hq/contacts/import { …, commit, audienceId }` puts every new or matching person of that window on it. A repeated window adds nobody twice.
+
 ## Booking pipeline, team, record of actions, backups (no migration needed; new key groups)
 | Key | Content |
 |---|---|
