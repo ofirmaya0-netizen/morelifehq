@@ -51,6 +51,7 @@ export const shareUrl = (e0, r) => (r.shareToken && r.shareG === inviteGen(e0) &
 export const personalOpen = (s, e0, contactId) => s.set('pinvhits/' + e0.id + '/' + contactId + '/' + id(), { at: now() });
 
 
+const OTHER_EVENT = 'Bu kitle başka bir etkinliğe özel yüklendi; yalnızca o etkinliğin davetinde kullanılır.';
 export const OPT_OUT = 'mesaj-istemiyor'; // contacts with this tag are never messaged
 const key = (e, c, ch) => 'sent/' + e.id + '/c-' + c.id + '/invite-' + ch;
 const phoneOk = (c) => /^\+\d{8,15}$/.test(normPhone(c.phone || ''));
@@ -66,7 +67,8 @@ export async function inviteRoute(req, s, e, url, sub) {
   if (sub === 'invite-sends' && m === 'GET') {
     const keys = await s.list('sent/' + e.id + '/c-'), auds = (await all('audiences/')).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
     const sample = { name: 'Ada Yılmaz', email: 'ada@example.com' }, pm = inviteMail(live(e) || e, sample, url.origin, e.inviteToken);
-    return json({ audiences: auds.map((a) => ({ id: a.id, name: a.name })), sent: { wa: keys.filter((k) => k.endsWith('/invite-wa')).length, mail: keys.filter((k) => k.endsWith('/invite-mail')).length }, ready: { wa: rd.wa, mail: rd.mail, waWhy: rd.waWhy, mailWhy: rd.mailWhy, block: rd.block }, optOutTag: OPT_OUT, mail: { subject: pm.subject, html: pm.html } });
+    // a list uploaded for one event is offered in that event only
+    return json({ title: e.title, audiences: auds.filter((a) => !a.forEvent || a.forEvent === e.id).map((a) => ({ id: a.id, name: a.name, ...(a.forEvent ? { own: true } : {}) })), sent: { wa: keys.filter((k) => k.endsWith('/invite-wa')).length, mail: keys.filter((k) => k.endsWith('/invite-mail')).length }, ready: { wa: rd.wa, mail: rd.mail, waWhy: rd.waWhy, mailWhy: rd.mailWhy, block: rd.block }, optOutTag: OPT_OUT, mail: { subject: pm.subject, html: pm.html } });
   }
   // Who was sent a personal link, how often it was opened, whether they asked for a place and who they passed it on to.
   if (sub === 'invite-tracking' && m === 'GET') {
@@ -92,6 +94,7 @@ export async function inviteRoute(req, s, e, url, sub) {
   // Makes the personal links of a whole audience without sending anything (for invitations sent by hand): name, phone, link.
   if (sub === 'invite-links.csv' && m === 'GET') {
     const a = await s.get('audiences/' + str(url.searchParams.get('audience'), 40)); if (!a) return fail(404, 'Kitle bulunamadı.');
+    if (a.forEvent && a.forEvent !== e.id) return fail(409, OTHER_EVENT);
     if (rd.block) return fail(409, rd.block);
     const rows = []; for (const c of (await audienceMembers(a)).sort((x, y) => (x.name || '').localeCompare(y.name || '', 'tr'))) { if ((c.tags || []).includes(OPT_OUT)) continue; rows.push([c.name, c.phone || '', c.email || '', url.origin + '/invite?t=' + await personalToken(s, e, c)]); }
     return csv('kisisel-davet-linkleri-' + e.slug + '.csv', [['Ad Soyad', 'Telefon', 'E-posta', 'Kişisel davet linki']].concat(rows));
@@ -110,6 +113,7 @@ export async function inviteRoute(req, s, e, url, sub) {
     audienceLabel = null; // no saved audience
   } else {
     const a = await s.get('audiences/' + str(b.audienceId, 40)); if (!a) return fail(404, 'Kitle bulunamadı.');
+    if (a.forEvent && a.forEvent !== e.id) return fail(409, OTHER_EVENT);
     mem = await audienceMembers(a);
     audienceLabel = { id: a.id, name: a.name };
   }

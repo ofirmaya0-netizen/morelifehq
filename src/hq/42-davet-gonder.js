@@ -1,16 +1,20 @@
 /* Etkinlik · Mesajlar: send the invitation to a CRM audience */
 (function () {
   var H = HQ, e = H.esc;
-  H.inviteSend = async function (el, eventId) {
+  H.inviteSend = async function (el, eventId, pick) {
     var d; try { d = await H.api('events/' + eventId + '/invite-sends'); } catch (err) { el.innerHTML = H.note('bad', e(err.message)); return; }
-    var R = d.ready, pre = H.q().get('kitle') || '', plan = null;
+    var R = d.ready, pre = pick || H.q().get('kitle') || '', plan = null, own = d.audiences.filter(function (a) { return a.own; });
     var chk = function (name, label, on, why) { return '<label class="check" for="is-' + name + '"><input type="checkbox" id="is-' + name + '" name="' + name + '"' + (on ? ' checked' : ' disabled') + '><span>' + label + (on ? '' : '<small>' + e(why) + '</small>') + '</span></label>'; };
-    el.innerHTML = '<div class="row between" style="margin-bottom:6px"><h2 class="h2">Kitleye davet gönder</h2><span class="small mute">Şimdiye kadar: <b>' + d.sent.wa + '</b> WhatsApp · <b>' + d.sent.mail + '</b> e-posta</span></div>' +
+    el.innerHTML = '<div class="row between" style="margin-bottom:6px"><h2 class="h2">Kitleye davet gönder</h2><div class="row" style="gap:12px"><span class="small mute">Şimdiye kadar: <b>' + d.sent.wa + '</b> WhatsApp · <b>' + d.sent.mail + '</b> e-posta</span><label class="btn sm" for="is-up">' + H.ico('plus') + 'Etkinliğe özel kitle yükle</label><input class="sr" id="is-up" type="file" accept=".csv,text/csv"></div></div>' +
       '<p class="small mute" style="margin-bottom:14px">Davet yalnızca seçtiğiniz kitleye gider; herkese kendi kişisel linki gider, böylece kimin başvurduğu ve linki kime ilettiği aşağıdaki “Davet takibi”nde görünür. Aynı kişiye bu etkinlik için aynı kanaldan ikinci kez gönderilmez; başvurmuş olanlar ve “' + e(d.optOutTag) + '” etiketli kişiler atlanır.</p>' +
-      (R.block ? H.note('warn', e(R.block)) : !d.audiences.length ? H.note('info', 'Henüz kitle yok. <button class="btn sm" type="button" data-nav="view=crm&tab=kitleler" style="margin-left:8px">Kitle oluştur</button>') :
-        '<form id="isf"><div class="form"><div class="f"><label for="is-aud">Kitle</label><select id="is-aud" name="audienceId">' + d.audiences.map(function (a) { return '<option value="' + a.id + '"' + (a.id === pre ? ' selected' : '') + '>' + e(a.name) + '</option>'; }).join('') + '</select></div>' +
+      (R.block ? H.note('warn', e(R.block)) + (own.length ? '<p class="small mute" style="margin-top:10px">Bu etkinliğe yüklenen kitle: ' + own.map(function (a) { return '<b>' + e(a.name) + '</b>'; }).join(', ') + '</p>' : '') : !d.audiences.length ? H.note('info', 'Henüz kitle yok. Bu etkinliğe özel bir liste yükleyin (CSV) ya da CRM’den bir kitle oluşturun. <button class="btn sm" type="button" data-nav="view=crm&tab=kitleler" style="margin-left:8px">Kitle oluştur</button>') :
+        '<form id="isf"><div class="form"><div class="f"><label for="is-aud">Kitle</label><select id="is-aud" name="audienceId">' + d.audiences.map(function (a) { return '<option value="' + a.id + '"' + (a.id === pre ? ' selected' : '') + '>' + e(a.name) + (a.own ? ' · bu etkinliğe özel' : '') + '</option>'; }).join('') + '</select></div>' +
         '<div class="f"><label>Kanal</label>' + chk('wa', 'WhatsApp', R.wa, R.waWhy) + chk('mail', 'E-posta', R.mail, R.mailWhy) + '</div></div>' +
         '<div class="row" style="margin-top:12px;gap:8px"><button class="btn" type="submit">Kimlere gidecek?</button><button class="btn" type="button" id="is-pv">E-posta önizlemesi</button><button class="btn pri" type="button" id="is-go" disabled>Daveti gönder</button></div></form><div id="is-out" style="margin-top:14px" aria-live="polite"></div>');
+    el.querySelector('#is-up').onchange = function () { // a list of people for this event only
+      var file = this.files[0]; this.value = ''; if (!file) return;
+      H.csvImport(file, { audience: { eventId: eventId, eventTitle: d.title, own: own, done: function (id) { H.inviteSend(el, eventId, id); var tr = document.getElementById('inv-track'); if (tr) H.inviteTrack(tr, eventId); } } });
+    };
     var f = el.querySelector('#isf'); if (!f) return;
     var out = el.querySelector('#is-out'), go = el.querySelector('#is-go');
     function req() { var v = H.vals(f); return { audienceId: v.audienceId, channels: { wa: !!v.wa, mail: !!v.mail } }; }

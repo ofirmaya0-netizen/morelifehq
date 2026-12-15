@@ -15,13 +15,15 @@
     if (r.eventId) out.push((ev ? ev.title : 'Etkinlik') + ': ' + STATE[r.eventState]);
     return out.length ? out.join(' · ') : 'CRM’deki herkes';
   }
+  // an uploaded list (made in an event's Mesajlar tab): the people come from the file, not from rules
+  function about(a, evs) { var r = summary(a.rules, evs); return a.list ? 'Yüklenen liste' + (a.forEvent ? ' · yalnızca “' + (a.forEventTitle || 'silinmiş etkinlik') + '” için' : '') + (r === 'CRM’deki herkes' ? '' : ' · ' + r) : r; }
   function sizes(a) { return '<div class="astats"><span><b>' + a.count + '</b> kişi</span><span><b>' + a.phone + '</b> telefon</span><span><b>' + a.email + '</b> e-posta</span></div>'; }
 
   H.audiences = async function (main) {
     var d = await H.api('audiences'), O = d.options; AUD = d.audiences;
     main.innerHTML = H.head({ title: 'CRM', sub: 'Kitleler, CRM’deki kişileri kurallara göre gruplar. Kurala uyan yeni kişiler kitleye kendiliğinden girer.', acts: (d.audiences.length > 1 ? '<button class="btn" type="button" id="a-merge">Kitleleri birleştir</button>' : '') + '<button class="btn pri" type="button" id="a-new">' + H.ico('plus') + 'Kitle oluştur</button>' }) + H.crmTabs('kitleler') +
       (d.audiences.length ? '<div class="grid g2">' + d.audiences.map(function (a) {
-        return '<button class="card aud" type="button" data-aud="' + a.id + '" style="text-align:left"><b style="font-size:17px">' + e(a.name) + '</b><p class="small mute" style="margin-top:6px">' + e(summary(a.rules, O.events)) + '</p>' + (a.note ? '<p class="small dim" style="margin-top:4px">' + e(a.note) + '</p>' : '') + sizes(a) + '</button>';
+        return '<button class="card aud" type="button" data-aud="' + a.id + '" style="text-align:left"><b style="font-size:17px">' + e(a.name) + '</b><p class="small mute" style="margin-top:6px">' + e(about(a, O.events)) + '</p>' + (a.note ? '<p class="small dim" style="margin-top:4px">' + e(a.note) + '</p>' : '') + sizes(a) + '</button>';
       }).join('') + '</div>' : H.empty('users', 'Henüz kitle yok.', d.total ? 'Etiket, kaynak ya da etkinlik katılımına göre ilk kitlenizi oluşturun.' : 'Önce CRM’e kişi ekleyin ya da CSV içe aktarın; kitleler o kişilerden oluşur.', '<button class="btn pri" type="button" id="a-new2" style="margin-top:14px">Kitle oluştur</button>'));
     main.onclick = function (ev) {
       if (ev.target.closest('#a-merge')) return edit(null, true);
@@ -32,11 +34,12 @@
     async function open(id) {
       var x = await H.api('audiences/' + id).catch(function (err) { H.toast(err.message, 'bad'); return null; }); if (!x) return;
       var a = x.audience, m = x.members;
-      var dr = H.drawer({ title: a.name, body: '<p class="mute">' + e(summary(a.rules, O.events)) + '</p>' + (a.note ? '<p class="small dim" style="margin-top:6px">' + e(a.note) + '</p>' : '') + '<div style="margin:0 0 16px">' + sizes(a) + '</div>' +
-        (m.length ? '<div class="card flat"><div class="scroll" style="max-height:52vh;overflow-y:auto"><table><thead><tr><th>Kişi</th><th>İletişim</th><th>Etiketler</th></tr></thead><tbody>' + m.slice(0, 300).map(function (c) { return '<tr data-nav="view=crm&kisi=' + c.id + '" style="cursor:pointer"><td><b>' + e(c.name) + '</b></td><td class="small mute">' + [c.email, c.phone].filter(Boolean).map(e).join('<br>') + '</td><td>' + c.tags.map(function (t) { return '<span class="pill plain">' + e(t) + '</span>'; }).join(' ') + '</td></tr>'; }).join('') + '</tbody></table></div></div>' + (m.length > 300 ? '<p class="small dim" style="margin-top:8px">İlk 300 kişi gösteriliyor; tamamı CSV’de.</p>' : '') : H.note('info', 'Şu an bu kurallara uyan kişi yok.')),
+      var dr = H.drawer({ title: a.name, body: '<p class="mute">' + e(about(a, O.events)) + '</p>' + (a.note ? '<p class="small dim" style="margin-top:6px">' + e(a.note) + '</p>' : '') + '<div style="margin:0 0 16px">' + sizes(a) + '</div>' +
+        (m.length ? '<div class="card flat"><div class="scroll" style="max-height:52vh;overflow-y:auto"><table><thead><tr><th>Kişi</th><th>İletişim</th><th>Etiketler</th></tr></thead><tbody>' + m.slice(0, 300).map(function (c) { return '<tr data-nav="view=crm&kisi=' + c.id + '" style="cursor:pointer"><td><b>' + e(c.name) + '</b></td><td class="small mute">' + [c.email, c.phone].filter(Boolean).map(e).join('<br>') + '</td><td>' + c.tags.map(function (t) { return '<span class="pill plain">' + e(t) + '</span>'; }).join(' ') + '</td></tr>'; }).join('') + '</tbody></table></div></div>' + (m.length > 300 ? '<p class="small dim" style="margin-top:8px">İlk 300 kişi gösteriliyor; tamamı CSV’de.</p>' : '') : H.note('info', a.list ? 'Bu listede henüz kişi yok.' : 'Şu an bu kurallara uyan kişi yok.')),
         foot: '<button class="btn bad" type="button" id="a-del">Sil</button><span style="flex:1"></span><button class="btn" type="button" id="a-inv">Davet gönder</button><button class="btn" type="button" id="a-edit">Düzenle</button><a class="btn pri" href="/api/hq/audiences/' + a.id + '.csv">' + H.ico('down') + 'CSV dışa aktar</a>' });
       dr.querySelector('#a-edit').onclick = function () { edit(a); };
       dr.querySelector('#a-inv').onclick = async function () {
+        if (a.forEvent) { H.go('view=etkinlik&id=' + a.forEvent + '&tab=mesajlar&kitle=' + id); return; } // a list uploaded for one event goes to that event
         var up = O.events.filter(function (x) { return !x.date || x.date >= H.today(); });
         if (!up.length) { H.toast('Yaklaşan etkinlik yok. Önce etkinliği oluşturun.', 'bad'); return; }
         var pick = up[0].id, asked = H.modal({ title: 'Hangi etkinliğe davet?', body: '<div class="f"><label for="inv-ev">Etkinlik</label><select id="inv-ev">' + up.map(function (x) { return '<option value="' + x.id + '">' + e(x.title) + (x.date ? ' · ' + H.fmtDate(x.date) : '') + '</option>'; }).join('') + '</select></div><p class="small mute" style="margin-top:10px">Etkinliğin “Mesajlar” sekmesi açılır; gönderimden önce kimlere gideceğini görürsünüz.</p>', ok: 'Devam' });
@@ -53,7 +56,7 @@
     function edit(a, merge) {
       var r = a ? a.rules : blank(), F = H.field, others = AUD.filter(function (x) { return !a || x.id !== a.id; }), showUnion = merge || (r.union && r.union.length);
       function chips(name, on) { return O.tags.length ? '<div class="chips">' + O.tags.map(function (t) { return '<label><input type="checkbox" data-chip="' + name + '" value="' + e(t.name) + '"' + (on.indexOf(t.name) > -1 ? ' checked' : '') + '><span>' + e(t.name) + ' <i>' + t.count + '</i></span></label>'; }).join('') + '</div>' : '<p class="small mute">CRM’de henüz etiket yok.</p>'; }
-      var dr = H.drawer({ title: a ? 'Kitleyi düzenle' : merge ? 'Kitleleri birleştir' : 'Kitle oluştur', body: '<form class="form" id="af">' +
+      var dr = H.drawer({ title: a ? 'Kitleyi düzenle' : merge ? 'Kitleleri birleştir' : 'Kitle oluştur', body: (a && a.list ? H.note('info', 'Bu kitle yüklenen listeden oluşur (' + a.uploaded + ' kişi). Aşağıda seçeceğiniz kurallar listenin üzerine ayrıca uygulanır; kişi eklemek için etkinliğin Mesajlar sekmesinden aynı kitleye yeni bir dosya yükleyin.') + '<div style="height:14px"></div>' : '') + '<form class="form" id="af">' +
         F({ name: 'name', label: 'Kitle adı', value: a && a.name, required: 1, max: 80, ph: 'Örn. Bodrum VIP', full: 1 }) +
         (showUnion && others.length ? '<div class="f full"><label>Şu kitlelerin birleşimi</label><div class="chips">' + others.map(function (x) { return '<label><input type="checkbox" data-chip="union" value="' + x.id + '"' + ((r.union || []).indexOf(x.id) > -1 ? ' checked' : '') + '><span>' + e(x.name) + ' <i>' + x.count + '</i></span></label>'; }).join('') + '</div><p class="small mute" style="margin-top:8px">Seçilen kitlelerin herhangi birinde olan herkes bu kitleye girer; aynı kişi bir kez sayılır. Aşağıdaki kurallar birleşimin üzerine ayrıca uygulanır.</p></div>' : '') +
         '<div class="f full"><label>Şu etiketlere sahip olanlar</label>' + chips('tags', r.tags) + '</div>' +

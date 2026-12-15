@@ -99,7 +99,7 @@ export async function describe(s, parts, m, b, j) {
   }
   if (a === 'checkin') return b.undo && j.rsvp ? ['Girişi geri aldı', j.rsvp.name, await title(j.rsvp.eventId)] : null; // each entry is kept on the guest's own record
   if (a === 'contacts') {
-    if (p1 === 'import') return b.commit ? ['CSV’den kişi aktardı', '', j.created + ' yeni, ' + j.updated + ' güncellendi'] : null;
+    if (p1 === 'import') return b.commit ? [b.audienceId ? 'Kitleye liste yükledi' : 'CSV’den kişi aktardı', b.audienceId ? ((await s.get('audiences/' + str(b.audienceId, 40))) || {}).name || '' : '', (b.audienceId ? (j.added || 0) + ' kişi kitleye, ' : '') + j.created + ' yeni, ' + j.updated + ' güncellendi'] : null;
     return [put ? 'Kişiyi düzenledi' : 'Kişi ekledi', (j.contact && j.contact.name) || ''];
   }
   if (a === 'audiences') return p1 === 'preview' ? null : [del ? 'Kitleyi sildi' : put ? 'Kitleyi düzenledi' : 'Kitle oluşturdu', (j.audience && j.audience.name) || ''];

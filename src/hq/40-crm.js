@@ -121,14 +121,20 @@
         try { await H.api(id ? 'contacts/' + id : 'contacts', id ? 'PUT' : 'POST', H.vals(this)); H.closeLayer(); H.toast('Kişi kaydedildi', 'ok'); H.render(); } catch (err) { dr.querySelector('#cf-msg').textContent = err.message; H.busy(btn, 0); }
       };
     }
-    async function importCsv(input) {
-      var file = input.files[0]; input.value = ''; if (!file) return;
+    function importCsv(input) { var file = input.files[0]; input.value = ''; if (file) H.csvImport(file); }
+  };
+  // The CSV drawer: match columns, preview, import. With `opt.audience` ({ eventId, eventTitle, own: [{id,name}], done(id) }) the people in
+  // the file are also put on a list that belongs to that event: a new one, or one uploaded for it earlier.
+  H.csvImport = async function (file, opt) {
+      var A = opt && opt.audience, audId = '';
       var table; try { table = parseCsv(await file.text()); } catch (x) { H.toast('Dosya okunamadı.', 'bad'); return; }
       if (table.length < 2) { H.toast('CSV\'de başlık satırı ve en az bir kayıt olmalı.', 'bad'); return; }
       var head = table.shift(), low = head.map(function (h) { return h.trim().toLocaleLowerCase('tr'); }), keys = FIELDS.map(function (f) { return f; }).concat([['notes', 'Notlar']]);
       var opts = [['', '— Kullanma —']].concat(head.map(function (h, i) { return [String(i), h || 'Sütun ' + (i + 1)]; }));
-      var dr = H.drawer({ title: 'CSV içe aktar · ' + file.name, body: '<p class="mute" style="margin-bottom:14px">' + table.length + ' satır bulundu. Önce sütunları eşleştirin.</p><form class="form" id="mf">' + keys.map(function (k) { var g = low.findIndex(function (h) { return GUESS[k[0]].indexOf(h) > -1; }); return H.field({ name: k[0], label: k[1], type: 'select', value: g > -1 ? String(g) : '', options: opts }); }).join('') + '</form><div id="imp" style="margin-top:18px"></div>', foot: '<button class="btn ghost" type="button" id="mf-x">Vazgeç</button><button class="btn" type="button" id="mf-pv">Önizle</button><button class="btn pri" type="button" id="imp-go" disabled>İçe aktar</button>' });
-      var data = [], box = dr.querySelector('#imp'), goBtn = dr.querySelector('#imp-go');
+      var audForm = A ? '<form class="form" id="auf" style="margin-bottom:16px">' + (A.own.length ? H.field({ name: 'into', label: 'Kitle', type: 'select', value: '', options: [['', 'Yeni kitle oluştur']].concat(A.own.map(function (x) { return [x.id, x.name + ' (listeye ekle)']; })) }) : '') + H.field({ name: 'name', label: 'Kitle adı', value: (A.eventTitle + ' listesi').slice(0, 80), max: 80, full: !A.own.length }) + '</form>' : '';
+      var dr = H.drawer({ title: (A ? 'Etkinliğe özel kitle yükle · ' : 'CSV içe aktar · ') + file.name, body: (A ? '<p class="mute" style="margin-bottom:14px">Bu liste yalnızca <b>' + e(A.eventTitle) + '</b> etkinliğinin davetinde kullanılır. Dosyadaki kişiler CRM’e de eklenir; CRM’de zaten olanlar yeniden oluşturulmaz.</p>' + audForm : '') + '<p class="mute" style="margin-bottom:14px">' + table.length + ' satır bulundu. ' + (A ? 'Sütunları eşleştirin.' : 'Önce sütunları eşleştirin.') + '</p><form class="form" id="mf">' + keys.map(function (k) { var g = low.findIndex(function (h) { return GUESS[k[0]].indexOf(h) > -1; }); return H.field({ name: k[0], label: k[1], type: 'select', value: g > -1 ? String(g) : '', options: opts }); }).join('') + '</form><div id="imp" style="margin-top:18px"></div>', foot: '<button class="btn ghost" type="button" id="mf-x">Vazgeç</button><button class="btn" type="button" id="mf-pv">Önizle</button><button class="btn pri" type="button" id="imp-go" disabled>İçe aktar</button>' });
+      var data = [], box = dr.querySelector('#imp'), goBtn = dr.querySelector('#imp-go'), auf = dr.querySelector('#auf');
+      if (auf && auf.into) { var syncName = function () { auf.name.closest('.f').style.display = auf.into.value ? 'none' : ''; }; auf.into.onchange = syncName; syncName(); }
       dr.querySelector('#mf-x').onclick = H.closeLayer;
       dr.querySelector('#mf').onchange = function () { goBtn.disabled = true; box.innerHTML = ''; };
       dr.querySelector('#mf-pv').onclick = async function () {
@@ -141,28 +147,36 @@
           box.innerHTML = '<div class="grid g4" style="margin-bottom:12px">' + [['Yeni kayıt', t.new], ['Eşleşen', t.match], ['Çakışan', t.conflict], ['Mükerrer', t.duplicateInFile], ['Hatalı', t.invalid]].map(function (x) { return '<div class="card" style="padding:12px"><p class="eye">' + x[0] + '</p><p style="font-size:24px;font-weight:600">' + x[1] + '</p></div>'; }).join('') + '</div>' +
             '<p class="small mute" style="margin-bottom:10px">Eşleşen kişiler yeniden oluşturulmaz; yalnızca yeni etiketleri eklenir. Çakışan satırlar (e-posta bir kişiyle, telefon başka bir kişiyle eşleşiyor) otomatik birleştirilmez ve atlanır.</p>' +
             '<div class="card flat"><div class="scroll" style="max-height:340px;overflow-y:auto"><table><thead><tr><th>Satır</th><th>Ad</th><th>E-posta</th><th>Telefon</th><th>Sonuç</th></tr></thead><tbody>' + p.rows.map(function (o) { return '<tr><td class="num-t">' + o.line + '</td><td>' + e(o.row.name) + '</td><td>' + e(o.row.email) + '</td><td>' + e(o.row.phone) + '</td><td>' + H.pill(L[o.status][0], L[o.status][1]) + (o.match ? ' <span class="small mute">' + e(o.match.name) + '</span>' : '') + (o.reason ? '<br><span class="small" style="color:var(--bad)">' + e(o.reason) + '</span>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div></div>';
-          goBtn.disabled = !(t.new + t.match); goBtn.textContent = t.new + ' yeni kişiyi içe aktar';
+          goBtn.disabled = !(t.new + t.match); goBtn.textContent = A ? (t.new + t.match) + ' kişiyi kitleye yükle' : t.new + ' yeni kişiyi içe aktar';
         } catch (err) { box.innerHTML = H.note('bad', e(err.message)); }
         H.busy(this, 0);
       };
       // Big files go up in windows of 250 rows so no single request runs long; a failed window is retried once.
       async function sendAll(commit, tick) {
-        var acc = { totals: { 'new': 0, match: 0, conflict: 0, duplicateInFile: 0, invalid: 0 }, rows: [], created: 0, updated: 0 }, from = 0;
+        var acc = { totals: { 'new': 0, match: 0, conflict: 0, duplicateInFile: 0, invalid: 0 }, rows: [], created: 0, updated: 0, added: 0 }, from = 0;
         while (from !== null) {
-          var req = { rows: data, commit: commit, from: from, size: 250 }, r;
+          var req = { rows: data, commit: commit, from: from, size: 250 }, r; if (commit && audId) req.audienceId = audId;
           try { r = await H.api('contacts/import', 'POST', req); } catch (x) { r = await H.api('contacts/import', 'POST', req); }
           Object.keys(acc.totals).forEach(function (k) { acc.totals[k] += r.totals[k]; });
           if (r.rows && acc.rows.length < 500) acc.rows = acc.rows.concat(r.rows).slice(0, 500);
-          acc.created += r.created || 0; acc.updated += r.updated || 0;
+          acc.created += r.created || 0; acc.updated += r.updated || 0; acc.added += r.added || 0;
           from = r.next; tick(from === null ? data.length : from);
         }
         return acc;
       }
       goBtn.onclick = async function () {
+        if (A && !audId) { // the list is made once; pressing again after an interruption goes on filling the same one
+          var av = H.vals(auf);
+          if (av.into) audId = av.into;
+          else { if (!av.name.trim()) { box.insertAdjacentHTML('afterbegin', H.note('bad', 'Kitleye bir ad verin.')); return; }
+            H.busy(goBtn, 1, 'Aktarılıyor…');
+            try { audId = (await H.api('audiences', 'POST', { name: av.name, forEvent: A.eventId })).audience.id; } catch (err) { H.busy(goBtn, 0); box.insertAdjacentHTML('afterbegin', H.note('bad', e(err.message))); return; } }
+        }
         H.busy(goBtn, 1, 'Aktarılıyor…');
-        try { var r = await sendAll(true, function (done) { goBtn.textContent = 'Aktarılıyor… ' + done + ' / ' + data.length; }); H.closeLayer(); H.toast(r.created + ' kişi eklendi, ' + r.updated + ' kişi güncellendi', 'ok'); H.render(); }
+        try { var r = await sendAll(true, function (done) { goBtn.textContent = 'Aktarılıyor… ' + done + ' / ' + data.length; }); H.closeLayer();
+          if (A) { H.toast(r.added + ' kişi kitleye yüklendi' + (r.created ? ' · ' + r.created + ' yeni CRM kişisi' : ''), 'ok'); A.done(audId); }
+          else { H.toast(r.created + ' kişi eklendi, ' + r.updated + ' kişi güncellendi', 'ok'); H.render(); } }
         catch (err) { H.busy(goBtn, 0); box.insertAdjacentHTML('afterbegin', H.note('bad', e(err.message) + ' Aktarılan satırlar kaydedildi; “İçe aktar”a yeniden basarak kaldığı yerden devam edebilirsiniz, kimse iki kez eklenmez.')); }
       };
-    }
   };
 })();

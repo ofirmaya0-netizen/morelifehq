@@ -66,6 +66,9 @@ async function contacts(req, parts, url, s) {
     // against the whole file) plus `from`/`size`, and only that window touches storage. Storage calls run in parallel;
     // one call per row in sequence made a 2,000-row file outlast the function's time limit.
     const b = await body(req), rows = Array.isArray(b.rows) ? b.rows.slice(0, 5000) : [], seen = new Set();
+    // `audienceId`: an uploaded list (an audience with `members`). Everyone in the file who is, or now becomes, a CRM person is put on it.
+    const aud = b.audienceId ? await s.get('audiences/' + str(b.audienceId, 40)) : null;
+    if (b.audienceId && !(aud && Array.isArray(aud.members))) return fail(404, 'Yüklenecek kitle bulunamadı.');
     const from = int(b.from, 0, rows.length), to = b.size ? Math.min(rows.length, from + int(b.size, 1, 500, 250)) : rows.length, out = [];
     for (const [n, raw] of rows.slice(0, to).entries()) {
       const r = contactInput(raw && typeof raw === 'object' ? raw : {}), line = n + 2, keep = n >= from; // line in the file, header is line 1
@@ -95,13 +98,20 @@ async function contacts(req, parts, url, s) {
         // index first: if the request dies here, the next run finds the index and completes the record, so no one is created twice
         if (c.email) await s.set(emailKey(c.email), { id: c.id });
         if (c.phone && normPhone(c.phone).length >= 7) await s.set(phoneKey(c.phone), { id: c.id });
-        await s.set('contacts/' + c.id, c); created += 1;
+        await s.set('contacts/' + c.id, c); created += 1; o.cid = c.id;
       } else if (o.status === 'match') { // never overwrite: only add tags the person does not have yet
+        o.cid = o.ex.id;
         const ex = o.ex, add = (o.row.tags || []).filter((t) => !(ex.tags || []).includes(t));
         if (add.length) { ex.tags = (ex.tags || []).concat(add); ex.updatedAt = now(); await s.set('contacts/' + ex.id, ex); updated += 1; }
       }
     });
-    return json({ ok: true, created, updated, totals, ...page });
+    let added;
+    if (aud) { // windows arrive one after another, so reading and writing the list here loses nobody; a repeated window adds nobody twice
+      const cur = (await s.get('audiences/' + aud.id)) || aud, have = new Set(cur.members), fresh = [...new Set(out.map((o) => o.cid).filter(Boolean))].filter((i) => !have.has(i));
+      added = fresh.length;
+      if (added) await s.set('audiences/' + cur.id, { ...cur, members: cur.members.concat(fresh).slice(0, LIST_MAX), updatedAt: now() });
+    }
+    return json({ ok: true, created, updated, totals, ...(aud ? { added } : {}), ...page });
   }
   const c = await s.get('contacts/' + parts[1]); if (!c) return fail(404, 'Kişi bulunamadı.');
   if (m === 'GET') {
@@ -121,6 +131,11 @@ async function contacts(req, parts, url, s) {
 /* ---------- audiences: saved CRM segments ---------- */
 // An audience stores rules, not a list of people: it is worked out from the CRM each time, so new contacts that fit join by themselves.
 const A_REACH = ['any', 'phone', 'email', 'both'], A_STATE = ['applied', 'approved', 'attended', 'noshow', 'none'];
+// An uploaded list is the exception: `members` holds the CRM ids of the people in the file, and `forEvent` ties the list to one event
+// (offered only in that event's invitations). Its rules, usually empty, are applied on top of the list.
+const LIST_MAX = 20000;
+const rulesOf = (a) => ({ ...audienceRules(a.rules), ids: Array.isArray(a.members) ? new Set(a.members) : null });
+const pubAud = ({ members, ...a }) => ({ ...a, ...(Array.isArray(members) ? { list: true, uploaded: members.length } : {}) }); // the id list never goes to the browser
 const hasPhone = (c) => !!c.phone && normPhone(c.phone).length >= 7;
 function audienceRules(b) {
   const r = b && typeof b === 'object' ? b : {};
@@ -131,7 +146,7 @@ const flatRules = (r) => [r].concat((r.subs || []).flatMap(flatRules));
 async function expand(list, selfIds = []) {
   if (!list.some((r) => r.union && r.union.length)) return list.map((r) => ({ ...r, subs: [] }));
   const byId = Object.fromEntries((await all('audiences/')).map((a) => [a.id, a]));
-  const ex = (r, seen) => ({ ...r, subs: (r.union || []).filter((i) => byId[i] && !seen.includes(i)).map((i) => ex(audienceRules(byId[i].rules), seen.concat(i))) });
+  const ex = (r, seen) => ({ ...r, subs: (r.union || []).filter((i) => byId[i] && !seen.includes(i)).map((i) => ex(rulesOf(byId[i]), seen.concat(i))) });
   return list.map((r, n) => ex(r, selfIds[n] ? [selfIds[n]] : []));
 }
 async function audienceEvents(list) { // the RSVPs of every event a rule points at, read once
@@ -145,6 +160,7 @@ async function audienceEvents(list) { // the RSVPs of every event a rule points 
 }
 function inAudience(c, r, ev) {
   const t = c.tags || [];
+  if (r.ids && !r.ids.has(c.id)) return false;
   if (r.union && r.union.length && !(r.subs || []).some((x) => inAudience(c, x, ev))) return false;
   if (r.tags.length && !(r.tagMode === 'all' ? r.tags.every((x) => t.includes(x)) : r.tags.some((x) => t.includes(x)))) return false;
   if (r.exclude.some((x) => t.includes(x))) return false;
@@ -161,7 +177,7 @@ function inAudience(c, r, ev) {
   }
   return true;
 }
-export async function audienceMembers(a) { const [r] = await expand([audienceRules(a.rules)], [a.id]), ev = await audienceEvents([r]); return (await allContacts()).filter((c) => inAudience(c, r, ev)); }
+export async function audienceMembers(a) { const [r] = await expand([rulesOf(a)], [a.id]), ev = await audienceEvents([r]); return (await allContacts()).filter((c) => inAudience(c, r, ev)); }
 const audienceSize = (m) => ({ count: m.length, phone: m.filter(hasPhone).length, email: m.filter((c) => c.email).length });
 async function audiences(req, parts, s) {
   const m = req.method, people = async () => (await allContacts()).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
@@ -174,30 +190,37 @@ async function audiences(req, parts, s) {
     return { audience: a };
   };
   if (!parts[1] && m === 'GET') {
-    const [cs, list, evs] = await Promise.all([people(), all('audiences/'), all('events/')]), rl = await expand(list.map((a) => audienceRules(a.rules)), list.map((a) => a.id)), ev = await audienceEvents(rl);
+    const [cs, list, evs] = await Promise.all([people(), all('audiences/'), all('events/')]), rl = await expand(list.map(rulesOf), list.map((a) => a.id)), ev = await audienceEvents(rl);
     const tags = {}, sources = {};
     for (const c of cs) { for (const t of c.tags || []) tags[t] = (tags[t] || 0) + 1; if (c.source) sources[c.source] = (sources[c.source] || 0) + 1; }
     const top = (o) => Object.entries(o).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'tr')).map(([name, count]) => ({ name, count }));
     const ruleOf = new Map(list.map((a, n) => [a.id, rl[n]]));
-    return json({ audiences: list.sort((a, b) => a.name.localeCompare(b.name, 'tr')).map((a) => ({ ...a, rules: audienceRules(a.rules), ...audienceSize(cs.filter((c) => inAudience(c, ruleOf.get(a.id), ev))) })), total: cs.length,
+    const titleOf = Object.fromEntries(evs.map((e) => [e.id, e.title]));
+    return json({ audiences: list.sort((a, b) => a.name.localeCompare(b.name, 'tr')).map((a) => ({ ...pubAud(a), ...(a.forEvent ? { forEventTitle: titleOf[a.forEvent] || '' } : {}), rules: audienceRules(a.rules), ...audienceSize(cs.filter((c) => inAudience(c, ruleOf.get(a.id), ev))) })), total: cs.length,
       options: { tags: top(tags), sources: top(sources), events: evs.filter((e) => e.status !== 'archived' || list.some((a) => a.rules.eventId === e.id)).sort((a, b) => (b.date || '').localeCompare(a.date || '')).map((e) => ({ id: e.id, title: e.title, date: e.date })) } });
   }
   if (parts[1] === 'preview' && m === 'POST') { // live count while the rules are being edited; saves nothing
-    const pb = await body(req), [rules] = await expand([audienceRules(pb.rules)], [str(pb.id, 40)]), mem = (await people()).filter(((ev) => (c) => inAudience(c, rules, ev))(await audienceEvents([rules])));
+    const pb = await body(req), own = pb.id ? await s.get('audiences/' + str(pb.id, 40)) : null, [rules] = await expand([rulesOf({ rules: pb.rules, members: own && own.members })], [str(pb.id, 40)]), mem = (await people()).filter(((ev) => (c) => inAudience(c, rules, ev))(await audienceEvents([rules])));
     return json({ ...audienceSize(mem), sample: mem.slice(0, 6).map((c) => c.name) });
   }
   if (!parts[1] && m === 'POST') {
-    const r = await shape(await body(req)); if (r.error) return fail(400, r.error);
-    const a = { ...r.audience, id: id(), createdAt: now(), updatedAt: now() }; await s.set('audiences/' + a.id, a); return json({ audience: a }, 201);
+    const cb = await body(req), r = await shape(cb); if (r.error) return fail(400, r.error);
+    const a = { ...r.audience, id: id(), createdAt: now(), updatedAt: now() };
+    if (cb.forEvent) { // an empty list for one event; the people are put on it by `contacts/import` with `audienceId`
+      const fe = await s.get('events/' + str(cb.forEvent, 40)); if (!fe) return fail(400, 'Seçilen etkinlik bulunamadı.');
+      a.forEvent = fe.id; a.members = [];
+    }
+    await s.set('audiences/' + a.id, a); return json({ audience: pubAud(a) }, 201);
   }
   const isCsv = /\.csv$/.test(parts[1] || ''), a = await s.get('audiences/' + (parts[1] || '').replace(/\.csv$/, '')); if (!a) return fail(404, 'Kitle bulunamadı.');
   if (m === 'GET') {
-    const [ar] = await expand([audienceRules(a.rules)], [a.id]), ev = await audienceEvents([ar]), mem = (await people()).filter((c) => inAudience(c, ar, ev));
+    const [ar] = await expand([rulesOf(a)], [a.id]), ev = await audienceEvents([ar]), mem = (await people()).filter((c) => inAudience(c, ar, ev));
     a.rules = audienceRules(a.rules);
     if (isCsv) return csv('kitle-' + (slugify(a.name) || a.id) + '.csv', [['Ad Soyad', 'E-posta', 'Telefon', 'Instagram', 'Şirket', 'Etiketler', 'Kaynak']].concat(mem.map((c) => [c.name, c.email, c.phone, c.instagram, c.company, (c.tags || []).join(', '), c.source])));
-    return json({ audience: { ...a, ...audienceSize(mem) }, members: mem.map((c) => ({ id: c.id, name: c.name, email: c.email, phone: c.phone, tags: c.tags || [] })) });
+    const fe = a.forEvent ? await s.get('events/' + a.forEvent) : null;
+    return json({ audience: { ...pubAud(a), ...(a.forEvent ? { forEventTitle: fe ? fe.title : '' } : {}), ...audienceSize(mem) }, members: mem.map((c) => ({ id: c.id, name: c.name, email: c.email, phone: c.phone, tags: c.tags || [] })) });
   }
-  if (m === 'PUT') { const r = await shape(await body(req), a); if (r.error) return fail(400, r.error); const n = { ...r.audience, updatedAt: now() }; await s.set('audiences/' + n.id, n); return json({ audience: n }); }
+  if (m === 'PUT') { const r = await shape(await body(req), a); if (r.error) return fail(400, r.error); const n = { ...r.audience, updatedAt: now() }; await s.set('audiences/' + n.id, n); return json({ audience: pubAud(n) }); }
   if (m === 'DELETE') { await s.del('audiences/' + a.id); return json({ ok: true }); } // removes the saved rules only, never a contact
   return fail(405, 'Desteklenmiyor.');
 }

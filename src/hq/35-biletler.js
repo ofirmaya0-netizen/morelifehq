@@ -91,7 +91,7 @@
 
     async function typeForm(t) {
       t = t || { price: '', stock: '', min: 1, max: 10, admits: 1, status: 'on' };
-      var auds = []; try { auds = (await H.api('audiences')).audiences; } catch (err) {} // early access is offered when the CRM has audiences
+      var auds = []; try { auds = (await H.api('audiences')).audiences.filter(function (x) { return !x.forEvent || x.forEvent === eventId; }); } catch (err) {} // early access is offered when the CRM has audiences
       var dr = H.drawer({ title: t.id ? t.name : 'Yeni bilet türü', body: '<form class="form" id="tyf">' + F({ name: 'name', label: 'Ad', value: t.name, required: 1, full: 1, ph: 'Early Bird, General Admission, VIP Masa…', max: 80 }) + F({ name: 'description', label: 'Açıklama', value: t.description, full: 1, ph: 'Alıcının göreceği kısa not', max: 400 }) +
         F({ name: 'price', label: 'Fiyat (' + cur + ')', type: 'number', value: t.price, attrs: ' min="0" step="0.01" inputmode="decimal"', hint: '0 = ücretsiz' }) + F({ name: 'stock', label: 'Stok', type: 'number', value: t.stock || '', attrs: ' min="0" inputmode="numeric"', hint: 'Boş: sınırsız' }) +
         F({ name: 'status', label: 'Durum', type: 'select', full: 1, value: t.status, options: [['on', 'Satışta'], ['off', 'Kapalı (sayfada görünmez)']] }) +
