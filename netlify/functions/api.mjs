@@ -2,7 +2,7 @@
 // (/api/public/*), the gated HQ page (/hq) and the admin API (/api/hq/*). Every admin route passes the same session check.
 import { store, all, setDeployContext, storeName, flushDirty } from './lib/store.mjs';
 import { missingConfig, initSecret, checkLogin, verifyPassword, sessionCookie, clearCookie, sameOrigin, token, id, hash } from './lib/auth.mjs';
-import { currentUser, ownerUser, findMember, allowed, screens, ROLES, logAudit, describe, auditRoute, teamRoute, setupRoute, meRoute } from './lib/team.mjs';
+import { currentUser, ownerUser, findMember, allowed, screens, scopedTo, inScope, scopeGate, ROLES, logAudit, describe, auditRoute, teamRoute, setupRoute, meRoute } from './lib/team.mjs';
 import { bearer, keyUser, keysRoute } from './lib/apikeys.mjs';
 import { bookingsRoute, bookingAlerts } from './lib/bookings.mjs';
 import { backupsRoute } from './lib/backup.mjs';
@@ -48,9 +48,9 @@ async function upsertContactFromRsvp(s, r) {
 /* ---------- public pages ---------- */
 async function publicPage(req, url, parts) {
   const s = await store(), set = await seoSettings(s);
-  // a draft preview is for people who can open the event in HQ
-  const viewer = url.searchParams.get('preview') === '1' ? await currentUser(req, s) : null, preview = !!viewer && screens(viewer.role).includes('etkinlikler');
-  const cache = preview ? { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } : { 'cache-control': 'public, max-age=0, must-revalidate' };
+  // a draft preview is for people who can open the event in HQ; a member limited to some events previews only those, and not the home page
+  const viewer = url.searchParams.get('preview') === '1' ? await currentUser(req, s) : null, previewer = !!viewer && screens(viewer.role, !!scopedTo(viewer)).includes('etkinlikler'), preview = previewer && !scopedTo(viewer);
+  const noStore = { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' }, cache = preview ? noStore : { 'cache-control': 'public, max-age=0, must-revalidate' };
   if (url.pathname === '/robots.txt') return new Response(robots(), { headers: { 'content-type': 'text/plain; charset=utf-8' } });
   if (url.pathname === '/sitemap.xml') {
     const home = await s.get('pages/home'), evs = (await all('events/')).filter(isListed).map(live);
@@ -78,7 +78,7 @@ async function publicPage(req, url, parts) {
   }
   if (parts[0] === 'events' && parts[1]) {
     const slug = slugify(parts[1]), ref = await s.get('slugs/' + slug), e0 = ref && await s.get('events/' + ref.id);
-    if (e0 && preview) return page(renderEvent(e0, set, { mode: 'preview' }), 200, cache);
+    if (e0 && previewer && inScope(viewer, e0.id)) return page(renderEvent(e0, set, { mode: 'preview' }), 200, noStore);
     const e = e0 && live(e0);
     if (e && e.slug === slug && e.visibility === 'public') return page(renderEvent(e, set, { mode: 'public', ga: process.env.GA4_MEASUREMENT_ID || '', selling: !!(await shopOf(s, e.id)).enabled }), 200, cache);
     const red = await s.get('redirects/' + slug);
@@ -425,6 +425,8 @@ async function adminApi(req, ctx, parts, url) {
   if (!key && m !== 'GET' && !sameOrigin(req)) return fail(403, 'İstek reddedildi.');
   if (me.viaKey && ['keys', 'team', 'backups', 'me'].includes(parts[0])) return fail(403, 'Erişim anahtarları bu bölüme giremez.');
   if (!allowed(me, m, parts)) return fail(403, 'Bu işlem için yetkiniz yok (' + ROLES[me.role].label + ').');
+  const outOfScope = await scopeGate(req, parts, url, s, me); // a member limited to some events reaches only those
+  if (outOfScope) return fail(403, outOfScope);
   // Every change is written to the record of actions with the person who made it.
   const copy = m === 'GET' ? null : req.clone(), res = await adminRoutes(req, ctx, parts, url, s, me);
   if (copy && res.status < 400 && (res.headers.get('content-type') || '').includes('json')) {
@@ -435,7 +437,7 @@ async function adminApi(req, ctx, parts, url) {
 
 async function adminRoutes(req, ctx, parts, url, s, me) {
   const m = req.method;
-  if (parts[0] === 'session') return json({ email: me.email, name: me.name, role: me.role, roleLabel: ROLES[me.role].label, screens: screens(me.role), readOnly: me.role === 'viewer', store: storeName() });
+  if (parts[0] === 'session') return json({ email: me.email, name: me.name, role: me.role, roleLabel: ROLES[me.role].label, screens: screens(me.role, !!scopedTo(me)), readOnly: me.role === 'viewer', scoped: !!scopedTo(me), events: scopedTo(me), store: storeName() });
   if (parts[0] === 'me') return meRoute(req, parts, s, me);
   if (parts[0] === 'team') return teamRoute(req, parts, s);
   if (parts[0] === 'keys') return keysRoute(req, parts, s);
@@ -449,7 +451,8 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
 
   if (parts[0] === 'summary') {
     // One read for the Özet screen: what is waiting for a decision today, and how each upcoming event is doing.
-    const evs = await all('events/'), td = istToday(), up = [], waiting = [], full = ['owner', 'manager', 'viewer'].includes(me.role), money = ['owner', 'manager'].includes(me.role);
+    // a member limited to some events sees only those, and none of what spans every event (tasks, requests, messages, payments)
+    const scoped = !!scopedTo(me), evs = (await all('events/')).filter((e) => inScope(me, e.id)), td = istToday(), up = [], waiting = [], full = ['owner', 'manager', 'viewer'].includes(me.role), money = ['owner', 'manager'].includes(me.role) && !scoped;
     const day = (n) => new Date(Date.parse(td) + n * 864e5).toISOString().slice(0, 10), w1 = Date.now() - 7 * 864e5, w2 = Date.now() - 14 * 864e5;
     let pending = 0, approved = 0;
     for (const e of evs) {
@@ -468,7 +471,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     }
     const out = { role: me.role, name: me.name, upcoming: up.sort((a, b) => (a.date || '9').localeCompare(b.date || '9')), waiting: waiting.sort((a, b) => (a.oldest || '').localeCompare(b.oldest || '')), pendingRsvps: pending, approvedGuests: approved,
       newEnquiries: 0, unreadMessages: 0, openTasks: 0, overdueTasks: 0, drafts: 0, tasks: [], unpublished: [], enquiries: [], payments: null, offers: null, activeBookings: null };
-    if (full) {
+    if (full && !scoped) {
       const open = (await all('tasks/')).filter((x) => x.status !== 'done'), enq = (await all('enquiries/')).filter((x) => x.status === 'new').sort((a, b) => b.createdAt.localeCompare(a.createdAt)), title = new Map(evs.map((e) => [e.id, e.title]));
       Object.assign(out, { newEnquiries: enq.length, unreadMessages: await unreadThreads(), openTasks: open.length, overdueTasks: open.filter((x) => x.due && x.due < td).length, drafts: evs.filter((e) => e.status === 'draft').length,
         tasks: open.filter((x) => x.due && x.due <= day(7)).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 12).map((x) => ({ id: x.id, title: x.title, due: x.due, late: x.due < td, assignee: x.assignee, priority: x.priority, eventId: x.eventId, event: title.get(x.eventId) || '' })),
@@ -483,6 +486,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     if (!parts[1] && m === 'GET') {
       const out = [], seeMoney = ['owner', 'manager'].includes(me.role);
       for (const e of await all('events/')) {
+        if (!inScope(me, e.id)) continue;
         const v = adminEvent(e, await rsvpsOf(e.id));
         // what the priced tables of a coming event add up to; only for the roles that see money
         if (seeMoney && e.status !== 'archived' && (!e.date || (e.endDate || e.date) >= istToday())) { const sh = await shopOf(s, e.id); if (sh.tablePrices && Object.keys(sh.tablePrices).length) { const { tableRevenue } = await import('./lib/venue.mjs'); v.tableRevenue = await tableRevenue(s, e, sh).catch(() => null); } }
@@ -504,7 +508,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
       const pv = (key, label, on, m) => ({ key, label, on, subject: m.subject, html: m.html });
       return json({ email: { status: emailStatus(), pass: { subject: pm.subject, html: pm.html }, all: [pv('pass', 'Giriş kartı (onayda)', true, pm), pv('d1', 'Hatırlatma: bir gün önce', iv.reminders !== false, reminderMail(e, sample, url.origin, 'd1')), pv('h4', 'Hatırlatma: son 4 saat', iv.reminders !== false, reminderMail(e, sample, url.origin, 'h4')), pv('offer', 'Bekleme listesi: yer açıldı', iv.autoWaitlist === true, offerMail(e, sample, url.origin)), pv('thanks', 'Teşekkür (ertesi gün)', iv.thanks !== false, thanksMail(e, sample, url.origin))] }, whatsapp: { status: waStatus(), line: ln, lineName: lineName(ws, ln), lineReady: lineReady(ws, ln), lines: [['main', lineName(ws, 'main')]].concat(ws.lines.private.channelId || ln === 'private' ? [['private', lineName(ws, 'private')]] : []), inviteReady: tp('invite'), passReady: tp('pass'), invite: invitePreview(e, sample), pass: passParams(e, sample) } });
     }
-    if (['invite-sends', 'invite-send', 'invite-tracking', 'invite-links.csv'].includes(parts[2])) return inviteRoute(req, s, e, url, parts[2]);
+    if (['invite-sends', 'invite-send', 'invite-tracking', 'invite-links.csv'].includes(parts[2])) return inviteRoute(req, s, e, url, parts[2], me);
     if (!parts[2] && m === 'GET') return json({ event: adminEvent(e, await rsvpsOf(e.id)), changes: routeChanges(e), seo: eventSeo(e, await seoSettings(s)) });
     if (!parts[2] && m === 'PUT') {
       const r = eventInput(await body(req), e); if (r.error) return fail(400, r.error);
@@ -683,6 +687,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
 
   if (parts[0] === 'checkin' && m === 'POST') {
     const b = await body(req), f = await findPass(s, b, str(b.eventId, 40));
+    if (f.out && f.out.result === 'wrong-event' && scopedTo(me)) f.out.message = 'Bu kart başka bir etkinliğe ait.'; // without naming an event they cannot open
     if (f.out) return json(f.r ? { ...f.out, rsvp: me.role === 'door' ? doorGuest(f.r) : f.r } : f.out);
     const o = await checkIn(s, f.r, !!b.undo, me.name);
     return json(me.role === 'door' ? { ...o, rsvp: doorGuest(o.rsvp) } : o);

@@ -3,6 +3,7 @@
 // store; they choose their own password through a one-time link, so nobody else ever sees or types it.
 import { session, sessionCookie, hashPassword, token, id, hash } from './auth.mjs';
 import { json, fail, now, str, emailOk, normEmail, body } from './util.mjs';
+import { all } from './store.mjs';
 
 export const ROLES = {
   owner: { label: 'Sahip', text: 'Her şey: ekip, yedekler ve tüm kayıtlar.' },
@@ -17,13 +18,14 @@ const SETUP_HOURS = 72, MIN_PASSWORD = 10;
 export const ownerUser = () => ({ id: 'owner', email: process.env.HQ_ADMIN_EMAIL.trim().toLowerCase(), name: str(process.env.HQ_ADMIN_NAME, 80) || 'Sahip', role: 'owner' });
 
 // The signed-in person, or null. A member who was removed, switched off or had their link renewed is signed out at once.
+// `events` is the member's event access: null for every event, or the ids of the only events they may open.
 export async function currentUser(req, s) {
   const p = session(req);
   if (!p) return null;
   if (p.uid === 'owner') return ownerUser();
   const u = await s.get('users/' + p.uid);
   if (!u || !u.active || !u.pass || u.email !== p.email || (u.sv || 0) !== p.v) return null;
-  return { id: u.id, email: u.email, name: u.name, role: u.role };
+  return { id: u.id, email: u.email, name: u.name, role: u.role, events: scopeOf(u) };
 }
 export async function findMember(s, email) {
   const e = normEmail(email), ref = e && await s.get('userEmail/' + hash(e));
@@ -47,13 +49,77 @@ export function allowed(u, m, parts) {
   if (a === 'rsvps.csv') return r === 'rsvp';
   return false;
 }
-// The screens each role gets in the menu (the server check above is what actually protects the data).
-export function screens(role) {
+// The screens each role gets in the menu (the server check above is what actually protects the data). A member limited to
+// some events keeps only the screens that are about events; everything that spans all events (CRM, messages, booking,
+// website, settings…) closes for them.
+const SCOPED_SCREENS = { manager: ['ozet', 'etkinlikler', 'satislar', 'rsvp', 'kapi', 'talepler'], viewer: ['ozet', 'etkinlikler', 'satislar', 'rsvp', 'talepler'], rsvp: ['ozet', 'rsvp', 'kapi'], door: ['ozet', 'kapi'] };
+export function screens(role, scoped) {
+  if (scoped) return SCOPED_SCREENS[role] || ['ozet'];
   if (role === 'owner') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'talepler', 'gorevler', 'mekanlar', 'uyeler', 'website', 'seo', 'marketing', 'ekip', 'yedekler', 'ayarlar'];
   if (role === 'manager') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'talepler', 'gorevler', 'mekanlar', 'uyeler', 'website', 'seo', 'marketing', 'ekip', 'ayarlar'];
   if (role === 'viewer') return ['ozet', 'etkinlikler', 'satislar', 'rsvp', 'crm', 'mesajlar', 'talepler', 'gorevler', 'mekanlar', 'uyeler', 'website', 'seo', 'marketing', 'ayarlar'];
   if (role === 'rsvp') return ['ozet', 'rsvp', 'kapi'];
   return ['ozet', 'kapi'];
+}
+
+/* ---------- event access ---------- */
+// A member is given every event (null) or a list of events. The owner and access keys always reach every event.
+const scopeOf = (u) => (u && Array.isArray(u.events) ? u.events : null);
+export const scopedTo = (me) => (me && !me.viaKey && me.id !== 'owner' ? scopeOf(me) : null);
+export const inScope = (me, eventId) => { const ev = scopedTo(me); return !ev || (!!eventId && ev.includes(String(eventId))); };
+const OUT = 'Bu etkinliğe erişiminiz yok.', CLOSED = 'Bu bölüm yalnızca tüm etkinliklere erişimi olan ekip üyelerine açık.';
+const peek = async (req) => { try { const b = await req.clone().json(); return b && typeof b === 'object' ? b : {}; } catch { return {}; } };
+// Runs after allowed() for a member limited to some events: the request must be about one of their events. A route that is
+// not named here is refused, so whatever is added to HQ later stays closed to them until it is placed here on purpose.
+// Lists (events, Özet, ticket sales, table requests, tasks, SEO rows) are cut to their events where they are built.
+export async function scopeGate(req, parts, url, s, me) {
+  if (!scopedTo(me)) return null;
+  const [a, p1, p2] = parts, m = req.method, ev = (eid) => (inScope(me, str(eid, 40)) ? null : OUT);
+  if (a === 'session' || a === 'me' || a === 'summary') return null;
+  if (a === 'events') {
+    if (!p1) return m === 'GET' ? null : CLOSED; // a new event is made by someone who sees all events
+    if (p2 === 'invite-send' || p2 === 'invite-links.csv') return CLOSED; // both draw on the CRM's audiences
+    return ev(p1);
+  }
+  if (a === 'rsvps') return ev(p1);
+  if (a === 'rsvps.csv') return ev(url.searchParams.get('event'));
+  if (a === 'checkin') return ev((await peek(req)).eventId);
+  if (a === 'tickets') {
+    if (p1 === 'sales') return m === 'GET' ? null : CLOSED;
+    if (p1 === 'settings' || p1 === 'webhooks') return CLOSED; // payment settings are the same for every event
+    return ev(p1);
+  }
+  if (a === 'venue-links' && (p1 === 'plan' || p1 === 'notes')) return ev(m === 'GET' ? url.searchParams.get('event') : (await peek(req)).event);
+  if (a === 'enquiries') {
+    if (!p1) return m === 'GET' ? null : CLOSED;
+    const q = await s.get('enquiries/' + str(p1, 40)); return q ? ev(q.eventId) : null; // a missing one gets the route's own 404
+  }
+  if (a === 'tasks') {
+    if (!p1) return m === 'GET' ? null : ev((await peek(req)).eventId);
+    const t = await s.get('tasks/' + str(p1, 40)); if (!t) return null;
+    if (ev(t.eventId)) return OUT;
+    if (m === 'PUT') { const b = await peek(req); if ('eventId' in b && ev(b.eventId)) return OUT; }
+    return null;
+  }
+  if (a === 'images') return m === 'POST' ? null : CLOSED; // cover images for the events they edit
+  if (a === 'seo') return !p1 && m === 'GET' ? null : CLOSED;
+  return CLOSED;
+}
+// The choice sent from the team screen: null (or "all") for every event, otherwise the chosen events, each of which must exist.
+async function scopeInput(s, v) {
+  if (v == null || v === 'all') return { events: null };
+  if (!Array.isArray(v)) return { error: 'Etkinlik seçimi geçersiz.' };
+  const ids = [...new Set(v.map((x) => str(x, 40)).filter(Boolean))];
+  if (!ids.length) return { error: 'En az bir etkinlik seçin ya da “Tüm etkinlikler”i işaretleyin.' };
+  if (ids.length > 300) return { error: 'En fazla 300 etkinlik seçilebilir.' };
+  for (const x of ids) if (!(await s.get('events/' + x))) return { error: 'Seçilen etkinliklerden biri bulunamadı. Sayfayı yenileyip tekrar deneyin.' };
+  return { events: ids };
+}
+// One line for the record of actions: "Tüm etkinlikler" or the titles of the chosen events.
+async function scopeText(s, events) {
+  if (!Array.isArray(events)) return 'Tüm etkinlikler';
+  const ts = []; for (const x of events.slice(0, 4)) { const e = await s.get('events/' + x); if (e) ts.push(e.title); }
+  return 'Yalnızca: ' + ts.join(', ') + (events.length > 4 ? ' +' + (events.length - 4) : '');
 }
 
 /* ---------- record of actions ---------- */
@@ -131,10 +197,11 @@ export async function describe(s, parts, m, b, j) {
   }
   if (a === 'team') {
     const t = (j.member && j.member.name) || '';
-    if (!p1) return ['Ekibe üye ekledi', t, j.member ? ROLES[j.member.role].label : ''];
+    if (!p1) return ['Ekibe üye ekledi', t, j.member ? ROLES[j.member.role].label + ' · ' + await scopeText(s, j.member.events) : ''];
     if (p2 === 'link') return ['Şifre belirleme linki oluşturdu', t];
     if (del) return ['Ekip üyesini sildi', (j.deleted && j.deleted.name) || ''];
-    return ['Ekip üyesini düzenledi', t, j.member ? ROLES[j.member.role].label + (j.member.active ? '' : ' · erişim kapalı') : ''];
+    if ('events' in b && !('role' in b) && !('active' in b) && j.member) return ['Etkinlik erişimini değiştirdi', t, await scopeText(s, j.member.events)];
+    return ['Ekip üyesini düzenledi', t, j.member ? ROLES[j.member.role].label + ('events' in b ? ' · ' + await scopeText(s, j.member.events) : '') + (j.member.active ? '' : ' · erişim kapalı') : ''];
   }
   if (a === 'venue-links' && p1 === 'plan') return [j.did === 'add' ? 'Masaya oturttu' : j.did === 'clear' ? 'Masayı boşalttı' : 'Masadan kaldırdı', j.eventTitle || '', [j.who, j.tableLabel].filter(Boolean).join(' → ')];
   if (a === 'venue-links' && p1 === 'notes' && (j.added || j.removed || j.edited)) return [j.added ? 'Elle masa ekledi' : j.edited ? 'Elle eklenen masayı düzenledi' : 'Elle eklenen masayı sildi', j.eventTitle || '', j.table ? j.table.name + (j.table.label ? ' · ' + j.table.label : '') + (j.table.people ? ' · ' + j.table.people + ' kişi' : '') : ''];
@@ -184,7 +251,12 @@ export async function auditRoute(url, s) {
 }
 
 /* ---------- members ---------- */
-const view = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, active: !!u.active, hasPassword: !!u.pass, createdAt: u.createdAt, lastLoginAt: u.lastLoginAt || '', linkExpiresAt: u.setup && Date.parse(u.setup.expiresAt) > Date.now() ? u.setup.expiresAt : '' });
+const view = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, events: scopeOf(u), active: !!u.active, hasPassword: !!u.pass, createdAt: u.createdAt, lastLoginAt: u.lastLoginAt || '', linkExpiresAt: u.setup && Date.parse(u.setup.expiresAt) > Date.now() ? u.setup.expiresAt : '' });
+// The events a member can be given, for the picker on the team screen: newest first, archived ones marked.
+async function eventChoices() {
+  return (await all('events/')).map((e) => ({ id: e.id, title: e.title, date: e.date || '', endDate: e.endDate || '', venue: (e.live || e).venue || e.venue || '', status: e.status, visibility: e.visibility || 'public' }))
+    .sort((a, b) => (b.date || '9').localeCompare(a.date || '9') || a.title.localeCompare(b.title, 'tr'));
+}
 async function newLink(s, u) { // one link at a time: the previous one stops working
   if (u.setup && u.setup.token) await s.del('setup/' + u.setup.token);
   u.setup = { token: token(24), expiresAt: new Date(Date.now() + SETUP_HOURS * 3600 * 1000).toISOString() };
@@ -195,12 +267,13 @@ export async function teamRoute(req, parts, s) {
   const m = req.method;
   if (!parts[1] && m === 'GET') {
     const us = []; for (const k of await s.list('users/')) { const u = await s.get(k); if (u) us.push(view(u)); }
-    return json({ owner: { ...ownerUser(), roleLabel: ROLES.owner.label }, members: us.sort((a, b) => a.name.localeCompare(b.name, 'tr')), roles: MEMBER_ROLES.map((k) => ({ key: k, ...ROLES[k] })), linkHours: SETUP_HOURS });
+    return json({ owner: { ...ownerUser(), roleLabel: ROLES.owner.label }, members: us.sort((a, b) => a.name.localeCompare(b.name, 'tr')), roles: MEMBER_ROLES.map((k) => ({ key: k, ...ROLES[k] })), linkHours: SETUP_HOURS, eventChoices: await eventChoices() });
   }
   if (!parts[1] && m === 'POST') {
-    const b = await body(req), u = { id: id(), name: str(b.name, 80), email: normEmail(b.email), role: MEMBER_ROLES.includes(b.role) ? b.role : '', active: true, pass: null, sv: 0, createdAt: now(), updatedAt: now() };
+    const b = await body(req), u = { id: id(), name: str(b.name, 80), email: normEmail(b.email), role: MEMBER_ROLES.includes(b.role) ? b.role : '', events: null, active: true, pass: null, sv: 0, createdAt: now(), updatedAt: now() };
     if (!u.name || !emailOk(u.email)) return fail(400, 'Ad ve geçerli bir e-posta gerekli.');
     if (!u.role) return fail(400, 'Bir rol seçin.');
+    const sc = await scopeInput(s, b.events); if (sc.error) return fail(400, sc.error); u.events = sc.events;
     if (u.email === ownerUser().email) return fail(409, 'Bu e-posta HQ sahibine ait.');
     if (!(await s.create('userEmail/' + hash(u.email), { id: u.id }))) return fail(409, 'Bu e-postayla bir ekip üyesi zaten var.');
     const link = await newLink(s, u); await s.set('users/' + u.id, u);
@@ -216,6 +289,7 @@ export async function teamRoute(req, parts, s) {
     const b = await body(req);
     if ('name' in b) { u.name = str(b.name, 80); if (!u.name) return fail(400, 'Ad boş olamaz.'); }
     if ('role' in b) { if (!MEMBER_ROLES.includes(b.role)) return fail(400, 'Geçersiz rol.'); u.role = b.role; }
+    if ('events' in b) { const sc = await scopeInput(s, b.events); if (sc.error) return fail(400, sc.error); u.events = sc.events; } // applies from their next request
     if ('active' in b) { u.active = !!b.active; if (!u.active) u.sv = (u.sv || 0) + 1; }
     u.updatedAt = now(); await s.set('users/' + u.id, u);
     return json({ member: view(u) });

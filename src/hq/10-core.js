@@ -140,7 +140,7 @@ var HQ = (function () {
     document.querySelectorAll('[data-ico]').forEach(function (el) { el.outerHTML = ico(el.getAttribute('data-ico')); });
     api('session').then(function (s) {
       me = s; HQ.me = s;
-      document.getElementById('who').textContent = (s.role === 'owner' ? s.email : s.name + ' · ' + s.roleLabel) + (s.store === 'morelife-hq' ? '' : ' · preview verisi');
+      document.getElementById('who').textContent = (s.role === 'owner' ? s.email : s.name + ' · ' + s.roleLabel + (s.scoped ? ' · ' + s.events.length + ' etkinlik' : '')) + (s.store === 'morelife-hq' ? '' : ' · preview verisi');
       var pw = document.getElementById('ownpw'); if (pw && s.role !== 'owner') { pw.hidden = false; pw.onclick = ownPassword; }
       render();
     }).catch(function (err) { main.innerHTML = empty('warn', 'HQ açılamadı', err.message, '<button class="btn" type="button" onclick="location.reload()">Tekrar dene</button>'); });

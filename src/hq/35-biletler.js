@@ -16,7 +16,7 @@
       var s = d.sales, up = s.last7 > s.prev7, pub = d.event.listed ? '/events/' + d.event.slug : d.event.inviteUrl, look = d.shop.look || {}, alone = d.event.listed ? '/tickets/' + d.event.slug : '/tickets?t=' + d.event.inviteToken;
       var mapped = []; d.map.tables.forEach(function (x) { if (mapped.indexOf(x.typeId) < 0) mapped.push(x.typeId); });
       var embed = '<div id="morelife-tickets"></div>\n<script src="' + d.siteUrl + '/js/embed.js" data-event="' + d.event.slug + '" async><\/script>';
-      root.innerHTML = (d.blocked ? H.note('warn', '<b>Satış henüz yapılamaz:</b> ' + e(d.blocked) + ' <button class="btn sm" type="button" data-nav="view=satislar&tab=ayarlar" style="margin-left:6px">Ödeme ayarları</button>') + '<div style="height:14px"></div>' : '') +
+      root.innerHTML = (d.blocked ? H.note('warn', '<b>Satış henüz yapılamaz:</b> ' + e(d.blocked) + (H.me.scoped ? '' : ' <button class="btn sm" type="button" data-nav="view=satislar&tab=ayarlar" style="margin-left:6px">Ödeme ayarları</button>')) + '<div style="height:14px"></div>' : '') +
         (d.provider === 'test' ? H.note('', 'Deneme sağlayıcısı seçili: ödeme sayfası sahtedir, para hareketi olmaz. Canlı satış için Ödeme ayarlarından gerçek sağlayıcıyı seçin.') + '<div style="height:14px"></div>' : '') +
         (d.event.externalTickets && d.shop.enabled ? H.note('warn', 'Bu etkinlikte harici bilet linki de açık: sayfada hem “Get tickets” butonu hem bu satış görünür. Genel Bilgiler’den harici linki kapatabilirsiniz.') + '<div style="height:14px"></div>' : '') +
         '<div class="card" style="margin-bottom:16px"><div class="row between"><div><p class="eye">Bilet satışı</p><p style="font-size:22px;font-weight:600;margin-top:2px">' + (d.shop.enabled ? 'Açık' : 'Kapalı') + ' ' + H.pill(d.shop.enabled ? (d.event.status === 'published' ? 'ok' : 'warn') : 'archived', d.shop.enabled ? (d.event.status === 'published' ? 'Sayfada görünüyor' : 'Etkinlik yayında değil') : 'Sayfada görünmüyor') + '</p></div>' +
@@ -250,15 +250,15 @@
 
   /* ---------- Satışlar: tüm etkinlikler + ödeme ayarları ---------- */
   H.views.satislar = async function (main) {
-    var tab = H.q().get('tab') === 'ayarlar' ? 'ayarlar' : 'ozet', ro = H.me.readOnly;
-    var tabs = '<div class="tabs" role="tablist">' + [['ozet', 'Etkinlikler'], ['ayarlar', 'Ödeme ayarları']].map(function (t) { return '<button type="button" role="tab" aria-selected="' + (t[0] === tab) + '" data-nav="view=satislar&tab=' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
+    var tab = H.q().get('tab') === 'ayarlar' && !H.me.scoped ? 'ayarlar' : 'ozet', ro = H.me.readOnly;
+    var tabs = H.me.scoped ? '' : '<div class="tabs" role="tablist">' + [['ozet', 'Etkinlikler'], ['ayarlar', 'Ödeme ayarları']].map(function (t) { return '<button type="button" role="tab" aria-selected="' + (t[0] === tab) + '" data-nav="view=satislar&tab=' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
     var head = H.head({ title: 'Satışlar', sub: 'Bilet satışı More Life’ın kendi sayfasında yapılır: alıcı, sipariş ve giriş verisi HQ’da kalır.' }) + tabs;
     if (tab === 'ozet') {
       var d = await H.api('tickets/sales');
       main.innerHTML = head + (d.blocked ? H.note('warn', '<b>Satış henüz yapılamaz:</b> ' + e(d.blocked)) + '<div style="height:14px"></div>' : '') +
         (d.events.length ? '<div class="card flat"><div class="scroll"><table><thead><tr><th>Etkinlik</th><th>Satış</th><th class="r">Bilet</th><th class="r">Son 7 gün</th><th class="r">Net gelir</th><th></th></tr></thead><tbody>' + d.events.map(function (x) {
           return '<tr><td><a href="/hq?view=etkinlik&id=' + x.id + '&tab=biletler" data-nav="view=etkinlik&id=' + x.id + '&tab=biletler"><b>' + e(x.title) + '</b></a><br><span class="small mute">' + H.fmtDate(x.date) + '</span></td><td>' + H.pill(x.enabled ? 'ok' : 'archived', x.enabled ? 'Açık' : 'Kapalı') + '</td><td class="r"><b>' + x.tickets + '</b>' + (x.stock ? '<span class="mute"> / ' + x.stock + '</span>' : '') + '</td><td class="r">' + x.last7 + '<span class="small mute"> (önceki ' + x.prev7 + ')</span></td><td class="r"><b>' + H.money(x.net, x.currency) + '</b></td><td class="r"><button class="btn sm" type="button" data-nav="view=etkinlik&id=' + x.id + '&tab=biletler">Aç</button></td></tr>';
-        }).join('') + '</tbody></table></div></div>' : H.empty('coin', 'Henüz bilet satan etkinlik yok.', 'Bir etkinliği açıp “Biletler” sekmesinden ilk bilet türünü ekleyin.', '<button class="btn pri" type="button" data-nav="view=etkinlikler" style="margin-top:14px">Etkinlikler</button>'));
+        }).join('') + '</tbody></table></div></div>' : H.empty('coin', H.me.scoped ? 'Size açık etkinliklerde bilet satışı yok.' : 'Henüz bilet satan etkinlik yok.', 'Bir etkinliği açıp “Biletler” sekmesinden ilk bilet türünü ekleyin.', '<button class="btn pri" type="button" data-nav="view=etkinlikler" style="margin-top:14px">Etkinlikler</button>'));
       return;
     }
     var r = await H.api('tickets/settings'), s = r.settings, iy = r.providers.iyzico;

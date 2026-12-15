@@ -9,6 +9,7 @@ import { live, isListed, SITE_URL } from './model.mjs';
 import { provider, providerStatus } from './payments.mjs';
 import { LEGAL_DEFAULTS } from './legal-defaults.mjs';
 import { memberOf, priorityOf } from './loyalty.mjs';
+import { inScope } from './team.mjs';
 import { sendOrder, sendRefund, sendWaitlist, sendWaitJoined, sendCart, sendNotice, sendMyTickets, orderMail, emailStatus } from './email.mjs';
 
 export const CURRENCIES = ['TRY', 'EUR', 'USD', 'GBP'];
@@ -666,7 +667,7 @@ export async function ticketsAdmin(req, parts, url, s, me, ip) {
   }
   if (parts[1] === 'sales' && m === 'GET') { // every event that sells tickets, newest first
     const out = [];
-    for (const e of await all('events/')) { const x = await eventSales(s, e.id); if (x) out.push({ id: e.id, title: e.title, date: e.date, status: e.status, ...x }); }
+    for (const e of await all('events/')) { if (!inScope(me, e.id)) continue; const x = await eventSales(s, e.id); if (x) out.push({ id: e.id, title: e.title, date: e.date, status: e.status, ...x }); }
     return json({ events: out.sort((a, b) => (b.date || '').localeCompare(a.date || '')), blocked: blocked(await tixSettings(s)) });
   }
   const e = await s.get('events/' + parts[1]); if (!e) return fail(404, 'Etkinlik bulunamadı.');
