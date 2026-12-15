@@ -68,7 +68,9 @@ export async function inviteRoute(req, s, e, url, sub) {
     const keys = await s.list('sent/' + e.id + '/c-'), auds = (await all('audiences/')).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
     const sample = { name: 'Ada Yılmaz', email: 'ada@example.com' }, pm = inviteMail(live(e) || e, sample, url.origin, e.inviteToken);
     // a list uploaded for one event is offered in that event only
-    return json({ title: e.title, audiences: auds.filter((a) => !a.forEvent || a.forEvent === e.id).map((a) => ({ id: a.id, name: a.name, ...(a.forEvent ? { own: true } : {}) })), sent: { wa: keys.filter((k) => k.endsWith('/invite-wa')).length, mail: keys.filter((k) => k.endsWith('/invite-mail')).length }, ready: { wa: rd.wa, mail: rd.mail, waWhy: rd.waWhy, mailWhy: rd.mailWhy, block: rd.block }, optOutTag: OPT_OUT, mail: { subject: pm.subject, html: pm.html } });
+    // the lists uploaded for this event, with their size: shown even while the event cannot send yet, so an upload is seen to have worked
+    const own = []; for (const a of auds.filter((x) => x.forEvent === e.id)) { const mm = await audienceMembers(a); own.push({ id: a.id, name: a.name, count: mm.length, phone: mm.filter(phoneOk).length, email: mm.filter((c) => c.email).length }); }
+    return json({ title: e.title, own, audiences: auds.filter((a) => !a.forEvent || a.forEvent === e.id).map((a) => ({ id: a.id, name: a.name, ...(a.forEvent ? { own: true } : {}) })), sent: { wa: keys.filter((k) => k.endsWith('/invite-wa')).length, mail: keys.filter((k) => k.endsWith('/invite-mail')).length }, ready: { wa: rd.wa, mail: rd.mail, waWhy: rd.waWhy, mailWhy: rd.mailWhy, block: rd.block }, optOutTag: OPT_OUT, mail: { subject: pm.subject, html: pm.html } });
   }
   // Who was sent a personal link, how often it was opened, whether they asked for a place and who they passed it on to.
   if (sub === 'invite-tracking' && m === 'GET') {

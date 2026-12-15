@@ -35,6 +35,9 @@ try:
     st,j,_=a.req('/api/hq/audiences'); L={x['id']:x for x in j['audiences']}
     ok('listed with its size, the rule audience unchanged', L[lid]['count']==4 and L[lid]['list'] and L[lid]['forEventTitle']=='Inner Night' and 'members' not in L[lid] and L[vip]['count']==1 and 'list' not in L[vip], L)
     st,j,_=a.req('/api/hq/events/'+e1+'/invite-sends'); ok('offered in its own event', {'id':lid,'name':'Inner Night listesi','own':True} in j['audiences'] and {'id':vip,'name':'VIP'} in j['audiences'] and j['title']=='Inner Night', j['audiences'])
+    st,j,_=a.req('/api/hq/events/'+e1+'/invite-sends'); ok('its size is shown on the event', j['own']==[{'id':lid,'name':'Inner Night listesi','count':4,'phone':2,'email':4}], j['own'])
+    st,j,_=a.req('/api/hq/events','POST',{'title':'Draft Night','venue':'V','city':'Istanbul','date':'2027-12-21','time':'22:00'}); e3=j['event']['id']; st,j,_=a.req('/api/hq/audiences','POST',{'name':'Draft listesi','forEvent':e3}); a.req('/api/hq/contacts/import','POST',{'rows':[{'name':'Gül','email':'gul@x.com','phone':'+905321110031'}],'commit':True,'audienceId':j['audience']['id']})
+    st,j,_=a.req('/api/hq/events/'+e3+'/invite-sends'); ok('unpublished event still shows what was uploaded', j['ready']['block'] and j['own'][0]['count']==1 and j['own'][0]['phone']==1, j)
     st,j,_=a.req('/api/hq/events/'+e2+'/invite-sends'); ok('not offered in another event', j['audiences']==[{'id':vip,'name':'VIP'}], j['audiences'])
     S=lambda e:'/api/hq/events/'+e+'/invite-send'; q={'audienceId':lid,'channels':{'mail':True}}
     st,j,_=a.req(S(e2),'POST',dict(q,dryRun=True)); ok('another event cannot send to it', st==409 and 'başka bir etkinliğe' in j['error'], j)
@@ -60,6 +63,7 @@ try:
                 await pg.click('#mf-pv'); await pg.wait_for_selector('#imp table'); ok('button counts new and matching people', '3 kişiyi kitleye yükle' in await pg.inner_text('#imp-go'), await pg.inner_text('#imp-go'))
                 if SHOT: await pg.screenshot(path=SHOT+'/u1-drawer.png')
                 await pg.click('#imp-go'); await pg.wait_for_selector('#is-aud option:checked >> text=bu etkinliğe özel',state='attached'); ok('uploaded list is selected in the send form', 'Other Night listesi' in await pg.inner_text('#is-aud option:checked'))
+                ok('card says how many were uploaded', '3 kişi' in (await pg.inner_text('[data-own]')).replace('\n',' '), await pg.inner_text('[data-own]'))
                 await pg.click('#isf button[type=submit]'); await pg.wait_for_selector('#is-out .astats'); t=(await pg.inner_text('#is-out')).replace('\n',' '); ok('plan for the uploaded list', '2 kişiye gidecek' in t and 'Elif Kaya' in t, t)
                 if SHOT: await pg.locator('#inv-send').scroll_into_view_if_needed(); await pg.screenshot(path=SHOT+'/u2-plan.png')
                 await pg.set_input_files('#is-up','/tmp/liste.csv'); await pg.wait_for_selector('#auf [name=into]'); await pg.select_option('#auf [name=into]',index=1); ok('adding to the earlier list hides the name', not await pg.is_visible('#auf [name=name]'))
