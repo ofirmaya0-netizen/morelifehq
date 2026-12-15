@@ -441,3 +441,11 @@ button.pill{cursor:pointer;font:inherit;font-size:12px}
 .evpick input{width:18px;height:18px;min-height:0;margin-top:2px;accent-color:var(--acc);flex:none}
 .evpick b{display:block;font-weight:600}
 .evpick small{display:block;color:var(--mute);font-size:13px;line-height:1.4}
+/* Güvenlik: two-step sign-in */
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.scope-b.off{cursor:default;color:var(--mute);border-style:dashed}
+.scope-b.off:hover{border-color:var(--line2)}
+.rcodes{margin:0;padding:12px 14px;list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px;border-radius:12px;background:rgba(0,0,0,.3);border:1px solid var(--line);font:600 15px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em}
+.g-qr{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap;margin-top:14px}
+.g-qr img{width:200px;height:200px;border-radius:14px;background:#fff;padding:6px;flex:none}
+input.otp{font-size:22px;letter-spacing:.3em;text-align:center;font-variant-numeric:tabular-nums}

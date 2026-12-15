@@ -68,7 +68,7 @@ try:
     st,j,_=a.req('/api/hq/audit'); acts=[(x['name'],x['action'],x['target']) for x in j['entries']]
     ok('record: who approved whom', ('Rsvp Ece','Başvuruyu onayladı','Ada Y') in acts, acts[:12])
     ok('record: bulk, team and logins', any(x[1]=='1 başvuruyu reddetti' for x in acts) and any(x[1]=='Ekibe üye ekledi' for x in acts) and any(x[1]=='Giriş yaptı' and x[0]=='Sahip' for x in acts) and any(x[1]=='Şifresini belirledi' for x in acts), acts)
-    ok('record: reads and refused requests are not logged', not any('GET' in x[1] for x in acts) and not any(x[0]=='Gören Bora' and x[1]!='Şifresini belirledi' and x[1]!='Giriş yaptı' for x in acts))
+    ok('record: reads and refused requests are not logged', not any('GET' in x[1] for x in acts) and not any(x[0]=='Gören Bora' and x[1] not in ('Şifresini belirledi','İki adımlı doğrulamayı kurdu','Giriş yaptı') for x in acts))
     ok('record: filter by person', all(x['name']=='Yönetici Can' for x in a.req('/api/hq/audit?uid='+mid)[1]['entries']) and len(a.req('/api/hq/audit?uid='+mid)[1]['entries'])>=2)
 
     # ---------- bookings ----------

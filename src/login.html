@@ -10,56 +10,165 @@
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(ellipse 90% 70% at 50% 0%,#5A211D 0%,#1A0F0D 46%,#0E0B0A 82%);color:#F3EEE6;font-family:'Inter Tight',system-ui,sans-serif}
 main{width:min(400px,100%);display:flex;flex-direction:column;gap:22px;padding:32px;border-radius:26px;background:rgba(23,17,15,.9);border:1px solid rgba(243,238,230,.16)}
-img{width:54px;height:54px}
+main.wide{width:min(440px,100%)}
+img.logo{width:54px;height:54px}
 h1{margin:0;font-size:34px;line-height:1.05;font-weight:500;letter-spacing:-.04em}
 h1 i{font-family:'Instrument Serif',Georgia,serif;font-weight:400;color:#E0705F}
+h2{margin:0;font-size:22px;font-weight:600;letter-spacing:-.02em}
 label{display:flex;flex-direction:column;gap:6px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#C9C0B5}
 input{height:52px;padding:0 14px;border-radius:12px;border:1px solid rgba(243,238,230,.35);background:rgba(14,11,10,.6);color:#F3EEE6;font:500 17px 'Inter Tight',system-ui,sans-serif}
+input.code{font-size:26px;letter-spacing:.32em;text-align:center;font-variant-numeric:tabular-nums}
+input.code.rc{font-size:20px;letter-spacing:.12em;text-transform:lowercase}
 input:focus{outline:2px solid #E0705F;outline-offset:2px}
 button{height:54px;border:0;border-radius:14px;background:#F3EEE6;color:#0E0B0A;font:600 16px 'Inter Tight',system-ui,sans-serif;cursor:pointer}
-button[disabled]{opacity:.6}
-#msg{min-height:20px;margin:0;font-size:14px;color:#F0A79B}
-#lead{margin:0;font-size:15px;line-height:1.5;color:#C9C0B5}
-form[hidden]{display:none!important}
+button.ghost{height:auto;padding:4px 0;background:none;color:#C9C0B5;font-weight:500;font-size:14px;text-decoration:underline;text-underline-offset:3px;align-self:flex-start}
+button.sm{height:40px;padding:0 16px;border-radius:12px;background:rgba(243,238,230,.1);color:#F3EEE6;border:1px solid rgba(243,238,230,.25);font-size:14px}
+button[disabled]{opacity:.5;cursor:default}
+.msg{min-height:20px;margin:0;font-size:14px;color:#F0A79B}
+.lead,#lead{margin:0;font-size:15px;line-height:1.5;color:#C9C0B5}
+form[hidden],section[hidden],[hidden]{display:none!important}
+form,section{display:flex;flex-direction:column;gap:16px}
 input[readonly]{color:#C9C0B5}
 a{color:#C9C0B5;font-size:14px}
+ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:1.45;color:#C9C0B5}
+ol.steps b{color:#F3EEE6;font-weight:600}
+.qr{display:flex;flex-direction:column;align-items:center;gap:10px}
+.qr img{width:220px;height:220px;border-radius:16px;background:#fff;padding:6px}
+.key{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:12px;background:rgba(14,11,10,.6);border:1px solid rgba(243,238,230,.16);font-size:13px;color:#C9C0B5}
+.key code{font:600 15px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;color:#F3EEE6;word-break:break-all}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.applink{display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0 18px;border-radius:12px;border:1px solid rgba(243,238,230,.3);color:#F3EEE6;text-decoration:none;font-size:15px;font-weight:600}
+ol.codes{margin:0;padding:14px 16px;list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;border-radius:14px;background:rgba(14,11,10,.6);border:1px solid rgba(243,238,230,.16);font:600 16px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em}
+.check{flex-direction:row;align-items:flex-start;gap:10px;font-size:14px;letter-spacing:0;text-transform:none;color:#F3EEE6;line-height:1.4;cursor:pointer}
+.check input{width:20px;height:20px;margin:0;flex:none;accent-color:#E0705F}
+.shield{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:rgba(224,112,95,.1);border:1px solid rgba(224,112,95,.35);font-size:13.5px;line-height:1.45;color:#F3EEE6}
 </style>
 </head>
 <body>
-<main>
-<img src="/img/logo.svg" alt="">
+<main id="box">
+<img class="logo" src="/img/logo.svg" alt="">
 <h1>More Life <i>HQ</i></h1>
 <p id="lead" hidden></p>
-<form id="f" style="display:flex;flex-direction:column;gap:16px" novalidate>
+
+<form id="f" novalidate>
 <label>E-posta<input id="email" type="email" autocomplete="username" required></label>
 <label>Şifre<input id="password" type="password" autocomplete="current-password" required></label>
-<p id="msg" role="alert"></p>
+<p id="msg" class="msg" role="alert"></p>
 <button id="go" type="submit">Giriş yap</button>
 </form>
-<a href="/">← morelife.events</a>
+
+<!-- step 2: the code from the authenticator app (or a recovery code) -->
+<form id="cf" hidden novalidate>
+<h2>Doğrulama kodu</h2>
+<p class="lead" id="c-lead">Telefonundaki doğrulayıcı uygulamayı aç ve <b>More Life HQ</b> için gösterilen 6 haneli kodu yaz.</p>
+<label><span id="c-lab">Doğrulama kodu</span><input id="code" class="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" required></label>
+<p id="c-msg" class="msg" role="alert"></p>
+<button id="c-go" type="submit">Doğrula ve gir</button>
+<button id="c-rc" class="ghost" type="button">Telefonuma ulaşamıyorum: kurtarma kodu kullan</button>
+</form>
+
+<!-- step 2, first time: set up the authenticator -->
+<form id="sf" hidden novalidate>
+<h2>Doğrulayıcıyı kur</h2>
+<div class="shield">HQ’ya her girişte şifrenin yanında telefonundaki doğrulayıcı uygulamanın 6 haneli kodu da sorulur. Şifren ele geçse bile telefonun olmadan kimse giremez. Bir kez kurman yeterli.</div>
+<ol class="steps">
+<li><b>Google Authenticator</b>, <b>Microsoft Authenticator</b>, <b>1Password</b> ya da iPhone’daki <b>Şifreler</b> uygulamasını aç.</li>
+<li>Aşağıdaki QR kodu okut. Bu sayfa telefonundaysa “Uygulamada aç”a bas.</li>
+<li>Uygulamada görünen 6 haneli kodu yaz.</li>
+</ol>
+<div class="qr"><img id="qr" alt="Doğrulayıcı uygulama için QR kod" width="220" height="220"><a class="applink" id="s-app" href="#">Uygulamada aç</a></div>
+<div class="key"><span>QR okutamıyorsan bu anahtarı uygulamaya elle gir (hesap: <span id="s-acct"></span>, zamana dayalı):</span><code id="s-key"></code><div class="row"><button class="sm" type="button" id="s-copy">Anahtarı kopyala</button></div></div>
+<label>Uygulamadaki kod<input id="s-code" class="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" required></label>
+<p id="s-msg" class="msg" role="alert"></p>
+<button id="s-go" type="submit">Doğrula ve kur</button>
+</form>
+
+<!-- once set up: the recovery codes, shown this one time -->
+<section id="rc" hidden>
+<h2>Kurtarma kodların</h2>
+<p class="lead">Telefonunu kaybedersen ya da değiştirirsen bu kodlardan biriyle girersin. Her kod bir kez çalışır. Şifre yöneticine ya da güvenli bir yere kaydet: <b>bir daha gösterilmez.</b></p>
+<ol class="codes" id="rc-list"></ol>
+<div class="row"><button class="sm" type="button" id="rc-copy">Kopyala</button><button class="sm" type="button" id="rc-dl">.txt olarak indir</button></div>
+<label class="check"><input type="checkbox" id="rc-ok"><span>Kodları güvenli bir yere kaydettim</span></label>
+<button id="rc-go" type="button" disabled>HQ’ya gir</button>
+</section>
+
+<a href="/" id="home">← morelife.events</a>
 </main>
 <script>
-var f = document.getElementById('f'), go = document.getElementById('go'), msg = document.getElementById('msg'), key = new URLSearchParams(location.search).get('kur');
-function post(path, data) { return fetch('/api/hq/' + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hq': '1' }, body: JSON.stringify(data) }); }
+var $ = function (id) { return document.getElementById(id); };
+var f = $('f'), go = $('go'), msg = $('msg'), key = new URLSearchParams(location.search).get('kur'), ticket = '', rcMode = false, who = '';
+function post(path, data) { return fetch('/api/hq/' + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hq': '1' }, body: JSON.stringify(data) }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); }); }
+function show(id) { ['f', 'cf', 'sf', 'rc'].forEach(function (x) { $(x).hidden = x !== id; }); $('box').className = id === 'sf' || id === 'rc' ? 'wide' : ''; $('lead').hidden = id !== 'f' || !$('lead').textContent; }
+function enter() { location.href = location.pathname + location.search; } // the same address, so ?view=… is kept
+// after a correct password: the code, or the first-time setup
+function next(j) {
+  ticket = j.ticket; $('msg').textContent = '';
+  if (j.step === 'code') { show('cf'); setRc(false); $('code').value = ''; $('c-msg').textContent = ''; $('code').focus(); return; }
+  $('qr').src = j.qr; $('s-key').textContent = j.key; $('s-acct').textContent = j.account; $('s-app').href = j.uri; who = j.account;
+  $('s-app').hidden = !/iPhone|iPad|Android/i.test(navigator.userAgent); // the otpauth link only opens an app on a phone
+  show('sf'); $('s-code').value = ''; $('s-msg').textContent = ''; $('s-code').focus();
+}
+function restart(text) { ticket = ''; show('f'); $('password').value = ''; msg.textContent = text || ''; go.disabled = false; $('password').focus(); }
+function setRc(on) {
+  rcMode = on; var c = $('code');
+  c.value = ''; c.className = 'code' + (on ? ' rc' : ''); c.maxLength = on ? 11 : 6; c.inputMode = on ? 'text' : 'numeric'; c.autocomplete = on ? 'off' : 'one-time-code'; c.pattern = on ? '.*' : '[0-9]*'; c.placeholder = on ? 'xxxxx-xxxxx' : '';
+  $('c-lab').textContent = on ? 'Kurtarma kodu' : 'Doğrulama kodu';
+  $('c-lead').innerHTML = on ? 'Kaydettiğin kurtarma kodlarından birini yaz. Kullandığın kod bir daha çalışmaz.' : 'Telefonundaki doğrulayıcı uygulamayı aç ve <b>More Life HQ</b> için gösterilen 6 haneli kodu yaz.';
+  $('c-rc').textContent = on ? 'Doğrulayıcı uygulamanın kodunu yaz' : 'Telefonuma ulaşamıyorum: kurtarma kodu kullan';
+  c.focus();
+}
 if (key) {
-  // one-time link of a team member: they choose their own password here
-  var em = document.getElementById('email'), pw = document.getElementById('password'), lead = document.getElementById('lead');
-  go.textContent = 'Şifreyi kaydet ve gir'; go.disabled = true; em.readOnly = true; pw.autocomplete = 'new-password'; pw.minLength = 10; pw.parentNode.firstChild.textContent = 'Yeni şifre (en az 10 karakter)';
+  // one-time link of a team member: they choose their own password here, then set up the authenticator
+  var em = $('email'), pw = $('password'), lead = $('lead');
+  go.textContent = 'Şifreyi kaydet ve devam et'; go.disabled = true; em.readOnly = true; pw.autocomplete = 'new-password'; pw.minLength = 10; pw.parentNode.firstChild.textContent = 'Yeni şifre (en az 10 karakter)';
   fetch('/api/hq/setup?t=' + encodeURIComponent(key), { headers: { 'x-hq': '1' } }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (x) {
     if (!x.ok) { lead.textContent = x.j.error || 'Bu link geçerli değil.'; lead.hidden = false; f.hidden = true; return; }
-    em.value = x.j.email; lead.textContent = 'Merhaba ' + x.j.name + '. More Life HQ’ya “' + x.j.role + '” rolüyle eklendin. Girişte kullanacağın şifreyi belirle.'; lead.hidden = false; go.disabled = false; pw.focus();
+    em.value = x.j.email; lead.textContent = 'Merhaba ' + x.j.name + '. More Life HQ’ya “' + x.j.role + '” rolüyle eklendin. Girişte kullanacağın şifreyi belirle; sonra telefonuna doğrulayıcıyı kuracaksın.'; lead.hidden = false; go.disabled = false; pw.focus();
   }).catch(function () { msg.textContent = 'Bağlantı hatası.'; });
 }
 f.addEventListener('submit', async function (e) {
-  e.preventDefault();
-  go.disabled = true; msg.textContent = '';
+  e.preventDefault(); go.disabled = true; msg.textContent = '';
   try {
-    var r = key ? await post('setup', { t: key, password: document.getElementById('password').value }) : await post('login', { email: document.getElementById('email').value, password: document.getElementById('password').value });
-    if (r.ok) { if (key) location.href = '/hq'; else location.reload(); return; } // same URL, so ?view=… is kept
-    msg.textContent = (await r.json()).error || 'Giriş yapılamadı.';
+    var r = key ? await post('setup', { t: key, password: $('password').value }) : await post('login', { email: $('email').value, password: $('password').value });
+    if (r.ok && r.j.step) {
+      if (key) { // the link is used up once the password is saved: from here on this is an ordinary sign-in
+        key = null; history.replaceState(null, '', '/hq'); go.textContent = 'Giriş yap'; $('password').parentNode.firstChild.textContent = 'Şifre'; $('password').autocomplete = 'current-password'; $('lead').textContent = '';
+      }
+      next(r.j); go.disabled = false; return;
+    }
+    msg.textContent = r.j.error || 'Giriş yapılamadı.';
   } catch (err) { msg.textContent = 'Bağlantı hatası.'; }
   go.disabled = false;
 });
+// the code step: sends itself once six digits are typed
+async function sendCode(input, out, btn, done) {
+  btn.disabled = true; out.textContent = '';
+  try {
+    var r = await post('login/code', { ticket: ticket, code: input.value });
+    if (r.ok) { done(r.j); return; }
+    if (r.j.restart) { restart(r.j.error); return; }
+    out.textContent = r.j.error || 'Kod doğrulanamadı.'; input.value = ''; input.focus();
+  } catch (err) { out.textContent = 'Bağlantı hatası.'; }
+  btn.disabled = false;
+}
+$('cf').addEventListener('submit', function (e) { e.preventDefault(); sendCode($('code'), $('c-msg'), $('c-go'), function () { enter(); }); });
+$('code').addEventListener('input', function () { if (!rcMode && /^\d{6}$/.test(this.value.trim()) && !$('c-go').disabled) $('cf').requestSubmit(); });
+$('c-rc').addEventListener('click', function () { setRc(!rcMode); $('c-msg').textContent = ''; });
+$('sf').addEventListener('submit', function (e) { e.preventDefault(); sendCode($('s-code'), $('s-msg'), $('s-go'), function (j) { codes(j.recovery || []); }); });
+$('s-code').addEventListener('input', function () { if (/^\d{6}$/.test(this.value.trim()) && !$('s-go').disabled) $('sf').requestSubmit(); });
+$('s-copy').addEventListener('click', function () { copy($('s-key').textContent.replace(/\s/g, ''), this, 'Anahtar kopyalandı'); });
+function copy(text, btn, done) { var was = btn.textContent; try { navigator.clipboard.writeText(text).then(function () { btn.textContent = done; setTimeout(function () { btn.textContent = was; }, 1800); }); } catch (e) {} }
+// recovery codes: shown once, kept by the person
+function codes(list) {
+  $('rc-list').innerHTML = list.map(function (c) { return '<li>' + c + '</li>'; }).join('');
+  show('rc'); $('rc-ok').checked = false; $('rc-go').disabled = true;
+  var text = 'More Life HQ — kurtarma kodları\nHesap: ' + who + '\nOluşturulma: ' + new Date().toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' }) + '\nHer kod bir kez çalışır.\n\n' + list.join('\n') + '\n';
+  $('rc-copy').onclick = function () { copy(text, this, 'Kopyalandı'); };
+  $('rc-dl').onclick = function () { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = 'more-life-hq-kurtarma-kodlari.txt'; document.body.appendChild(a); a.click(); a.remove(); };
+}
+$('rc-ok').addEventListener('change', function () { $('rc-go').disabled = !this.checked; });
+$('rc-go').addEventListener('click', enter);
 </script>
 
 </body>

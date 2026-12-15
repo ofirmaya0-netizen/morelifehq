@@ -142,6 +142,7 @@ var HQ = (function () {
       me = s; HQ.me = s;
       document.getElementById('who').textContent = (s.role === 'owner' ? s.email : s.name + ' · ' + s.roleLabel + (s.scoped ? ' · ' + s.events.length + ' etkinlik' : '')) + (s.store === 'morelife-hq' ? '' : ' · preview verisi');
       var pw = document.getElementById('ownpw'); if (pw && s.role !== 'owner') { pw.hidden = false; pw.onclick = ownPassword; }
+      var sec = document.getElementById('sec'); if (sec) sec.onclick = function () { HQ.security(); }; // two-step sign-in and sessions (93-guvenlik.js)
       render();
     }).catch(function (err) { main.innerHTML = empty('warn', 'HQ açılamadı', err.message, '<button class="btn" type="button" onclick="location.reload()">Tekrar dene</button>'); });
   }

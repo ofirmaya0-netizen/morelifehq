@@ -3,7 +3,8 @@
 import crypto from 'node:crypto';
 import { store, all, setDeployContext, storeName, flushDirty } from './lib/store.mjs';
 import { missingConfig, initSecret, checkLogin, verifyPassword, sessionCookie, clearCookie, sameOrigin, token, id, hash } from './lib/auth.mjs';
-import { currentUser, ownerUser, findMember, allowed, screens, scopedTo, inScope, scopeGate, ROLES, logAudit, describe, auditRoute, teamRoute, setupRoute, meRoute } from './lib/team.mjs';
+import { currentUser, ownerUser, ownerAccount, findMember, allowed, screens, scopedTo, inScope, scopeGate, ROLES, logAudit, describe, auditRoute, teamRoute, setupRoute, meRoute } from './lib/team.mjs';
+import { secondStep, readTicket, checkTicket, ownerBreakGlass } from './lib/mfa.mjs';
 import { bearer, keyUser, keysRoute } from './lib/apikeys.mjs';
 import { bookingsRoute, bookingAlerts } from './lib/bookings.mjs';
 import { backupsRoute } from './lib/backup.mjs';
@@ -43,6 +44,8 @@ export async function limited(key, max, windowSec) {
   r.n += 1; await s.set(k, r);
   return r.n > max;
 }
+// Read-only: has this key already reached its limit? (limited() above counts; this only looks.)
+async function blocked(key, max, windowSec) { const s = await store(), r = await s.get(await rateKey(s, key)); return !!r && Date.now() - r.t <= windowSec * 1000 && r.n >= max; } // reads the record limited() writes (same daily keyed name)
 export const seoSettings = async (s) => ({ ...DEFAULT_SEO_SETTINGS, ...((await s.get('settings/seo')) || {}) });
 const rsvpsOf = (eventId) => all('rsvps/' + eventId + '/');
 const inviteUrl = (e) => '/invite?t=' + e.inviteToken;
@@ -433,16 +436,36 @@ async function publish(s, e, redirect) {
 
 async function adminApi(req, ctx, parts, url) {
   const s = await store(), m = req.method;
+  // Sign-in is two steps. 1) e-mail + password: answers with a short-lived ticket, signs nothing in. 2) login/code: the
+  // 6-digit code of the authenticator app (set up here the first time) or a one-time recovery code; only then the cookie.
+  if (parts[0] === 'login' && parts[1] === 'code' && m === 'POST') {
+    if (!sameOrigin(req)) return fail(403, 'İstek reddedildi.');
+    if (await limited('mfa/' + hash(ipOf(req, ctx)), 30, 900)) return fail(429, 'Çok fazla deneme. 15 dakika sonra tekrar deneyin.');
+    const b = await body(req), tk = await readTicket(s, b.ticket, ['code', 'setup']);
+    if (!tk) return fail(401, 'Doğrulama süresi doldu. Yeniden giriş yapın.', { restart: true });
+    const who = tk.x.uid === 'owner' ? await ownerAccount(s) : await s.get('users/' + tk.x.uid);
+    if (!who || (who.id !== 'owner' && (!who.active || !who.pass))) { await s.del(tk.key); return fail(401, 'Bu hesapla giriş yapılamıyor.', { restart: true }); }
+    const r = await checkTicket(s, tk, b.code), actor = { id: who.id, name: who.name, email: who.email, role: who.role };
+    if (r.locked) await logAudit(s, actor, 'Doğrulama kodunu 5 kez hatalı girdi', '', 'Şifre doğru girildi ama kod tutmadı; giriş durduruldu. Bu siz değilseniz şifreyi hemen değiştirin.');
+    if (r.error) return fail(r.status, r.error, { restart: !!r.restart, left: r.left });
+    if (who.id !== 'owner') { who.lastLoginAt = now(); await s.set('users/' + who.id, who); }
+    if (r.how === 'setup') await logAudit(s, actor, 'İki adımlı doğrulamayı kurdu', '');
+    await logAudit(s, actor, 'Giriş yaptı', '', r.how === 'recovery' ? 'Kurtarma koduyla · ' + r.recoveryLeft + ' kod kaldı' : '');
+    return json({ ok: true, recovery: r.recovery || null, recoveryLeft: r.recoveryLeft }, 200, { 'set-cookie': sessionCookie(req, who) });
+  }
   if (parts[0] === 'login' && m === 'POST') {
     if (!sameOrigin(req)) return fail(403, 'İstek reddedildi.');
     if (await limited('login/' + hash(ipOf(req, ctx)), 8, 900)) return fail(429, 'Çok fazla deneme. 15 dakika sonra tekrar deneyin.');
-    const b = await body(req);
-    if (checkLogin(b.email, b.password)) { await logAudit(s, ownerUser(), 'Giriş yaptı', ''); return json({ ok: true }, 200, { 'set-cookie': sessionCookie(req, ownerUser()) }); }
-    const u = await findMember(s, b.email);
-    if (!verifyPassword(b.password, u && u.active ? u.pass : null)) return fail(401, 'E-posta veya şifre hatalı.');
-    u.lastLoginAt = now(); await s.set('users/' + u.id, u);
-    await logAudit(s, u, 'Giriş yaptı', '');
-    return json({ ok: true }, 200, { 'set-cookie': sessionCookie(req, u) });
+    const b = await body(req), acct = 'acct/' + hash(normEmail(b.email));
+    // wrong passwords are counted per account too, so guesses spread over many addresses do not add up
+    if (await blocked(acct, 10, 900)) return fail(429, 'Bu hesap için çok fazla hatalı deneme. 15 dakika sonra tekrar deneyin.');
+    let who = null;
+    if (checkLogin(b.email, b.password)) {
+      if (await ownerBreakGlass(s)) await logAudit(s, ownerUser(), 'Doğrulayıcısı HQ_2FA_RESET ile sıfırlandı', '', 'Bu girişte yeni doğrulayıcı kuruldu.');
+      who = await ownerAccount(s);
+    } else { const u = await findMember(s, b.email); if (verifyPassword(b.password, u && u.active ? u.pass : null)) who = u; }
+    if (!who) { await limited(acct, 10, 900); return fail(401, 'E-posta veya şifre hatalı.'); }
+    return json(await secondStep(s, who)); // nothing is signed in until the code
   }
   if (parts[0] === 'logout' && m === 'POST') return json({ ok: true }, 200, { 'set-cookie': clearCookie() });
   if (parts[0] === 'setup') { // one-time link of a team member; the key in the link is the credential

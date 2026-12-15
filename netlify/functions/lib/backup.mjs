@@ -6,8 +6,10 @@ import { json, fail, now, str, body, istToday } from './util.mjs';
 import { resetMigrate } from './migrations.mjs';
 import { reapplyErasures } from './kvkk.mjs';
 
-// Not in a backup: counters and caches that rebuild themselves, the session signing key, one-time links, access keys, and page-view hits.
-const SKIP = ['rate/', 'cache/', 'config/', 'setup/', 'hits/', 'meta/contactsStamp', 'apikeys/', 'apikeyHash/'];
+// Not in a backup: counters and caches that rebuild themselves, the session signing key, one-time links, access keys,
+// page-view hits, and two-step sign-in (authenticator keys, recovery codes, sign-in tickets). Being outside backups, those
+// are also never rolled back by a restore.
+const SKIP = ['rate/', 'cache/', 'config/', 'setup/', 'hits/', 'meta/contactsStamp', 'apikeys/', 'apikeyHash/', 'mfa/', 'mfaTicket/'];
 const BIN = ['images/', 'files/'];
 const isBin = (k) => BIN.some((p) => k.startsWith(p)), skipped = (k) => SKIP.some((p) => k.startsWith(p));
 // A restore leaves these as they are today: the record of actions is never rolled back, an old backup must not
@@ -64,7 +66,7 @@ export async function backupsRoute(req, parts, url, s, me) {
   if (!parts[1] && m === 'GET') {
     const list = await listMeta(bs), auto = list.find((x) => x.kind === 'auto');
     return json({ backups: list, lastAuto: auto ? auto.at : '', scheduled: (process.env.CONTEXT || 'local') === 'production', keep: { daily: KEEP_DAILY, monthly: KEEP_MONTHLY, other: KEEP_OTHER }, bins: list[0] ? list[0].bins : null,
-      notes: ['Yedekler HQ verisinden ayrı bir depoda durur; HQ’daki hiçbir silme ya da düzenleme onlara dokunmaz.', 'Sayfa görüntüleme sayaçları ve oturum anahtarı yedeğe girmez. İndirilen dosyada ekip şifreleri yer almaz.'] });
+      notes: ['Yedekler HQ verisinden ayrı bir depoda durur; HQ’daki hiçbir silme ya da düzenleme onlara dokunmaz.', 'Sayfa görüntüleme sayaçları, oturum anahtarı ve iki adımlı doğrulama anahtarları yedeğe girmez. İndirilen dosyada ekip şifreleri yer almaz.'] });
   }
   if (!parts[1] && m === 'POST') return json({ backup: await createBackup('manual', me.name) }, 201);
   const bid = str(parts[1], 40).replace(/[^0-9a-z-]/g, ''), meta = bid && await bs.get('meta/' + bid); if (!meta) return fail(404, 'Yedek bulunamadı.');

@@ -4,6 +4,7 @@
 import { session, sessionCookie, hashPassword, token, id, hash } from './auth.mjs';
 import { json, fail, now, str, emailOk, normEmail, body } from './util.mjs';
 import { all } from './store.mjs';
+import { secondStep, mfaOf, mfaView, mfaRemove, renewRecovery, startMove, finishMove } from './mfa.mjs';
 
 export const ROLES = {
   owner: { label: 'Sahip', text: 'Her şey: ekip, yedekler ve tüm kayıtlar.' },
@@ -16,13 +17,15 @@ const MEMBER_ROLES = ['manager', 'rsvp', 'door', 'viewer'];
 const SETUP_HOURS = 72, MIN_PASSWORD = 10;
 
 export const ownerUser = () => ({ id: 'owner', email: process.env.HQ_ADMIN_EMAIL.trim().toLowerCase(), name: str(process.env.HQ_ADMIN_NAME, 80) || 'Sahip', role: 'owner' });
+// The owner with their session version (kept server-side; raising it signs the owner out on every device).
+export async function ownerAccount(s) { const oa = (await s.get('config/ownerAuth')) || {}; return { ...ownerUser(), sv: oa.sv || 0 }; }
 
 // The signed-in person, or null. A member who was removed, switched off or had their link renewed is signed out at once.
 // `events` is the member's event access: null for every event, or the ids of the only events they may open.
 export async function currentUser(req, s) {
   const p = session(req);
   if (!p) return null;
-  if (p.uid === 'owner') return ownerUser();
+  if (p.uid === 'owner') { const o = await ownerAccount(s); return o.sv === p.v ? ownerUser() : null; }
   const u = await s.get('users/' + p.uid);
   if (!u || !u.active || !u.pass || u.email !== p.email || (u.sv || 0) !== p.v) return null;
   return { id: u.id, email: u.email, name: u.name, role: u.role, events: scopeOf(u) };
@@ -201,6 +204,7 @@ export async function describe(s, parts, m, b, j) {
     const t = (j.member && j.member.name) || '';
     if (!p1) return ['Ekibe üye ekledi', t, j.member ? ROLES[j.member.role].label + ' · ' + await scopeText(s, j.member.events) : ''];
     if (p2 === 'link') return ['Şifre belirleme linki oluşturdu', t];
+    if (p2 === 'mfa-reset') return ['Doğrulayıcısını sıfırladı', t, 'Bir sonraki girişte yeni doğrulayıcı kuracak; açık oturumları kapandı.'];
     if (del) return ['Ekip üyesini sildi', (j.deleted && j.deleted.name) || ''];
     if ('events' in b && !('role' in b) && !('active' in b) && j.member) return ['Etkinlik erişimini değiştirdi', t, await scopeText(s, j.member.events)];
     return ['Ekip üyesini düzenledi', t, j.member ? ROLES[j.member.role].label + ('events' in b ? ' · ' + await scopeText(s, j.member.events) : '') + (j.member.active ? '' : ' · erişim kapalı') : ''];
@@ -236,7 +240,8 @@ export async function describe(s, parts, m, b, j) {
     return null;
   }
   if (a === 'pnl') return [j.removed ? 'Kâr/zarar satırını sildi' : j.line ? 'Kâr/zarar satırı kaydetti' : 'Kâr/zarar ayarını düzenledi', j.eventTitle || await title(p1), j.line ? j.line.label + ' · ' + j.line.amount + ' ' + j.line.currency : j.removed ? j.removed.label : ''];
-  if (a === 'images' || a === 'me') return null;
+  if (a === 'me') return p1 === 'recovery' ? ['Kurtarma kodlarını yeniledi', ''] : p1 === 'authenticator' && p2 === 'confirm' ? ['Doğrulayıcıyı yeni telefona taşıdı', ''] : p1 === 'signout-others' ? ['Diğer cihazlardaki oturumları kapattı', ''] : null;
+  if (a === 'images') return null;
   return [m + ' ' + parts.join('/'), ''];
 }
 export async function auditRoute(url, s) {
@@ -268,8 +273,8 @@ async function newLink(s, u) { // one link at a time: the previous one stops wor
 export async function teamRoute(req, parts, s) {
   const m = req.method;
   if (!parts[1] && m === 'GET') {
-    const us = []; for (const k of await s.list('users/')) { const u = await s.get(k); if (u) us.push(view(u)); }
-    return json({ owner: { ...ownerUser(), roleLabel: ROLES.owner.label }, members: us.sort((a, b) => a.name.localeCompare(b.name, 'tr')), roles: MEMBER_ROLES.map((k) => ({ key: k, ...ROLES[k] })), linkHours: SETUP_HOURS, eventChoices: await eventChoices() });
+    const us = []; for (const k of await s.list('users/')) { const u = await s.get(k); if (u) us.push({ ...view(u), mfa: mfaView(await mfaOf(s, u.id)) }); }
+    return json({ owner: { ...ownerUser(), roleLabel: ROLES.owner.label, mfa: mfaView(await mfaOf(s, 'owner')) }, members: us.sort((a, b) => a.name.localeCompare(b.name, 'tr')), roles: MEMBER_ROLES.map((k) => ({ key: k, ...ROLES[k] })), linkHours: SETUP_HOURS, eventChoices: await eventChoices() });
   }
   if (!parts[1] && m === 'POST') {
     const b = await body(req), u = { id: id(), name: str(b.name, 80), email: normEmail(b.email), role: MEMBER_ROLES.includes(b.role) ? b.role : '', events: null, active: true, pass: null, sv: 0, createdAt: now(), updatedAt: now() };
@@ -282,6 +287,12 @@ export async function teamRoute(req, parts, s) {
     return json({ member: view(u), setupUrl: link }, 201);
   }
   const u = await s.get('users/' + parts[1]); if (!u) return fail(404, 'Ekip üyesi bulunamadı.');
+  // A member who lost their phone: the authenticator is removed and every session of theirs ends; at their next sign-in
+  // they set up a new one. Their password stays as it is.
+  if (parts[2] === 'mfa-reset' && m === 'POST') {
+    await mfaRemove(s, u.id); u.sv = (u.sv || 0) + 1; u.updatedAt = now(); await s.set('users/' + u.id, u);
+    return json({ member: { ...view(u), mfa: mfaView(null) } });
+  }
   if (parts[2] === 'link' && m === 'POST') { // also the way to reset a forgotten password: every open session of theirs ends
     u.sv = (u.sv || 0) + 1; u.pass = null; u.updatedAt = now();
     const link = await newLink(s, u); await s.set('users/' + u.id, u);
@@ -298,13 +309,14 @@ export async function teamRoute(req, parts, s) {
   }
   if (!parts[2] && m === 'DELETE') {
     if (u.setup && u.setup.token) await s.del('setup/' + u.setup.token);
-    await s.del('userEmail/' + hash(u.email)); await s.del('users/' + u.id);
+    await s.del('userEmail/' + hash(u.email)); await s.del('users/' + u.id); await mfaRemove(s, u.id);
     return json({ ok: true, deleted: { name: u.name } });
   }
   return fail(404, 'Bulunamadı.');
 }
 
-// The one-time link: shows whose account it is, then stores the password that person chose and signs them in.
+// The one-time link: shows whose account it is, then stores the password that person chose. Signing in still takes the
+// authenticator step (set up here the first time), exactly as at the sign-in page.
 export async function setupRoute(req, url, s) {
   const b = req.method === 'POST' ? await body(req) : {}, t = str(req.method === 'POST' ? b.t : url.searchParams.get('t'), 60);
   const ref = t && await s.get('setup/' + t), u = ref && await s.get('users/' + ref.uid);
@@ -315,15 +327,32 @@ export async function setupRoute(req, url, s) {
   if (pw.length < MIN_PASSWORD) return fail(400, 'Şifre en az ' + MIN_PASSWORD + ' karakter olmalı.');
   if (pw.length > 200) return fail(400, 'Şifre çok uzun.');
   await s.del('setup/' + t);
-  u.pass = hashPassword(pw); u.setup = null; u.sv = (u.sv || 0) + 1; u.lastLoginAt = now(); u.updatedAt = now();
+  u.pass = hashPassword(pw); u.setup = null; u.sv = (u.sv || 0) + 1; u.updatedAt = now();
   await s.set('users/' + u.id, u);
   await logAudit(s, { id: u.id, name: u.name, email: u.email, role: u.role }, 'Şifresini belirledi', '');
-  return json({ ok: true }, 200, { 'set-cookie': sessionCookie(req, u) });
+  return json(await secondStep(s, u));
 }
 
-// A member changes their own password; other devices are signed out, this one stays in.
+// The signed-in person's own account: password (members), two-step sign-in, and signing out other devices.
 export async function meRoute(req, parts, s, me) {
-  if (parts[1] !== 'password' || req.method !== 'POST') return fail(404, 'Bulunamadı.');
+  const m = req.method, [, p1, p2] = parts;
+  // two-step sign-in: state, new recovery codes, moving to a new phone
+  if (p1 === 'security' && m === 'GET') {
+    const v = mfaView(await mfaOf(s, me.id));
+    return json({ mfa: v, owner: me.id === 'owner', resetVar: me.id === 'owner' ? 'HQ_2FA_RESET' : '' });
+  }
+  if (p1 === 'recovery' && m === 'POST') { const r = await renewRecovery(s, me.id, (await body(req)).code); return r.error ? fail(400, r.error) : json(r); }
+  if (p1 === 'authenticator' && !p2 && m === 'POST') { const r = await startMove(s, me, (await body(req)).code); return r.error ? fail(400, r.error) : json(r); }
+  if (p1 === 'authenticator' && p2 === 'confirm' && m === 'POST') { const b = await body(req), r = await finishMove(s, me, b.ticket, b.code); return r.error ? fail(r.restart ? 409 : 400, r.error, { restart: !!r.restart }) : json(r); }
+  // every other device signs out; this one gets a fresh session
+  if (p1 === 'signout-others' && m === 'POST') {
+    if (me.id === 'owner') { const oa = (await s.get('config/ownerAuth')) || {}; oa.sv = (oa.sv || 0) + 1; await s.set('config/ownerAuth', oa); return json({ ok: true }, 200, { 'set-cookie': sessionCookie(req, { id: 'owner', sv: oa.sv }) }); }
+    const u = await s.get('users/' + me.id); if (!u) return fail(404, 'Bulunamadı.');
+    u.sv = (u.sv || 0) + 1; u.updatedAt = now(); await s.set('users/' + u.id, u);
+    return json({ ok: true }, 200, { 'set-cookie': sessionCookie(req, u) });
+  }
+  // a member changes their own password; other devices are signed out, this one stays in
+  if (p1 !== 'password' || m !== 'POST') return fail(404, 'Bulunamadı.');
   if (me.id === 'owner') return fail(400, 'Sahip şifresi Netlify’daki HQ_ADMIN_PASSWORD değişkeninden değiştirilir.');
   const { verifyPassword } = await import('./auth.mjs');
   const b = await body(req), u = await s.get('users/' + me.id), pw = String(b.next || '');
