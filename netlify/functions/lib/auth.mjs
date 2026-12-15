@@ -45,9 +45,11 @@ export function verifyPassword(password, rec) {
   return same(crypto.scryptSync(String(password || ''), rec.salt, 64).toString('base64url'), rec.key);
 }
 
-// user: { id: 'owner' } or a team member { id, email, sv }. `sv` is the member's session version: raising it signs them out everywhere.
+// user: { id: 'owner', sv } or a team member { id, email, sv }. `sv` is the session version: raising it signs that person out everywhere.
+// A cookie is only ever issued after the second step (the authenticator code), and says so with `m`; a cookie without it
+// (every session from before two-step sign-in) is not accepted.
 export function sessionCookie(req, user) {
-  const u = user && user.id !== 'owner' ? { e: user.email, u: user.id, v: user.sv || 0 } : { e: ownerEmail(), u: 'owner' };
+  const u = user && user.id !== 'owner' ? { e: user.email, u: user.id, v: user.sv || 0, m: 1 } : { e: ownerEmail(), u: 'owner', v: (user && user.sv) || 0, m: 1 };
   const body = Buffer.from(JSON.stringify({ ...u, x: Math.floor(Date.now() / 1000) + TTL })).toString('base64url');
   const secure = new URL(req.url).protocol === 'https:' ? '; Secure' : '';
   return `${COOKIE}=${body}.${sign(body)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${TTL}${secure}`;
@@ -64,7 +66,7 @@ export function session(req) {
   if (!body || !sig || !same(sig, sign(body))) return null;
   try {
     const p = JSON.parse(Buffer.from(body, 'base64url').toString());
-    if (p.x < Date.now() / 1000) return null;
+    if (p.x < Date.now() / 1000 || p.m !== 1) return null; // expired, or signed in without the authenticator step
     const uid = p.u || 'owner';
     if (uid === 'owner' && p.e !== ownerEmail()) return null; // changing the env var revokes old sessions
     return { email: p.e, uid, v: p.v || 0 };
