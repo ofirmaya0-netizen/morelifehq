@@ -7,19 +7,74 @@
     var owner = H.me.role === 'owner';
     if (!owner || H.q().get('tab') === 'kayit') return log(main);
     if (H.q().get('tab') === 'anahtarlar') return keys(main);
-    var d;
-    async function load() { d = await H.api('team'); draw(); }
+    var d, evById = {};
+    async function load() { d = await H.api('team'); evById = {}; d.eventChoices.forEach(function (x) { evById[x.id] = x; }); draw(); }
     function status(m) { return !m.active ? H.pill('archived', 'Erişim kapalı') : m.hasPassword ? H.pill('ok', 'Aktif') : m.linkExpiresAt ? H.pill('warn', 'Şifresini belirlemedi') : H.pill('bad', 'Linkin süresi doldu'); }
+    // Event access: every event (null) or only the chosen ones; the member's role applies inside whatever they can open.
+    function scopeLabel(m) { return m.events ? m.events.filter(function (id) { return evById[id]; }).length + ' etkinlik' : 'Tüm etkinlikler'; }
+    // Shown under the member's name; pressing it opens the choice.
+    function scopeLine(m) {
+      var ts = (m.events || []).map(function (id) { return evById[id] && evById[id].title; }).filter(Boolean);
+      return '<button class="scope-b" type="button" data-scope="' + m.id + '" aria-label="Etkinlik erişimi: ' + e(scopeLabel(m)) + '. Değiştir">' + H.ico('cal') + '<span>' + (m.events ? 'Yalnızca: ' + e(ts.slice(0, 3).join(' · ') || '—') + (ts.length > 3 ? ' +' + (ts.length - 3) : '') : 'Tüm etkinlikler') + '<span class="ch"> · Değiştir</span></span></button>';
+    }
     function draw() {
-      main.innerHTML = H.head({ title: 'Ekip & kayıt', sub: 'HQ’ya kimlerin, hangi rolle girebildiği. Herkes kendi e-postası ve kendi belirlediği şifreyle girer; yapılan her değişiklik adıyla kaydedilir.', acts: '<button class="btn pri" type="button" id="t-new">' + H.ico('plus') + 'Üye ekle</button>' }) + tabs('uyeler') +
+      main.innerHTML = H.head({ title: 'Ekip & kayıt', sub: 'HQ’ya kimlerin, hangi rolle ve hangi etkinliklerde girebildiği. Herkes kendi e-postası ve kendi belirlediği şifreyle girer; yapılan her değişiklik adıyla kaydedilir.', acts: '<button class="btn pri" type="button" id="t-new">' + H.ico('plus') + 'Üye ekle</button>' }) + tabs('uyeler') +
         '<div class="split"><div class="card flat"><div class="list">' +
         '<div class="item"><span class="av">' + H.initials(d.owner.email) + '</span><div class="main"><span class="t">' + e(d.owner.email) + '</span><span class="mute small">Şifre Netlify ortam değişkeninde durur; buradan değiştirilemez.</span></div><div class="acts">' + H.pill('ok', 'Sahip') + '</div></div>' +
         d.members.map(function (m) {
-          return '<div class="item"><span class="av">' + H.initials(m.name) + '</span><div class="main"><span class="t">' + e(m.name) + '</span><span class="mute small">' + e(m.email) + ' · ' + (m.lastLoginAt ? 'son giriş ' + H.fmtTime(m.lastLoginAt) : 'henüz giriş yapmadı') + '</span></div><div class="acts">' + status(m) +
+          return '<div class="item"><span class="av">' + H.initials(m.name) + '</span><div class="main"><span class="t">' + e(m.name) + '</span><span class="mute small">' + e(m.email) + ' · ' + (m.lastLoginAt ? 'son giriş ' + H.fmtTime(m.lastLoginAt) : 'henüz giriş yapmadı') + '</span>' + scopeLine(m) + '</div><div class="acts">' + status(m) +
             '<label class="sr" for="r-' + m.id + '">Rol</label><select id="r-' + m.id + '" data-role="' + m.id + '" style="width:auto;min-height:36px">' + d.roles.map(function (r) { return '<option value="' + r.key + '"' + (r.key === m.role ? ' selected' : '') + '>' + e(r.label) + '</option>'; }).join('') + '</select>' +
             '<button class="btn sm" type="button" data-link="' + m.id + '">' + H.ico('key') + (m.hasPassword ? 'Şifreyi sıfırla' : 'Yeni link') + '</button><button class="btn sm ghost" type="button" data-act="' + m.id + '">' + (m.active ? 'Erişimi kapat' : 'Erişimi aç') + '</button><button class="btn sm ghost" type="button" data-del="' + m.id + '">Sil</button></div></div>';
-        }).join('') + '</div>' + (d.members.length ? '' : '<p class="mute small" style="padding:0 18px 16px">Henüz ekip üyesi yok. Kapı görevlisini ya da RSVP’leri onaylayacak kişiyi ekleyin; herkes yalnızca rolünün izin verdiği ekranları görür.</p>') + '</div>' +
-        '<div class="card"><h2 class="h2" style="margin-bottom:12px">Roller</h2><dl class="roles">' + d.roles.map(function (r) { return '<dt>' + e(r.label) + '</dt><dd>' + e(r.text) + '</dd>'; }).join('') + '</dl></div></div>';
+        }).join('') + '</div>' + (d.members.length ? '' : '<p class="mute small" style="padding:0 18px 16px">Henüz ekip üyesi yok. Kapı görevlisini ya da RSVP’leri onaylayacak kişiyi ekleyin; herkes yalnızca rolünün izin verdiği ekranları ve sizin seçtiğiniz etkinlikleri görür.</p>') + '</div>' +
+        '<div class="card"><h2 class="h2" style="margin-bottom:12px">Roller</h2><dl class="roles">' + d.roles.map(function (r) { return '<dt>' + e(r.label) + '</dt><dd>' + e(r.text) + '</dd>'; }).join('') + '</dl>' +
+        '<h2 class="h2" style="margin:20px 0 12px">Etkinlik erişimi</h2><dl class="roles"><dt>Tüm etkinlikler</dt><dd>Rol bütün etkinliklerde geçerli; sonradan açılan etkinlikler de dahil.</dd><dt>Seçili etkinlikler</dt><dd>Üye yalnızca seçtiğiniz etkinlikleri görür, rolü orada geçerli olur. CRM, Mesajlar, Booking, Mekânlar, Website, SEO, Marketing ve Ayarlar ona kapanır; yeni etkinlik oluşturamaz. Yeni bir etkinliği erişimine siz eklersiniz.</dd></dl></div></div>';
+    }
+    // The event-access fields, for "Üye ekle" and for each member's own sheet. cur: null (every event) or the chosen ids.
+    function scopeFields(cur) {
+      var some = Array.isArray(cur), sel = some ? cur : [], td = H.today(), evs = d.eventChoices;
+      var past = function (x) { return !!x.date && (x.endDate || x.date) < td; };
+      var group = function (label, list) {
+        return list.length ? '<div class="evg"><p class="eye">' + label + '</p>' + list.map(function (x) {
+          var bits = [x.date ? H.fmtDate(x.date) : '', x.venue].filter(Boolean).map(e).concat(x.status === 'draft' ? ['Taslak'] : [], x.visibility === 'private' ? ['Özel davet'] : []).join(' · ');
+          return '<label data-q="' + e((x.title + ' ' + x.venue).toLocaleLowerCase('tr')) + '"><input type="checkbox" name="ev" value="' + e(x.id) + '"' + (sel.indexOf(x.id) > -1 ? ' checked' : '') + '><span><b>' + e(x.title) + '</b>' + (bits ? '<small>' + bits + '</small>' : '') + '</span></label>';
+        }).join('') + '</div>' : '';
+      };
+      var up = evs.filter(function (x) { return x.status !== 'archived' && !past(x); }).reverse(), old = evs.filter(function (x) { return x.status !== 'archived' && past(x); }), arc = evs.filter(function (x) { return x.status === 'archived'; });
+      return '<fieldset class="f full pick"><legend class="lab">Etkinlik erişimi</legend>' +
+        '<label><input type="radio" name="scope" value="all"' + (some ? '' : ' checked') + '><span><b>Tüm etkinlikler</b><small>Rolü bütün etkinliklerde geçerli; sonradan açılan etkinlikleri de görür.</small></span></label>' +
+        '<label><input type="radio" name="scope" value="some"' + (some ? ' checked' : '') + '><span><b>Yalnızca seçtiğim etkinlikler</b><small>Seçmediğiniz etkinlikleri görmez. CRM, mesajlar, booking, website ve ayarlar ona kapanır; yeni etkinlik oluşturamaz.</small></span></label></fieldset>' +
+        '<div class="f full evpick-w"' + (some ? '' : ' hidden') + '><span class="lab">Etkinlikler</span>' + (evs.length > 6 ? '<input type="search" class="evq" placeholder="Etkinlik ya da mekân ara" aria-label="Etkinlik ara">' : '') +
+        '<div class="evpick">' + (evs.length ? group('Yaklaşan', up) + group('Geçmiş', old) + group('Arşiv', arc) : '<p class="small mute">Henüz etkinlik yok. Önce bir etkinlik oluşturun.</p>') + '</div><span class="hint evn" aria-live="polite"></span></div>';
+    }
+    function wireScope(root) {
+      var w = root.querySelector('.evpick-w'), n = root.querySelector('.evn'), q = root.querySelector('.evq');
+      var count = function () { var k = root.querySelectorAll('[name=ev]:checked').length; n.textContent = k ? k + ' etkinlik seçili' : 'En az bir etkinlik seçin.'; };
+      root.querySelectorAll('[name=scope]').forEach(function (r) { r.onchange = function () { w.hidden = root.querySelector('[name=scope]:checked').value !== 'some'; }; });
+      root.querySelectorAll('[name=ev]').forEach(function (c) { c.onchange = count; });
+      if (q) {
+        q.onkeydown = function (x) { if (x.key === 'Enter') x.preventDefault(); };
+        q.oninput = function () {
+          var v = q.value.trim().toLocaleLowerCase('tr');
+          root.querySelectorAll('.evg').forEach(function (g) { var any = false; g.querySelectorAll('label').forEach(function (l) { l.hidden = !!v && l.getAttribute('data-q').indexOf(v) < 0; any = any || !l.hidden; }); g.hidden = !any; });
+        };
+      }
+      count();
+    }
+    // null: every event; otherwise the ticked ones. Choosing "only" with nothing ticked is stopped here.
+    function readScope(root) {
+      if (root.querySelector('[name=scope]:checked').value !== 'some') return null;
+      var ids = [].map.call(root.querySelectorAll('[name=ev]:checked'), function (c) { return c.value; });
+      if (!ids.length) throw new Error('En az bir etkinlik seçin ya da “Tüm etkinlikler”i işaretleyin.');
+      return ids;
+    }
+    function editScope(m) {
+      var dr = H.drawer({ title: 'Etkinlik erişimi · ' + m.name, body: '<form class="form" id="sf"><div class="f full"><p class="mute small">' + e(m.name) + ' seçtiğiniz etkinliklerde <b style="color:var(--ink)">' + e((d.roles.filter(function (r) { return r.key === m.role; })[0] || {}).label || '') + '</b> rolüyle çalışır. Değişiklik bir sonraki tıklamasında geçerli olur; oturumu kapanmaz.</p></div>' + scopeFields(m.events) + '<p class="msg bad f full" role="alert"></p></form>', foot: '<button class="btn pri" type="submit" form="sf">Kaydet</button>' });
+      var f = dr.querySelector('#sf'); wireScope(f);
+      f.onsubmit = async function (x) {
+        x.preventDefault(); var btn = dr.querySelector('button[type=submit]'), msg = f.querySelector('.msg'), ev; msg.textContent = '';
+        try { ev = readScope(f); } catch (err) { msg.textContent = err.message; return; }
+        H.busy(btn, 1); try { await H.api('team/' + m.id, 'PUT', { events: ev }); H.closeLayer(); H.toast(ev ? 'Erişim ' + ev.length + ' etkinlikle sınırlandı' : 'Tüm etkinliklere erişim açıldı', 'ok'); await load(); } catch (err) { msg.textContent = err.message; H.busy(btn, 0); }
+      };
     }
     function showLink(m, url, fresh) {
       var abs = location.origin + url;
@@ -27,10 +82,12 @@
     }
     function add() {
       var dr = H.drawer({ title: 'Üye ekle', body: '<form class="form" id="mf">' + F({ name: 'name', label: 'Ad soyad', required: 1, full: 1, max: 80 }) + F({ name: 'email', label: 'E-posta', type: 'email', required: 1, full: 1, hint: 'Giriş bu adresle yapılır. HQ bu adrese kendiliğinden e-posta göndermez; linki siz iletirsiniz.' }) +
-        '<fieldset class="f full pick"><legend class="lab">Rol</legend>' + d.roles.map(function (r, i) { return '<label><input type="radio" name="role" value="' + r.key + '"' + (r.key === 'door' ? ' checked' : '') + '><span><b>' + e(r.label) + '</b><small>' + e(r.text) + '</small></span></label>'; }).join('') + '</fieldset><p class="msg bad f full" role="alert"></p></form>', foot: '<button class="btn pri" type="submit" form="mf">Ekle ve link oluştur</button>' });
-      dr.querySelector('#mf').onsubmit = async function (x) {
-        x.preventDefault(); var btn = dr.querySelector('button[type=submit]'), v = { name: this.querySelector('[name=name]').value, email: this.querySelector('[name=email]').value, role: (this.querySelector('[name=role]:checked') || {}).value };
-        H.busy(btn, 1); try { var r = await H.api('team', 'POST', v); H.closeLayer(); await load(); showLink(r.member, r.setupUrl, true); } catch (err) { this.querySelector('.msg').textContent = err.message; H.busy(btn, 0); }
+        '<fieldset class="f full pick"><legend class="lab">Rol</legend>' + d.roles.map(function (r, i) { return '<label><input type="radio" name="role" value="' + r.key + '"' + (r.key === 'door' ? ' checked' : '') + '><span><b>' + e(r.label) + '</b><small>' + e(r.text) + '</small></span></label>'; }).join('') + '</fieldset>' + scopeFields(null) + '<p class="msg bad f full" role="alert"></p></form>', foot: '<button class="btn pri" type="submit" form="mf">Ekle ve link oluştur</button>' });
+      var form = dr.querySelector('#mf'); wireScope(form);
+      form.onsubmit = async function (x) {
+        x.preventDefault(); var btn = dr.querySelector('button[type=submit]'), msg = this.querySelector('.msg'), v = { name: this.querySelector('[name=name]').value, email: this.querySelector('[name=email]').value, role: (this.querySelector('[name=role]:checked') || {}).value };
+        msg.textContent = ''; try { v.events = readScope(this); } catch (err) { msg.textContent = err.message; return; }
+        H.busy(btn, 1); try { var r = await H.api('team', 'POST', v); H.closeLayer(); await load(); showLink(r.member, r.setupUrl, true); } catch (err) { msg.textContent = err.message; H.busy(btn, 0); }
       };
     }
     main.onchange = async function (x) { var s = x.target.closest('[data-role]'); if (!s) return; try { await H.api('team/' + s.getAttribute('data-role'), 'PUT', { role: s.value }); H.toast('Rol değişti; hemen geçerli', 'ok'); await load(); } catch (err) { H.toast(err.message, 'bad'); await load(); } };
@@ -38,6 +95,7 @@
       var one = function (a) { var el = x.target.closest('[' + a + ']'); return el && d.members.filter(function (m) { return m.id === el.getAttribute(a); })[0]; }, m;
       try {
         if (x.target.closest('#t-new')) add();
+        else if ((m = one('data-scope'))) editScope(m);
         else if ((m = one('data-link'))) { if (!m.hasPassword || await H.modal({ title: 'Şifre sıfırlansın mı?', text: m.name + ' tüm cihazlarda oturumdan çıkar ve mevcut şifresi geçersiz olur. Yeni linkle kendi şifresini yeniden belirler.', ok: 'Sıfırla ve link oluştur' })) { var r = await H.api('team/' + m.id + '/link', 'POST', {}); await load(); showLink(r.member, r.setupUrl, false); } }
         else if ((m = one('data-act'))) { if (!m.active || await H.modal({ title: 'Erişim kapatılsın mı?', text: m.name + ' hemen oturumdan çıkar ve yeniden açana kadar giremez. Kaydı ve geçmişi silinmez.', ok: 'Erişimi kapat', danger: 1 })) { await H.api('team/' + m.id, 'PUT', { active: !m.active }); H.toast(m.active ? 'Erişim kapatıldı' : 'Erişim açıldı', 'ok'); await load(); } }
         else if ((m = one('data-del'))) { if (await H.modal({ title: 'Üye silinsin mi?', text: m.name + ' HQ’ya giremez. İşlem kaydındaki geçmiş satırları kalır.', ok: 'Sil', danger: 1 })) { await H.api('team/' + m.id, 'DELETE', {}); H.toast('Üye silindi', 'ok'); await load(); } }

@@ -10,7 +10,7 @@
 
   H.views.ozet = async function (main) {
     var s = await H.api('summary'), me = H.me, hr = new Date(Date.now() + 3 * 36e5).getUTCHours(), hi = hr < 6 ? 'İyi geceler' : hr < 12 ? 'Günaydın' : hr < 18 ? 'İyi günler' : 'İyi akşamlar';
-    var money = !!s.payments, full = H.can('gorevler'), canRsvp = H.can('rsvp'), now = [], soon = [];
+    var money = !!s.payments, full = H.can('gorevler'), canRsvp = H.can('rsvp'), make = H.can('etkinlikler') && !me.readOnly && !me.scoped, now = [], soon = [];
 
     // --- what is waiting, most urgent first ---
     (s.payments || []).forEach(function (p) {
@@ -51,11 +51,11 @@
         (full ? '<p class="pace small"><span class="' + (up ? 'up' : down ? 'down' : '') + '">' + (up ? '▲' : down ? '▼' : '■') + ' Son 7 gün <b>' + p.last7 + '</b> başvuru</span><span class="dim">önceki 7 gün ' + p.prev7 + '</span><span class="dim">' + p.views7 + ' ziyaret</span>' + (x.useTickets && x.ticketUrl ? '<span class="dim">' + p.clicks7 + ' bilet linki tıklaması</span>' : '') + '</p>' : '') +
         (x.sales ? '<p class="pace small"><span class="' + (x.sales.last7 > x.sales.prev7 ? 'up' : x.sales.last7 < x.sales.prev7 ? 'down' : '') + '">' + (x.sales.last7 > x.sales.prev7 ? '▲' : x.sales.last7 < x.sales.prev7 ? '▼' : '■') + ' Son 7 gün <b>' + x.sales.last7 + '</b> bilet</span><span class="dim">önceki 7 gün ' + x.sales.prev7 + '</span><span><b>' + x.sales.tickets + (x.sales.stock ? ' / ' + x.sales.stock : '') + '</b> bilet satıldı</span>' + (H.can('booking') ? '<span><b>' + H.money(x.sales.net, x.sales.currency) + '</b> net</span>' : '') + (x.sales.enabled ? '' : '<span class="dim">satış kapalı</span>') + '</p>' : '') +
         '</div><div class="acts">' + acts + '</div></article>';
-    }).join('') : H.empty('cal', 'Yayında yaklaşan etkinlik yok.', H.can('etkinlikler') && !me.readOnly ? 'İlk etkinliği oluşturun; yayınladığınızda burada görünür.' : '', H.can('etkinlikler') && !me.readOnly ? '<button class="btn pri" type="button" data-nav="view=etkinlikler&yeni=1">Yeni etkinlik</button>' : '');
+    }).join('') : H.empty('cal', me.scoped ? 'Size açık yaklaşan etkinlik yok.' : 'Yayında yaklaşan etkinlik yok.', make ? 'İlk etkinliği oluşturun; yayınladığınızda burada görünür.' : me.scoped ? 'Yalnızca size açılan etkinlikleri görürsünüz.' : '', make ? '<button class="btn pri" type="button" data-nav="view=etkinlikler&yeni=1">Yeni etkinlik</button>' : '');
 
     main.innerHTML = H.head({ eye: new Date().toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul', weekday: 'long', day: 'numeric', month: 'long' }), title: hi + (me.role !== 'owner' && s.name ? ', ' + e(s.name.split(' ')[0]) : '') + ' <i>.</i>',
       sub: now.length ? 'Bugün senden <b style="color:var(--ink)">' + now.length + '</b> şey bekleniyor.' : 'Bugün bekleyen bir şey yok.',
-      acts: H.can('etkinlikler') && !me.readOnly ? (money ? '<button class="btn" type="button" data-nav="view=booking&yeni=1">' + H.ico('mic') + 'Yeni booking</button>' : '') + '<button class="btn pri" type="button" data-nav="view=etkinlikler&yeni=1">' + H.ico('plus') + 'Yeni etkinlik</button>' : '' }) +
+      acts: make ? (money ? '<button class="btn" type="button" data-nav="view=booking&yeni=1">' + H.ico('mic') + 'Yeni booking</button>' : '') + '<button class="btn pri" type="button" data-nav="view=etkinlikler&yeni=1">' + H.ico('plus') + 'Yeni etkinlik</button>' : '' }) +
       (tiles ? '<div class="grid g4">' + tiles + '</div>' : '') +
       '<div class="' + (soon.length ? 'split' : '') + ' sec"><div><div class="sec-h"><h2 class="h2">Bugün senden beklenenler</h2></div>' +
       (now.length ? '<div class="card flat"><div class="list">' + now.map(row).join('') + '</div></div>' : '<div class="card done-all">' + H.ico('check') + '<div><b>Hepsi tamam.</b><p class="mute small">' + (money ? 'Onay bekleyen başvuru, vadesi gelen ödeme ya da geciken görev yok.' : 'Onay bekleyen bir şey yok.') + '</p></div></div>') + '</div>' +

@@ -428,3 +428,16 @@ button.pill{cursor:pointer;font:inherit;font-size:12px}
 .selbar[hidden]{display:none}.selbar #crm-sel-count{margin-right:6px}
 @media (min-width:901px){.selbar{left:calc(50% + var(--side) / 2)}}
 @supports not ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))){.msel-p,.selbar{background:#17110F}}
+/* Ekip: event access of a member (every event, or only the chosen ones) */
+.scope-b{display:inline-flex;align-items:flex-start;gap:7px;align-self:flex-start;max-width:100%;margin-top:5px;padding:6px 12px;border-radius:999px;border:1px solid var(--line2);background:rgba(255,255,255,.04);color:var(--ink);font:inherit;font-size:13px;line-height:1.35;text-align:left;cursor:pointer}
+.scope-b:hover,.scope-b:focus-visible{border-color:var(--acc)}
+.scope-b .ico,.scope-b .ico svg{width:14px;height:14px;margin-top:1px}
+.scope-b .ch{color:var(--acc)}
+.evpick-w[hidden],.evg[hidden],.evpick label[hidden]{display:none}
+.evpick,.evg{display:flex;flex-direction:column;gap:6px}
+.evg+.evg{margin-top:10px}
+.evpick label{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;border:1px solid var(--line2);cursor:pointer}
+.evpick label:has(input:checked){border-color:var(--acc);background:rgba(224,112,95,.1)}
+.evpick input{width:18px;height:18px;min-height:0;margin-top:2px;accent-color:var(--acc);flex:none}
+.evpick b{display:block;font-weight:600}
+.evpick small{display:block;color:var(--mute);font-size:13px;line-height:1.4}

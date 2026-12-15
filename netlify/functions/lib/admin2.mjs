@@ -13,6 +13,7 @@ import { waStatus, waSettings, waChannels, waSend, confirmParams, confirmText, c
 import { connect as hookConnect, disconnect as hookDisconnect, hookStatus } from './inbox.mjs';
 import { eventSales } from './tickets.mjs';
 import { seatPick, unseatRequest, planFor } from './venue.mjs';
+import { inScope, scopedTo } from './team.mjs';
 
 /* ---------- CRM ---------- */
 const C_TEXT = { name: 120, email: 200, phone: 40, instagram: 80, company: 120, source: 80, notes: 4000 };
@@ -229,7 +230,7 @@ async function audiences(req, parts, s) {
 async function enquiries(req, parts, url, s, me) {
   const m = req.method, list = async () => (await all('enquiries/')).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   if (parts[0] === 'enquiries.csv') { const st = url.searchParams.get('status') || ''; return csv('talepler.csv', [['Tarih', 'Tür', 'Durum', 'Ad', 'E-posta', 'Şirket', 'Konu', 'Şehir', 'Tarihler', 'Mekân', 'Kapasite', 'Bütçe', 'Sanatçı', 'Mesaj', 'İzin', 'Not', 'Telefon', 'Etkinlik', 'Kişi', 'Alan', 'Masa onayı']].concat((await list()).filter((q) => !st || q.status === st).map((q) => [q.createdAt, q.kindLabel, q.status, q.name, q.email, q.company, q.topic || q.service, q.city, q.preferredDates, q.venue, q.capacity, q.budget, q.artist, q.message, q.consent ? 'evet' : '', q.note, q.phone || '', q.eventTitle || '', q.party || '', q.area || '', q.table ? q.table.at : '']))); }
-  if (!parts[1] && m === 'GET') return json({ enquiries: await list(), email: emailStatus() });
+  if (!parts[1] && m === 'GET') return json({ enquiries: (await list()).filter((q) => inScope(me, q.eventId)), email: emailStatus() }); // a member limited to some events: their events' table requests only
   const q = await s.get('enquiries/' + parts[1]); if (!q) return fail(404, 'Talep bulunamadı.');
   // Confirms a table request and tells the guest: e-mail when the mail service is connected, WhatsApp when the
   // confirmation template is set. dryRun returns the exact message and where it would go, and sends nothing.
@@ -303,7 +304,7 @@ async function enquiries(req, parts, url, s, me) {
 }
 
 /* ---------- tasks ---------- */
-async function tasks(req, parts, s) {
+async function tasks(req, parts, s, me) {
   const m = req.method;
   const shape = (b, prev = {}) => {
     const t = { ...prev };
@@ -313,7 +314,7 @@ async function tasks(req, parts, s) {
     if ('priority' in b) t.priority = ['low', 'high'].includes(b.priority) ? b.priority : 'normal';
     return t;
   };
-  if (!parts[1] && m === 'GET') { const P = { high: 0, normal: 1, low: 2 }; return json({ tasks: (await all('tasks/')).sort((a, b) => (P[a.priority] ?? 1) - (P[b.priority] ?? 1) || (a.due || '9999').localeCompare(b.due || '9999')) }); }
+  if (!parts[1] && m === 'GET') { const P = { high: 0, normal: 1, low: 2 }; return json({ tasks: (await all('tasks/')).filter((t) => inScope(me, t.eventId)).sort((a, b) => (P[a.priority] ?? 1) - (P[b.priority] ?? 1) || (a.due || '9999').localeCompare(b.due || '9999')) }); }
   if (!parts[1] && m === 'POST') {
     const t = shape(await body(req), { status: 'todo', priority: 'normal', assignee: '', eventId: '', due: '', notes: '' }); if (!t.title) return fail(400, 'Görev başlığı gerekli.');
     if (t.eventId && !(await s.get('events/' + t.eventId))) return fail(400, 'Etkinlik bulunamadı.');
@@ -416,7 +417,8 @@ async function seo(req, parts, s, h) {
     const seen = {}; for (const r of indexable) (seen[r[f]] = seen[r[f]] || []).push(r);
     for (const g of Object.values(seen)) if (g.length > 1) for (const r of g) r.issues.push({ code: 'dup-' + f, level: 'warn', text: (f === 'title' ? 'SEO başlığı' : 'Meta açıklaması') + ' başka bir sayfayla aynı: ' + g.filter((x) => x !== r).map((x) => x.url).join(', ') });
   }
-  return json({ rows, settings: set, defaults: DEFAULT_SEO_SETTINGS, sitemap: SITE_URL() + '/sitemap.xml', sitemapUrls: indexable.filter((r) => r.canonical === r.url).map((r) => r.url), note: 'Bu kontroller sitenin kendi çıktısına bakar. Google’ın bir sayfayı indeksleyip indekslemediğini göstermez.' });
+  const mine = scopedTo(h.me) ? (r) => !!r.eventId && inScope(h.me, r.eventId) : () => true; // a member limited to some events: their events' rows only
+  return json({ rows: rows.filter(mine), settings: set, defaults: DEFAULT_SEO_SETTINGS, sitemap: SITE_URL() + '/sitemap.xml', sitemapUrls: indexable.filter((r) => r.canonical === r.url && mine(r)).map((r) => r.url), note: 'Bu kontroller sitenin kendi çıktısına bakar. Google’ın bir sayfayı indeksleyip indekslemediğini göstermez.' });
 }
 
 /* ---------- campaign links + marketing ---------- */
@@ -559,7 +561,7 @@ export async function admin2(req, ctx, parts, url, s, h) {
   if (parts[0] === 'audiences') return audiences(req, parts, s);
   if (parts[0] === 'whatsapp') return whatsapp(req, parts, s, url, h.me);
   if (parts[0] === 'enquiries' || parts[0] === 'enquiries.csv') return enquiries(req, parts, url, s, h.me);
-  if (parts[0] === 'tasks') return tasks(req, parts, s);
+  if (parts[0] === 'tasks') return tasks(req, parts, s, h.me);
   if (parts[0] === 'site') return site(req, parts, s);
   if (parts[0] === 'seo') return seo(req, parts, s, h);
   if (parts[0] === 'utm') return utm(req, parts, s);

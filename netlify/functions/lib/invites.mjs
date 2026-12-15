@@ -9,6 +9,7 @@ import { emailStatus, sendInvite, inviteMail } from './email.mjs';
 import { waStatus, waSettings, waSend, inviteParams, lineOf, lineName, lineReady, tplFor, LINE_OFF } from './whatsapp.mjs';
 import { token, id } from './auth.mjs';
 import { inviteGen } from './venue.mjs';
+import { scopedTo } from './team.mjs';
 import { normEmail } from './util.mjs';
 
 /* ---------- personal invitation links ---------- */
@@ -62,13 +63,13 @@ async function ready(s, e) {
   return { wa, mail, waWhy: wa ? '' : !waStatus().connected ? 'WhatsApp bağlı değil.' : !on ? LINE_OFF : 'Davet şablonu Ayarlar’da tanımlı değil.', mailWhy: mail ? '' : 'E-posta servisi bağlı değil.', block, tpl, line, lineName: lineName(ws, line) };
 }
 
-export async function inviteRoute(req, s, e, url, sub) {
+export async function inviteRoute(req, s, e, url, sub, me) {
   const m = req.method, rd = await ready(s, e);
   if (sub === 'invite-sends' && m === 'GET') {
     const keys = await s.list('sent/' + e.id + '/c-'), auds = (await all('audiences/')).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
     const sample = { name: 'Ada Yılmaz', email: 'ada@example.com' }, pm = inviteMail(live(e) || e, sample, url.origin, e.inviteToken);
-    // a list uploaded for one event is offered in that event only
-    return json({ title: e.title, audiences: auds.filter((a) => !a.forEvent || a.forEvent === e.id).map((a) => ({ id: a.id, name: a.name, ...(a.forEvent ? { own: true } : {}) })), sent: { wa: keys.filter((k) => k.endsWith('/invite-wa')).length, mail: keys.filter((k) => k.endsWith('/invite-mail')).length }, ready: { wa: rd.wa, mail: rd.mail, waWhy: rd.waWhy, mailWhy: rd.mailWhy, block: rd.block }, optOutTag: OPT_OUT, mail: { subject: pm.subject, html: pm.html } });
+    // a list uploaded for one event is offered in that event only; a member limited to some events sees no CRM audience but those
+    return json({ title: e.title, audiences: auds.filter((a) => scopedTo(me) ? a.forEvent === e.id : !a.forEvent || a.forEvent === e.id).map((a) => ({ id: a.id, name: a.name, ...(a.forEvent ? { own: true } : {}) })), sent: { wa: keys.filter((k) => k.endsWith('/invite-wa')).length, mail: keys.filter((k) => k.endsWith('/invite-mail')).length }, ready: { wa: rd.wa, mail: rd.mail, waWhy: rd.waWhy, mailWhy: rd.mailWhy, block: rd.block }, optOutTag: OPT_OUT, mail: { subject: pm.subject, html: pm.html } });
   }
   // Who was sent a personal link, how often it was opened, whether they asked for a place and who they passed it on to.
   if (sub === 'invite-tracking' && m === 'GET') {
