@@ -14,7 +14,7 @@ import { connect as hookConnect, disconnect as hookDisconnect, hookStatus } from
 import { eventSales } from './tickets.mjs';
 import { seatPick, unseatRequest, planFor } from './venue.mjs';
 import { inScope, scopedTo, logAudit } from './team.mjs';
-import { consentOf, applyConsent, syncTags, personExport, personErase, iysCsv, GONE } from './kvkk.mjs';
+import { consentOf, applyConsent, syncTags, personExport, personErase, iysCsv, GONE, CONSENT_TAG, OPT_OUT, LOG_MAX } from './kvkk.mjs';
 
 /* ---------- CRM ---------- */
 const C_TEXT = { name: 120, email: 200, phone: 40, instagram: 80, company: 120, source: 80, notes: 4000 };
@@ -41,21 +41,152 @@ async function saveContact(s, c, prev) {
 }
 const matchC = (c, q, tag) => (!q || [c.name, c.email, c.phone, c.instagram, c.company, c.source, (c.tags || []).join(' '), c.notes].join(' ').toLocaleLowerCase('tr').includes(q)) && (!tag.length || tag.some((x) => (c.tags || []).includes(x))); // several tags: anyone carrying at least one of them
 
+/* ---------- duplicate cards and clean-up ---------- */
+// The same person on two or more cards (two imports, an RSVP whose number was written another way…). A shared phone or
+// e-mail is a sure sign. A shared full name is one only when nothing on the cards disagrees: two people can carry the same
+// name, so cards with the same name but a different number or e-mail are offered as “maybe” and left for HQ to decide.
+const fold = (n) => String(n || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/[^a-z0-9]+/g, ' ').trim();
+const nameKey = (n) => { if (String(n || '').includes('@')) return ''; const k = fold(n); return k.split(' ').filter((w) => w.length >= 2).length >= 2 ? k : ''; };
+const phoneOf = (c) => { const p = normPhone((c && c.phone) || ''); return p.replace(/\D/g, '').length >= 8 ? p : ''; };
+const mailOf = (c) => normEmail((c && c.email) || '');
+// How well a name is written: capitals, Turkish letters, no characters broken by a wrong file encoding.
+const nameQ = (n) => { n = String(n || '').trim(); if (!n || n.includes('@')) return -9; let q = /[_�?]/.test(n) ? -6 : 0; if (n === n.toLocaleLowerCase('tr')) q -= 3; else if (n.length > 3 && n === n.toLocaleUpperCase('tr')) q -= 1; return q + Math.min(3, (n.match(/[çğıöşüÇĞİÖŞÜ]/g) || []).length); };
+const hasRecord = (c) => !!(c && c.consent && typeof c.consent.marketing === 'boolean');
+const cardScore = (c) => (phoneOf(c) ? 8 : 0) + (mailOf(c) ? 4 : 0) + (hasRecord(c) ? 2 : 0) + (c.instagram ? 1 : 0) + (c.company ? 1 : 0) + Math.min((c.tags || []).length, 5) * 0.2 + nameQ(c.name) * 0.05;
+// Who on a group of cards is surely the same person as card k: linked by the same phone or e-mail, or by the same name
+// where neither the number nor the e-mail disagrees. Values: 'keep' | 'phone' | 'email' | 'name'.
+function sureOf(k, cards) {
+  let P = phoneOf(k), E = mailOf(k); const names = new Set([nameKey(k.name)].filter(Boolean)), out = new Map([[k.id, 'keep']]);
+  for (let again = true; again;) {
+    again = false;
+    for (const c of cards) {
+      if (out.has(c.id)) continue;
+      const p = phoneOf(c), e = mailOf(c), nk = nameKey(c.name);
+      const why = p && p === P ? 'phone' : e && e === E ? 'email' : nk && names.has(nk) && (!p || !P) && (!e || !E) ? 'name' : '';
+      if (!why) continue;
+      out.set(c.id, why); if (!P) P = p; if (!E) E = e; if (nk) names.add(nk); again = true;
+    }
+  }
+  return out;
+}
+const pubCard = (c) => ({ id: c.id, name: c.name || '', email: c.email || '', phone: c.phone || '', instagram: c.instagram || '', source: c.source || '', tags: c.tags || [], createdAt: c.createdAt || '', consent: consentOf(c).state });
+function duplicateGroups(list) {
+  const up = list.map((_, i) => i), find = (i) => { while (up[i] !== i) { up[i] = up[up[i]]; i = up[i]; } return i; };
+  for (const key of [phoneOf, mailOf, (c) => nameKey(c.name)]) {
+    const first = new Map();
+    list.forEach((c, i) => { const k = key(c); if (!k) return; if (!first.has(k)) { first.set(k, i); return; } const a = find(first.get(k)), b = find(i); if (a !== b) up[b] = a; });
+  }
+  const comps = new Map(); list.forEach((c, i) => { const r = find(i); if (!comps.has(r)) comps.set(r, []); comps.get(r).push(c); });
+  const groups = [];
+  for (const cards of comps.values()) {
+    if (cards.length < 2) continue;
+    // the card to keep: the one most of the others are surely the same person as, then the most complete one, then the oldest
+    let best = null;
+    for (const k of cards) {
+      const set = sureOf(k, cards), sc = cardScore(k), at = k.createdAt || '';
+      if (!best || set.size > best.set.size || (set.size === best.set.size && (sc > best.sc || (sc === best.sc && (at < best.at || (at === best.at && k.id < best.k.id)))))) best = { k, set, sc, at };
+    }
+    const k = best.k, P = phoneOf(k), E = mailOf(k);
+    const members = [k].concat(cards.filter((c) => c !== k).sort((a, b) => (best.set.has(b.id) - best.set.has(a.id)) || (a.createdAt || '').localeCompare(b.createdAt || ''))).map((c) => {
+      const why = best.set.get(c.id);
+      if (why) return { ...pubCard(c), link: why };
+      const reason = phoneOf(c) && P && phoneOf(c) !== P ? 'Aynı isim, farklı telefon' : mailOf(c) && E && mailOf(c) !== E ? 'Aynı isim, farklı e-posta' : 'Gruptaki başka bir kartla bağlantılı';
+      return { ...pubCard(c), link: 'maybe', reason };
+    });
+    groups.push({ keep: k.id, sure: members.every((x) => x.link !== 'maybe'), members });
+  }
+  groups.sort((a, b) => a.members[0].name.localeCompare(b.members[0].name, 'tr'));
+  const extra = groups.reduce((n, g) => n + g.members.length - 1, 0), sureN = groups.reduce((n, g) => n + g.members.filter((x) => x.link !== 'maybe' && x.link !== 'keep').length, 0);
+  return { groups, totals: { groups: groups.length, cards: extra + groups.length, sure: sureN, maybe: extra - sureN } };
+}
+// One card made of several: the kept card's own details stay, the gaps are filled from the others, and whatever the others
+// say differently (another number, e-mail or way of writing the name) goes into the notes so nothing is lost.
+function mergedCard(k, rs) {
+  const all = [k].concat(rs), m = { ...k }, kk = nameKey(k.name);
+  let nm = k.name; for (const c of (kk ? all.filter((c) => nameKey(c.name) === kk) : all)) if (nameQ(c.name) > nameQ(nm)) nm = c.name;
+  m.name = String(nm || k.name || '').trim();
+  const P = phoneOf(k) || all.map(phoneOf).find(Boolean) || '';
+  if (P) { const same = all.filter((c) => phoneOf(c) === P).map((c) => String(c.phone).trim()); m.phone = same.find((x) => x.startsWith('+')) || (/^\+\d{8,15}$/.test(P) ? P : same[0]); } // written in full (+90…) when any card or the number itself allows
+  if (!mailOf(k)) m.email = all.map(mailOf).find(Boolean) || '';
+  for (const f of ['instagram', 'company']) if (!m[f]) m[f] = (all.find((c) => c[f]) || {})[f] || '';
+  const notes = [], add = (t) => { t = String(t || '').trim(); if (t && !notes.includes(t)) notes.push(t); };
+  for (const c of all) add(c.notes);
+  const mf = fold(m.name);
+  for (const c of rs) {
+    if (phoneOf(c) && phoneOf(c) !== phoneOf(m)) add('Diğer telefon: ' + String(c.phone).trim());
+    if (mailOf(c) && mailOf(c) !== mailOf(m)) add('Diğer e-posta: ' + mailOf(c));
+    const cf = fold(c.name); if (cf && !String(c.name).includes('@') && !mf.includes(cf) && !cf.includes(mf)) add('Diğer isim: ' + String(c.name).trim());
+  }
+  m.notes = notes.join('\n').slice(0, C_TEXT.notes);
+  m.tags = [...new Set(all.flatMap((c) => c.tags || []))];
+  // Marketing permission: the latest statement on any of the cards stands, with every card's history kept. Without a
+  // record on any card, a "do not message" tag outweighs a permission tag.
+  const last = (c) => { const g = (c.consent.log || []).map((x) => x.at || '').sort().pop() || ''; return g > (c.consent.at || '') ? g : c.consent.at || ''; };
+  const recs = all.filter(hasRecord).sort((a, b) => last(b).localeCompare(last(a)));
+  if (recs.length) {
+    const seen = new Set(), log = all.flatMap((c) => (c.consent && c.consent.log) || []).sort((a, b) => String(a.at || '').localeCompare(String(b.at || ''))).filter((x) => { const s = JSON.stringify(x); if (seen.has(s)) return false; seen.add(s); return true; });
+    m.consent = { ...recs[0].consent, log: log.slice(-LOG_MAX) }; syncTags(m);
+  } else if (m.tags.includes(OPT_OUT)) m.tags = m.tags.filter((t) => t !== CONSENT_TAG);
+  const born = all.map((c) => c.createdAt).filter(Boolean).sort()[0]; if (born) m.createdAt = born;
+  m.updatedAt = now();
+  return m;
+}
+// After cards are merged, whatever pointed at a removed card points at the kept one: lists, event requests, orders, table
+// requests, WhatsApp threads, personal invitation links (their opens and the "sent" marks come along, so nobody is invited twice).
+async function repointCards(s, to, names) {
+  for (const a of await all('audiences/')) if (Array.isArray(a.members) && a.members.some((x) => to.has(x))) {
+    const seen = new Set(), members = [];
+    for (const x of a.members) { const y = to.get(x) || x; if (!seen.has(y)) { seen.add(y); members.push(y); } }
+    await s.set('audiences/' + a.id, { ...a, members, updatedAt: now() });
+  }
+  const swap = (o, fields) => { let ch = false; for (const f of fields) if (o[f] && to.has(o[f])) { o[f] = to.get(o[f]); ch = true; } return ch; };
+  await pool(await all('events/'), 4, async (e) => {
+    for (const r of await all('rsvps/' + e.id + '/')) if (swap(r, ['contactId', 'inviteOf', 'forwardedBy'])) await s.set('rsvps/' + e.id + '/' + r.id, r);
+    for (const o of await all('orders/' + e.id + '/')) if (swap(o, ['contactId'])) await s.set('orders/' + e.id + '/' + o.id, o);
+  });
+  for (const q of await all('enquiries/')) if (swap(q, ['contactId', 'inviteOf', 'forwardedBy'])) await s.set('enquiries/' + q.id, q);
+  for (const k of await s.list('wathreads/')) { const t = await s.get(k); if (t && swap(t, ['contactId'])) await s.set(k, t); }
+  for (const k of await s.list('pinv/')) { // pinv/<event>/<card>
+    const [, eid, cid] = k.split('/'); if (!to.has(cid)) continue;
+    const kid = to.get(cid), rec = await s.get(k); if (!rec || await s.get('pinv/' + eid + '/' + kid)) continue; // the kept card has a link of its own: both links go on working as they are
+    await s.set('pinv/' + eid + '/' + kid, { ...rec, contactId: kid, name: names.get(kid) || rec.name });
+    const ref = rec.token && await s.get('invites/' + rec.token); if (ref && ref.contactId === cid) await s.set('invites/' + rec.token, { ...ref, contactId: kid });
+    for (const h of await s.list('pinvhits/' + eid + '/' + cid + '/')) { await s.set('pinvhits/' + eid + '/' + kid + '/' + h.split('/').pop(), (await s.get(h)) || { at: now() }); await s.del(h); }
+    await s.del(k);
+  }
+  for (const k of await s.list('sent/')) { // sent/<event>/c-<card>/<kind>: the person was reached, whichever card it was through
+    const p = k.split('/'); if (p.length < 4 || !p[2].startsWith('c-') || !to.has(p[2].slice(2))) continue;
+    await s.create('sent/' + p[1] + '/c-' + to.get(p[2].slice(2)) + '/' + p.slice(3).join('/'), (await s.get(k)) || { at: now() });
+  }
+}
+// Takes cards out of the CRM: the card, its e-mail and phone index (when they still point at it) and its place on uploaded
+// lists. Event requests, orders and messages are records of their own and stay.
+const keysOf = (c) => [...new Set([c.email ? emailKey(c.email) : '', mailOf(c) ? emailKey(mailOf(c)) : '', c.phone && normPhone(c.phone).length >= 7 ? phoneKey(c.phone) : ''].filter(Boolean))];
+async function dropCards(s, cards) {
+  const gone = new Set(cards.map((c) => c.id));
+  await pool(cards, 16, async (c) => {
+    for (const key of keysOf(c)) { const x = await s.get(key); if (x && x.id === c.id) await s.del(key); }
+    await s.del('contacts/' + c.id);
+  });
+  for (const a of await all('audiences/')) if (Array.isArray(a.members) && a.members.some((x) => gone.has(x))) await s.set('audiences/' + a.id, { ...a, members: a.members.filter((x) => !gone.has(x)), updatedAt: now() });
+}
+const lacking = (miss) => (c) => (miss === 'telefon' ? !hasPhone(c) : miss === 'iletisim' ? !hasPhone(c) && !c.email : true);
+
 async function contacts(req, parts, url, s, me) {
   const m = req.method;
   if (parts[0] === 'contacts.csv') {
-    const q = (url.searchParams.get('q') || '').toLocaleLowerCase('tr'), tag = url.searchParams.getAll('tag').filter(Boolean);
-    const rows = (await allContacts()).filter((c) => matchC(c, q, tag)).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+    const q = (url.searchParams.get('q') || '').toLocaleLowerCase('tr'), tag = url.searchParams.getAll('tag').filter(Boolean), lacks = lacking(url.searchParams.get('eksik'));
+    const rows = (await allContacts()).filter((c) => matchC(c, q, tag) && lacks(c)).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
     return csv('kisiler.csv', [['Ad Soyad', 'E-posta', 'Telefon', 'Instagram', 'Şirket', 'Etiketler', 'Kaynak', 'Not', 'Eklendi']].concat(rows.map((c) => [c.name, c.email, c.phone, c.instagram, c.company, (c.tags || []).join(', '), c.source, c.notes, c.createdAt])));
   }
   if (!parts[1] && m === 'GET') {
-    const list = (await allContacts()).slice().sort((a, b) => a.name.localeCompare(b.name, 'tr'));
-    if (!url.searchParams.has('limit')) return json({ contacts: list });
+    const list = (await allContacts()).slice().sort((a, b) => a.name.localeCompare(b.name, 'tr')), miss = url.searchParams.get('eksik') || '', lacks = lacking(miss);
+    if (!url.searchParams.has('limit')) return json({ contacts: miss ? list.filter(lacks) : list });
     // One page at a time for the CRM screen: search and tag filter run here, the browser only ever holds what it shows.
     const q = (url.searchParams.get('q') || '').trim().toLocaleLowerCase('tr'), tag = url.searchParams.getAll('tag').filter(Boolean), limit = int(url.searchParams.get('limit'), 1, 200, 100), offset = int(url.searchParams.get('offset'), 0, 1e6), tags = {};
     for (const c of list) for (const x of c.tags || []) tags[x] = (tags[x] || 0) + 1;
-    const hit = list.filter((c) => matchC(c, q, tag));
-    return json({ contacts: hit.slice(offset, offset + limit), matched: hit.length, total: list.length, next: offset + limit < hit.length ? offset + limit : null, tags: Object.keys(tags).sort((a, b) => a.localeCompare(b, 'tr')).map((name) => ({ name, count: tags[name] })) });
+    const hit = list.filter((c) => matchC(c, q, tag) && lacks(c)), noPhone = list.filter((c) => !hasPhone(c));
+    return json({ contacts: hit.slice(offset, offset + limit), matched: hit.length, total: list.length, noPhone: noPhone.length, noPhoneMail: noPhone.filter((c) => c.email).length, next: offset + limit < hit.length ? offset + limit : null, tags: Object.keys(tags).sort((a, b) => a.localeCompare(b, 'tr')).map((name) => ({ name, count: tags[name] })) });
   }
   if (!parts[1] && m === 'POST') {
     const r = contactInput(await body(req)); if (r.error) return fail(400, r.error);
@@ -114,6 +245,42 @@ async function contacts(req, parts, url, s, me) {
       if (added) await s.set('audiences/' + cur.id, { ...cur, members: cur.members.concat(fresh).slice(0, LIST_MAX), updatedAt: now() });
     }
     return json({ ok: true, created, updated, totals, ...(aud ? { added } : {}), ...page });
+  }
+  if (parts[1] === 'duplicates' && m === 'GET') return json(duplicateGroups(await allContacts()));
+  // Merges duplicate cards: { groups: [{ keep, remove: [ids] }] }, at most 100 groups a call.
+  if (parts[1] === 'merge' && m === 'POST') {
+    const b = await body(req), used = new Set(), plan = [];
+    for (const g of Array.isArray(b.groups) ? b.groups.slice(0, 100) : []) {
+      const keep = str(g && g.keep, 40), rm = [...new Set((Array.isArray(g && g.remove) ? g.remove : []).map((x) => str(x, 40)).filter(Boolean))].filter((x) => x !== keep).slice(0, 20);
+      if (!keep || !rm.length) continue;
+      if ([keep].concat(rm).some((x) => used.has(x))) return fail(400, 'Bir kart aynı anda iki birleştirmede olamaz.');
+      [keep].concat(rm).forEach((x) => used.add(x)); plan.push({ keep, rm });
+    }
+    if (!plan.length) return fail(400, 'Birleştirilecek kart seçin.');
+    const to = new Map(), names = new Map(), done = [];
+    await pool(plan, 6, async ({ keep, rm }) => {
+      const k = await s.get('contacts/' + keep), rs = (await pool(rm, 8, (x) => s.get('contacts/' + x))).filter(Boolean);
+      if (!k || !rs.length) return;
+      const mc = mergedCard(k, rs), mine = new Set(keysOf(mc));
+      await saveContact(s, mc, k); // the kept card is written first: if anything stops halfway, nothing is lost, the copies are only still there
+      for (const c of rs) {
+        await s.del('contacts/' + c.id);
+        for (const key of keysOf(c)) { const x = await s.get(key); if (x && x.id === c.id) { if (mine.has(key)) await s.set(key, { id: mc.id }); else await s.del(key); } }
+        to.set(c.id, mc.id);
+      }
+      names.set(mc.id, mc.name); done.push(mc.name);
+    });
+    if (to.size) await repointCards(s, to, names);
+    return json({ groups: done.length, removed: to.size, names: done.sort((x, y) => x.localeCompare(y, 'tr')) });
+  }
+  // Deletes cards from the CRM: { ids }, at most 500 a call. A card holding a marketing permission or an opt-out is kept:
+  // that is proof to keep (Law 6563, İYS); a person's own deletion request goes through the KVKK erase on their card.
+  if (parts[1] === 'delete' && m === 'POST') {
+    const b = await body(req), ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map((x) => str(x, 40)).filter(Boolean))].slice(0, 500);
+    if (!ids.length) return fail(400, 'Silinecek kişi seçin.');
+    const cards = (await pool(ids, 16, (x) => s.get('contacts/' + x))).filter(Boolean), kept = cards.filter((c) => consentOf(c).state), go = cards.filter((c) => !consentOf(c).state);
+    await dropCards(s, go);
+    return json({ deleted: go.length, kept: kept.length, keptNames: kept.slice(0, 5).map((c) => c.name), missing: ids.length - cards.length });
   }
   // The permissions given or withdrawn (since a date), laid out for the İYS bulk upload.
   if (parts[1] === 'consents.csv' && m === 'GET') return iysCsv(await allContacts(), /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('since') || '') ? url.searchParams.get('since') : '');

@@ -21,8 +21,8 @@
   H.views.crm = async function (main) {
     if (H.q().get('tab') === 'kitleler') return H.audiences(main);
     // The list comes one page at a time; search and the tag filter run on the server, so the screen stays quick however large the CRM gets.
-    var PAGE = 100, st = { q: H.q().get('ara') || '', tags: (H.q().get('etiket') || '').split(',').filter(Boolean), open: false, tq: '' }, d = { contacts: [], matched: 0, total: 0, next: null, tags: [] }, seq = 0;
-    function tagQs() { return st.tags.map(function (x) { return '&tag=' + encodeURIComponent(x); }).join(''); }
+    var PAGE = 100, st = { q: H.q().get('ara') || '', tags: (H.q().get('etiket') || '').split(',').filter(Boolean), open: false, tq: '', miss: H.q().get('eksik') === 'telefon' ? 'telefon' : '' }, d = { contacts: [], matched: 0, total: 0, next: null, tags: [] }, seq = 0;
+    function tagQs() { return st.tags.map(function (x) { return '&tag=' + encodeURIComponent(x); }).join('') + (st.miss ? '&eksik=' + st.miss : ''); } // tags, and “no phone”
     async function load(more, focus) {
       var n = ++seq, r = await H.api('contacts?limit=' + PAGE + '&offset=' + (more ? d.next : 0) + (st.q.trim() ? '&q=' + encodeURIComponent(st.q.trim()) : '') + tagQs());
       if (n !== seq) return; // a newer search has started
@@ -30,13 +30,14 @@
     }
     function draw(focus) {
       var r = d.contacts, qs = (st.q.trim() ? '&q=' + encodeURIComponent(st.q.trim()) : '') + tagQs();
-      main.innerHTML = H.head({ title: 'CRM', sub: 'Kişiler, etiketler ve etkinlik geçmişi. Başvuru yapan herkes tek bir kişi kartında toplanır. Pazarlama izinleri “pazarlama-izni” etiketiyle görünür.', acts: '<button class="btn pri" type="button" id="c-new">' + H.ico('plus') + 'Kişi ekle</button><a class="btn" href="/api/hq/contacts/consents.csv" title="Sitede verilen ve geri alınan ticari ileti izinleri, İYS’ye yüklemek için">' + H.ico('down') + 'İYS izin listesi</a><label class="btn" for="csv-file">CSV içe aktar</label><input class="sr" id="csv-file" type="file" accept=".csv,text/csv"><a class="btn" href="/api/hq/contacts.csv?' + qs.slice(1) + '">' + H.ico('down') + (qs ? 'Filtreyi dışa aktar (' + d.matched + ')' : 'CSV dışa aktar') + '</a>' }) +
+      main.innerHTML = H.head({ title: 'CRM', sub: 'Kişiler, etiketler ve etkinlik geçmişi. Başvuru yapan herkes tek bir kişi kartında toplanır. Pazarlama izinleri “pazarlama-izni” etiketiyle görünür.', acts: '<button class="btn pri" type="button" id="c-new">' + H.ico('plus') + 'Kişi ekle</button>' + (H.me.readOnly ? '' : '<button class="btn" type="button" id="c-dupes" title="Aynı kişinin birden fazla kartını bulup birleştirir">' + H.ico('users') + 'Kopyaları bul</button>') + '<a class="btn" href="/api/hq/contacts/consents.csv" title="Sitede verilen ve geri alınan ticari ileti izinleri, İYS’ye yüklemek için">' + H.ico('down') + 'İYS izin listesi</a><label class="btn" for="csv-file">CSV içe aktar</label><input class="sr" id="csv-file" type="file" accept=".csv,text/csv"><a class="btn" href="/api/hq/contacts.csv?' + qs.slice(1) + '">' + H.ico('down') + (qs ? 'Filtreyi dışa aktar (' + d.matched + ')' : 'CSV dışa aktar') + '</a>' }) +
         H.crmTabs('kisiler') +
-        '<div class="row" style="margin-bottom:14px"><label class="search"><span class="sr">Ara</span>' + H.ico('search') + '<input id="c-q" type="search" placeholder="İsim, e-posta, telefon, etiket…" value="' + e(st.q) + '"></label><details class="msel" id="c-tags"' + (st.open ? ' open' : '') + '><summary class="btn">' + (st.tags.length ? 'Etiketler · ' + st.tags.length : 'Tüm etiketler') + '<span aria-hidden="true" style="opacity:.6;font-size:11px">▾</span></summary><div class="msel-p"><input id="c-tq" type="search" placeholder="Etiket ara…" aria-label="Etiket ara" value="' + e(st.tq) + '"><div class="msel-l">' + d.tags.map(function (x) { return '<label data-tn="' + e(x.name.toLocaleLowerCase('tr')) + '"><input type="checkbox" class="c-tagchk" value="' + e(x.name) + '"' + (st.tags.indexOf(x.name) > -1 ? ' checked' : '') + '><span>' + e(x.name) + '</span><i>' + x.count + '</i></label>'; }).join('') + '</div>' + (st.tags.length ? '<button class="btn sm ghost" type="button" id="c-tclear">Seçimi temizle</button>' : '') + '</div></details>' + st.tags.map(function (x) { return '<button class="pill plain" type="button" data-untag="' + e(x) + '" aria-label="' + e(x) + ' filtresini kaldır">' + e(x) + ' ×</button>'; }).join('') + '<span class="small dim">' + d.matched + ' / ' + d.total + ' kişi</span></div>' +
+        '<div class="row" style="margin-bottom:14px"><label class="search"><span class="sr">Ara</span>' + H.ico('search') + '<input id="c-q" type="search" placeholder="İsim, e-posta, telefon, etiket…" value="' + e(st.q) + '"></label><details class="msel" id="c-tags"' + (st.open ? ' open' : '') + '><summary class="btn">' + (st.tags.length ? 'Etiketler · ' + st.tags.length : 'Tüm etiketler') + '<span aria-hidden="true" style="opacity:.6;font-size:11px">▾</span></summary><div class="msel-p"><input id="c-tq" type="search" placeholder="Etiket ara…" aria-label="Etiket ara" value="' + e(st.tq) + '"><div class="msel-l">' + d.tags.map(function (x) { return '<label data-tn="' + e(x.name.toLocaleLowerCase('tr')) + '"><input type="checkbox" class="c-tagchk" value="' + e(x.name) + '"' + (st.tags.indexOf(x.name) > -1 ? ' checked' : '') + '><span>' + e(x.name) + '</span><i>' + x.count + '</i></label>'; }).join('') + '</div>' + (st.tags.length ? '<button class="btn sm ghost" type="button" id="c-tclear">Seçimi temizle</button>' : '') + '</div></details>' + st.tags.map(function (x) { return '<button class="pill plain" type="button" data-untag="' + e(x) + '" aria-label="' + e(x) + ' filtresini kaldır">' + e(x) + ' ×</button>'; }).join('') + '<div class="chips"><label title="Telefon numarası kayıtlı olmayan kişiler"><input type="checkbox" id="c-nophone"' + (st.miss ? ' checked' : '') + '><span>Telefonu yok <i>' + (d.noPhone || 0) + '</i></span></label></div><span class="small dim">' + d.matched + ' / ' + d.total + ' kişi</span></div>' +
+        (st.miss && d.matched && !H.me.readOnly ? '<div style="margin-bottom:14px">' + H.note('warn', '<b>' + d.matched + ' kişinin</b> telefon numarası yok' + (st.q.trim() || st.tags.length ? ' (arama ve etiket filtresine uyanlar)' : '') + '. WhatsApp daveti bu kişilere gidemez. <button class="btn sm bad" type="button" id="c-del-nophone" style="margin-left:8px">Bunları sil…</button>') + '</div>' : '') +
         (r.length ? '<div class="card flat"><div class="scroll"><table><thead><tr><th style="width:38px"></th><th>Kişi</th><th>İletişim</th><th>Etiketler</th><th>Kaynak</th><th></th></tr></thead><tbody>' + r.map(function (c) {
           return '<tr class="click crm-row" data-open="' + c.id + '" data-cid="' + c.id + '" style="cursor:pointer"><td style="width:38px;padding-right:4px" onclick="event.stopPropagation()"><input type="checkbox" class="crm-chk" data-cid="' + c.id + '" data-cname="' + e(c.name) + '" onclick="event.stopPropagation()"></td><td><div class="row" style="flex-wrap:nowrap"><span class="av">' + H.initials(c.name) + '</span><b>' + e(c.name) + '</b></div></td><td class="small mute">' + [c.email, c.phone].filter(Boolean).map(e).join('<br>') + '</td><td>' + (c.tags || []).map(function (x) { return '<span class="pill plain">' + e(x) + '</span>'; }).join(' ') + '</td><td class="small mute">' + e(c.source || '—') + '</td><td class="r"><button class="btn sm" type="button" data-open="' + c.id + '">Aç</button></td></tr>';
         }).join('') + '</tbody></table></div></div>' +
-        '<div id="crm-sel-bar" class="selbar" hidden><span id="crm-sel-count"></span><button class="btn sm ghost" id="crm-clear-sel" type="button">Temizle</button><button class="btn sm pri" id="crm-send-link" type="button">Etkinlik linki gönder</button></div>' +
+        '<div id="crm-sel-bar" class="selbar" hidden><span id="crm-sel-count"></span><button class="btn sm ghost" id="crm-clear-sel" type="button">Temizle</button>' + (H.me.readOnly ? '' : '<button class="btn sm bad" id="crm-del-sel" type="button">Sil</button>') + '<button class="btn sm pri" id="crm-send-link" type="button">Etkinlik linki gönder</button></div>' +
         (d.next != null ? '<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" type="button" id="c-more">Sonraki ' + Math.min(PAGE, d.matched - r.length) + ' kişiyi göster</button><span class="small dim">' + r.length + ' / ' + d.matched + '</span></div>' : '') : H.empty('users', d.total ? 'Kişi bulunamadı.' : 'Henüz kişi yok.', d.total ? 'Aramayı ya da etiket filtresini değiştirin.' : 'Kişileri elle ekleyin, CSV\'den aktarın ya da başvurularla kendiliğinden oluşsun.'));
       var qi = main.querySelector('#c-q'); if (focus) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); }
       var dt = main.querySelector('#c-tags'); if (dt) { dt.ontoggle = function () { st.open = dt.open; }; filterTags(); }
@@ -56,6 +57,7 @@
     main.onchange = function (ev) {
       if (ev.target.classList.contains('c-tagchk')) { var tv = ev.target.value, sc = main.querySelector('#c-tags .msel-l').scrollTop; st.tags = ev.target.checked ? st.tags.concat(tv) : st.tags.filter(function (x) { return x !== tv; }); st.open = true; load().then(function () { var l = main.querySelector('#c-tags .msel-l'); if (l) l.scrollTop = sc; }).catch(oops); return; }
       if (ev.target.id === 'csv-file') importCsv(ev.target);
+      if (ev.target.id === 'c-nophone') { st.miss = ev.target.checked ? 'telefon' : ''; sel = {}; load().catch(oops); return; }
       if (ev.target.classList.contains('crm-chk')) {
         var cid = ev.target.dataset.cid, cname = ev.target.dataset.cname;
         if (ev.target.checked) sel[cid] = cname; else delete sel[cid];
@@ -67,6 +69,9 @@
       if (ev.target.closest('#c-tclear')) { st.tags = []; st.tq = ''; st.open = false; load().catch(oops); return; }
       var dtg = main.querySelector('#c-tags'); if (dtg && dtg.open && !ev.target.closest('#c-tags')) { dtg.open = false; st.open = false; }
       if (ev.target.closest('#crm-send-link')) { sendLinkModal(); return; }
+      if (ev.target.closest('#crm-del-sel')) { delSelected(); return; }
+      var nb = ev.target.closest('#c-del-nophone'); if (nb) { delFiltered(nb); return; }
+      var db = ev.target.closest('#c-dupes'); if (db) { dupes(db); return; }
       if (ev.target.closest('#crm-clear-sel')) { sel = {}; main.querySelectorAll('.crm-chk').forEach(function (x) { x.checked = false; }); updateBar(); return; }
       var more = ev.target.closest('#c-more'); if (more) { H.busy(more, 1, 'Yükleniyor…'); load(true).catch(oops); return; }
       var o = ev.target.closest('[data-open]'); if (o && !ev.target.classList.contains('crm-chk')) card(o.getAttribute('data-open'));
@@ -110,6 +115,97 @@
         else H.toast(n + ' mesaj gönderildi — ' + ids.length + ' kişi', 'ok');
         if (!contactIds) { sel = {}; main.querySelectorAll('.crm-chk').forEach(function (x) { x.checked = false; }); updateBar(); }
       } catch (err) { H.toast(err.message, 'bad'); }
+    }
+    // Removing people from the CRM: the cards and their place on uploaded lists go; event requests, orders and messages stay.
+    async function dropIds(ids, btn) {
+      var out = { deleted: 0, kept: 0 };
+      for (var i = 0; i < ids.length; i += 200) {
+        var r = await H.api('contacts/delete', 'POST', { ids: ids.slice(i, i + 200) });
+        out.deleted += r.deleted; out.kept += r.kept;
+        if (btn) btn.textContent = 'Siliniyor… ' + Math.min(ids.length, i + 200) + ' / ' + ids.length;
+      }
+      H.toast(out.deleted + ' kişi silindi' + (out.kept ? ' · pazarlama izni ya da ret kaydı olan ' + out.kept + ' kişi tutuldu' : ''), 'ok');
+      sel = {}; return load();
+    }
+    var DROP_NOTE = '<p class="small mute" style="margin-top:10px">Kişi kartları ve kitle listelerindeki yerleri silinir; etkinlik başvuruları, siparişler ve WhatsApp yazışmaları kalır. Pazarlama izni ya da ret kaydı olan kişiler silinmez (ispat olarak saklanır). Geri almak gerekirse Yedekler’den geri yükleme yapılır.</p>';
+    async function delSelected() {
+      var ids = Object.keys(sel); if (!ids.length) return;
+      var names = Object.values(sel).slice(0, 4).join(', ') + (ids.length > 4 ? ' ve ' + (ids.length - 4) + ' kişi daha' : '');
+      if (!(await H.modal({ title: 'Seçilen kişileri sil', danger: 1, ok: ids.length + ' kişiyi kalıcı olarak sil', body: '<p><b>' + e(names) + '</b> CRM’den kalıcı olarak silinecek.</p>' + DROP_NOTE }))) return;
+      try { await dropIds(ids); } catch (err) { H.toast(err.message, 'bad'); }
+    }
+    // Everyone the current filter shows (the “no phone” chip with any search or tags), page by page.
+    async function filtered() {
+      var out = [], from = 0;
+      while (from !== null) { var r = await H.api('contacts?limit=200&offset=' + from + (st.q.trim() ? '&q=' + encodeURIComponent(st.q.trim()) : '') + tagQs()); out = out.concat(r.contacts); from = r.next; }
+      return out;
+    }
+    async function delFiltered(btn) {
+      H.busy(btn, 1, 'Hazırlanıyor…'); var list;
+      try { list = await filtered(); } catch (err) { H.busy(btn, 0); H.toast(err.message, 'bad'); return; }
+      H.busy(btn, 0); if (!list.length) return;
+      var mail = list.filter(function (c) { return c.email; }).length;
+      var m = await H.modal({ title: 'Telefonu olmayanları sil', danger: 1, ok: 'Kalıcı olarak sil', body: '<p><b>' + list.length + ' kişi</b> CRM’den kalıcı olarak silinecek' + (mail === list.length ? '. Hepsinin e-postası var (e-postayla davet gidebilir).' : mail ? ': ' + mail + ' tanesinin e-postası var, ' + (list.length - mail) + ' tanesinin hiçbir iletişim bilgisi yok.' : '; hiçbirinin telefonu ya da e-postası yok.') + '</p>' +
+        (mail && mail < list.length ? '<label class="check" style="margin-top:12px"><input type="checkbox" id="m-chk"><span>E-postası olanları tut<small>İşaretlerseniz yalnızca ne telefonu ne e-postası olan ' + (list.length - mail) + ' kişi silinir; e-postası olan ' + mail + ' kişi e-posta daveti için kalır.</small></span></label>' : '') + DROP_NOTE });
+      if (!m) return;
+      var ids = list.filter(function (c) { return !(m.checked && c.email); }).map(function (c) { return c.id; });
+      if (!ids.length) { H.toast('Silinecek kişi kalmadı.', 'ok'); return; }
+      try { await dropIds(ids); } catch (err) { H.toast(err.message, 'bad'); load().catch(oops); }
+    }
+    // Duplicate cards: one group per person, the card to keep chosen (“Tut”), the copies ticked (“Sil”) are merged into it.
+    var LINK = { keep: ['ok', 'Aynı kişi'], phone: ['ok', 'Aynı telefon'], email: ['ok', 'Aynı e-posta'], name: ['info', 'Aynı isim'], maybe: ['warn', 'Kontrol edin'] };
+    async function dupes(btn) {
+      H.busy(btn, 1, 'Aranıyor…'); var r;
+      try { r = await H.api('contacts/duplicates'); } catch (err) { H.busy(btn, 0); H.toast(err.message, 'bad'); return; }
+      H.busy(btn, 0);
+      if (!r.groups.length) { H.toast('Kopya kart bulunmadı: her kişi tek kartta.', 'ok'); return; }
+      var G = r.groups.map(function (g) { var pick = {}; g.members.forEach(function (x) { if (x.link !== 'keep' && x.link !== 'maybe') pick[x.id] = 1; }); return { keep: g.keep, members: g.members, pick: pick }; });
+      function row(g, gi, x) {
+        var k = x.id === g.keep, l = LINK[x.link] || LINK.maybe;
+        return '<tr><td style="width:58px"><label class="check" title="Bu kart kalsın" style="align-items:center"><input type="radio" name="dk' + gi + '" data-g="' + gi + '" data-keep="' + x.id + '"' + (k ? ' checked' : '') + '><span>Tut</span></label></td>' +
+          '<td style="width:58px"><label class="check" title="Bu kart kalan karta eklenip silinsin" style="align-items:center"><input type="checkbox" class="dup-x" data-g="' + gi + '" data-id="' + x.id + '"' + (k ? ' disabled' : g.pick[x.id] ? ' checked' : '') + '><span>Sil</span></label></td>' +
+          '<td><b>' + e(x.name) + '</b><br><span class="small mute">' + ([x.phone, x.email].filter(Boolean).map(e).join(' · ') || 'İletişim bilgisi yok') + '</span></td>' +
+          '<td class="small mute">' + e(x.source || '—') + (x.createdAt ? '<br>' + H.fmtDate(x.createdAt.slice(0, 10)) : '') + '</td>' +
+          '<td class="r">' + (k ? H.pill('ok', 'Kalacak') : H.pill(l[0], l[1])) + (x.reason && !k ? '<br><span class="small mute">' + e(x.reason) + '</span>' : '') + '</td></tr>';
+      }
+      function group(g, gi) { return '<div class="card flat" id="dg' + gi + '" style="margin-bottom:10px"><div class="scroll"><table><tbody>' + g.members.map(function (x) { return row(g, gi, x); }).join('') + '</tbody></table></div></div>'; }
+      var t = r.totals, dr = H.drawer({ title: 'Kopya kişiler · ' + t.groups,
+        body: H.note('info', '<b>' + t.groups + ' kişi</b> birden fazla kartta görünüyor (' + t.cards + ' kart). <b>Sil</b> işaretli kartlar, <b>Tut</b> seçili kartla birleştirilip silinir: telefon, e-posta, etiketler, notlar, pazarlama izni, kitle listeleri, etkinlik başvuruları ve kişisel davet linkleri kalan karta geçer. Farklı yazılmış numara ya da e-posta kalan kartın notlarına eklenir.') +
+          (t.maybe ? '<div style="margin-top:10px">' + H.note('warn', '<b>' + t.maybe + ' kart</b> yalnızca aynı isimle bulundu ama numarası ya da e-postası farklı: aynı kişi olmayabilir. Bunlar işaretsiz gelir; aynı kişiyse siz işaretleyin.') + '</div>' : '') +
+          '<div class="row" style="gap:8px;margin:14px 0 12px"><button class="btn sm" type="button" data-dsel="sure">Kesin olanları seç</button><button class="btn sm" type="button" data-dsel="all">Hepsini seç</button><button class="btn sm ghost" type="button" data-dsel="none">Hiçbirini seçme</button></div>' +
+          G.map(group).join(''),
+        foot: '<span class="small mute" id="dup-sum" style="margin-right:auto"></span><button class="btn ghost" type="button" data-x>Vazgeç</button><button class="btn pri" type="button" id="dup-go"></button>' });
+      var go = dr.querySelector('#dup-go');
+      function picked(g) { return Object.keys(g.pick).filter(function (id) { return g.pick[id] && id !== g.keep; }); }
+      function sync() {
+        var n = 0, gs = 0; G.forEach(function (g) { var k = picked(g).length; n += k; if (k) gs += 1; });
+        go.disabled = !n; go.className = 'btn pri'; delete go.dataset.arm; go.textContent = n ? n + ' kopya kartı birleştir' : 'Kart seçin';
+        dr.querySelector('#dup-sum').textContent = n ? gs + ' kişi · ' + n + ' kart silinecek' : '';
+      }
+      dr.onchange = function (ev) {
+        var tg = ev.target, gi = +tg.getAttribute('data-g'), g = G[gi]; if (!g) return;
+        if (tg.classList.contains('dup-x')) { if (tg.checked) g.pick[tg.getAttribute('data-id')] = 1; else delete g.pick[tg.getAttribute('data-id')]; }
+        else if (tg.type === 'radio') { var old = g.keep; g.keep = tg.getAttribute('data-keep'); delete g.pick[g.keep]; g.pick[old] = 1; dr.querySelector('#dg' + gi).outerHTML = group(g, gi); }
+        sync();
+      };
+      dr.onclick = async function (ev) {
+        var b = ev.target.closest('[data-dsel]');
+        if (b) {
+          var mode = b.getAttribute('data-dsel');
+          G.forEach(function (g) { g.pick = {}; if (mode !== 'none') g.members.forEach(function (x) { if (x.id !== g.keep && (mode === 'all' || x.link !== 'maybe')) g.pick[x.id] = 1; }); });
+          dr.querySelectorAll('.dup-x').forEach(function (c) { if (!c.disabled) c.checked = !!G[+c.getAttribute('data-g')].pick[c.getAttribute('data-id')]; });
+          sync(); return;
+        }
+        if (!ev.target.closest('#dup-go') || go.disabled) return;
+        var plan = G.map(function (g) { return { keep: g.keep, remove: picked(g) }; }).filter(function (p) { return p.remove.length; }), n = plan.reduce(function (a, p) { return a + p.remove.length; }, 0);
+        if (!go.dataset.arm) { go.dataset.arm = 1; go.className = 'btn bad'; go.textContent = 'Eminim: ' + n + ' kartı birleştir ve sil'; return; }
+        H.busy(go, 1, 'Birleştiriliyor…'); var removed = 0;
+        try {
+          for (var i = 0; i < plan.length; i += 50) { var x = await H.api('contacts/merge', 'POST', { groups: plan.slice(i, i + 50) }); removed += x.removed; go.textContent = 'Birleştiriliyor… ' + Math.min(plan.length, i + 50) + ' / ' + plan.length; }
+          H.closeLayer(); H.toast(plan.length + ' kişi tek karta indi · ' + removed + ' kopya kart silindi', 'ok'); sel = {}; load().catch(oops);
+        } catch (err) { H.busy(go, 0); sync(); H.toast(err.message + (removed ? ' · ' + removed + ' kart birleştirilmişti; listeyi yeniden açıp devam edebilirsiniz.' : ''), 'bad'); }
+      };
+      sync();
     }
     if (H.q().get('kisi')) { var k = H.q().get('kisi'); history.replaceState(null, '', '/hq?view=crm'); card(k); }
 
