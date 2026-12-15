@@ -16,6 +16,13 @@ async def main():
             if SHOT: await pg.screenshot(path=SHOT+'/'+n+'.png')
         await pg.goto(B+'/hq?view=rsvp'); await pg.wait_for_selector('#email')
         await pg.fill('#email','admin@example.com'); await pg.fill('#password','test-password-123'); await pg.click('#go')
+        # first sign-in: the authenticator is set up (QR + key), then the recovery codes are shown once
+        await pg.wait_for_selector('#sf:not([hidden])'); key=(await pg.inner_text('#s-key')).replace(' ','')
+        ok('first sign-in asks to set up the authenticator, with a QR', len(key)>=32 and (await pg.get_attribute('#qr','src')).startswith('data:image/png'))
+        await pg.fill('#s-code','000000' if totp(key)!='000000' else '111111'); await pg.wait_for_selector('#s-msg:not(:empty)'); ok('a wrong code is refused', 'tutmadı' in await pg.inner_text('#s-msg'))
+        SECRETS['admin@example.com']=key; await pg.fill('#s-code',next_code('admin@example.com')); await pg.wait_for_selector('#rc:not([hidden])')
+        ok('ten recovery codes, shown once', await pg.locator('#rc-list li').count()==10 and await pg.is_disabled('#rc-go'))
+        await shot('00-recovery-codes'); await pg.check('#rc-ok'); await pg.click('#rc-go')
         await pg.wait_for_selector('#nav .navi'); ok('login returns to /hq?view=rsvp', 'view=rsvp' in pg.url and (await pg.inner_text('#nav [aria-current=page]')).startswith('Davetler & RSVP'), pg.url)
         ok('menu sections', [x.strip() for x in await pg.locator('#nav .navi span:not(.ico):not(.cnt)').all_inner_texts()]==['Özet','Etkinlikler','Satışlar','Booking','Davetler & RSVP','CRM','Mesajlar','Talepler','Görevler','Mekânlar','Üyeler','Website','SEO','Marketing','Ekip & kayıt','Yedekler','Ayarlar'], await pg.locator('#nav .navi').all_inner_texts())
         await pg.wait_for_selector('.empty'); await shot('01-rsvp-empty')
@@ -110,6 +117,11 @@ async def main():
         await pg.goto(B+'/hq?view=etkinlikler'); await pg.wait_for_selector('.ev'); await shot('26-events')
         await pg.reload(); await pg.wait_for_selector('.ev'); ok('deep link survives refresh', 'view=etkinlikler' in pg.url)
         await pg.click('#logout'); await pg.wait_for_selector('#email'); ok('logout returns to login', True)
+        # signing in again: password, then the code; six digits send themselves
+        await pg.goto(B+'/hq?view=etkinlikler'); await pg.fill('#email','admin@example.com'); await pg.fill('#password','test-password-123'); await pg.click('#go'); await pg.wait_for_selector('#cf:not([hidden])')
+        ok('password alone does not open HQ', await pg.locator('#nav .navi').count()==0 and 'hq_s' not in str(await ctx.cookies()))
+        await pg.fill('#code',next_code('admin@example.com')); await pg.wait_for_selector('#nav .navi'); ok('the code opens HQ at the same address', 'view=etkinlikler' in pg.url)
+        await pg.click('#sec'); await pg.wait_for_selector('#g-rcf'); await shot('27-guvenlik'); ok('Güvenlik shows two-step on, with 10 recovery codes', 'Açık' in await pg.inner_text('.drawer') and '10 / 10' in await pg.inner_text('.drawer'))
         ok('no JS errors', not errs, errs[:4])
         await b.close()
     finally:

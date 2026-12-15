@@ -12,6 +12,12 @@
     function status(m) { return !m.active ? H.pill('archived', 'Erişim kapalı') : m.hasPassword ? H.pill('ok', 'Aktif') : m.linkExpiresAt ? H.pill('warn', 'Şifresini belirlemedi') : H.pill('bad', 'Linkin süresi doldu'); }
     // Event access: every event (null) or only the chosen ones; the member's role applies inside whatever they can open.
     function scopeLabel(m) { return m.events ? m.events.filter(function (id) { return evById[id]; }).length + ' etkinlik' : 'Tüm etkinlikler'; }
+    // Two-step sign-in of a member (or the owner): set up or still to come; a member's can be reset when they lose their phone.
+    function mfaChip(m, own) {
+      if (!m.mfa || !m.mfa.on) return '<span class="scope-b off">' + H.ico('shield') + '<span>2FA henüz kurulmadı · ilk girişte kuracak</span></span>';
+      return own ? '<button class="scope-b" type="button" data-own-sec>' + H.ico('shield') + '<span>2FA açık<span class="ch"> · Güvenlik</span></span></button>'
+        : '<button class="scope-b" type="button" data-mfa="' + m.id + '" aria-label="İki adımlı doğrulama açık. Doğrulayıcıyı sıfırla">' + H.ico('shield') + '<span>2FA açık<span class="ch"> · Sıfırla</span></span></button>';
+    }
     // Shown under the member's name; pressing it opens the choice.
     function scopeLine(m) {
       var ts = (m.events || []).map(function (id) { return evById[id] && evById[id].title; }).filter(Boolean);
@@ -20,13 +26,14 @@
     function draw() {
       main.innerHTML = H.head({ title: 'Ekip & kayıt', sub: 'HQ’ya kimlerin, hangi rolle ve hangi etkinliklerde girebildiği. Herkes kendi e-postası ve kendi belirlediği şifreyle girer; yapılan her değişiklik adıyla kaydedilir.', acts: '<button class="btn pri" type="button" id="t-new">' + H.ico('plus') + 'Üye ekle</button>' }) + tabs('uyeler') +
         '<div class="split"><div class="card flat"><div class="list">' +
-        '<div class="item"><span class="av">' + H.initials(d.owner.email) + '</span><div class="main"><span class="t">' + e(d.owner.email) + '</span><span class="mute small">Şifre Netlify ortam değişkeninde durur; buradan değiştirilemez.</span></div><div class="acts">' + H.pill('ok', 'Sahip') + '</div></div>' +
+        '<div class="item"><span class="av">' + H.initials(d.owner.email) + '</span><div class="main"><span class="t">' + e(d.owner.email) + '</span><span class="mute small">Şifre Netlify ortam değişkeninde durur; buradan değiştirilemez.</span><div class="chips">' + mfaChip(d.owner, true) + '</div></div><div class="acts">' + H.pill('ok', 'Sahip') + '</div></div>' +
         d.members.map(function (m) {
-          return '<div class="item"><span class="av">' + H.initials(m.name) + '</span><div class="main"><span class="t">' + e(m.name) + '</span><span class="mute small">' + e(m.email) + ' · ' + (m.lastLoginAt ? 'son giriş ' + H.fmtTime(m.lastLoginAt) : 'henüz giriş yapmadı') + '</span>' + scopeLine(m) + '</div><div class="acts">' + status(m) +
+          return '<div class="item"><span class="av">' + H.initials(m.name) + '</span><div class="main"><span class="t">' + e(m.name) + '</span><span class="mute small">' + e(m.email) + ' · ' + (m.lastLoginAt ? 'son giriş ' + H.fmtTime(m.lastLoginAt) : 'henüz giriş yapmadı') + '</span><div class="chips">' + scopeLine(m) + mfaChip(m) + '</div></div><div class="acts">' + status(m) +
             '<label class="sr" for="r-' + m.id + '">Rol</label><select id="r-' + m.id + '" data-role="' + m.id + '" style="width:auto;min-height:36px">' + d.roles.map(function (r) { return '<option value="' + r.key + '"' + (r.key === m.role ? ' selected' : '') + '>' + e(r.label) + '</option>'; }).join('') + '</select>' +
             '<button class="btn sm" type="button" data-link="' + m.id + '">' + H.ico('key') + (m.hasPassword ? 'Şifreyi sıfırla' : 'Yeni link') + '</button><button class="btn sm ghost" type="button" data-act="' + m.id + '">' + (m.active ? 'Erişimi kapat' : 'Erişimi aç') + '</button><button class="btn sm ghost" type="button" data-del="' + m.id + '">Sil</button></div></div>';
         }).join('') + '</div>' + (d.members.length ? '' : '<p class="mute small" style="padding:0 18px 16px">Henüz ekip üyesi yok. Kapı görevlisini ya da RSVP’leri onaylayacak kişiyi ekleyin; herkes yalnızca rolünün izin verdiği ekranları ve sizin seçtiğiniz etkinlikleri görür.</p>') + '</div>' +
         '<div class="card"><h2 class="h2" style="margin-bottom:12px">Roller</h2><dl class="roles">' + d.roles.map(function (r) { return '<dt>' + e(r.label) + '</dt><dd>' + e(r.text) + '</dd>'; }).join('') + '</dl>' +
+        '<h2 class="h2" style="margin:20px 0 12px">Giriş güvenliği</h2><dl class="roles"><dt>İki adımlı doğrulama</dt><dd>Herkes girişte şifresinin yanında telefonundaki doğrulayıcı uygulamanın 6 haneli kodunu girer; ilk girişte kurar. Zorunludur. Telefonunu kaybeden üyenin doğrulayıcısını buradan sıfırlarsınız; kendi ayarların sol menüde “Güvenlik”te.</dd></dl>' +
         '<h2 class="h2" style="margin:20px 0 12px">Etkinlik erişimi</h2><dl class="roles"><dt>Tüm etkinlikler</dt><dd>Rol bütün etkinliklerde geçerli; sonradan açılan etkinlikler de dahil.</dd><dt>Seçili etkinlikler</dt><dd>Üye yalnızca seçtiğiniz etkinlikleri görür, rolü orada geçerli olur. CRM, Mesajlar, Booking, Mekânlar, Website, SEO, Marketing ve Ayarlar ona kapanır; yeni etkinlik oluşturamaz. Yeni bir etkinliği erişimine siz eklersiniz.</dd></dl></div></div>';
     }
     // The event-access fields, for "Üye ekle" and for each member's own sheet. cur: null (every event) or the chosen ids.
@@ -96,6 +103,8 @@
       try {
         if (x.target.closest('#t-new')) add();
         else if ((m = one('data-scope'))) editScope(m);
+        else if (x.target.closest('[data-own-sec]')) H.security();
+        else if ((m = one('data-mfa'))) { if (await H.modal({ title: 'Doğrulayıcı sıfırlansın mı?', text: m.name + ' tüm cihazlarda oturumdan çıkar; bir sonraki girişinde şifresinden sonra telefonuna doğrulayıcıyı yeniden kurar. Bunu yalnızca telefonunu kaybettiğini kendisiyle doğrudan konuştuysanız yapın: mesajla gelen bir istek başkasından olabilir.', ok: 'Sıfırla', danger: 1 })) { await H.api('team/' + m.id + '/mfa-reset', 'POST', {}); H.toast(m.name + ' bir sonraki girişte doğrulayıcıyı yeniden kuracak', 'ok'); await load(); } }
         else if ((m = one('data-link'))) { if (!m.hasPassword || await H.modal({ title: 'Şifre sıfırlansın mı?', text: m.name + ' tüm cihazlarda oturumdan çıkar ve mevcut şifresi geçersiz olur. Yeni linkle kendi şifresini yeniden belirler.', ok: 'Sıfırla ve link oluştur' })) { var r = await H.api('team/' + m.id + '/link', 'POST', {}); await load(); showLink(r.member, r.setupUrl, false); } }
         else if ((m = one('data-act'))) { if (!m.active || await H.modal({ title: 'Erişim kapatılsın mı?', text: m.name + ' hemen oturumdan çıkar ve yeniden açana kadar giremez. Kaydı ve geçmişi silinmez.', ok: 'Erişimi kapat', danger: 1 })) { await H.api('team/' + m.id, 'PUT', { active: !m.active }); H.toast(m.active ? 'Erişim kapatıldı' : 'Erişim açıldı', 'ok'); await load(); } }
         else if ((m = one('data-del'))) { if (await H.modal({ title: 'Üye silinsin mi?', text: m.name + ' HQ’ya giremez. İşlem kaydındaki geçmiş satırları kalır.', ok: 'Sil', danger: 1 })) { await H.api('team/' + m.id, 'DELETE', {}); H.toast('Üye silindi', 'ok'); await load(); } }
