@@ -4,8 +4,10 @@ import { SITE_URL, eventSeo, homeSeo, eventJsonLd, orgJsonLd, formState } from '
 import { SITE_HTML } from './site-html.mjs';
 
 const ld = (o) => '<script type="application/ld+json">' + JSON.stringify(o).replace(/</g, '\\u003c') + '</script>';
+// The site icon: browsers' tab icon, and the logo search engines show next to the address (they need a square of at least 48 px).
+const ICONS = '<link rel="icon" href="/favicon.ico" sizes="48x48">\n<link rel="icon" href="/img/icon-192.png" type="image/png" sizes="192x192">\n<link rel="icon" href="/favicon.svg" type="image/svg+xml">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">\n';
 function headTags(seo, extra = '') {
-  return '<title>' + esc(seo.title) + '</title>\n<meta name="description" content="' + esc(seo.description) + '">\n' +
+  return ICONS + '<title>' + esc(seo.title) + '</title>\n<meta name="description" content="' + esc(seo.description) + '">\n' +
     '<link rel="canonical" href="' + esc(seo.canonical) + '">\n<meta name="robots" content="' + (seo.noindex ? 'noindex, nofollow' : 'index, follow') + '">\n' +
     '<meta property="og:type" content="website">\n<meta property="og:site_name" content="More Life">\n<meta property="og:url" content="' + esc(seo.canonical) + '">\n' +
     '<meta property="og:title" content="' + esc(seo.ogTitle) + '">\n<meta property="og:description" content="' + esc(seo.ogDescription) + '">\n' +
