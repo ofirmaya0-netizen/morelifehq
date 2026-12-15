@@ -8,7 +8,7 @@ import { bookingsRoute, bookingAlerts } from './lib/bookings.mjs';
 import { backupsRoute } from './lib/backup.mjs';
 import { pnlRoute } from './lib/pnl.mjs';
 import { ticketsPublic, ticketsAdmin, testPayPage, eventSales, eventTickets, ticketGuest, findTicket, shopOf, emit, saleInfo, notifyAllWaiting, depositInfo, startDeposit, tablePay } from './lib/tickets.mjs';
-import { json, fail, page, gated, now, str, int, emailOk, normEmail, normPhone, intlPhone, PHONE_HINT, body, ipOf, istToday, csv, isBot, slugify } from './lib/util.mjs';
+import { json, fail, page, gated, now, str, int, emailOk, normEmail, normPhone, intlPhone, PHONE_HINT, body, ipOf, istToday, csv, isBot, slugify, noVenue } from './lib/util.mjs';
 import { eventInput, snapshot, isDirty, live, isListed, formState, guestEvent, guestList, counts, guestsOf, DEFAULT_SEO_SETTINGS, eventSeo, RSVP_STATUS } from './lib/model.mjs';
 import { renderHome, renderLegal, LEGAL_PAGES, renderEvent, renderShop, notFound, sitemap, robots } from './lib/render.mjs';
 import { approve, offerNext, cancelByGuest, runSchedule } from './lib/guestflow.mjs';
@@ -278,7 +278,7 @@ async function publicApi(req, ctx, parts, url) {
     const r = ref && await s.get('rsvps/' + ref.eventId + '/' + ref.rsvpId), e = r && await s.get('events/' + r.eventId);
     if (!r || !e || !r.offer || r.offer.token !== t || r.status !== 'waitlist') return fail(404, 'This offer is no longer available.');
     if (r.offer.expired || Date.parse(r.offer.expiresAt) < Date.now()) return fail(410, 'This offer has expired. The place went to the next person on the waitlist.');
-    if (req.method === 'GET') return json({ name: r.name.split(' ')[0], expiresAt: r.offer.expiresAt, event: guestEvent(live(e) || e) });
+    if (req.method === 'GET') return json({ name: r.name.split(' ')[0], expiresAt: r.offer.expiresAt, event: guestEvent(noVenue(live(e) || e)) });
     if (req.method !== 'POST' || !(await s.create('offerTaken/' + t, { at: now() }))) return fail(409, 'This offer has already been used.');
     await approve(s, e, r, url.origin); await s.del('offers/' + t);
     return json({ ok: true, pass: '/pass?t=' + r.passToken });

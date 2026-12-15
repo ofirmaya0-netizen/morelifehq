@@ -1,6 +1,6 @@
 // WhatsApp through Bird's Channels API. Active only when BIRD_ACCESS_KEY and BIRD_WORKSPACE_ID are set.
 // Business-initiated messages must use a template Meta has approved; nothing is recorded as sent unless Bird accepted it.
-import { normPhone, dateEn, str, now } from './util.mjs';
+import { normPhone, dateEn, str, now, noVenue } from './util.mjs';
 import { hash, id } from './auth.mjs';
 const API = () => (process.env.BIRD_API_URL || 'https://api.bird.com').replace(/\/$/, '');
 const WS = () => process.env.BIRD_WORKSPACE_ID;
@@ -75,7 +75,7 @@ export const sendTableWa = async (s, e, r) => { const { tpl, line } = await evTp
 export async function passQrPng(origin, token) { const { default: QR } = await import('qrcode'); return QR.toBuffer(origin + '/pass?t=' + token, { type: 'png', width: 720, margin: 4, errorCorrectionLevel: 'M' }); }
 // What the invitation message will say for this event. The wording mirrors the template submitted to Meta;
 // only the cover, title, date line, promo line and first name change per event.
-export const invitePreview = (e, r) => ({ image: e.wideImageId || e.imageId || '', wide: !!e.wideImageId, title: e.title, line: [dateEn(e.date), e.time, [e.venue, e.city].filter(Boolean).join(', ')].filter(Boolean).join(' · '), promo: e.waPromo || '', name: r.name.split(' ')[0], button: 'Request your place', footer: 'Reply STOP to opt out' });
+export const invitePreview = (e, r) => ({ image: e.wideImageId || e.imageId || '', wide: !!e.wideImageId, title: e.title, line: [dateEn(e.date), e.time, [noVenue(e).venue, noVenue(e).city].filter(Boolean).join(', ')].filter(Boolean).join(' · '), promo: e.waPromo || '', name: r.name.split(' ')[0], button: 'Request your place', footer: 'Reply STOP to opt out' });
 // Variables of the invitation template. The keys must match the variable names of the template in Bird.
 // A contact saved without a name carries its e-mail as the name; greet those without one.
 export const greetName = (c) => (/@/.test(c.name || '') ? '' : String(c.name || '').trim().split(/\s+/)[0]);

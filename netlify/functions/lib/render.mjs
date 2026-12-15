@@ -1,5 +1,5 @@
 // Server-rendered public pages: home (with published content + SEO tags), event pages, invite pages, sitemap, robots.
-import { esc, dateEn, str } from './util.mjs';
+import { esc, dateEn, str, noVenue } from './util.mjs';
 import { SITE_URL, eventSeo, homeSeo, eventJsonLd, orgJsonLd, formState } from './model.mjs';
 import { SITE_HTML } from './site-html.mjs';
 
@@ -92,6 +92,7 @@ const STATUS_NOTE = { cancelled: 'This event has been cancelled.', postponed: 'T
 // mode: 'public' (/events/slug), 'invite' (/invite?t=…, private or public), 'preview' (admin only)
 // selling: tickets are on sale on this page. Once an event is ticketed its pages have no RSVP form, an invitation link included: the place is the ticket.
 export function renderEvent(e, set, { mode, token = '', ga = '', selling = false }) {
+  e = noVenue(e); // the place is told after approval (entry pass), not on the page
   const seo = eventSeo(e, set), invite = mode === 'invite', state = selling ? 'off' : formState(e);
   if (invite || mode === 'preview') seo.noindex = true;
   if (invite) { seo.canonical = SITE_URL() + '/'; seo.title = (e.inviteTitle || e.title) + ' — Invitation | More Life'; seo.ogTitle = seo.title; seo.ogImage = ''; }
@@ -157,6 +158,7 @@ export function renderEvent(e, set, { mode, token = '', ga = '', selling = false
 // The shop on a page of its own (/tickets/slug), also used inside an iframe on other sites (?embed=1).
 // look: { theme: 'dark' | 'light', accent: '#rrggbb' } — chosen per event in HQ.
 export function renderShop(e, { token = '', embed = false, look = {} }) {
+  e = noVenue(e);
   const light = look.theme === 'light', acc = /^#[0-9a-f]{6}$/i.test(look.accent || '') ? look.accent : '', when = [dateEn(e.date), e.time].filter(Boolean).join(' · '), where = [e.venue, e.city].filter(Boolean).join(', ');
   const cfg = { d: e.date || '', e: e.id, t: token, slug: token ? '' : e.slug, track: false, embed, alone: true };
   return '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="robots" content="noindex">\n' + (token ? '<meta name="referrer" content="no-referrer">\n' : '<link rel="canonical" href="' + esc(SITE_URL() + '/events/' + e.slug) + '">\n') +
