@@ -24,7 +24,7 @@ try:
     ok('every shape lies inside the drawing', all(0<=s['x'] and 0<=s['y'] and s['x']+s['w']<=j['plan']['w']+1 and s['y']+s['h']<=j['plan']['h']+1 for s in j['plan']['shapes']))
     ok('nobody is seated, nobody to seat yet', all(v==[] for v in j['assign'].values()) and len(j['assign'])==24 and j['options']==[])
 
-    for n,em,pl in [('Ada Yılmaz','ada@x.com',2),('Cem Bekleyen','cem@x.com',1)]: anon.req('/api/public/rsvp','POST',{'slug':e1['slug'],'name':n,'email':em,'plus':pl,'consent':True})
+    for n,em,pl in [('Ada Yılmaz','ada@x.com',2),('Cem Bekleyen','cem@x.com',1)]: anon.req('/api/public/rsvp','POST',{'slug':e1['slug'],'name':n,'email':em,'plus':pl,'guestNames':['Misafir %d Ad'%k for k in range(pl)],'consent':True})
     rs={r['email']:r for r in a.req('/api/hq/rsvps/'+e1['id'])[1]['rsvps']}; a.req('/api/hq/rsvps/'+e1['id']+'/'+rs['ada@x.com']['id']+'/decision','POST',{'decision':'approved'})
     N='/api/hq/venue-links/notes'; mk=a.req(N,'POST',{'event':e1['id'],'name':'Kerem Öztürk','people':6,'label':'B4','note':'Doğum günü'})[1]['table']['key']; bk=a.req(N,'POST',{'event':e1['id'],'name':'Bora Kaya','people':4})[1]['table']['key']
     anon.req('/api/public/enquiries','POST',{'kind':'table','name':'Selin Talep','email':'s@x.com','phone':'+90 532 111 22 44','party':5,'area':'backstage','eventId':e1['id']})

@@ -37,7 +37,7 @@ try:
     # ---------- guest list ----------
     a.req('/api/hq/events/'+e1['id'],'PUT',{'invite':{'plusOnes':3}})
     for n,em,plus in [('Ayşe Yılmaz','ayse@example.com',2),('Bekleyen Kişi','bek@example.com',0),('Reddedilen Kişi','red@example.com',0)]:
-        anon.req('/api/public/rsvp','POST',{'slug':e1['slug'],'name':n,'email':em,'phone':'+90 532 111 22 33','note':'gizli not','plus':plus,'consent':True})
+        anon.req('/api/public/rsvp','POST',{'slug':e1['slug'],'name':n,'email':em,'phone':'+90 532 111 22 33','note':'gizli not','plus':plus,'guestNames':['Misafir %d Ad'%k for k in range(plus)],'consent':True})
     rs={r['email']:r for r in a.req('/api/hq/rsvps/'+e1['id'])[1]['rsvps']}; base='/api/hq/rsvps/'+e1['id']+'/'
     a.req(base+rs['ayse@example.com']['id']+'/decision','POST',{'decision':'approved'}); a.req(base+rs['red@example.com']['id']+'/decision','POST',{'decision':'rejected'})
     j=anon.req(P)[1]; g=j['event']['guests']
@@ -52,7 +52,7 @@ try:
     ok('the venue gets its own link, not More Life’s, and the same one each time', st==200 and j['url'].startswith('/invite?t=') and vt!=own and anon.req('/api/public/venue','POST',{'k':key,'e':e1['id'],'a':'invite'})[1]['url']==j['url'], j)
     st,h,_=anon.req('/invite?t='+vt,raw=True); ok('its invitation page opens and posts with the venue’s key', st==200 and vt in h and own not in h, st)
     ok('the portal data never carries More Life’s invite key', own not in anon.req(P,raw=True)[1])
-    st,j,_=anon.req('/api/public/rsvp','POST',{'t':vt,'name':'Mekân Misafiri','email':'mm@example.com','plus':1,'consent':True}); ok('a guest signs up through the venue’s link (and is handed no link of their own)', st==200 and j['created'] and not j.get('share'), j)
+    st,j,_=anon.req('/api/public/rsvp','POST',{'t':vt,'name':'Mekân Misafiri','email':'mm@example.com','plus':1,'guestNames':['Yan Misafir'],'consent':True}); ok('a guest signs up through the venue’s link (and is handed no link of their own)', st==200 and j['created'] and not j.get('share'), j)
     anon.req('/api/public/rsvp','POST',{'t':own,'name':'Bizim Misafir','email':'bm@example.com','consent':True})
     rv={r['email']:r for r in a.req('/api/hq/rsvps/'+e1['id'])[1]['rsvps']}
     ok('HQ: that guest is marked as the venue’s, the others are not', rv['mm@example.com']['via']=='venue' and rv['mm@example.com']['invitedBy']=='Lucca Beach' and rv['mm@example.com']['status']=='pending' and rv['bm@example.com']['via']=='invite' and 'invitedBy' not in rv['bm@example.com'] and 'invitedBy' not in rv['ayse@example.com'], rv['mm@example.com'])

@@ -507,3 +507,6 @@ dialog.g-card small{color:var(--mute);font-size:13px}
 
 .sh-pay{margin:0;display:flex;justify-content:center}.sh-pay img{width:min(340px,100%);height:auto}.sh-pay .l{display:none}.sh-light .sh-pay .d{display:none}.sh-light .sh-pay .l{display:block}
 .od-mem{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:14px 16px;border:1px solid var(--line);border-radius:16px}.od-mem p{margin:0;font-size:14px;color:var(--mute)}
+
+/* RSVP: one name field per guest brought */
+.g-form .g-names{grid-column:1/-1;display:grid;gap:14px}.g-form .g-names[hidden]{display:none}.g-form .field input[aria-invalid=true]{border-color:#F09A8C}

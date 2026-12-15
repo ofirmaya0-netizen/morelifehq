@@ -63,10 +63,10 @@ try:
     st,t,_=anon.req('/sitemap.xml',raw=True); ok('private not in sitemap', 'private-dinner' not in t and tok not in t)
     st,t,h=anon.req('/invite?t='+tok,raw=True); ok('invite page opens with key, noindex, no JSON-LD', st==200 and 'You are invited' in t and 'noindex' in t and 'ld+json' not in t and 'Guests with you' in t, st)
     st,t,_=anon.req('/invite?t=wrongkey',raw=True); ok('wrong key -> 404', st==404)
-    g={'t':tok,'name':'Ayşe Yılmaz','email':'Ayse@Example.com','phone':'0532 111 22 33','plus':1,'note':'vegan','consent':True,'utm':{'source':'instagram','medium':'social','campaign':'private-dinner-story'}}
+    g={'t':tok,'name':'Ayşe Yılmaz','email':'Ayse@Example.com','phone':'0532 111 22 33','plus':1,'guestNames':['Deniz Ak'],'note':'vegan','consent':True,'utm':{'source':'instagram','medium':'social','campaign':'private-dinner-story'}}
     st,j,_=anon.req('/api/public/rsvp','POST',g); ok('RSVP saved', st==200 and j['created'] and j.get('ref'), j)
     st,j,_=anon.req('/api/public/rsvp','POST',g); ok('same person again: no duplicate guest', st==200 and j['created'] is False, j)
-    st,j,_=anon.req('/api/public/rsvp','POST',{**g,'email':'cem@example.com','name':'Cem Kaya','phone':'0533 999 88 77','plus':5,'utm':{}}); ok('second guest saved', j['created'])
+    st,j,_=anon.req('/api/public/rsvp','POST',{**g,'email':'cem@example.com','name':'Cem Kaya','phone':'0533 999 88 77','plus':5,'guestNames':['A B','C D','E F','G H','I J'],'utm':{}}); ok('second guest saved', j['created'])
     st,j,_=anon.req('/api/public/rsvp','POST',{**g,'email':'x@example.com','consent':False}); ok('consent required', st==400)
     st,j,_=anon.req('/api/public/rsvp','POST',{'slug':'private-dinner','name':'X','email':'y@example.com','consent':True}); ok('private event cannot be reached by slug', st==404, st)
     st,j,_=a.req('/api/hq/rsvps/'+pv['id']); rs=j['rsvps']; ok('2 applications, +1 capped at 1', len(rs)==2 and all(r['guests']==2 for r in rs) and j['email']['connected'] is False, rs)
