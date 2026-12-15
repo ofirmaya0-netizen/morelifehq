@@ -32,18 +32,21 @@ try:
     rs={r['name']:r for r in a.req(L)[1]['rsvps']}; ada,bora,cem=rs['Ada Yılmaz'],rs['Bora Kaya'],rs['Cem Demir']
     ok('three guests of their own, tied to the host', ada['guests']==1 and len(ada['plus'])==2 and bora['plusOf']==ada['id'] and cem['plusOfName']=='Ada Yılmaz' and bora['guests']==1 and bora['status']=='pending' and bora['email']=='', (ada,bora))
     ok('numbers kept in international form', bora['phone']=='+905321110002' and cem['phone']=='+447700900123', (bora['phone'],cem['phone']))
-    a.req(L+'/'+old['id']+'/decision','POST',{'decision':'approved'}); WA.clear(); MAIL.clear()
-    st,j,_=a.req(L+'/'+ada['id']+'/decision','POST',{'decision':'approved'}); ok('capacity counts the people brought', st==409 and j.get('overCapacity'), (st,j))
-    a.req(E,'PUT',{'capacity':10}); st,j,_=a.req(L+'/'+ada['id']+'/decision','POST',{'decision':'approved'})
-    rs={r['name']:r for r in a.req(L)[1]['rsvps']}; ada,bora,cem=rs['Ada Yılmaz'],rs['Bora Kaya'],rs['Cem Demir']
-    ok('approving the host approves the guests, each with a pass of their own', st==200 and bora['status']=='approved' and cem['status']=='approved' and len({ada['passToken'],bora['passToken'],cem['passToken']})==3 and all([bora['passToken'],cem['passToken']]), (bora['status'],cem['status']))
-    to=sorted(x['receiver']['contacts'][0]['identifierValue'] for x in WA); ok('each pass goes to its own number on WhatsApp', to==['+447700900123','+905321110001','+905321110002'], to)
-    ok('the host alone gets the e-mail; nothing is mailed to an empty address', [x['to'] for x in MAIL]==[['ada@x.com']], [x['to'] for x in MAIL])
+    WA.clear(); MAIL.clear()
+    st,j,_=a.req(L+'/'+ada['id']+'/decision','POST',{'decision':'approved'}); rs={r['name']:r for r in a.req(L)[1]['rsvps']}
+    ok('approving the host leaves the guests waiting for a decision of their own', st==200 and rs['Ada Yılmaz']['status']=='approved' and rs['Bora Kaya']['status']=='pending' and rs['Cem Demir']['status']=='pending' and not rs['Bora Kaya']['passToken'], (rs['Bora Kaya']['status'],rs['Cem Demir']['status']))
+    ok('only the host got a pass', [x['receiver']['contacts'][0]['identifierValue'] for x in WA]==['+905321110001'], WA)
+    WA.clear(); st,j,_=a.req(L+'/'+bora['id']+'/decision','POST',{'decision':'approved'}); rs={r['name']:r for r in a.req(L)[1]['rsvps']}; bora=rs['Bora Kaya']
+    ok('a guest approved on their own gets a pass of their own, on their own number', st==200 and bora['status']=='approved' and bora['passToken'] and bora['passToken']!=rs['Ada Yılmaz']['passToken'] and [x['receiver']['contacts'][0]['identifierValue'] for x in WA]==['+905321110002'] and rs['Cem Demir']['status']=='pending', (bora['status'],WA))
+    ok('nothing is mailed to a guest without an address', [x['to'] for x in MAIL]==[['ada@x.com']], [x['to'] for x in MAIL])
     st,j,_=anon.req('/api/public/pass?t='+bora['passToken']); ok('a guest’s pass is theirs: own name, one person', st==200 and j['pass']['name']=='Bora Kaya' and j['pass']['guests']==1, j)
-    c=a.req(E)[1]['event']['counts']; ok('counted once each', c['approved']==5, c)
-    a.req(L+'/'+ada['id']+'/decision','POST',{'decision':'rejected'}); rs={r['name']:r for r in a.req(L)[1]['rsvps']}
-    ok('turning the host down turns the guests down', rs['Bora Kaya']['status']=='rejected' and rs['Cem Demir']['status']=='rejected', rs['Bora Kaya']['status'])
-    st,h,_=a.req('/hq',raw=True); ok('HQ carries the setting and the row label', 'plusPass' in h and 'kendi QR kartı var' in h)
+    st,j,_=a.req(L+'/'+cem['id']+'/decision','POST',{'decision':'rejected'}); rs={r['name']:r for r in a.req(L)[1]['rsvps']}
+    ok('a guest can be turned down while the host stays', rs['Cem Demir']['status']=='rejected' and rs['Ada Yılmaz']['status']=='approved' and rs['Bora Kaya']['status']=='approved')
+    c=a.req(E)[1]['event']['counts']; ok('counted once each', c['approved']==2, c)
+    st,j,_=anon.req('/api/public/rsvp','POST',{**R0,'name':'Deniz Ak','email':'deniz@x.com','phone':'+905321110011','plus':1,'guestNames':['Ece Su'],'guestPhones':['+905321110012']},headers={'x-test-ip':'3'})
+    rs={r['name']:r for r in a.req(L)[1]['rsvps']}; a.req(L+'/'+rs['Deniz Ak']['id']+'/decision','POST',{'decision':'rejected'}); rs={r['name']:r for r in a.req(L)[1]['rsvps']}
+    ok('turning the host down turns their undecided guests down', rs['Ece Su']['status']=='rejected', rs['Ece Su']['status'])
+    st,h,_=a.req('/hq',raw=True); ok('HQ carries the setting and the row label', 'plusPass' in h and 'ayrı onaylanır' in h)
 finally:
     srv.terminate()
 print(sum(R),'/',len(R),'passed'); sys.exit(0 if all(R) else 1)

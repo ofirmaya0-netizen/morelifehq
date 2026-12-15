@@ -300,7 +300,6 @@ async function publicApi(req, ctx, parts, url) {
     if (req.method === 'GET') return json({ name: r.name.split(' ')[0], expiresAt: r.offer.expiresAt, event: guestEvent(noVenue(live(e) || e)) });
     if (req.method !== 'POST' || !(await s.create('offerTaken/' + t, { at: now() }))) return fail(409, 'This offer has already been used.');
     await approve(s, e, r, url.origin); await s.del('offers/' + t);
-    for (const c of (await all('rsvps/' + e.id + '/')).filter((x) => x.plusOf === r.id && x.status === 'waitlist')) await approve(s, e, c, url.origin);
     return json({ ok: true, pass: '/pass?t=' + r.passToken });
   }
   if (parts[0] === 'hit' && req.method === 'POST') {
@@ -576,8 +575,9 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
       r.status = dec; r.decidedAt = now(); delete r.offer;
       await s.set('rsvps/' + e.id + '/' + r.id, r);
     };
-    // The people a guest brings follow the guest: approved, waitlisted or turned down together (each gets a pass of their own).
-    const decide = async (r, dec) => { const was = r.status; await decide1(r, dec); for (const c of plusOf(r)) if (c.status === was && c.status !== dec) await decide1(c, dec); };
+    // Approval is one person at a time: the host can be let in without the people they bring, so each of them has a decision
+    // of their own. Turning the host down (or putting them on the waitlist) still takes their undecided guests along.
+    const decide = async (r, dec) => { const was = r.status; await decide1(r, dec); if (dec !== 'approved') for (const c of plusOf(r)) if (c.status === was && c.status !== dec) await decide1(c, dec); };
     if (parts[2] === 'bulk' && m === 'POST') {
       const b = await body(req), dec = b.decision, ids = Array.isArray(b.ids) ? b.ids.map(String) : [];
       if (!RSVP_STATUS.includes(dec) || dec === 'pending') return fail(400, 'Geçersiz karar.');
@@ -673,7 +673,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     if (parts[3] === 'decision' && m === 'POST') {
       const b = await body(req), dec = b.decision;
       if (!RSVP_STATUS.includes(dec)) return fail(400, 'Geçersiz karar.');
-      if (dec === 'approved' && r.status !== 'approved' && e.capacity && guestsOf(rs, 'approved') + r.guests + plusOf(r).filter((c) => c.status === r.status).length > e.capacity && !b.force) return fail(409, 'Kapasite doldu (' + guestsOf(rs, 'approved') + ' / ' + e.capacity + ').', { overCapacity: true });
+      if (dec === 'approved' && r.status !== 'approved' && e.capacity && guestsOf(rs, 'approved') + r.guests > e.capacity && !b.force) return fail(409, 'Kapasite doldu (' + guestsOf(rs, 'approved') + ' / ' + e.capacity + ').', { overCapacity: true });
       await decide(r, dec);
       if (freed) await offerNext(s, e, url.origin);
       return json({ rsvp: r });
