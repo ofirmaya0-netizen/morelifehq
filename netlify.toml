@@ -65,7 +65,8 @@
 [build.environment]
   SECRETS_SCAN_OMIT_KEYS = "HQ_ADMIN_EMAIL"
 
-# The legal pages (/hakkimizda, /gizlilik, /teslimat-iade, /mesafeli-satis, /on-bilgilendirme) are served by the function
+# The legal pages (/hakkimizda, /gizlilik, /kvkk, /acik-riza, /cerez-politikasi, /kvkk-basvuru, /teslimat-iade, /mesafeli-satis,
+# /on-bilgilendirme) are served by the function
 # under their own addresses. These are the longer spellings people type, sent to the same pages.
 [[redirects]]
   from = "/gizlilik-sozlesmesi"
@@ -80,6 +81,21 @@
 [[redirects]]
   from = "/on-bilgilendirme-formu"
   to = "/on-bilgilendirme"
+  status = 301
+
+[[redirects]]
+  from = "/aydinlatma-metni"
+  to = "/kvkk"
+  status = 301
+
+[[redirects]]
+  from = "/kvkk-aydinlatma-metni"
+  to = "/kvkk"
+  status = 301
+
+[[redirects]]
+  from = "/cerez"
+  to = "/cerez-politikasi"
   status = 301
 
 [[redirects]]

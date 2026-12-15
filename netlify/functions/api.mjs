@@ -1,5 +1,6 @@
 // More Life HQ — one Netlify Function: public pages (home, event, invite, sitemap, robots), the guest API
 // (/api/public/*), the gated HQ page (/hq) and the admin API (/api/hq/*). Every admin route passes the same session check.
+import crypto from 'node:crypto';
 import { store, all, setDeployContext, storeName, flushDirty } from './lib/store.mjs';
 import { missingConfig, initSecret, checkLogin, verifyPassword, sessionCookie, clearCookie, sameOrigin, token, id, hash } from './lib/auth.mjs';
 import { currentUser, ownerUser, ownerAccount, findMember, allowed, screens, scopedTo, inScope, scopeGate, ROLES, logAudit, describe, auditRoute, teamRoute, setupRoute, meRoute } from './lib/team.mjs';
@@ -23,18 +24,28 @@ import { waHook, inboxRoute, unreadThreads } from './lib/inbox.mjs';
 import { APP_HTML, LOGIN_HTML, DOOR_HTML } from './lib/hq-html.mjs';
 import { LEGACY_EVENTS } from './lib/legacy-events.mjs';
 import { venuePublic, venueAdmin, inviteOk, venueOfInvite, pickState } from './lib/venue.mjs';
+import { formConsent, optoutRoute, NOTICE_VERSION } from './lib/kvkk.mjs';
 
-export const config = { path: ['/', '/hakkimizda', '/gizlilik', '/teslimat-iade', '/mesafeli-satis', '/on-bilgilendirme', '/events/*', '/invite', '/sitemap.xml', '/robots.txt', '/door', '/pay/*', '/tickets', '/tickets/*', '/hq', '/hq/*', '/api/hq/*', '/api/public/*', '/api/door/*'] };
+export const config = { path: ['/', '/hakkimizda', '/gizlilik', '/kvkk', '/acik-riza', '/cerez-politikasi', '/kvkk-basvuru', '/teslimat-iade', '/mesafeli-satis', '/on-bilgilendirme', '/events/*', '/invite', '/sitemap.xml', '/robots.txt', '/door', '/pay/*', '/tickets', '/tickets/*', '/hq', '/hq/*', '/api/hq/*', '/api/public/*', '/api/door/*'] };
 
+// Abuse limits count requests per network address without keeping the address: a record is named by a keyed hash that
+// changes every day, so it cannot be turned back into an address or linked across days, and the scheduled run deletes
+// the records of earlier days (sweepRate). The privacy notice (/kvkk) says exactly this.
+const rateSalts = {};
+export async function rateKey(s, key) {
+  const n = storeName();
+  if (!rateSalts[n]) { if (!(await s.get('config/rateSalt'))) await s.create('config/rateSalt', { k: crypto.randomBytes(32).toString('base64url'), at: now() }); rateSalts[n] = (await s.get('config/rateSalt')).k; }
+  const day = istToday(); return 'rate/' + day + '/' + crypto.createHmac('sha256', rateSalts[n]).update(day + '|' + key).digest('base64url').slice(0, 32);
+}
 export async function limited(key, max, windowSec) {
-  const s = await store(), k = 'rate/' + key, t = Date.now();
+  const s = await store(), k = await rateKey(s, key), t = Date.now();
   const r = (await s.get(k)) || { n: 0, t };
   if (t - r.t > windowSec * 1000) { r.n = 0; r.t = t; }
   r.n += 1; await s.set(k, r);
   return r.n > max;
 }
 // Read-only: has this key already reached its limit? (limited() above counts; this only looks.)
-async function blocked(key, max, windowSec) { const r = await (await store()).get('rate/' + key); return !!r && Date.now() - r.t <= windowSec * 1000 && r.n >= max; }
+async function blocked(key, max, windowSec) { const s = await store(), r = await s.get(await rateKey(s, key)); return !!r && Date.now() - r.t <= windowSec * 1000 && r.n >= max; } // reads the record limited() writes (same daily keyed name)
 export const seoSettings = async (s) => ({ ...DEFAULT_SEO_SETTINGS, ...((await s.get('settings/seo')) || {}) });
 const rsvpsOf = (eventId) => all('rsvps/' + eventId + '/');
 const inviteUrl = (e) => '/invite?t=' + e.inviteToken;
@@ -46,6 +57,24 @@ async function upsertContactFromRsvp(s, r) {
   await s.set('contacts/' + c.id, c); if (c.email) await s.set('contactEmail/' + hash(c.email), { id: c.id });
   if (c.phone) await s.set('contactPhone/' + hash(normPhone(c.phone)), { id: c.id });
   return c.id;
+}
+
+// A data subject's application under KVKK art. 11 (/kvkk-basvuru). The Communiqué on applications asks for name, ID number
+// (for foreigners: nationality and passport number), address, contact details and the request; the answer is due within
+// 30 days. It is tied to the CRM person with that e-mail if there is one, and never creates one.
+const KVKK_REQ = { info: 'Verilerim işleniyor mu, nasıl?', copy: 'Verilerimin bir kopyası', fix: 'Düzeltme', erase: 'Silme / yok etme', optout: 'Ticari ileti iznini geri alma', object: 'İtiraz / diğer' };
+async function kvkkApplication(s, b, q, url) {
+  Object.assign(q, { phone: str(b.phone, 40), idNo: str(b.idNo, 60), address: str(b.address, 300), request: KVKK_REQ[b.request] ? b.request : '', message: str(b.message, 4000) });
+  q.requestLabel = KVKK_REQ[q.request] || ''; q.dueAt = new Date(Date.now() + 30 * 864e5).toISOString();
+  if (!q.name || !emailOk(q.email)) return fail(400, 'Lütfen adınızı ve geçerli bir e-posta adresi yazın.');
+  if (!q.idNo) return fail(400, 'Lütfen T.C. kimlik numaranızı (yabancılar: uyruk ve pasaport numarası) yazın.');
+  if (!q.address) return fail(400, 'Lütfen tebligat adresinizi yazın.');
+  if (!q.request) return fail(400, 'Lütfen talebinizi seçin.');
+  if (!q.message) return fail(400, 'Lütfen talebinizi kısaca açıklayın.');
+  const hit = await s.get('contactEmail/' + hash(q.email)); if (hit) q.contactId = hit.id;
+  await s.set('enquiries/' + q.id, q);
+  q.notify = await notifyEnquiry(q, url.origin); if (q.notify.status !== 'off') await s.set('enquiries/' + q.id, q);
+  return json({ ok: true, dueAt: q.dueAt });
 }
 
 /* ---------- public pages ---------- */
@@ -162,10 +191,11 @@ async function publicApi(req, ctx, parts, url) {
         seenP.add(normPhone(ph)); plusList.push({ name: gn[k], phone: ph });
       }
     }
-    if (b.consent !== true) return fail(400, 'Please tick the box so we can manage your attendance.');
+    // `consent` is the required box that says the privacy notice (/kvkk) was read; advertising has its own optional box (`marketing`).
+    if (b.consent !== true) return fail(400, 'Please confirm that you have read the privacy notice.');
     const u = b.utm && typeof b.utm === 'object' ? b.utm : {}, utm = {};
     for (const k of ['source', 'medium', 'campaign', 'content']) if (u[k]) utm[k] = str(u[k], 80).toLowerCase();
-    Object.assign(r, { id: id(), eventId: e.id, status: 'pending', createdAt: now(), decidedAt: '', passToken: '', checkedInAt: '', scanCount: 0, showName: b.showName === true, referredBy: '', utm, via: b.t ? 'invite' : 'event-page' });
+    Object.assign(r, { id: id(), eventId: e.id, status: 'pending', createdAt: now(), decidedAt: '', passToken: '', checkedInAt: '', scanCount: 0, showName: b.showName === true, referredBy: '', utm, via: b.t ? 'invite' : 'event-page', notice: NOTICE_VERSION, marketing: b.marketing === true });
     // asked through the venue's own invitation link: marked, so HQ sees whose guest this is
     const byVenue = b.t ? venueOfInvite(e0, str(b.t, 60)) : ''; if (byVenue) { r.via = 'venue'; r.invitedBy = byVenue; }
     // asked through one person's own link: theirs, or passed on by them
@@ -175,6 +205,7 @@ async function publicApi(req, ctx, parts, url) {
     if (!(await s.create('rsvpEmail/' + e.id + '/' + hash(r.email), { id: r.id }))) return json({ ok: true, created: false });
     if (b.ref) { const rf = await s.get('refs/' + str(b.ref, 20).replace(/[^A-Za-z0-9_-]/g, '')); if (rf && rf.eventId === e.id) r.referredBy = rf.rsvpId; }
     r.contactId = await upsertContactFromRsvp(s, r);
+    if (r.marketing) await formConsent(s, r.contactId, 'RSVP formu · ' + e.title, url.origin, r.phone);
     // their own link to pass on (a CRM person keeps the one they were sent), so the next ring is traced to them
     if (b.t && !byVenue) await shareToken(s, e0, r, owner && !owner.rsvp && r.personal ? str(b.t, 60) : '');
     // The people they bring are guests in their own right: one record each, tied to the host, decided together with the host.
@@ -194,8 +225,9 @@ async function publicApi(req, ctx, parts, url) {
     const b = await body(req);
     if (str(b.website)) return json({ ok: true }); // honeypot
     if (await limited('enq/' + hash(ipOf(req, ctx)), 8, 3600)) return fail(429, 'Too many requests. Please try again in a few minutes.');
-    const KIND = { contact: 'İletişim', community: 'Community kaydı', partner: 'Partnerlik', table: 'Masa talebi' }, kind = KIND[b.kind] ? b.kind : 'contact';
-    const q = { id: id(), kind, brief: !!b.brief, kindLabel: b.brief ? 'Proje brief’i' : KIND[kind], name: str(b.name, 120), email: normEmail(b.email), consent: b.consent === true, path: str(b.analyticsPath, 80), status: 'new', note: '', createdAt: now(), updatedAt: now() };
+    const KIND = { contact: 'İletişim', community: 'Community kaydı', partner: 'Partnerlik', table: 'Masa talebi', kvkk: 'KVKK başvurusu' }, kind = KIND[b.kind] ? b.kind : 'contact';
+    const q = { id: id(), kind, brief: !!b.brief, kindLabel: b.brief ? 'Proje brief’i' : KIND[kind], name: str(b.name, 120), email: normEmail(b.email), consent: b.consent === true, path: str(b.analyticsPath, 80), status: 'new', note: '', notice: NOTICE_VERSION, createdAt: now(), updatedAt: now() };
+    if (kind === 'kvkk') return kvkkApplication(s, b, q, url);
     for (const f of ['company', 'topic', 'service', 'city', 'preferredDates', 'venue', 'capacity', 'budget', 'artist']) q[f] = str(b[f], 200);
     q.message = str(b.message, 4000);
     // the link-in-bio page (/links) may also pass a phone and an Instagram handle
@@ -242,6 +274,8 @@ async function publicApi(req, ctx, parts, url) {
       await s.set('contacts/' + c.id, c); await s.set('contactEmail/' + hash(c.email), { id: c.id }); q.contactId = c.id;
       if (normPhone(c.phone).length >= 7 && !(await s.get('contactPhone/' + hash(normPhone(c.phone))))) await s.set('contactPhone/' + hash(normPhone(c.phone)), { id: c.id });
     }
+    // The community list is advertising by nature, so joining it is the permission; a table request has an optional box for it.
+    if (kind === 'community' || (table && b.marketing === true)) { q.marketing = true; await formConsent(s, q.contactId, kind === 'community' ? (bio ? 'Link sayfası (Instagram bio)' : 'Community kaydı') : 'Masa talebi formu' + (q.eventTitle ? ' · ' + q.eventTitle : ''), url.origin, bio || table ? q.phone : ''); }
     // A deposit is asked for this event's tables: the request waits until it is paid, and the guest goes to the payment page.
     const de = table && q.eventId ? await s.get('events/' + q.eventId) : null, dep = tablePay(de ? await depositInfo(s, de) : null, q.pick);
     if (dep) {
@@ -305,6 +339,7 @@ async function publicApi(req, ctx, parts, url) {
     await approve(s, e, r, url.origin); await s.del('offers/' + t);
     return json({ ok: true, pass: '/pass?t=' + r.passToken });
   }
+  if (parts[0] === 'optout' && (req.method === 'GET' || req.method === 'POST')) return optoutRoute(req, s, url);
   if (parts[0] === 'hit' && req.method === 'POST') {
     const b = await body(req), kind = b.k === 'ticket' ? 'ticket' : 'view', eid = str(b.e, 40).replace(/[^A-Za-z0-9_-]/g, '');
     if (isBot(req.headers.get('user-agent')) || !eid || await limited('hit/' + hash(ipOf(req, ctx)), 120, 3600)) return json({ ok: true });

@@ -28,14 +28,16 @@
       try {
         var p = await H.api('events/' + eventId + '/invite-send', 'POST', Object.assign({ dryRun: true }, r)); plan = p.plan; var sk = skips(plan.skip);
         out.innerHTML = '<div class="card" style="padding:14px"><p class="eye">' + e(p.audience.name) + ' · ' + p.audience.count + ' kişi</p><div class="astats"><span><b>' + plan.people + '</b> kişiye gidecek</span>' + (r.channels.wa ? '<span><b>' + plan.wa + '</b> WhatsApp</span>' : '') + (r.channels.mail ? '<span><b>' + plan.mail + '</b> e-posta</span>' : '') + '</div>' +
-          (p.sample.length ? '<p class="small mute" style="margin-top:8px">' + p.sample.map(e).join(', ') + (plan.people > p.sample.length ? ' ve ' + (plan.people - p.sample.length) + ' kişi daha' : '') + '</p>' : '') + (sk ? '<p class="small dim" style="margin-top:8px">Atlanacak: ' + e(sk) + '</p>' : '') + '</div>';
+          (p.sample.length ? '<p class="small mute" style="margin-top:8px">' + p.sample.map(e).join(', ') + (plan.people > p.sample.length ? ' ve ' + (plan.people - p.sample.length) + ' kişi daha' : '') + '</p>' : '') + (sk ? '<p class="small dim" style="margin-top:8px">Atlanacak: ' + e(sk) + '</p>' : '') + '</div>' +
+          // KVKK / Law 6563: people without a marketing permission for these channels are counted, never skipped (HQ decides)
+          (plan.noConsent ? '<div style="margin-top:10px">' + H.note('warn', '<b>' + plan.noConsent + ' kişinin</b> seçilen kanal için pazarlama izni kaydı yok' + (p.noConsentSample && p.noConsentSample.length ? ' (' + p.noConsentSample.map(e).join(', ') + (plan.noConsent > p.noConsentSample.length ? '…' : '') + ')' : '') + '. Davet ticari ileti sayılır; izinsiz gönderim 6563 sayılı Kanun’a aykırı olabilir. Yine de gönderebilirsiniz; izinli kişilerden oluşan bir kitle için CRM’de “pazarlama-izni” etiketini kullanın.') + '</div>' : '');
         go.disabled = !plan.people;
       } catch (err) { out.innerHTML = H.note('bad', e(err.message)); }
       H.busy(btn, 0);
     };
     go.onclick = async function () {
       if (!plan) return; var r = req(), what = [r.channels.wa && plan.wa ? plan.wa + ' WhatsApp mesajı' : '', r.channels.mail && plan.mail ? plan.mail + ' e-posta' : ''].filter(Boolean).join(' ve ');
-      if (!(await H.modal({ title: 'Davet gönderilsin mi?', text: plan.people + ' kişiye ' + what + ' gönderilecek.' + (r.channels.wa && plan.wa ? ' WhatsApp mesajları ücretlidir.' : '') + ' Gönderilen mesaj geri alınamaz.', ok: 'Gönder' }))) return;
+      if (!(await H.modal({ title: 'Davet gönderilsin mi?', text: plan.people + ' kişiye ' + what + ' gönderilecek.' + (r.channels.wa && plan.wa ? ' WhatsApp mesajları ücretlidir.' : '') + (plan.noConsent ? ' ' + plan.noConsent + ' kişinin pazarlama izni kaydı yok.' : '') + ' Gönderilen mesaj geri alınamaz.', ok: 'Gönder' }))) return;
       H.busy(go, 1, 'Gönderiliyor…'); var sent = { wa: 0, mail: 0 }, failed = [], from = 0;
       try {
         while (from !== null) {

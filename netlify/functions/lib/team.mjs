@@ -169,6 +169,8 @@ export async function describe(s, parts, m, b, j) {
   if (a === 'checkin') return b.undo && j.rsvp ? ['Girişi geri aldı', j.rsvp.name, await title(j.rsvp.eventId)] : null; // each entry is kept on the guest's own record
   if (a === 'contacts') {
     if (p1 === 'import') return b.commit ? [b.audienceId ? 'Kitleye liste yükledi' : 'CSV’den kişi aktardı', b.audienceId ? ((await s.get('audiences/' + str(b.audienceId, 40))) || {}).name || '' : '', (b.audienceId ? (j.added || 0) + ' kişi kitleye, ' : '') + j.created + ' yeni, ' + j.updated + ' güncellendi'] : null;
+    if (p2 === 'consent') return [b.state === 'yes' ? 'Pazarlama iznini kaydetti' : 'Pazarlama iznini geri çekti', (j.contact && j.contact.name) || '', (b.state === 'yes' ? (b.channels || []).map((x) => (x === 'email' ? 'e-posta' : 'WhatsApp')).join(' + ') + ' · ' : '') + str(b.note, 160)];
+    if (p2 === 'erase') return ['KVKK: kişinin verilerini sildi', 'Kişi #' + (j.ref || ''), j.done ? j.done.rsvps + ' başvuru, ' + j.done.enquiries + ' talep, ' + j.done.whatsapp + ' WhatsApp yazışması · ' + j.kept.orders + ' sipariş yasal süre için tutuldu' : '']; // the line never names the person
     return [put ? 'Kişiyi düzenledi' : 'Kişi ekledi', (j.contact && j.contact.name) || ''];
   }
   if (a === 'audiences') return p1 === 'preview' ? null : [del ? 'Kitleyi sildi' : put ? 'Kitleyi düzenledi' : 'Kitle oluşturdu', (j.audience && j.audience.name) || ''];

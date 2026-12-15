@@ -4,6 +4,7 @@
 import { store, backupStore, pool, touchContacts } from './store.mjs';
 import { json, fail, now, str, body, istToday } from './util.mjs';
 import { resetMigrate } from './migrations.mjs';
+import { reapplyErasures } from './kvkk.mjs';
 
 // Not in a backup: counters and caches that rebuild themselves, the session signing key, one-time links, access keys,
 // page-view hits, and two-step sign-in (authenticator keys, recovery codes, sign-in tickets). Being outside backups, those
@@ -11,9 +12,9 @@ import { resetMigrate } from './migrations.mjs';
 const SKIP = ['rate/', 'cache/', 'config/', 'setup/', 'hits/', 'meta/contactsStamp', 'apikeys/', 'apikeyHash/', 'mfa/', 'mfaTicket/'];
 const BIN = ['images/', 'files/'];
 const isBin = (k) => BIN.some((p) => k.startsWith(p)), skipped = (k) => SKIP.some((p) => k.startsWith(p));
-// A restore leaves these as they are today: the record of actions is never rolled back, and an old backup must not
-// hand access back to someone who has since been removed from the team.
-const KEEP_ON_RESTORE = ['audit/', 'users/', 'userEmail/', 'apikeys/', 'apikeyHash/'], kept = (k) => KEEP_ON_RESTORE.some((p) => k.startsWith(p));
+// A restore leaves these as they are today: the record of actions is never rolled back, an old backup must not
+// hand access back to someone who has since been removed from the team, and a person erased under KVKK stays erased.
+const KEEP_ON_RESTORE = ['audit/', 'users/', 'userEmail/', 'apikeys/', 'apikeyHash/', 'kvkkErased/'], kept = (k) => KEEP_ON_RESTORE.some((p) => k.startsWith(p));
 const KEEP_DAILY = 30, KEEP_MONTHLY = 12, KEEP_OTHER = 10, BIN_PER_RUN = 25;
 const KIND = { auto: 'Otomatik', manual: 'Elle', 'pre-restore': 'Geri yükleme öncesi' };
 const istDay = (iso) => new Date(Date.parse(iso) + 3 * 3600 * 1000).toISOString().slice(0, 10);
@@ -100,7 +101,8 @@ export async function backupsRoute(req, parts, url, s, me) {
       await pool(part, 4, async (k) => { const f = await bs.getBin('bin/' + k); if (f) await s.setBin(k, f.buf, f.type); });
       if (lost.length > part.length) return json({ filesLeft: lost.length - part.length });
       touchContacts(); resetMigrate();
-      return json({ ok: true, filesLeft: 0 });
+      const reErased = await reapplyErasures(s); // people erased after this backup was taken come back with it: erase them again
+      return json({ ok: true, filesLeft: 0, reErased });
     }
     return fail(400, 'Geçersiz adım.');
   }

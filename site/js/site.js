@@ -117,12 +117,18 @@ var FORMS = {
     note: 'Budget ranges describe your brief, not our prices or an artist fee quote.' },
   community: { kind: 'community', subject: 'Community sign-up', submit: 'Join the community', ok: 'You’re on the list. Your preferences have been saved.', fields: [
     ['name', 'Full name', 'text', 1], ['email', 'Email', 'email', 1], ['city', 'Where would you like to hear from us?', [['all', 'All cities'], 'Istanbul', 'Bodrum', 'Çeşme'], 1, 'full']],
-    consent: 'I want to receive More Life event announcements and early ticket updates by email. I can withdraw consent by emailing info@morelife.events.' },
+    consent: 'I want to receive More Life event announcements, invitations and early ticket updates by email. I can unsubscribe at any time with the link in any email or by writing to info@morelife.events.', consentLink: ['/acik-riza', 'Consent text'] },
+  // KVKK art. 11 applications (/kvkk-basvuru): what the Communiqué on applications asks for. Turkish, like the page.
+  kvkk: { kind: 'kvkk', tr: true, subject: 'KVKK başvurusu', submit: 'Başvuruyu gönder', ok: 'Başvurunuz alındı. En geç 30 gün içinde, yazdığınız e-posta adresine yanıt vereceğiz.', fields: [
+    ['name', 'Ad soyad', 'text', 1], ['email', 'E-posta (bizde kayıtlı adresiniz)', 'email', 1], ['phone', 'Telefon (isteğe bağlı)', 'tel', 0], ['idNo', 'T.C. kimlik no · yabancılar: uyruk ve pasaport no', 'text', 1],
+    ['address', 'Tebligat adresi', 'text', 1, 'full'], ['request', 'Talebiniz', [['info', 'Verilerim işleniyor mu, nasıl?'], ['copy', 'Verilerimin bir kopyası'], ['fix', 'Düzeltme'], ['erase', 'Silme / yok etme'], ['optout', 'Ticari ileti iznini geri alma'], ['object', 'İtiraz / diğer']], 1, 'full'],
+    ['message', 'Talebinizin ayrıntısı', 'area', 1, 'full']],
+    note: 'Kimliğinizi doğrulamak için bizde kayıtlı e-posta adresiniz ya da telefonunuz üzerinden sizinle iletişime geçebiliriz. Başvuru ücretsizdir.' },
   partner: { kind: 'partner', subject: 'Partnership enquiry', submit: 'Send request', ok: 'Your message has been received by More Life.', fields: [
     ['name', 'Full name', 'text', 1], ['email', 'Email', 'email', 1], ['company', 'Company / venue (optional)', 'text', 0, 'full'], ['message', 'Your message', 'area', 1, 'full']] }
 };
-var VIEWS = ['home', 'tickets', 'events', 'gallery', 'artists', 'references', 'shop', 'about', 'contact', 'book', 'community', 'partnerships', 'guide', 'privacy', 'teslimat-iade', 'mesafeli-satis', 'on-bilgilendirme'];
-var PATHS = { '/hakkimizda': 'hakkimizda', '/gizlilik': 'gizlilik', '/teslimat-iade': 'teslimat-iade', '/mesafeli-satis': 'mesafeli-satis', '/on-bilgilendirme': 'on-bilgilendirme' }; // the legal pages have addresses of their own
+var VIEWS = ['home', 'tickets', 'events', 'gallery', 'artists', 'references', 'shop', 'about', 'contact', 'book', 'community', 'partnerships', 'guide', 'privacy', 'kvkk', 'acik-riza', 'cerez-politikasi', 'kvkk-basvuru', 'teslimat-iade', 'mesafeli-satis', 'on-bilgilendirme'];
+var PATHS = { '/hakkimizda': 'hakkimizda', '/gizlilik': 'gizlilik', '/kvkk': 'kvkk', '/acik-riza': 'acik-riza', '/cerez-politikasi': 'cerez-politikasi', '/kvkk-basvuru': 'kvkk-basvuru', '/teslimat-iade': 'teslimat-iade', '/mesafeli-satis': 'mesafeli-satis', '/on-bilgilendirme': 'on-bilgilendirme' }; // the legal pages have addresses of their own
 var ALIAS = { hakkimizda: 'about', gizlilik: 'privacy' }; // Turkish addresses for the pages a payment provider looks for
 
 function $(s, r) { return (r || document).querySelector(s); }
@@ -433,9 +439,9 @@ function buildForm(form) {
     }
     h += '<div class="' + cls + '"><label for="' + id + '">' + esc(f[1]) + '</label>' + ctl + '</div>';
   });
-  if (cfg.consent) { var cid = 'f' + (++uid); h += '<label class="check" for="' + cid + '"><input id="' + cid + '" type="checkbox" name="consent" required><span>' + esc(cfg.consent) + '</span></label>'; }
+  if (cfg.consent) { var cid = 'f' + (++uid); h += '<label class="check" for="' + cid + '"><input id="' + cid + '" type="checkbox" name="consent" required><span>' + esc(cfg.consent) + (cfg.consentLink ? ' <a href="' + cfg.consentLink[0] + '">' + esc(cfg.consentLink[1]) + '</a>' : '') + '</span></label>'; }
   if (cfg.note) h += '<p class="note">' + esc(cfg.note) + '</p>';
-  h += '<p class="note">Your details are shared with the More Life team to handle this request. <a href="#privacy">Privacy information</a></p>';
+  h += cfg.tr ? '<p class="note">Bilgileriniz yalnızca bu başvuruyu yanıtlamak için kullanılır. <a href="/kvkk">KVKK Aydınlatma Metni</a></p>' : '<p class="note">Your details are used to handle this request. <a href="/kvkk">Privacy notice (KVKK)</a></p>';
   h += '<div class="actions"><button class="btn" type="submit">' + cfg.submit + '</button></div><div class="result" hidden></div>';
   form.innerHTML = h;
   form.addEventListener('submit', function (e) {
@@ -444,7 +450,7 @@ function buildForm(form) {
     if (!form.checkValidity()) {
       var bad = $(':invalid', form);
       box.hidden = false; box.setAttribute('role', 'alert');
-      box.innerHTML = '<p>Please complete the required fields, then try again.</p>';
+      box.innerHTML = '<p>' + (cfg.tr ? 'Lütfen zorunlu alanları doldurup yeniden deneyin.' : 'Please complete the required fields, then try again.') + '</p>';
       if (bad) bad.focus();
       return;
     }
@@ -457,7 +463,7 @@ function buildForm(form) {
     data.analytics = null; data.analyticsPath = '/' + location.hash.replace(/^#/, '');
     data.consent = !!(form.elements.consent && form.elements.consent.checked);
     var sub = $('button[type=submit]', form);
-    sub.disabled = true; sub.textContent = 'Sending…';
+    sub.disabled = true; sub.textContent = cfg.tr ? 'Gönderiliyor…' : 'Sending…';
     function finish() { sub.disabled = false; sub.textContent = cfg.submit; box.hidden = false; }
     function fallback() {
       finish(); box.setAttribute('role', 'alert');
@@ -475,7 +481,8 @@ function buildForm(form) {
     try { req = fetch('/api/public/enquiries', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }); } catch (err) { fallback(); return; }
     req.then(function (res) {
       if (res.ok) { finish(); box.setAttribute('role', 'status'); box.innerHTML = '<p><strong>' + esc(cfg.ok) + '</strong></p>'; form.reset(); return; }
-      if (res.status === 429) { finish(); box.setAttribute('role', 'alert'); box.innerHTML = '<p>Too many requests. Please try again in a few minutes.</p>'; return; }
+      if (res.status === 429) { finish(); box.setAttribute('role', 'alert'); box.innerHTML = '<p>' + (cfg.tr ? 'Çok fazla deneme oldu. Lütfen birkaç dakika sonra yeniden deneyin.' : 'Too many requests. Please try again in a few minutes.') + '</p>'; return; }
+      if (res.status === 400 && cfg.tr) { res.json().then(function (j) { finish(); box.setAttribute('role', 'alert'); box.innerHTML = '<p>' + esc(j.error || 'Başvuru gönderilemedi.') + '</p>'; }, fallback); return; }
       fallback();
     }, fallback);
   });
@@ -724,6 +731,16 @@ window.addEventListener('resize', queue);
     if (/^[^@\s]+@[^@\s]+$/.test(d.support || '')) $$('[data-legal-mail]').forEach(function (el) { el.href = 'mailto:' + d.support; el.textContent = d.support; });
   }).catch(function () {});
 })();
+
+/* ---------- cookie choice: the analytics question can be asked again at any time (cookie policy, footer) ---------- */
+document.addEventListener('click', function (ev) {
+  var b = ev.target.closest && ev.target.closest('[data-consent-open]'); if (!b) return;
+  ev.preventDefault();
+  if (window.MLConsent) { try { localStorage.removeItem('ml-analytics'); } catch (err) {} window.MLConsent.open(); return; }
+  var out = document.getElementById(b.getAttribute('data-consent-open')) || b.parentNode, p = document.createElement('p');
+  p.className = 'legal-meta'; p.setAttribute('role', 'status'); p.textContent = 'Bu sitede şu an izne bağlı bir analitik aracı çalışmıyor; değiştirilecek bir tercih yok. · No optional analytics runs on this site right now.';
+  if (!out.querySelector('[role=status]')) out.appendChild(p);
+});
 
 window.addEventListener('hashchange', route);
 route();

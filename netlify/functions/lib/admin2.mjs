@@ -13,7 +13,8 @@ import { waStatus, waSettings, waChannels, waSend, confirmParams, confirmText, c
 import { connect as hookConnect, disconnect as hookDisconnect, hookStatus } from './inbox.mjs';
 import { eventSales } from './tickets.mjs';
 import { seatPick, unseatRequest, planFor } from './venue.mjs';
-import { inScope, scopedTo } from './team.mjs';
+import { inScope, scopedTo, logAudit } from './team.mjs';
+import { consentOf, applyConsent, syncTags, personExport, personErase, iysCsv, GONE } from './kvkk.mjs';
 
 /* ---------- CRM ---------- */
 const C_TEXT = { name: 120, email: 200, phone: 40, instagram: 80, company: 120, source: 80, notes: 4000 };
@@ -40,7 +41,7 @@ async function saveContact(s, c, prev) {
 }
 const matchC = (c, q, tag) => (!q || [c.name, c.email, c.phone, c.instagram, c.company, c.source, (c.tags || []).join(' '), c.notes].join(' ').toLocaleLowerCase('tr').includes(q)) && (!tag.length || tag.some((x) => (c.tags || []).includes(x))); // several tags: anyone carrying at least one of them
 
-async function contacts(req, parts, url, s) {
+async function contacts(req, parts, url, s, me) {
   const m = req.method;
   if (parts[0] === 'contacts.csv') {
     const q = (url.searchParams.get('q') || '').toLocaleLowerCase('tr'), tag = url.searchParams.getAll('tag').filter(Boolean);
@@ -103,7 +104,7 @@ async function contacts(req, parts, url, s) {
       } else if (o.status === 'match') { // never overwrite: only add tags the person does not have yet
         o.cid = o.ex.id;
         const ex = o.ex, add = (o.row.tags || []).filter((t) => !(ex.tags || []).includes(t));
-        if (add.length) { ex.tags = (ex.tags || []).concat(add); ex.updatedAt = now(); await s.set('contacts/' + ex.id, ex); updated += 1; }
+        if (add.length) { ex.tags = (ex.tags || []).concat(add); syncTags(ex); ex.updatedAt = now(); await s.set('contacts/' + ex.id, ex); updated += 1; } // a file never overrides a consent record
       }
     });
     let added;
@@ -114,17 +115,43 @@ async function contacts(req, parts, url, s) {
     }
     return json({ ok: true, created, updated, totals, ...(aud ? { added } : {}), ...page });
   }
+  // The permissions given or withdrawn (since a date), laid out for the İYS bulk upload.
+  if (parts[1] === 'consents.csv' && m === 'GET') return iysCsv(await allContacts(), /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('since') || '') ? url.searchParams.get('since') : '');
   const c = await s.get('contacts/' + parts[1]); if (!c) return fail(404, 'Kişi bulunamadı.');
+  // Marketing permission set in HQ: a yes needs a note saying how it was obtained (the proof is ours to keep, Law 6563 art. 6).
+  if (parts[2] === 'consent' && m === 'POST') {
+    const b = await body(req), yes = b.state === 'yes', note = str(b.note, 300), channels = (Array.isArray(b.channels) ? b.channels : []).filter((x) => x === 'email' || x === 'whatsapp');
+    if (!['yes', 'no'].includes(b.state)) return fail(400, 'İzin durumu seçin.');
+    if (yes && !channels.length) return fail(400, 'İznin kapsadığı kanalı seçin.');
+    if (yes && channels.includes('whatsapp') && !/^\+\d{8,15}$/.test(normPhone(c.phone || ''))) return fail(400, 'WhatsApp izni için kişinin telefonu +90… biçiminde kayıtlı olmalı.');
+    if (yes && channels.includes('email') && !c.email) return fail(400, 'E-posta izni için kişinin e-posta adresi kayıtlı olmalı.');
+    if (yes && note.length < 5) return fail(400, 'İznin nasıl alındığını yazın (ör. “Kapıda imzalı form, 12 Aralık”). İspat yükü bizdedir.');
+    applyConsent(c, { granted: yes, channels, source: 'HQ (elle)', by: (me && me.name) || '', note });
+    await s.set('contacts/' + c.id, c); return json({ contact: c, consent: consentOf(c) });
+  }
+  // KVKK art. 11: everything held about the person, as one JSON file to send them.
+  if (parts[2] === 'kvkk' && m === 'GET') {
+    const x = await personExport(s, c), name = slugify(c.name || 'kisi') || 'kisi';
+    if (me) await logAudit(s, me, 'KVKK veri dökümünü indirdi', c.name || '', ''); // reading a whole person out is recorded too
+    return new Response(JSON.stringify(x, null, 2), { headers: { 'content-type': 'application/json; charset=utf-8', 'content-disposition': 'attachment; filename="kvkk-' + name + '-' + istToday() + '.json"', 'cache-control': 'no-store' } });
+  }
+  // Erasure on request: the confirmation is the person's name typed again. Orders stay (tax and commercial records).
+  if (parts[2] === 'erase' && m === 'POST') {
+    const b = await body(req);
+    if (str(b.confirm, 120).toLocaleLowerCase('tr') !== String(c.name || '').trim().toLocaleLowerCase('tr')) return fail(400, 'Onay için kişinin adını aynen yazın.');
+    const r = await personErase(s, c, (me && me.name) || '');
+    return json({ erased: true, ...r, ref: c.id.slice(0, 6) });
+  }
   if (m === 'GET') {
     const evs = await all('events/'), history = [];
     for (const e of evs) for (const r of await all('rsvps/' + e.id + '/')) if (r.contactId === c.id || (c.email && r.email === c.email)) history.push({ eventId: e.id, event: e.title, date: e.date, status: r.status, guests: r.guests, createdAt: r.createdAt, decidedAt: r.decidedAt, checkedInAt: r.checkedInAt, past: !!e.date && e.date < new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10), campaign: (r.utm && r.utm.campaign) || '' });
-    return json({ contact: c, history: history.sort((a, b) => (b.date || '').localeCompare(a.date || '')) });
+    return json({ contact: c, consent: consentOf(c), history: history.sort((a, b) => (b.date || '').localeCompare(a.date || '')) });
   }
   if (m === 'PUT') {
     const r = contactInput(await body(req), c); if (r.error) return fail(400, r.error);
     const o = await owners(s, r.contact);
     if ((o.byE && o.byE !== c.id) || (o.byP && o.byP !== c.id)) return fail(409, 'Bu e-posta veya telefon başka bir kişide kayıtlı. Otomatik birleştirme yapılmaz.');
-    const next = { ...r.contact, updatedAt: now() }; await saveContact(s, next, c); return json({ contact: next });
+    const next = syncTags({ ...r.contact, updatedAt: now() }); await saveContact(s, next, c); return json({ contact: next }); // the two consent tags follow the consent record
   }
   return fail(405, 'Desteklenmiyor.');
 }
@@ -230,7 +257,8 @@ async function audiences(req, parts, s) {
 async function enquiries(req, parts, url, s, me) {
   const m = req.method, list = async () => (await all('enquiries/')).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   if (parts[0] === 'enquiries.csv') { const st = url.searchParams.get('status') || ''; return csv('talepler.csv', [['Tarih', 'Tür', 'Durum', 'Ad', 'E-posta', 'Şirket', 'Konu', 'Şehir', 'Tarihler', 'Mekân', 'Kapasite', 'Bütçe', 'Sanatçı', 'Mesaj', 'İzin', 'Not', 'Telefon', 'Etkinlik', 'Kişi', 'Alan', 'Masa onayı']].concat((await list()).filter((q) => !st || q.status === st).map((q) => [q.createdAt, q.kindLabel, q.status, q.name, q.email, q.company, q.topic || q.service, q.city, q.preferredDates, q.venue, q.capacity, q.budget, q.artist, q.message, q.consent ? 'evet' : '', q.note, q.phone || '', q.eventTitle || '', q.party || '', q.area || '', q.table ? q.table.at : '']))); }
-  if (!parts[1] && m === 'GET') return json({ enquiries: (await list()).filter((q) => inScope(me, q.eventId)), email: emailStatus() }); // a member limited to some events: their events' table requests only
+  const masked = (q) => (q.kind === 'kvkk' && q.idNo && me && me.role === 'viewer' ? { ...q, idNo: '•••••' + q.idNo.slice(-3) } : q); // the ID number of a KVKK application is for those who answer it
+  if (!parts[1] && m === 'GET') return json({ enquiries: (await list()).filter((q) => inScope(me, q.eventId)).map(masked), email: emailStatus() }); // a member limited to some events: their events' table requests only
   const q = await s.get('enquiries/' + parts[1]); if (!q) return fail(404, 'Talep bulunamadı.');
   // Confirms a table request and tells the guest: e-mail when the mail service is connected, WhatsApp when the
   // confirmation template is set. dryRun returns the exact message and where it would go, and sends nothing.
@@ -557,7 +585,7 @@ async function settings(s, storeNameNow) {
 
 export async function admin2(req, ctx, parts, url, s, h) {
   const { storeName } = await import('./store.mjs');
-  if (parts[0] === 'contacts' || parts[0] === 'contacts.csv') return contacts(req, parts, url, s);
+  if (parts[0] === 'contacts' || parts[0] === 'contacts.csv') return contacts(req, parts, url, s, h.me);
   if (parts[0] === 'audiences') return audiences(req, parts, s);
   if (parts[0] === 'whatsapp') return whatsapp(req, parts, s, url, h.me);
   if (parts[0] === 'enquiries' || parts[0] === 'enquiries.csv') return enquiries(req, parts, url, s, h.me);
