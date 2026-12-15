@@ -20,7 +20,7 @@ export const CONSENT_TAG = 'pazarlama-izni', OPT_OUT = 'mesaj-istemiyor';
 export const NOTICE_VERSION = '2026-12-16', CONSENT_VERSION = '2026-12-16';
 export const CHANNELS = ['email', 'whatsapp'];
 export const GONE = 'Silinmiş kişi';
-const LOG_MAX = 40;
+export const LOG_MAX = 40;
 const chList = (x) => [...new Set((Array.isArray(x) ? x : []).filter((c) => CHANNELS.includes(c)))];
 export const formChannels = (phone) => (normPhone(phone || '').length >= 8 ? ['email', 'whatsapp'] : ['email']);
 
