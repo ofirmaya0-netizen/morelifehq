@@ -123,7 +123,7 @@ export function renderEvent(e, set, { mode, token = '', ga = '', selling = false
   } else if (e.useRsvp && state !== 'off') form = '<p style="color:var(--mute)">' + (state === 'early' ? 'Requests for this event are not open yet.' : 'Requests for this event are closed.') + '</p>';
   const shop = (mode !== 'preview' && e.eventStatus !== 'cancelled' ? '<section id="g-shop" class="g-panel" aria-label="Tickets" hidden></section>' : '');
   const tickets = e.useTickets && e.ticketUrl && e.eventStatus !== 'cancelled' ? '<a class="btn" id="g-tix" href="' + esc(e.ticketUrl) + '" target="_blank" rel="noopener">Get tickets ↗</a>' : '';
-  const cfg = { d: e.date || '', e: e.id, t: invite ? token : '', slug: invite ? '' : e.slug, track: mode !== 'preview', ga, guests: i.showGuests !== false };
+  const cfg = { d: e.date || '', e: e.id, t: invite ? token : '', slug: invite ? '' : e.slug, track: mode !== 'preview', ga, guests: i.showGuests !== false, plusPass: i.plusPass === true };
   const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'], dp = (e.date || '').split('-').map(Number);
   const cal = e.date ? { mon: MON[dp[1] - 1], day: dp[2], long: new Date(Date.UTC(dp[0], dp[1] - 1, dp[2])).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) } : null;
   const hours = [e.time, e.endDate && e.endDate !== e.date ? 'until ' + dateEn(e.endDate) + (e.endTime ? ' ' + e.endTime : '') : (e.endTime ? 'until ' + e.endTime : '')].filter(Boolean).join(' ');

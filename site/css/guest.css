@@ -510,3 +510,7 @@ dialog.g-card small{color:var(--mute);font-size:13px}
 
 /* RSVP: one name field per guest brought */
 .g-form .g-names{grid-column:1/-1;display:grid;gap:14px}.g-form .g-names[hidden]{display:none}.g-form .field input[aria-invalid=true]{border-color:#F09A8C}
+
+/* Guests brought along: a name and a number each, side by side where there is room. */
+@media(min-width:560px){.g-form .g-names:has(input[name=guestPhone]){grid-template-columns:1fr 1fr}}
+.g-form .g-names .g-plusnote{grid-column:1/-1;margin:0;font-size:13px;color:var(--mute)}

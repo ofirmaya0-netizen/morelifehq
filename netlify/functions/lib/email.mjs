@@ -7,7 +7,7 @@ export const emailStatus = () => ({ connected: !!(process.env.RESEND_API_KEY && 
 // EMAIL_FROM may be a bare address (rsvp@morelife.events); the display name is added here.
 const fromHeader = () => { const v = String(process.env.EMAIL_FROM || '').trim(); return /</.test(v) ? v : (process.env.EMAIL_FROM_NAME || 'More Life') + ' <' + v + '>'; };
 async function send(to, subject, html, text, replyTo) {
-  if (!emailStatus().connected) return { status: 'off' };
+  if (!emailStatus().connected || !to) return { status: 'off' }; // a guest brought by someone has a phone number and no address
   try {
     const r = await fetch(API(), { method: 'POST', headers: { authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ from: fromHeader(), to: [to], subject, html, text, reply_to: replyTo || undefined }) });
     const j = await r.json().catch(() => ({}));
