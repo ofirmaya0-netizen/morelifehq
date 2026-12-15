@@ -124,7 +124,7 @@ export function eventJsonLd(e, set) {
   if (e.useTickets && e.ticketUrl && e.eventStatus !== 'cancelled') ld.offers = { '@type': 'Offer', url: e.ticketUrl };
   return ld;
 }
-export const orgJsonLd = (set) => ({ '@context': 'https://schema.org', '@type': 'Organization', name: set.orgName, url: SITE_URL() + '/', logo: SITE_URL() + '/img/logo.svg', sameAs: (set.sameAs || []).filter(Boolean) });
+export const orgJsonLd = (set) => ({ '@context': 'https://schema.org', '@type': 'Organization', name: set.orgName, url: SITE_URL() + '/', logo: SITE_URL() + '/img/icon-512.png', sameAs: (set.sameAs || []).filter(Boolean) });
 
 /* ---------- views of an event ---------- */
 export const guestEvent = (e) => ({ slug: e.slug, title: e.title, artist: e.artist, support: e.support, date: e.date, time: e.time, endDate: e.endDate, endTime: e.endTime, doors: e.doors, ageLimit: e.ageLimit, venue: e.venue, city: e.city, description: e.description, eventStatus: e.eventStatus, dressCode: e.dressCode || '',
