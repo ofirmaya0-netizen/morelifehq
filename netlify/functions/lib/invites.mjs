@@ -11,6 +11,7 @@ import { token, id } from './auth.mjs';
 import { inviteGen } from './venue.mjs';
 import { scopedTo } from './team.mjs';
 import { normEmail } from './util.mjs';
+import { OPT_OUT, covers, optoutUrl } from './kvkk.mjs';
 
 /* ---------- personal invitation links ---------- */
 // Every person an invitation is sent to gets their own key for the same invitation page (`/invite?t=<key>`), so a request
@@ -53,7 +54,7 @@ export const personalOpen = (s, e0, contactId) => s.set('pinvhits/' + e0.id + '/
 
 
 const OTHER_EVENT = 'Bu kitle başka bir etkinliğe özel yüklendi; yalnızca o etkinliğin davetinde kullanılır.';
-export const OPT_OUT = 'mesaj-istemiyor'; // contacts with this tag are never messaged
+export { OPT_OUT }; // contacts with this tag are never messaged (kvkk.mjs keeps it in step with their consent record)
 const key = (e, c, ch) => 'sent/' + e.id + '/c-' + c.id + '/invite-' + ch;
 const phoneOk = (c) => /^\+\d{8,15}$/.test(normPhone(c.phone || ''));
 
@@ -125,7 +126,9 @@ export async function inviteRoute(req, s, e, url, sub, me) {
   // somebody who already asked for a table at this event has answered the invitation
   for (const q of await all('enquiries/')) if (q.kind === 'table' && q.eventId === e.id && !q.cancelled) { if (q.contactId) applied.add(q.contactId); if (q.email) applied.add(q.email); }
   const dry = !!b.dryRun, from = dry ? 0 : int(b.from, 0, mem.length), to = dry ? mem.length : Math.min(mem.length, from + int(b.size, 1, 100, 100));
-  const plan = { wa: 0, mail: 0, people: 0, skip: { optOut: 0, applied: 0, already: 0, noContact: 0, badPhone: 0 } }, todo = [];
+  // noConsent: people who will get a message on a channel their marketing permission does not cover. They are not skipped
+  // (HQ decides); the screen shows the count as a warning before anything is sent.
+  const plan = { wa: 0, mail: 0, people: 0, noConsent: 0, skip: { optOut: 0, applied: 0, already: 0, noContact: 0, badPhone: 0 } }, todo = [];
   for (const c of mem.slice(from, to)) {
     if ((c.tags || []).includes(OPT_OUT)) { plan.skip.optOut += 1; continue; }
     if (applied.has(c.id) || (c.email && applied.has(c.email))) { plan.skip.applied += 1; continue; }
@@ -134,8 +137,9 @@ export async function inviteRoute(req, s, e, url, sub, me) {
     if (want.wa && c.phone && !phoneOk(c)) plan.skip.badPhone += 1;
     if (!wa && !mail) { plan.skip[hasWa || hasMail ? 'already' : 'noContact'] += 1; continue; }
     plan.people += 1; if (wa) plan.wa += 1; if (mail) plan.mail += 1; todo.push({ c, wa, mail });
+    if ((wa && !covers(c, 'wa')) || (mail && !covers(c, 'mail'))) plan.noConsent += 1;
   }
-  if (dry) return json({ audience: audienceLabel ? { ...audienceLabel, count: mem.length } : { count: mem.length }, plan, sample: todo.slice(0, 6).map((t) => t.c.name) });
+  if (dry) return json({ audience: audienceLabel ? { ...audienceLabel, count: mem.length } : { count: mem.length }, plan, sample: todo.slice(0, 6).map((t) => t.c.name), noConsentSample: todo.filter((t) => (t.wa && !covers(t.c, 'wa')) || (t.mail && !covers(t.c, 'mail'))).slice(0, 6).map((t) => t.c.name) });
   const le = live(e), sent = { wa: 0, mail: 0 }, failed = [];
   const one = async (c, ch, go) => {
     const meta = audienceLabel ? { at: now(), audienceId: audienceLabel.id } : { at: now() };
@@ -147,7 +151,7 @@ export async function inviteRoute(req, s, e, url, sub, me) {
   await pool(todo, 2, async (t) => { // two at a time keeps under the mail provider's per-second limit
     const pt = await personalToken(s, e, t.c); // each person's own link, so what comes back can be traced to them
     if (t.wa) await one(t.c, 'wa', () => waSend(s, t.c.phone, rd.tpl, inviteParams(le, t.c, url.origin, pt), rd.line));
-    if (t.mail) await one(t.c, 'mail', () => sendInvite(le, t.c, url.origin, pt));
+    if (t.mail) await one(t.c, 'mail', async () => sendInvite(le, t.c, url.origin, pt, await optoutUrl(s, url.origin, t.c.id)));
   });
-  return json({ sent, failed, skip: plan.skip, total: mem.length, next: to < mem.length ? to : null });
+  return json({ sent, failed, skip: plan.skip, noConsent: plan.noConsent, total: mem.length, next: to < mem.length ? to : null });
 }

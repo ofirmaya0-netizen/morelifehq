@@ -10,6 +10,7 @@ import { provider, providerStatus } from './payments.mjs';
 import { LEGAL_DEFAULTS } from './legal-defaults.mjs';
 import { memberOf, priorityOf } from './loyalty.mjs';
 import { inScope } from './team.mjs';
+import { formConsent } from './kvkk.mjs';
 import { sendOrder, sendRefund, sendWaitlist, sendWaitJoined, sendCart, sendNotice, sendMyTickets, orderMail, emailStatus } from './email.mjs';
 
 export const CURRENCIES = ['TRY', 'EUR', 'USD', 'GBP'];
@@ -242,13 +243,19 @@ export async function notifyAllWaiting(s, origin) {
   for (const eid of ids) { const e = await s.get('events/' + eid); if (e) sent += await notifyWaitlist(s, e, origin); }
   return { waitlistMails: sent };
 }
-async function upsertBuyer(s, b, consent) { // consent: the buyer ticked the marketing box; kept as a tag so audiences can be built from it
+// consent: the buyer ticked the optional marketing box. kvkk.mjs keeps it as a dated record (and the `pazarlama-izni` tag) and confirms it by e-mail.
+async function upsertBuyer(s, b, consent, origin) {
   const hit = (await s.get('contactEmail/' + hash(b.email))) || (b.phone && normPhone(b.phone).length >= 7 && await s.get('contactPhone/' + hash(normPhone(b.phone))));
-  if (hit) { const c = await s.get('contacts/' + hit.id); const add = ['bilet'].concat(consent ? ['pazarlama-izni'] : []).filter((t) => c && !(c.tags || []).includes(t)); if (c && add.length) { c.tags = (c.tags || []).concat(add); c.updatedAt = now(); await s.set('contacts/' + c.id, c); } return hit.id; }
-  const c = { id: id(), name: b.name, email: b.email, phone: b.phone || '', instagram: '', company: '', tags: consent ? ['bilet', 'pazarlama-izni'] : ['bilet'], source: 'Bilet satışı', notes: '', createdAt: now(), updatedAt: now() };
-  await s.set('contacts/' + c.id, c); await s.set('contactEmail/' + hash(c.email), { id: c.id });
-  if (c.phone && normPhone(c.phone).length >= 7) await s.set('contactPhone/' + hash(normPhone(c.phone)), { id: c.id });
-  return c.id;
+  let cid = hit && hit.id;
+  if (hit) { const c = await s.get('contacts/' + hit.id); if (c && !(c.tags || []).includes('bilet')) { c.tags = (c.tags || []).concat('bilet'); c.updatedAt = now(); await s.set('contacts/' + c.id, c); } }
+  else {
+    const c = { id: id(), name: b.name, email: b.email, phone: b.phone || '', instagram: '', company: '', tags: ['bilet'], source: 'Bilet satışı', notes: '', createdAt: now(), updatedAt: now() };
+    await s.set('contacts/' + c.id, c); await s.set('contactEmail/' + hash(c.email), { id: c.id });
+    if (c.phone && normPhone(c.phone).length >= 7) await s.set('contactPhone/' + hash(normPhone(c.phone)), { id: c.id });
+    cid = c.id;
+  }
+  if (consent && origin) await formConsent(s, cid, 'Bilet satın alma formu', origin, b.phone);
+  return cid;
 }
 // Turns a paid (or free, or door-sold) order into tickets: one per person admitted, each with its own QR key.
 async function issue(s, e, o, origin, quiet) {
@@ -380,7 +387,7 @@ async function settle(s, e, o, res, origin) { // payment result → tickets, or 
   }
   await issue(s, e, o, origin); return o;
 }
-const payPage = (o, e) => '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Test payment — More Life</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&display=swap"><link rel="stylesheet" href="/css/site.css"><link rel="stylesheet" href="/css/guest.css"></head><body><div class="g-wrap"><a class="g-logo" href="/"><img src="/img/logo.svg" alt="">more life</a><main class="g-card"><span class="g-pill hot">Test payment · no money moves</span><h1 class="g-title">' + o.total.toFixed(2) + ' <span class="serif accent">' + o.currency + '</span></h1><p style="color:var(--mute)">' + String(e.title).replace(/[&<>"]/g, '') + ' · order ' + o.no + '. This page stands in for the card page of the payment provider on preview data.</p><form method="post" action="/api/public/pay/test?o=' + o.token + '" style="display:flex;flex-direction:column;gap:10px"><button class="btn" name="result" value="ok" id="pay-ok" type="submit">Approve payment</button><button class="btn quiet" name="result" value="fail" id="pay-fail" type="submit">Decline</button></form></main></div></body></html>';
+const payPage = (o, e) => '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Test payment — More Life</title><link rel="stylesheet" href="/css/fonts.css"><link rel="stylesheet" href="/css/site.css"><link rel="stylesheet" href="/css/guest.css"></head><body><div class="g-wrap"><a class="g-logo" href="/"><img src="/img/logo.svg" alt="">more life</a><main class="g-card"><span class="g-pill hot">Test payment · no money moves</span><h1 class="g-title">' + o.total.toFixed(2) + ' <span class="serif accent">' + o.currency + '</span></h1><p style="color:var(--mute)">' + String(e.title).replace(/[&<>"]/g, '') + ' · order ' + o.no + '. This page stands in for the card page of the payment provider on preview data.</p><form method="post" action="/api/public/pay/test?o=' + o.token + '" style="display:flex;flex-direction:column;gap:10px"><button class="btn" name="result" value="ok" id="pay-ok" type="submit">Approve payment</button><button class="btn quiet" name="result" value="fail" id="pay-fail" type="submit">Decline</button></form></main></div></body></html>';
 
 export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limited, ip }
   const m = req.method;
@@ -462,7 +469,7 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
         }
       }
     }
-    o.contactId = await upsertBuyer(s, buyer, !!o.marketing);
+    o.contactId = await upsertBuyer(s, buyer, !!o.marketing, url.origin);
     await s.set(orderKey(o), o); await s.set('orderTok/' + o.token, { eventId: e.id, id: o.id }); await s.set('pending/' + e.id + '/' + o.id, { exp: o.expiresAt });
     if (o.total === 0) { await issue(s, e, o, url.origin); return json({ ok: true, url: '/order?t=' + o.token }); }
     try { const p = provider(set.provider), st = await p.start(o, { origin: url.origin, ip: h.ip, installments: !!set.installments }); o.payment = { provider: set.provider, session: st.session || '' }; await s.set(orderKey(o), o); return json({ ok: true, url: st.url, expiresAt: o.expiresAt }); }

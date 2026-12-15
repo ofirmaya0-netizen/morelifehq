@@ -6,10 +6,11 @@ export const emailStatus = () => ({ connected: !!(process.env.RESEND_API_KEY && 
 
 // EMAIL_FROM may be a bare address (rsvp@morelife.events); the display name is added here.
 const fromHeader = () => { const v = String(process.env.EMAIL_FROM || '').trim(); return /</.test(v) ? v : (process.env.EMAIL_FROM_NAME || 'More Life') + ' <' + v + '>'; };
-async function send(to, subject, html, text, replyTo) {
+// headers: extra message headers, e.g. List-Unsubscribe on advertising mail, so the mail app shows its own one-click way out.
+async function send(to, subject, html, text, replyTo, headers) {
   if (!emailStatus().connected || !to) return { status: 'off' }; // a guest brought by someone has a phone number and no address
   try {
-    const r = await fetch(API(), { method: 'POST', headers: { authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ from: fromHeader(), to: [to], subject, html, text, reply_to: replyTo || undefined }) });
+    const r = await fetch(API(), { method: 'POST', headers: { authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ from: fromHeader(), to: [to], subject, html, text, reply_to: replyTo || undefined, headers: headers || undefined }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) return { status: 'failed', at: new Date().toISOString(), error: String(j.message || j.error || 'HTTP ' + r.status).slice(0, 200) };
     return { status: 'sent', at: new Date().toISOString(), id: String(j.id || '') };
@@ -62,26 +63,44 @@ export function thanksMail(e, r, origin) {
   return { subject: 'Thank you — ' + e.title, html, text: 'Thank you for being there: ' + e.title + (e.galleryUrl ? '\n\nPhotos: ' + e.galleryUrl : '\n\nWhat is next: ' + origin + '/#events') };
 }
 // Invitation to someone in the CRM who has not applied yet. `c` is a contact, `token` the event's invite key.
-export function inviteMail(e, c, origin, token) {
+// optUrl: the person's signed opt-out link (kvkk.mjs). Every invitation carries it, and the mail app's unsubscribe button uses it too.
+const unsubHeaders = (optUrl) => (optUrl ? { 'List-Unsubscribe': '<' + optUrl + '>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } : undefined);
+export function inviteMail(e, c, origin, token, optUrl) {
   const url = origin + '/invite?t=' + token + '&utm_source=email&utm_medium=invite', w = whenWhere(noVenue(e)), n = /@/.test(c.name || '') ? '' : esc(String(c.name || '').trim().split(/\s+/)[0]);
   const img = e.imageId ? '<img src="' + esc(origin + '/api/public/image/' + e.imageId) + '" alt="' + esc(e.imageAlt || '') + '" width="520" style="display:block;width:100%;height:auto;border-radius:12px;margin:0 0 22px">' : '';
   const html = shell(img + head('Private invitation', e) + '<p style="margin:0 0 4px;color:#C9C0B5">' + esc(w.when) + '</p><p style="margin:0 0 22px;color:#C9C0B5">' + esc(w.where) + '</p>' +
     (e.waPromo ? '<p style="margin:0 0 14px">' + esc(e.waPromo) + '</p>' : '') + '<p style="margin:0 0 22px">' + (n ? n + ', you' : 'You') + '’re on the list.</p>' + btn(url, 'Request your place') +
-    '<p style="margin:18px 0 0;font-size:13px;color:#8F867D">This invitation is personal; please do not forward it. If you would rather not receive invitations from More Life, reply to this e-mail and we will take you off the list.</p>');
-  return { subject: 'You’re invited — ' + e.title, html, text: 'You’re invited: ' + e.title + '\n' + w.when + '\n' + w.where + (e.waPromo ? '\n\n' + e.waPromo : '') + '\n\nRequest your place: ' + url + '\n\nReply to this e-mail if you would rather not receive invitations from More Life.' };
+    '<p style="margin:18px 0 0;font-size:13px;color:#8F867D">This invitation is personal; please do not forward it. Would you rather not receive invitations from More Life? <a href="' + esc(optUrl || origin + '/acik-riza') + '" style="color:#C9C0B5">Unsubscribe</a> (free, one click) · <a href="' + esc(origin + '/kvkk') + '" style="color:#C9C0B5">Privacy notice</a></p>');
+  return { subject: 'You’re invited — ' + e.title, html, text: 'You’re invited: ' + e.title + '\n' + w.when + '\n' + w.where + (e.waPromo ? '\n\n' + e.waPromo : '') + '\n\nRequest your place: ' + url + '\n\nUnsubscribe from More Life invitations (free): ' + (optUrl || origin + '/acik-riza') + '\nPrivacy notice: ' + origin + '/kvkk' };
 }
-export async function sendInvite(e, c, origin, token) {
-  const m = inviteMail(e, c, origin, token); let r = await send(c.email, m.subject, m.html, m.text);
-  for (let i = 0; i < 2 && r.status === 'failed' && /too many|rate/i.test(r.error || ''); i++) { await new Promise((ok) => setTimeout(ok, 700)); r = await send(c.email, m.subject, m.html, m.text); }
+export async function sendInvite(e, c, origin, token, optUrl) {
+  const m = inviteMail(e, c, origin, token, optUrl), h = unsubHeaders(optUrl); let r = await send(c.email, m.subject, m.html, m.text, undefined, h);
+  for (let i = 0; i < 2 && r.status === 'failed' && /too many|rate/i.test(r.error || ''); i++) { await new Promise((ok) => setTimeout(ok, 700)); r = await send(c.email, m.subject, m.html, m.text, undefined, h); }
   return r;
 }
+// Regulation on commercial electronic messages, art. 7/3: a permission given online is confirmed to the person's address within
+// 24 hours, with a way to refuse. Sent at once when a box on the site gives (or widens) a permission. Turkish first, then English.
+const CH_TR = { email: 'e-posta', whatsapp: 'WhatsApp' }, CH_EN = { email: 'email', whatsapp: 'WhatsApp' };
+export function consentMail(c, origin, optUrl) {
+  const k = c.consent || {}, ch = (k.channels || []), tr = ch.map((x) => CH_TR[x]).join(' ve '), en = ch.map((x) => CH_EN[x]).join(' and ');
+  const n = /@/.test(c.name || '') ? '' : String(c.name || '').trim().split(/\s+/)[0], day = new Date(k.at || Date.now()).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Istanbul' });
+  const html = shell('<p style="margin:0 0 6px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#C9C0B5">İzin kaydı · Your permission</p><h1 style="margin:0 0 14px;font-size:26px;line-height:1.15;font-weight:500">More Life duyuruları</h1>' +
+    '<p style="margin:0 0 14px">' + (n ? 'Merhaba ' + esc(n) + ', ' : 'Merhaba, ') + 'More Life etkinlik duyurularını ve davetlerini <b>' + esc(tr) + '</b> ile almak için verdiğin izni ' + esc(day) + ' tarihinde kaydettik.</p>' +
+    '<p style="margin:0 0 22px">Bu izni dilediğin zaman, ücretsiz olarak geri alabilirsin: aşağıdaki bağlantıyı kullan, WhatsApp mesajlarımıza STOP yaz ya da info@morelife.events adresine yaz.</p>' + btn(optUrl, 'İzni geri al · Unsubscribe') +
+    '<p style="margin:22px 0 0;font-size:14px;color:#C9C0B5">You agreed to receive More Life event announcements and invitations by ' + esc(en) + '. You can withdraw at any time, free of charge: use the button above, reply STOP to our WhatsApp messages or write to info@morelife.events.</p>' +
+    '<p style="margin:18px 0 0;font-size:13px;color:#8F867D"><a href="' + esc(origin + '/acik-riza') + '" style="color:#C9C0B5">Açık rıza metni</a> · <a href="' + esc(origin + '/kvkk') + '" style="color:#C9C0B5">KVKK aydınlatma metni</a></p>');
+  const text = 'More Life etkinlik duyurularını ve davetlerini ' + tr + ' ile almak için verdiğin izni ' + day + ' tarihinde kaydettik.\nİzni geri almak (ücretsiz): ' + optUrl + '\nWhatsApp mesajlarımıza STOP yazarak ya da info@morelife.events adresine yazarak da geri alabilirsin.\n\nYou agreed to receive More Life event announcements and invitations by ' + en + '. Unsubscribe (free): ' + optUrl + '\n\nAçık rıza metni: ' + origin + '/acik-riza\nKVKK aydınlatma metni: ' + origin + '/kvkk';
+  return { subject: 'More Life duyuru iznin kaydedildi · Your More Life updates', html, text };
+}
+export function sendConsentMail(c, origin, optUrl) { const m = consentMail(c, origin, optUrl); return send(c.email, m.subject, m.html, m.text, undefined, unsubHeaders(optUrl)); }
 const out = (r, m) => send(r.email, m.subject, m.html, m.text);
 export const sendReminder = (e, r, origin, kind) => out(r, reminderMail(e, r, origin, kind));
 export const sendOffer = (e, r, origin) => out(r, offerMail(e, r, origin));
 export const sendThanks = (e, r, origin) => out(r, thanksMail(e, r, origin));
 export function notifyEnquiry(q, origin) {
   const to = process.env.HQ_NOTIFY_EMAIL || process.env.HQ_ADMIN_EMAIL; if (!to) return Promise.resolve({ status: 'off' });
-  const rows = [['Tür', q.kindLabel], ['Ad', q.name], ['E-posta', q.email], ['Telefon', q.phone], ['Etkinlik', q.eventTitle], ['Kişi sayısı', q.party], ['Seçtiği masa', q.pickLabel], ['Depozito', q.deposit && q.deposit.status === 'paid' ? 'Ödendi: ' + q.deposit.amount + ' ' + (q.deposit.currency || '') + ' · sipariş ' + q.deposit.orderNo : ''], ['Alan', q.pick ? '' : q.area ? { backstage: 'Backstage', standard: 'Normal masa', either: 'Fark etmez' }[q.area] : ''], ['Şirket', q.company], ['Konu', q.topic || q.service], ['Şehir', q.city], ['Tarih', q.preferredDates], ['Mekân', q.venue], ['Kapasite', q.capacity], ['Bütçe', q.budget], ['Sanatçı', q.artist], ['Mesaj', q.message]].filter((x) => x[1]);
+  // a KVKK application says what is asked and by when it must be answered; the ID number stays in HQ and never travels by e-mail
+  const rows = [['Tür', q.kindLabel], ['Talep', q.requestLabel], ['Yasal yanıt süresi', q.dueAt ? 'En geç ' + new Date(q.dueAt).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Istanbul' }) + ' (30 gün)' : ''], ['Ad', q.name], ['E-posta', q.email], ['Telefon', q.phone], ['Etkinlik', q.eventTitle], ['Kişi sayısı', q.party], ['Seçtiği masa', q.pickLabel], ['Depozito', q.deposit && q.deposit.status === 'paid' ? 'Ödendi: ' + q.deposit.amount + ' ' + (q.deposit.currency || '') + ' · sipariş ' + q.deposit.orderNo : ''], ['Alan', q.pick ? '' : q.area ? { backstage: 'Backstage', standard: 'Normal masa', either: 'Fark etmez' }[q.area] : ''], ['Şirket', q.company], ['Konu', q.topic || q.service], ['Şehir', q.city], ['Tarih', q.preferredDates], ['Mekân', q.venue], ['Kapasite', q.capacity], ['Bütçe', q.budget], ['Sanatçı', q.artist], ['Mesaj', q.message]].filter((x) => x[1]);
   const html = shell('<h1 style="margin:0 0 16px;font-size:22px;font-weight:500">Yeni site talebi</h1>' + rows.map((x) => '<p style="margin:0 0 8px"><span style="color:#8F867D">' + x[0] + ':</span> ' + esc(x[1]).replace(/\n/g, '<br>') + '</p>').join('') + '<a href="' + origin + '/hq?view=talepler" style="display:inline-block;margin-top:14px;background:#F3EEE6;color:#0E0B0A;text-decoration:none;font-weight:600;padding:12px 18px;border-radius:12px">HQ’da aç</a>');
   return send(to, 'Yeni talep: ' + q.kindLabel + ' — ' + q.name, html, rows.map((x) => x[0] + ': ' + x[1]).join('\n'), q.email);
 }

@@ -58,6 +58,7 @@ export function renderHome(pageRec, set, featured, preview) {
 // title and canonical address, and with its section already open, so it also reads without scripts.
 export const LEGAL_PAGES = {
   '/hakkimizda': ['about', 'Hakkımızda'], '/gizlilik': ['privacy', 'Gizlilik Sözleşmesi'], '/teslimat-iade': ['teslimat-iade', 'Teslimat ve İade Şartları'],
+  '/kvkk': ['kvkk', 'KVKK Aydınlatma Metni'], '/acik-riza': ['acik-riza', 'Ticari İleti ve Açık Rıza Metni'], '/cerez-politikasi': ['cerez-politikasi', 'Çerez Politikası'], '/kvkk-basvuru': ['kvkk-basvuru', 'KVKK Başvuru Formu'],
   '/mesafeli-satis': ['mesafeli-satis', 'Mesafeli Satış Sözleşmesi'], '/on-bilgilendirme': ['on-bilgilendirme', 'Ön Bilgilendirme Formu']
 };
 export function renderLegal(home, path) {
@@ -117,7 +118,9 @@ export function renderEvent(e, set, { mode, token = '', ga = '', selling = false
       (i.plusOnes > 0 ? '<div class="field"><label for="g-plus">Guests with you</label><select id="g-plus" name="plus">' + Array.from({ length: i.plusOnes + 1 }, (_, n) => '<option value="' + n + '">' + (n ? '+' + n : 'Just me') + '</option>').join('') + '</select></div><div class="g-names" id="g-names" hidden></div>' : '') +
       (i.askNote ? '<div class="field" style="grid-column:1/-1"><label for="g-note">Note <span style="opacity:.6">(optional)</span></label><textarea id="g-note" name="note" rows="3"></textarea></div>' : '') +
       '<div style="position:absolute;left:-9999px" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>' +
-      '<label class="check" for="g-consent" style="grid-column:1/-1"><input id="g-consent" name="consent" type="checkbox" required><span>More Life may use these details to manage my attendance at this event.</span></label>' +
+      // Two separate boxes (KVKK Board decision 2026/347): the required one says the privacy notice was read; advertising is optional.
+      '<label class="check" for="g-consent" style="grid-column:1/-1"><input id="g-consent" name="consent" type="checkbox" required><span>I have read the <a href="/kvkk" target="_blank" rel="noopener">privacy notice</a> (KVKK Aydınlatma Metni). My details are used to handle this request and, if I am confirmed, my entry.</span></label>' +
+      '<label class="check" for="g-mk" style="grid-column:1/-1"><input id="g-mk" name="marketing" type="checkbox"><span>Optional: send me More Life event announcements and invitations by email and WhatsApp (<a href="/acik-riza" target="_blank" rel="noopener">consent text</a>). I can unsubscribe at any time.</span></label>' +
       (i.showGuests !== false ? '<label class="check" for="g-show" style="grid-column:1/-1"><input id="g-show" name="showName" type="checkbox"><span>Show my name on the guest list. Other confirmed guests see names; everyone else sees initials only.</span></label>' : '') +
       '<p class="g-msg" id="g-msg" role="alert" style="grid-column:1/-1"></p><button class="btn" type="submit" style="grid-column:1/-1">Send request</button></form>';
   } else if (e.useRsvp && state !== 'off') form = '<p style="color:var(--mute)">' + (state === 'early' ? 'Requests for this event are not open yet.' : 'Requests for this event are closed.') + '</p>';
@@ -133,7 +136,7 @@ export function renderEvent(e, set, { mode, token = '', ga = '', selling = false
   return '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
     headTags(seo, mode === 'public' ? ld(eventJsonLd(e, set)) + '\n' : '') +
     (invite ? '<meta name="referrer" content="no-referrer">\n' : '') +
-    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&display=swap">\n<link rel="stylesheet" href="/css/site.css">\n<link rel="stylesheet" href="/css/guest.css">\n</head>\n<body>\n' + (e.imageId ? '<div class="g-bg" aria-hidden="true" style="background-image:url(/api/public/image/' + esc(e.imageId) + ')"></div>\n' : '') + '<div class="g-wrap">\n' +
+    '<link rel="stylesheet" href="/css/fonts.css">\n<link rel="stylesheet" href="/css/site.css">\n<link rel="stylesheet" href="/css/guest.css">\n</head>\n<body>\n' + (e.imageId ? '<div class="g-bg" aria-hidden="true" style="background-image:url(/api/public/image/' + esc(e.imageId) + ')"></div>\n' : '') + '<div class="g-wrap">\n' +
     '<a class="g-logo" href="/"><img src="/img/logo.svg" alt="">more life</a>\n<main class="g-stage' + (e.imageId ? ' has-img' : '') + '" id="card">' +
     (e.imageId ? '<div class="g-poster"><img class="g-img" src="/api/public/image/' + esc(e.imageId) + '" alt="' + esc(e.imageAlt || '') + '"></div>' : '') +
     // The heading reads as an invitation: who presents, the name in two voices, a fine rule, the day, then hour and place.
@@ -164,7 +167,7 @@ export function renderShop(e, { token = '', embed = false, look = {} }) {
   const light = look.theme === 'light', acc = /^#[0-9a-f]{6}$/i.test(look.accent || '') ? look.accent : '', when = [dateEn(e.date), e.time].filter(Boolean).join(' · '), where = [e.venue, e.city].filter(Boolean).join(', ');
   const cfg = { d: e.date || '', e: e.id, t: token, slug: token ? '' : e.slug, track: false, embed, alone: true };
   return '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="robots" content="noindex">\n' + (token ? '<meta name="referrer" content="no-referrer">\n' : '<link rel="canonical" href="' + esc(SITE_URL() + '/events/' + e.slug) + '">\n') +
-    '<title>' + esc('Tickets — ' + e.title + ' | More Life') + '</title>\n<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&display=swap">\n<link rel="stylesheet" href="/css/site.css">\n<link rel="stylesheet" href="/css/guest.css">\n' +
+    '<title>' + esc('Tickets — ' + e.title + ' | More Life') + '</title>\n<link rel="stylesheet" href="/css/fonts.css">\n<link rel="stylesheet" href="/css/site.css">\n<link rel="stylesheet" href="/css/guest.css">\n' +
     '<style>' + (acc ? ':root{--sh-acc:' + acc + '}' : '') + (embed ? 'html,body{background:transparent!important}.g-wrap{padding:0!important;min-height:0!important}.g-wrap::before{display:none}' : '') + '</style>\n</head>\n<body class="sh-page' + (light ? ' sh-light' : '') + (embed ? ' sh-embed' : '') + '">\n<div class="g-wrap">\n' +
     (embed ? '' : '<a class="g-logo" href="/"><img src="/img/logo.svg" alt="">more life</a>\n') + '<main class="g-card" style="width:100%;max-width:640px">' +
     (embed ? '' : '<div><h1 class="g-title" style="font-size:clamp(28px,6vw,40px)">' + titleHtml(e.title) + '</h1><p style="color:var(--mute);margin:8px 0 0">' + esc(when) + (where ? '<br>' + esc(where) : '') + '</p></div>') +
@@ -172,7 +175,7 @@ export function renderShop(e, { token = '', embed = false, look = {} }) {
     '<script>window.ML=' + JSON.stringify(cfg).replace(/</g, '\\u003c') + ';</script>\n<script src="/js/shop.js" defer></script>\n</body>\n</html>';
 }
 
-export const notFound = (title, text) => '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>' + esc(title) + ' — More Life</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&display=swap"><link rel="stylesheet" href="/css/site.css"><link rel="stylesheet" href="/css/guest.css"></head><body><div class="g-wrap"><a class="g-logo" href="/"><img src="/img/logo.svg" alt="">more life</a><main class="g-card"><h1 class="g-title">' + esc(title) + '</h1><p style="color:var(--mute)">' + esc(text) + '</p><a class="btn" href="/">Go to morelife.events</a></main></div></body></html>';
+export const notFound = (title, text) => '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>' + esc(title) + ' — More Life</title><link rel="stylesheet" href="/css/fonts.css"><link rel="stylesheet" href="/css/site.css"><link rel="stylesheet" href="/css/guest.css"></head><body><div class="g-wrap"><a class="g-logo" href="/"><img src="/img/logo.svg" alt="">more life</a><main class="g-card"><h1 class="g-title">' + esc(title) + '</h1><p style="color:var(--mute)">' + esc(text) + '</p><a class="btn" href="/">Go to morelife.events</a></main></div></body></html>';
 
 /* ---------- sitemap + robots ---------- */
 export function sitemap(homeIndexable, events, set) {

@@ -7,9 +7,10 @@ import { json, fail, now, str, normPhone, body } from './util.mjs';
 import { hash, id } from './auth.mjs';
 import { all } from './store.mjs';
 import { waStatus, waCall, channelId, waSettings, tplText, waRecordOut, waThreadKey, lineName } from './whatsapp.mjs';
+import { consentOf, applyConsent } from './kvkk.mjs';
 
 const CFG = (line) => 'config/waHook' + (line === 'private' ? '-private' : ''), LINE = (v) => (v === 'private' ? 'private' : 'main'), WINDOW = 24 * 3600 * 1000, MAX_BODY = 256 * 1024;
-const OPT_OUT = /^\s*(stop|unsubscribe|dur|durdur)\s*[.!]?\s*$/i, OPT_TAG = 'mesaj-istemiyor';
+const OPT_OUT = /^\s*(stop|unsubscribe|dur|durdur)\s*[.!]?\s*$/i;
 const same = (a, b) => a.length === b.length && crypto.timingSafeEqual(a, b);
 const hookKeys = async (s) => [{ line: 'main', key: process.env.BIRD_WEBHOOK_SECRET || ((await s.get(CFG('main'))) || {}).key || '' }, { line: 'private', key: ((await s.get(CFG('private'))) || {}).key || '' }].filter((x) => x.key);
 // The main line's state as before, plus the second line's: set (a channel is chosen in Ayarlar) and connected.
@@ -85,8 +86,9 @@ async function storeInbound(s, m, history, line) {
   if (history && Date.now() - Date.parse(at) > WINDOW && at > (t.readAt || '')) t.readAt = at;
   if (stop && at > (t.optOut || '')) t.optOut = at;
   await s.set('wathreads/' + k, t);
-  // "Reply STOP to opt out" is the promise in the invitation's footer: the contact is never sent an invitation again.
-  if (stop && c && !(c.tags || []).includes(OPT_TAG)) { c.tags = (c.tags || []).concat(OPT_TAG); c.updatedAt = now(); await s.set('contacts/' + c.id, c); }
+  // "Reply STOP to opt out" is the promise in the invitation's footer: the permission is withdrawn (kept in the consent record)
+  // and the contact is never sent an invitation again.
+  if (stop && c && consentOf(c).state !== 'no') { applyConsent(c, { granted: false, source: 'WhatsApp STOP yanıtı' }); await s.set('contacts/' + c.id, c); }
   return true;
 }
 // One page of the channel's messages from Bird, incoming or sent; the screen asks page by page until there is no next page.
