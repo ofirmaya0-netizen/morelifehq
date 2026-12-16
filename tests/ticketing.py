@@ -50,7 +50,7 @@ try:
 
     # ---------- checkout ----------
     ok('needs terms', anon.req('/api/public/checkout','POST',{'slug':slug,'items':[{'typeId':eb,'qty':1}],'name':'Ada Y','email':'ada@x.com'})[0]==400)
-    ok('needs full name + e-mail', buy([{'typeId':eb,'qty':1}],name='Ada')[0]==400)
+    ok('needs first and last name', buy([{'typeId':eb,'qty':1}],firstName='Ada',lastName='')[0]==400)
     ok('quantity limits', buy([{'typeId':eb,'qty':5}])[0]==400)
     ok('phase 2 cannot be bought early', buy([{'typeId':ga,'qty':1}])[0]==409)
     ok('hidden type needs its code', buy([{'typeId':vip,'qty':1}])[0]==400)
@@ -102,7 +102,7 @@ try:
     ok('transfers can be switched off', a.req(T+'/shop','PUT',{'transfers':False})[0]==200 and anon.req('/api/public/ticket','POST',{'o':tok2,'ticketId':order(tok2)['tickets'][1]['id'],'name':'Baş Ka','email':'b@x.com'})[0]==403)
 
     # ---------- language ----------
-    st,j,_=anon.req('/api/public/checkout','POST',{'slug':slug,'items':[{'typeId':ga,'qty':1}],'name':'Tek','email':'x@x.com','terms':True,'lang':'tr'}); ok('errors come back in the buyer’s language', st==400 and 'geçerli bir e-posta' in j['error'], j)
+    st,j,_=anon.req('/api/public/checkout','POST',{'slug':slug,'items':[{'typeId':ga,'qty':1}],'firstName':'Tek','lastName':'','email':'x@x.com','terms':True,'lang':'tr'}); ok('errors come back in the buyer’s language', st==400 and 'adınızı ve soyadınızı' in j['error'], j)
 
     # ---------- waitlist + resale ----------
     solo=a.req(T+'/types','POST',{'name':'Backstage','price':500,'stock':1})[1]['type']['id']

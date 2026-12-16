@@ -22,6 +22,7 @@ import { emailStatus, sendPass, sendTable, passMail, notifyEnquiry } from './lib
 import { waStatus, waSettings, lineOf, lineName, lineReady, tplFor, sendPassWa, sendTableWa, sendGuestNamesWa, guestNamesParams, guestNamesText, sendGuestsChangedWa, guestsChangedParams, guestsChangedText, passParams, invitePreview, passQrPng, deliveries, reasonTr, seedDeliveries, checkDeliveries, deliveryRun } from './lib/whatsapp.mjs';
 import { waHook, inboxRoute, unreadThreads } from './lib/inbox.mjs';
 import { guessGender } from './lib/names.mjs';
+import { personIn, plusIn, fillCard } from './lib/person.mjs';
 import { problems } from './lib/health.mjs';
 import { APP_HTML, LOGIN_HTML, DOOR_HTML } from './lib/hq-html.mjs';
 import { LEGACY_EVENTS } from './lib/legacy-events.mjs';
@@ -54,8 +55,8 @@ const inviteUrl = (e) => '/invite?t=' + e.inviteToken;
 
 async function upsertContactFromRsvp(s, r) {
   const hit = (r.email && await s.get('contactEmail/' + hash(r.email))) || (r.phone && await s.get('contactPhone/' + hash(normPhone(r.phone))));
-  if (hit) return hit.id;
-  const c = { id: id(), name: r.name, email: r.email, phone: r.phone, instagram: '', company: '', tags: ['rsvp'], source: 'RSVP', notes: '', gender: guessGender(r.name), createdAt: now(), updatedAt: now() };
+  if (hit) { await fillCard(s, hit.id, r, { soft: !!r.plusOfName }); return hit.id; } // a host's word about their +1 never replaces the +1's own
+  const c = { id: id(), name: r.name, email: r.email, phone: r.phone, instagram: '', company: '', tags: ['rsvp'], source: r.plusOfName ? 'RSVP (+1)' : 'RSVP', notes: '', gender: r.gender || guessGender(r.name), ...(r.birthDate ? { birthDate: r.birthDate } : {}), createdAt: now(), updatedAt: now() };
   await s.set('contacts/' + c.id, c); if (c.email) await s.set('contactEmail/' + hash(c.email), { id: c.id });
   if (c.phone) await s.set('contactPhone/' + hash(normPhone(c.phone)), { id: c.id });
   return c.id;
@@ -174,24 +175,18 @@ async function publicApi(req, ctx, parts, url) {
     const st = formState(e);
     if (st !== 'open') return fail(409, st === 'early' ? 'Requests for this event are not open yet.' : 'Requests for this event are closed.');
     const plusList = [];
-    const iv = e.invite || {}, r = { name: str(b.name, 120), email: normEmail(b.email), phone: iv.askPhone === 'off' ? '' : str(b.phone, 40), note: iv.askNote ? str(b.note, 600) : '', guests: 1 + int(b.plus, 0, iv.plusOnes || 0) };
-    if (!r.name || !emailOk(r.email)) return fail(400, 'Please enter your name and a valid email.');
-    if (iv.askPhone === 'required' && !r.phone) return fail(400, 'Please enter your phone number.');
-    // kept in international form, so the entry pass can always go out by WhatsApp
-    if (r.phone) { r.phone = intlPhone(r.phone); if (!r.phone) return fail(400, PHONE_HINT); }
-    // bringing people: every one of them is named, or the request is not taken
+    // first and last name, e-mail, phone (international form, so the entry pass can go out by WhatsApp), date of birth, gender;
+    // someone under the event's age limit is told so and nothing is saved
+    const iv = e.invite || {}, me = personIn(b, { ev: e });
+    if (me.error) return fail(400, me.error);
+    const r = { ...me.p, note: iv.askNote ? str(b.note, 600) : '', guests: 1 + int(b.plus, 0, iv.plusOnes || 0) };
+    // bringing people: each one with first and last name, a phone number of their own and gender, or the request is not taken.
+    // With passes of their own (plusPass) they become guests in their own right below; otherwise they stay on the host's request.
     if (r.guests > 1) {
-      const gn = (Array.isArray(b.guestNames) ? b.guestNames : []).map((x) => str(x, 80).replace(/[,;\s]+/g, ' ').trim()).filter(Boolean);
-      if (gn.length < r.guests - 1) return fail(400, 'Please enter the full name of each guest you are bringing.');
-      r.guestNames = gn.slice(0, r.guests - 1).join(', ');
-      // …and a phone number: each of them gets an entry pass (QR) of their own on WhatsApp, so nobody waits at the door for the host
-      const seenP = new Set([normPhone(r.phone || '')].filter(Boolean));
-      for (let k = 0; iv.plusPass === true && k < r.guests - 1; k++) {
-        const ph = intlPhone(str((Array.isArray(b.guestPhones) ? b.guestPhones : [])[k], 40));
-        if (!ph) return fail(400, 'Please enter a phone number with its country code for each guest you are bringing.');
-        if (seenP.has(normPhone(ph))) return fail(400, 'Each guest needs a phone number of their own.');
-        seenP.add(normPhone(ph)); plusList.push({ name: gn[k], phone: ph });
-      }
+      const pl = plusIn(b.guestPeople, r.guests - 1, { taken: [r.phone] });
+      if (pl.error) return fail(400, pl.error);
+      r.guestNames = pl.list.map((x) => x.name).join(', ');
+      if (iv.plusPass === true) plusList.push(...pl.list); else r.plusPeople = pl.list;
     }
     // `consent` is the required box that says the privacy notice (/kvkk) was read; advertising has its own optional box (`marketing`).
     if (b.consent !== true) return fail(400, 'Please confirm that you have read the privacy notice.');
@@ -207,6 +202,8 @@ async function publicApi(req, ctx, parts, url) {
     if (!(await s.create('rsvpEmail/' + e.id + '/' + hash(r.email), { id: r.id }))) return json({ ok: true, created: false });
     if (b.ref) { const rf = await s.get('refs/' + str(b.ref, 20).replace(/[^A-Za-z0-9_-]/g, '')); if (rf && rf.eventId === e.id) r.referredBy = rf.rsvpId; }
     r.contactId = await upsertContactFromRsvp(s, r);
+    // the people a host brings are in the CRM too, with what the host told about them
+    for (const p of r.plusPeople || []) p.contactId = await upsertContactFromRsvp(s, { ...p, email: '', plusOfName: r.name });
     if (r.marketing) await formConsent(s, r.contactId, 'RSVP formu · ' + e.title, url.origin, r.phone);
     // their own link to pass on (a CRM person keeps the one they were sent), so the next ring is traced to them
     if (b.t && !byVenue) await shareToken(s, e0, r, owner && !owner.rsvp && r.personal ? str(b.t, 60) : '');
@@ -214,7 +211,7 @@ async function publicApi(req, ctx, parts, url) {
     if (plusList.length) {
       r.guests = 1; r.plus = [];
       for (const p of plusList) {
-        const c = { id: id(), eventId: e.id, name: p.name, email: '', phone: p.phone, note: '', guests: 1, status: 'pending', createdAt: r.createdAt, decidedAt: '', passToken: '', checkedInAt: '', scanCount: 0, showName: r.showName, referredBy: '', utm, via: r.via, plusOf: r.id, plusOfName: r.name };
+        const c = { id: id(), eventId: e.id, name: p.name, email: '', phone: p.phone, gender: p.gender, note: '', guests: 1, status: 'pending', createdAt: r.createdAt, decidedAt: '', passToken: '', checkedInAt: '', scanCount: 0, showName: r.showName, referredBy: '', utm, via: r.via, plusOf: r.id, plusOfName: r.name };
         if (r.invitedBy) c.invitedBy = r.invitedBy;
         c.contactId = await upsertContactFromRsvp(s, c);
         await s.set('rsvps/' + e.id + '/' + c.id, c); r.plus.push(c.id);
@@ -249,9 +246,17 @@ async function publicApi(req, ctx, parts, url) {
     const bio = q.path === '/links';
     if (bio) { q.phone = str(b.phone, 40); q.instagram = str(b.instagram, 60).replace(/^@+/, ''); }
     const tags = [kind === 'community' ? 'community' : table ? 'masa-talebi' : 'site-talebi'].concat(bio ? ['instagram-bio'] : []);
+    // A guest's form (community, a table, the link page) asks for the whole person, like every guest form; the age limit of
+    // the table's event applies. Business enquiries (contact, partnership) keep name and e-mail.
+    const guestForm = kind === 'community' || table || bio;
+    if (guestForm) {
+      const qe = q.eventId ? await s.get('events/' + q.eventId) : null, me = personIn(b, { ev: qe ? live(qe) || qe : null });
+      if (me.error) return fail(400, me.error);
+      Object.assign(q, me.p);
+    }
     if (!q.name || !emailOk(q.email)) return fail(400, 'Please enter your name and a valid email.');
     if (kind === 'community' && !q.consent) return fail(400, 'Please tick the consent box to join the list.');
-    if (table) { q.phone = intlPhone(q.phone); if (!q.phone) return fail(400, PHONE_HINT); if (q.party < 1) return fail(400, 'Please tell us how many guests.'); }
+    if (table && q.party < 1) return fail(400, 'Please tell us how many guests.');
     if (kind !== 'community' && !table && !q.message) return fail(400, 'Please write a message.');
     if (inv) { // the venue's own link, one person's own link (theirs, or passed on by them), or the shared link
       const byVenue = venueOfInvite(inv.e0, inv.tk), owner = byVenue ? null : await personalOf(s, inv.e0, inv.tk);
@@ -268,11 +273,12 @@ async function publicApi(req, ctx, parts, url) {
       if (st.taken.has(pickId)) return fail(409, 'That table has just been taken. Please choose another one.', { taken: true });
       q.pick = tbl.id; q.pickLabel = tbl.label;
     }
-    // one CRM person per e-mail; the form never overwrites what HQ already knows about them
+    // one CRM person per e-mail; the form adds what the person said about themselves (birth date, gender, a missing phone)
+    // and never overwrites the rest of what HQ knows about them
     const hit = await s.get('contactEmail/' + hash(q.email));
-    if (hit) { q.contactId = hit.id; const c = await s.get('contacts/' + hit.id); const add = c ? tags.filter((t) => !(c.tags || []).includes(t)) : []; if (add.length) { c.tags = (c.tags || []).concat(add); c.updatedAt = now(); await s.set('contacts/' + c.id, c); } }
+    if (hit) { q.contactId = hit.id; const c = await s.get('contacts/' + hit.id); const add = c ? tags.filter((t) => !(c.tags || []).includes(t)) : []; if (add.length) { c.tags = (c.tags || []).concat(add); c.updatedAt = now(); await s.set('contacts/' + c.id, c); } if (guestForm) await fillCard(s, hit.id, q); }
     else {
-      const c = { id: id(), name: q.name, email: q.email, phone: bio || table ? q.phone : '', instagram: bio ? q.instagram : '', company: q.company, tags, source: bio ? 'Link sayfası (Instagram bio)' : 'Site formu: ' + q.kindLabel, notes: '', gender: guessGender(q.name), createdAt: now(), updatedAt: now() };
+      const c = { id: id(), name: q.name, email: q.email, phone: guestForm ? q.phone : '', instagram: bio ? q.instagram : '', company: q.company, tags, source: bio ? 'Link sayfası (Instagram bio)' : 'Site formu: ' + q.kindLabel, notes: '', gender: q.gender || guessGender(q.name), ...(q.birthDate ? { birthDate: q.birthDate } : {}), createdAt: now(), updatedAt: now() };
       await s.set('contacts/' + c.id, c); await s.set('contactEmail/' + hash(c.email), { id: c.id }); q.contactId = c.id;
       if (normPhone(c.phone).length >= 7 && !(await s.get('contactPhone/' + hash(normPhone(c.phone))))) await s.set('contactPhone/' + hash(normPhone(c.phone)), { id: c.id });
     }
@@ -634,7 +640,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
       if (me.role === 'door') return json({ event: { id: e.id, title: e.title, date: e.date, venue: e.venue, status: e.status, counts: counts(rs) }, rsvps: rs.filter((r) => r.status === 'approved').map((r) => ({ ...doorGuest(r), status: r.status, email: '', phone: '' })), tickets: (await eventTickets(e.id)).map(ticketGuest), email: { connected: false }, whatsapp: { connected: false } });
       const dl = await deliveries(s, e.id), gen = new Map((await allContacts()).filter((c) => c.gender).map((c) => [c.id, c.gender]));
       const withDlv = (x) => { const v = x && x.id && dl.m[x.id]; return v ? { ...x, dlv: v.s, dlvAt: v.t, ...(v.s === 'failed' ? { dlvWhy: reasonTr(v.e) } : {}) } : x; };
-      const rows = rs.map((r) => ({ ...r, gender: gen.get(r.contactId) || '', wa: withDlv(r.wa), tableWa: withDlv(r.tableWa), namesWa: withDlv(r.namesWa), guestsWa: withDlv(r.guestsWa) }));
+      const rows = rs.map((r) => ({ ...r, gender: r.gender || gen.get(r.contactId) || '', wa: withDlv(r.wa), tableWa: withDlv(r.tableWa), namesWa: withDlv(r.namesWa), guestsWa: withDlv(r.guestsWa) }));
       return json({ event: adminEvent(e, rs), rsvps: rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)), delivery: { checkedAt: dl.at || '', seeded: !!dl.seeded }, tickets: (await eventTickets(e.id)).map((x) => ({ ...ticketGuest(x), email: x.email })), email: emailStatus(), whatsapp: { ...waStatus(), line: lineOf(e), lineName: lineName(await waSettings(s), lineOf(e)), table: !!tplFor(await waSettings(s), 'table', lineOf(e)).projectId, guestNames: !!tplFor(await waSettings(s), 'guestNames', lineOf(e)).projectId, guestNamesText: guestNamesText(guestNamesParams(e, { name: 'Ada Yılmaz', guests: 3 })), guestsChanged: !!tplFor(await waSettings(s), 'guestsChanged', lineOf(e)).projectId, guestsChangedText: guestsChangedText(guestsChangedParams(e, { name: 'Ada Yılmaz', guests: 4 })) } });
     }
     if (parts[2] === 'wa-status' && m === 'POST') {

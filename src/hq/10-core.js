@@ -21,6 +21,8 @@ var HQ = (function () {
   var MON = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
   function fmtDate(d) { if (!d) return 'Tarih yok'; var p = d.split('-'); return parseInt(p[2], 10) + ' ' + MON[p[1] - 1] + ' ' + p[0]; }
   // Timestamps are always shown in Istanbul time, whatever the device is set to.
+  // full years today, from a YYYY-MM-DD date of birth (null without one)
+  function age(bd) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(bd || ''); if (!m) return null; var t = new Date(), a = t.getFullYear() - +m[1]; if (t.getMonth() + 1 < +m[2] || (t.getMonth() + 1 === +m[2] && t.getDate() < +m[3])) a--; return a; }
   function fmtTime(iso) { return iso ? new Date(iso).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''; }
   function today() { return new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10); }
   function money(n, cur) { if (n == null || n === '') return '—'; try { return new Intl.NumberFormat('tr-TR', { style: 'currency', currency: cur || 'EUR', maximumFractionDigits: n % 1 ? 2 : 0 }).format(n); } catch (x) { return n + ' ' + (cur || ''); } }
@@ -148,5 +150,5 @@ var HQ = (function () {
       render();
     }).catch(function (err) { main.innerHTML = empty('warn', 'HQ açılamadı', err.message, '<button class="btn" type="button" onclick="location.reload()">Tekrar dene</button>'); });
   }
-  return { views: views, me: me, can: can, money: money, sums: sums, daysTo: daysTo, inDays: inDays, readFile: readFile, api: api, go: go, q: q, esc: esc, ico: ico, pill: pill, STATUS: STATUS, fmtDate: fmtDate, fmtTime: fmtTime, today: today, toast: toast, modal: modal, drawer: drawer, closeLayer: closeLayer, field: field, vals: vals, counters: counters, empty: empty, note: note, meter: meter, seg: seg, head: head, cover: cover, busy: busy, upload: upload, initials: initials, copy: copy, render: render, boot: boot, refreshBadge: refreshBadge };
+  return { age: age, views: views, me: me, can: can, money: money, sums: sums, daysTo: daysTo, inDays: inDays, readFile: readFile, api: api, go: go, q: q, esc: esc, ico: ico, pill: pill, STATUS: STATUS, fmtDate: fmtDate, fmtTime: fmtTime, today: today, toast: toast, modal: modal, drawer: drawer, closeLayer: closeLayer, field: field, vals: vals, counters: counters, empty: empty, note: note, meter: meter, seg: seg, head: head, cover: cover, busy: busy, upload: upload, initials: initials, copy: copy, render: render, boot: boot, refreshBadge: refreshBadge };
 })();

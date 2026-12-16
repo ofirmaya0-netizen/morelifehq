@@ -29,11 +29,13 @@ try:
     st,j,_=a.req('/api/hq/events','POST',{'title':'Door Night','venue':'V','city':'Bodrum','date':'2027-06-16','time':'22:00','visibility':'private','capacity':50}); eid=j['event']['id']
     st,j,_=a.req('/api/hq/events/'+eid+'/publish','POST',{}); tok=j['event']['inviteToken']
     G=[('Ayşe Yılmaz','ayse@x.com','0532 111 00 01'),('Mehmet Kaya','mehmet@x.com','0532 111 00 02'),('Deniz Ak','deniz@x.com','0532 111 00 03')]
-    for n,e,p in G: anon.req('/api/public/rsvp','POST',{'t':tok,'name':n,'email':e,'phone':p,'consent':True})
+    GEN={'Ayşe Yılmaz':'female','Mehmet Kaya':'male','Deniz Ak':'other'}
+    for n,e,p in G: anon.req('/api/public/rsvp','POST',{'t':tok,'name':n,'email':e,'phone':p,'consent':True,'gender':GEN[n]})
     st,j,_=a.req('/api/hq/rsvps/'+eid); RS={r['email']:r for r in j['rsvps']}
     # --- gender: a new person gets one from the first name; a name used for both stays empty
-    ok('new guests get a gender from their first name; Deniz (both) stays empty', RS['ayse@x.com']['gender']=='kadin' and RS['mehmet@x.com']['gender']=='erkek' and RS['deniz@x.com']['gender']=='', {k:v['gender'] for k,v in RS.items()})
+    ok('each guest’s own answer: kadın, erkek, diğer', RS['ayse@x.com']['gender']=='kadin' and RS['mehmet@x.com']['gender']=='erkek' and RS['deniz@x.com']['gender']=='diger', {k:v['gender'] for k,v in RS.items()})
     st,c,_=a.req('/api/hq/contacts?q=ayse'); ok('the CRM card carries it too', c['contacts'][0].get('gender')=='kadin', c['contacts'][0])
+    ok('…and the date of birth', c['contacts'][0].get('birthDate')=='1990-06-15', c['contacts'][0])
     st,c,_=a.req('/api/hq/contacts','POST',{'name':'Zeynep Ar','email':'zeynep@x.com'}); ok('a card added by hand is left as typed (no guess)', not c['contact'].get('gender'), c)
     # --- delivery: approving sends the pass; Bird's later answer is followed
     for e in ['ayse@x.com','mehmet@x.com','deniz@x.com']: a.req('/api/hq/rsvps/'+eid+'/'+RS[e]['id']+'/decision','POST',{'decision':'approved'})
@@ -99,7 +101,7 @@ try:
                 pg.on('pageerror',lambda e: errs.append(str(e))); pg.on('console',lambda m: errs.append(m.text) if m.type=='error' and 'Failed to load resource' not in m.text else None)
                 await pg.goto(B+'/hq?view=etkinlik&id='+eid+'&tab=basvurular&durum=all'); await pg.wait_for_selector('.ratio')
                 t=' '.join((await pg.inner_text('#tab')).split())
-                ok('guest list: door ratio of the approved, with the share of women and men', 'Onaylılarda kapı oranı' in t.replace('ONAYLILARDA KAPI ORANI','Onaylılarda kapı oranı') and '1 kadın · 1 erkek · 1 bilinmiyor' in t, t[:300])
+                ok('guest list: door ratio of the approved, with the share of women and men', 'Onaylılarda kapı oranı' in t.replace('ONAYLILARDA KAPI ORANI','Onaylılarda kapı oranı') and '1 kadın · 1 erkek · 1 diğer' in t, t[:300])
                 ok('guest list: how the entry passes did on WhatsApp', '1 ulaşmadı' in t and 'Durumları güncelle' in t, t[:400])
                 if SHOT: await pg.screenshot(path=SHOT+'/h1-basvurular.png')
                 await pg.click('[data-af=wafail]'); await pg.wait_for_timeout(150); names=await pg.locator('.list .item .t').all_inner_texts() if await pg.locator('.list .item .t').count() else []
@@ -107,8 +109,8 @@ try:
                 ok('“WhatsApp ulaşmadı” shows only Mehmet, with the reason', 'Mehmet Kaya' in body and 'Ayşe Yılmaz' not in body and 'WhatsApp kullanmıyor' in body, body[:500])
                 await pg.click('[data-af=all]'); await pg.select_option('#ap-g','kadin'); await pg.wait_for_timeout(150); body=' '.join((await pg.inner_text('#tab')).split())
                 ok('gender filter: Kadın shows Ayşe only', 'Ayşe Yılmaz' in body and 'Mehmet Kaya' not in body and 'Deniz Ak' not in body, body[:300])
-                await pg.select_option('#ap-g','yok'); await pg.wait_for_timeout(150); body=' '.join((await pg.inner_text('#tab')).split())
-                ok('gender filter: Bilinmiyor shows Deniz', 'Deniz Ak' in body and 'Ayşe Yılmaz' not in body, body[:300])
+                await pg.select_option('#ap-g','diger'); await pg.wait_for_timeout(150); body=' '.join((await pg.inner_text('#tab')).split())
+                ok('gender filter: Diğer shows Deniz', 'Deniz Ak' in body and 'Ayşe Yılmaz' not in body, body[:300])
                 await pg.click('#ap-wa-sync'); await pg.wait_for_selector('.toast'); ok('refresh button asks Bird and reports back', True)
                 await pg.goto(B+'/hq?view=etkinlik&id='+eid+'&tab=ozet'); await pg.wait_for_selector('.ratio'); t=' '.join((await pg.inner_text('#tab')).split())
                 ok('event Özet: door ratio and the message that did not arrive', '1 misafire WhatsApp mesajı ulaşmadı' in t and '1 WhatsApp daveti ulaşmadı' in t and 'ulaştı' in t.lower(), t[:600])

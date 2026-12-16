@@ -10,11 +10,11 @@ try:
     st,j,_=anon.req('/api/public/enquiries','POST',{**q,'consent':False}); ok('bio sign-up needs consent', st==400, st)
     st,j,_=anon.req('/api/public/enquiries','POST',q); ok('bio sign-up saved', st==200 and j=={'ok':True}, (st,j))
     st,j,_=a.req('/api/hq/contacts'); c=[x for x in j['contacts'] if x['email']=='deniz@example.com']
-    ok('bio sign-up is a CRM contact with source, tags, phone and handle', len(c)==1 and c[0]['source']=='Link sayfası (Instagram bio)' and c[0]['tags']==['community','instagram-bio','pazarlama-izni'] and c[0]['consent']['channels']==['email','whatsapp'] and c[0]['phone']=='0532 111 22 33' and c[0]['instagram']=='denizak', c) # joining the list is the permission (kvkk.mjs)
+    ok('bio sign-up is a CRM contact with source, tags, phone and handle', len(c)==1 and c[0]['source']=='Link sayfası (Instagram bio)' and c[0]['tags']==['community','instagram-bio','pazarlama-izni'] and c[0]['consent']['channels']==['email','whatsapp'] and c[0]['phone']=='+905321112233' and c[0]['instagram']=='denizak', c) # joining the list is the permission (kvkk.mjs)
     anon.req('/api/public/enquiries','POST',{'kind':'community','name':'Ali','email':'ali@example.com','city':'all','consent':True})
-    anon.req('/api/public/enquiries','POST',{**q,'name':'Ali','email':'ali@example.com','phone':'','instagram':''})
+    anon.req('/api/public/enquiries','POST',{**q,'name':'Ali','email':'ali@example.com','phone':'0532 111 22 44','instagram':''})
     st,j,_=a.req('/api/hq/contacts'); c=[x for x in j['contacts'] if x['email']=='ali@example.com']
-    ok('known contact only gains the bio tag; nothing overwritten', len(c)==1 and sorted(c[0]['tags'])==['community','instagram-bio','pazarlama-izni'] and c[0]['source']=='Site formu: Community kaydı', c)
+    ok('known contact only gains the bio tag; nothing overwritten (its phone stays)', len(c)==1 and sorted(c[0]['tags'])==['community','instagram-bio','pazarlama-izni'] and c[0]['source']=='Site formu: Community kaydı' and c[0]['phone']!='+905321112244', c)
     for body in [{'k':'view'},{'k':'view'},{'k':'click','l':'tickets'},{'k':'click','l':'tickets'},{'k':'click','l':'Instagram'},{'k':'click','l':'view'},{'k':'click','l':'../x y'},{'k':'click','l':''}]:
         st,j,_=anon.req('/api/public/linkhit','POST',body)
     anon.req('/api/public/linkhit','POST',{'k':'view'},headers={'user-agent':'Googlebot'})

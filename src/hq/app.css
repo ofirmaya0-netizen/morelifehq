@@ -457,6 +457,6 @@ input.otp{font-size:22px;letter-spacing:.3em;text-align:center;font-variant-nume
 /* door ratio (gender) and WhatsApp delivery line */
 .ratio{display:grid;gap:7px}.ratio .eye{margin:0}
 .ratio-bar{display:flex;height:8px;border-radius:99px;overflow:hidden;background:var(--line)}
-.ratio-bar i{display:block;height:100%;transition:width .4s ease}.ratio-bar .k{background:var(--acc)}.ratio-bar .e{background:var(--info)}.ratio-bar .u{background:var(--line2)}
+.ratio-bar i{display:block;height:100%;transition:width .4s ease}.ratio-bar .k{background:var(--acc)}.ratio-bar .e{background:var(--info)}.ratio-bar .d{background:var(--warn)}.ratio-bar .u{background:var(--line2)}
 .wa-sum{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);gap:10px}
 .sel-sm{min-height:38px;width:auto;flex:0 0 auto;padding-right:34px}

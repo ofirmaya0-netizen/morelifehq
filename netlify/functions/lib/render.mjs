@@ -2,6 +2,7 @@
 import { esc, dateEn, str, noVenue } from './util.mjs';
 import { SITE_URL, eventSeo, homeSeo, eventJsonLd, orgJsonLd, formState } from './model.mjs';
 import { SITE_HTML } from './site-html.mjs';
+import { ageLimitOf } from './person.mjs';
 
 const ld = (o) => '<script type="application/ld+json">' + JSON.stringify(o).replace(/</g, '\\u003c') + '</script>';
 // The site icon: browsers' tab icon, and the logo search engines show next to the address (they need a square of at least 48 px).
@@ -110,6 +111,14 @@ export function renderEvent(e, set, { mode, token = '', ga = '', selling = false
   const po = Math.max(0, parseInt(i.plusOnes, 10) || 0), pp = i.plusPass === true;
   const box = (id, label, type, ac, req) => '<label class="g-box" for="g-' + id + '"><span class="g-k">' + label + (req ? '' : ' <i>(optional)</i>') + '</span><input id="g-' + id + '" name="' + id + '" type="' + type + '" autocomplete="' + ac + '"' + (req ? ' required' : '') + '></label>';
   const tel = (req) => '<div class="g-box g-tel2"><label class="g-cc"><span class="g-k">Code</span><span class="g-ccv" aria-hidden="true">+90</span><select name="cc" aria-label="Country code">' + ccOptions('+90') + '</select></label><label class="g-num" for="g-phone"><span class="g-k">WhatsApp number' + (req ? '' : ' <i>(optional)</i>') + '</span><input id="g-phone" name="phone" type="tel" autocomplete="tel-national" inputmode="tel" placeholder="532 123 45 67"' + (req ? ' required' : '') + '></label></div>';
+  // First and last name, date of birth and gender: every guest form asks for them (with e-mail and phone), since December 2026.
+  const nm = (id, name, label, ac) => '<label class="g-box" for="g-' + id + '"><span class="g-k">' + label + '</span><input id="g-' + id + '" name="' + name + '" type="text" autocomplete="' + ac + '" autocapitalize="words" maxlength="60" required></label>';
+  const o1 = (v, t) => '<option value="' + v + '">' + t + '</option>', yr = new Date().getFullYear();
+  const dob = '<div class="g-box g-dob" role="group" aria-labelledby="g-dob-k"><span class="g-k" id="g-dob-k">Date of birth</span><div class="g-dob3">' +
+    '<select id="g-dd" name="dobDay" aria-label="Day" autocomplete="bday-day" required>' + o1('', 'Day') + Array.from({ length: 31 }, (_, k) => o1(k + 1, k + 1)).join('') + '</select>' +
+    '<select name="dobMonth" aria-label="Month" autocomplete="bday-month" required>' + o1('', 'Month') + ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map((m, k) => o1(k + 1, m)).join('') + '</select>' +
+    '<select name="dobYear" aria-label="Year" autocomplete="bday-year" required>' + o1('', 'Year') + Array.from({ length: 91 }, (_, k) => o1(yr - 10 - k, yr - 10 - k)).join('') + '</select></div></div>';
+  const gen = '<label class="g-box g-sel" for="g-g"><span class="g-k">Gender</span><select id="g-g" name="gender" required>' + o1('', 'Select') + o1('female', 'Female') + o1('male', 'Male') + o1('other', 'Other') + '</select></label>';
   // One link for everybody: the guest first says how they are coming, standing (the place request below) or at a table
   // (the table page of this event, which keeps the invitation key so the request is traced like a place request).
   const choice = state === 'open' && i.tableChoice !== false && e.eventStatus !== 'cancelled';
@@ -122,7 +131,7 @@ export function renderEvent(e, set, { mode, token = '', ga = '', selling = false
       '<form class="g-form" id="g-form" novalidate>' + (choice ? '<button class="g-back" id="g-way-back" type="button" hidden>← Standing or a table</button>' : '') +
       '<div class="g-fh"><h2>' + (invite ? 'Request your place' : 'RSVP') + '</h2><p class="g-sub">' + (pp && po ? 'Every request is reviewed. Once you’re confirmed, each guest gets their own pass on WhatsApp.' : 'Every request is reviewed. Your entry pass arrives once you’re confirmed.') + '</p></div>' +
       (e.inviteText ? '<div class="g-itext">' + para(e.inviteText) + '</div>' : '') +
-      '<div class="g-passes"><div class="g-pass"><div class="g-pass-top"><b>Your pass</b>' + QR_GLYPH + '</div><div class="g-pass-body">' + box('name', 'Full name', 'text', 'name', 1) + box('email', 'Email', 'email', 'email', 1) + (i.askPhone !== 'off' ? tel(i.askPhone === 'required') : '') + '</div><div class="g-stub" aria-hidden="true">' + QR_GLYPH + '</div></div>' +
+      '<div class="g-passes"><div class="g-pass"><div class="g-pass-top"><b>Your pass</b>' + QR_GLYPH + '</div><div class="g-pass-body">' + '<div class="g-two">' + nm('first', 'firstName', 'First name', 'given-name') + nm('last', 'lastName', 'Last name', 'family-name') + '</div>' + box('email', 'Email', 'email', 'email', 1) + tel(true) + dob + gen + '</div><div class="g-stub" aria-hidden="true">' + QR_GLYPH + '</div></div>' +
       // bringing people: one pass card per guest, added and removed by the guest (guest.js); the count goes as `plus`
       (po ? '<div class="g-crew" id="g-names"></div><button class="g-add" id="g-add" type="button"><span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8 3v10"/></svg>Add a guest</span><small id="g-left">' + (po === 1 ? 'One allowed' : 'Up to ' + po) + '</small></button><p class="g-full" id="g-full" hidden>' + (po === 1 ? 'This invitation allows one guest.' : 'This invitation allows up to ' + po + ' guests.') + '</p><input type="hidden" name="plus" value="0">' : '') + '</div>' +
       (i.askNote ? '<label class="g-box g-note" for="g-note"><span class="g-k">Note <i>(optional)</i></span><textarea id="g-note" name="note" rows="3"></textarea></label>' : '') +
@@ -135,7 +144,7 @@ export function renderEvent(e, set, { mode, token = '', ga = '', selling = false
   } else if (e.useRsvp && state !== 'off') form = '<div class="g-closed"><h2>' + (state === 'early' ? 'Not open yet' : 'Guest list closed') + '</h2><p>' + (state === 'early' ? 'Requests for this event are not open yet.' : 'Requests for this event are closed.') + '</p></div>';
   const shop = (mode !== 'preview' && e.eventStatus !== 'cancelled' ? '<section id="g-shop" class="g-panel" aria-label="Tickets" hidden></section>' : '');
   const tickets = e.useTickets && e.ticketUrl && e.eventStatus !== 'cancelled' ? '<a class="btn" id="g-tix" href="' + esc(e.ticketUrl) + '" target="_blank" rel="noopener">Get tickets ↗</a>' : '';
-  const cfg = { d: e.date || '', e: e.id, t: invite ? token : '', slug: invite ? '' : e.slug, track: mode !== 'preview', ga, guests: i.showGuests !== false, plusPass: pp, plusOnes: po, cc: CC };
+  const cfg = { d: e.date || '', e: e.id, t: invite ? token : '', slug: invite ? '' : e.slug, track: mode !== 'preview', ga, guests: i.showGuests !== false, plusPass: pp, plusOnes: po, cc: CC, age: ageLimitOf(e) };
   const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'], dp = (e.date || '').split('-').map(Number);
   const cal = e.date ? { mon: MON[dp[1] - 1], day: dp[2], long: new Date(Date.UTC(dp[0], dp[1] - 1, dp[2])).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) } : null;
   const hours = [e.time, e.endDate && e.endDate !== e.date ? 'until ' + dateEn(e.endDate) + (e.endTime ? ' ' + e.endTime : '') : (e.endTime ? 'until ' + e.endTime : '')].filter(Boolean).join(' ');
@@ -166,7 +175,7 @@ export function renderEvent(e, set, { mode, token = '', ga = '', selling = false
     tickets + (selling ? '' : shop) + (form && !choice ? '<div class="g-panel">' + form + '</div>' : '') + (mode === 'public' ? '<p><a class="link" href="/#events">All events</a></p>' : '') + '</div></main>\n</div>\n' +
     (choice ? '<nav class="g-dock" id="g-cta" aria-label="How are you joining us?"><a data-way="standing" href="#g-form">Standing</a><a data-way="table" href="' + esc(tableUrl) + '">A table</a></nav>\n' : state === 'open' ? '<a class="btn g-cta" id="g-cta" data-rsvp href="#g-form">' + (invite ? 'Request your place' : 'RSVP') + '</a>\n' : '') +
     (mode === 'preview' ? banner('Taslak önizleme — yayında değil') : '') +
-    '<script>window.ML=' + JSON.stringify(cfg).replace(/</g, '\\u003c') + ';</script>\n<script src="/js/guests.js" defer></script>\n<script src="/js/guest.js?v=3" defer></script>\n<script src="/js/shop.js" defer></script>\n' + (mode === 'public' ? gaTag() : '') + '</body>\n</html>';
+    '<script>window.ML=' + JSON.stringify(cfg).replace(/</g, '\\u003c') + ';</script>\n<script src="/js/guests.js" defer></script>\n<script src="/js/person.js" defer></script>\n<script src="/js/guest.js?v=4" defer></script>\n<script src="/js/shop.js?v=2" defer></script>\n' + (mode === 'public' ? gaTag() : '') + '</body>\n</html>';
 }
 
 // The shop on a page of its own (/tickets/slug), also used inside an iframe on other sites (?embed=1).
@@ -181,7 +190,7 @@ export function renderShop(e, { token = '', embed = false, look = {} }) {
     (embed ? '' : '<a class="g-logo" href="/"><img src="/img/logo.svg" alt="">more life</a>\n') + '<main class="g-card" style="width:100%;max-width:640px">' +
     (embed ? '' : '<div><h1 class="g-title" style="font-size:clamp(28px,6vw,40px)">' + titleHtml(e.title) + '</h1><p style="color:var(--mute);margin:8px 0 0">' + esc(when) + (where ? '<br>' + esc(where) : '') + '</p></div>') +
     '<section id="g-shop" aria-label="Tickets" hidden></section><p id="sh-none" style="color:var(--mute)" hidden>Tickets are not on sale for this event right now.</p>' + (embed || token ? '' : '<p><a class="link" href="/events/' + esc(e.slug) + '">Event details</a></p>') + '</main>\n</div>\n' +
-    '<script>window.ML=' + JSON.stringify(cfg).replace(/</g, '\\u003c') + ';</script>\n<script src="/js/shop.js" defer></script>\n</body>\n</html>';
+    '<script>window.ML=' + JSON.stringify(cfg).replace(/</g, '\\u003c') + ';</script>\n<script src="/js/person.js" defer></script>\n<script src="/js/shop.js?v=2" defer></script>\n</body>\n</html>';
 }
 
 export const notFound = (title, text) => '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>' + esc(title) + ' — More Life</title><link rel="stylesheet" href="/css/fonts.css"><link rel="stylesheet" href="/css/site.css"><link rel="stylesheet" href="/css/guest.css"></head><body><div class="g-wrap"><a class="g-logo" href="/"><img src="/img/logo.svg" alt="">more life</a><main class="g-card"><h1 class="g-title">' + esc(title) + '</h1><p style="color:var(--mute)">' + esc(text) + '</p><a class="btn" href="/">Go to morelife.events</a></main></div></body></html>';

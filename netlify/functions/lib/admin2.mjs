@@ -21,13 +21,25 @@ import { consentOf, applyConsent, syncTags, personExport, personErase, iysCsv, G
 const C_TEXT = { name: 120, email: 200, phone: 40, instagram: 80, company: 120, source: 80, notes: 4000 };
 // City and gender are fields of their own. They used to arrive as tags from imported files (“istanbul”, “kız”), which made
 // the tag list a mix of places, genders and real tags.
-export const GENDERS = { kadin: 'Kadın', erkek: 'Erkek' };
+export const GENDERS = { kadin: 'Kadın', erkek: 'Erkek', diger: 'Diğer' };
 const lowTr = (v) => String(v == null ? '' : v).normalize('NFC').replace(/İ/g, 'i').toLocaleLowerCase('tr').replace(/i\u0307/g, 'i').replace(/\s+/g, ' ').trim();
 export function genderOf(v) {
   const k = lowTr(v).replace(/[^a-zçğıöşü]/g, '');
   if (['kadin', 'kadın', 'kiz', 'kız', 'kz', 'k', 'f', 'female', 'woman', 'w', 'bayan', 'girl'].includes(k)) return 'kadin'; // “kz”: a “kız” whose ı a wrongly read file lost
   if (['erkek', 'e', 'm', 'male', 'man', 'bay', 'boy'].includes(k)) return 'erkek';
+  if (['diger', 'diğer', 'd', 'other', 'nonbinary', 'nonbinari'].includes(k)) return 'diger';
   return '';
+}
+// A date of birth as HQ keeps it (YYYY-MM-DD), from what a person or a file wrote: 1995-05-31, 31.05.1995, 31/05/1995, 31-5-95
+export function birthOf(v) {
+  const t = String(v == null ? '' : v).trim(); if (!t) return '';
+  let y, m, d, x;
+  if ((x = /^(\d{4})[-./](\d{1,2})[-./](\d{1,2})/.exec(t))) [y, m, d] = [+x[1], +x[2], +x[3]];
+  else if ((x = /^(\d{1,2})[-./](\d{1,2})[-./](\d{2}|\d{4})$/.exec(t))) { [d, m, y] = [+x[1], +x[2], +x[3]]; if (y < 100) y += y > (new Date().getFullYear() % 100) ? 1900 : 2000; }
+  else return '';
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (y < 1900 || dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d || dt.getTime() > Date.now()) return '';
+  return dt.toISOString().slice(0, 10);
 }
 // One way of writing each place: Turkish spelling for Turkish places, a district under its city, the usual forms merged.
 const CITY_FIX = { istanbul: 'İstanbul', 'ıstanbul': 'İstanbul', izmir: 'İzmir', izmit: 'İzmit', iskenderun: 'İskenderun', mugla: 'Muğla', 'muğla/bodrum': 'Bodrum', 'mugla/bodrum': 'Bodrum', 'muğla bodrum': 'Bodrum', 'mugla bodrum': 'Bodrum', 'bodrum/muğla': 'Bodrum', 'bodrum, muğla': 'Bodrum',
@@ -41,11 +53,13 @@ export function cityName(v) {
   const loc = /[çğıöşü]/.test(k) ? 'tr' : 'en';
   return k.split(' ').map((w) => w.split('-').map((x) => (x ? x[0].toLocaleUpperCase(loc) + x.slice(1) : x)).join('-')).join(' ');
 }
-function contactInput(b, prev = {}) {
+// loose: a file being imported; a date of birth it cannot read is left out instead of stopping the row
+function contactInput(b, prev = {}, { loose = false } = {}) {
   const c = { ...prev };
   for (const f of Object.keys(C_TEXT)) if (f in b) c[f] = f === 'email' ? normEmail(b[f]) : str(b[f], C_TEXT[f]);
   if ('city' in b) c.city = cityName(b.city);
   if ('gender' in b) c.gender = genderOf(b.gender);
+  if ('birthDate' in b) { const bd = birthOf(b.birthDate); if (b.birthDate && !bd && !loose) return { error: 'Doğum tarihi geçerli değil (gün.ay.yıl).' }; c.birthDate = bd; }
   if ('tags' in b) c.tags = tagList(b.tags);
   if (!c.name && !c.email) return { error: 'İsim veya e-posta gerekli.' };
   if (c.email && !emailOk(c.email)) return { error: 'E-posta geçersiz.' };
@@ -196,7 +210,7 @@ async function dropCards(s, cards) {
   for (const a of await all('audiences/')) if (Array.isArray(a.members) && a.members.some((x) => gone.has(x))) await s.set('audiences/' + a.id, { ...a, members: a.members.filter((x) => !gone.has(x)), updatedAt: now() });
 }
 const lacking = (miss) => (c) => (miss === 'telefon' ? !hasPhone(c) : miss === 'iletisim' ? !hasPhone(c) && !c.email : true);
-// ?sehir=<city> and ?cinsiyet=kadin|erkek|yok, on the list and the CSV export
+// ?sehir=<city> and ?cinsiyet=kadin|erkek|diger|yok, on the list and the CSV export
 const placed = (url) => { const city = lowTr(url.searchParams.get('sehir')), g = url.searchParams.get('cinsiyet') || ''; return (c) => (!city || lowTr(c.city) === city) && (!g || (g === 'yok' ? !GENDERS[c.gender] : c.gender === g)); };
 const countBy = (list, f) => { const o = {}; for (const c of list) { const k = f(c); if (k) o[k] = (o[k] || 0) + 1; } return Object.keys(o).sort((a, b) => o[b] - o[a] || a.localeCompare(b, 'tr')).map((name) => ({ name, count: o[name] })); };
 
@@ -205,7 +219,7 @@ async function contacts(req, parts, url, s, me) {
   if (parts[0] === 'contacts.csv') {
     const q = (url.searchParams.get('q') || '').toLocaleLowerCase('tr'), tag = url.searchParams.getAll('tag').filter(Boolean), lacks = lacking(url.searchParams.get('eksik')), at = placed(url);
     const rows = (await allContacts()).filter((c) => matchC(c, q, tag) && lacks(c) && at(c)).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
-    return csv('kisiler.csv', [['Ad Soyad', 'E-posta', 'Telefon', 'Şehir', 'Cinsiyet', 'Instagram', 'Şirket', 'Etiketler', 'Kaynak', 'Not', 'Eklendi']].concat(rows.map((c) => [c.name, c.email, c.phone, c.city || '', GENDERS[c.gender] || '', c.instagram, c.company, (c.tags || []).join(', '), c.source, c.notes, c.createdAt])));
+    return csv('kisiler.csv', [['Ad Soyad', 'E-posta', 'Telefon', 'Şehir', 'Cinsiyet', 'Doğum tarihi', 'Instagram', 'Şirket', 'Etiketler', 'Kaynak', 'Not', 'Eklendi']].concat(rows.map((c) => [c.name, c.email, c.phone, c.city || '', GENDERS[c.gender] || '', c.birthDate || '', c.instagram, c.company, (c.tags || []).join(', '), c.source, c.notes, c.createdAt])));
   }
   if (!parts[1] && m === 'GET') {
     const list = (await allContacts()).slice().sort((a, b) => a.name.localeCompare(b.name, 'tr')), miss = url.searchParams.get('eksik') || '', lacks = lacking(miss), at = placed(url), narrowed = miss || url.searchParams.get('sehir') || url.searchParams.get('cinsiyet');
@@ -214,7 +228,7 @@ async function contacts(req, parts, url, s, me) {
     const q = (url.searchParams.get('q') || '').trim().toLocaleLowerCase('tr'), tag = url.searchParams.getAll('tag').filter(Boolean), limit = int(url.searchParams.get('limit'), 1, 200, 100), offset = int(url.searchParams.get('offset'), 0, 1e6), tags = {};
     for (const c of list) for (const x of c.tags || []) tags[x] = (tags[x] || 0) + 1;
     const hit = list.filter((c) => matchC(c, q, tag) && lacks(c) && at(c)), noPhone = list.filter((c) => !hasPhone(c));
-    const genders = { kadin: 0, erkek: 0, yok: 0 }; for (const c of list) genders[GENDERS[c.gender] ? c.gender : 'yok'] += 1;
+    const genders = { kadin: 0, erkek: 0, diger: 0, yok: 0 }; for (const c of list) genders[GENDERS[c.gender] ? c.gender : 'yok'] += 1;
     return json({ contacts: hit.slice(offset, offset + limit), matched: hit.length, total: list.length, noPhone: noPhone.length, noPhoneMail: noPhone.filter((c) => c.email).length, cities: countBy(list, (c) => c.city), genders, next: offset + limit < hit.length ? offset + limit : null, tags: Object.keys(tags).sort((a, b) => a.localeCompare(b, 'tr')).map((name) => ({ name, count: tags[name] })) });
   }
   if (!parts[1] && m === 'POST') {
@@ -233,7 +247,7 @@ async function contacts(req, parts, url, s, me) {
     if (b.audienceId && !(aud && Array.isArray(aud.members))) return fail(404, 'Yüklenecek kitle bulunamadı.');
     const from = int(b.from, 0, rows.length), to = b.size ? Math.min(rows.length, from + int(b.size, 1, 500, 250)) : rows.length, out = [];
     for (const [n, raw] of rows.slice(0, to).entries()) {
-      const r = contactInput(raw && typeof raw === 'object' ? raw : {}), line = n + 2, keep = n >= from; // line in the file, header is line 1
+      const r = contactInput(raw && typeof raw === 'object' ? raw : {}, {}, { loose: true }), line = n + 2, keep = n >= from; // line in the file, header is line 1
       if (r.error) { if (keep) out.push({ line, status: 'invalid', reason: r.error, row: raw }); continue; }
       const c = r.contact, ek = c.email, pk = c.phone ? normPhone(c.phone) : '';
       if ((ek && seen.has('e' + ek)) || (pk && seen.has('p' + pk))) { if (keep) out.push({ line, status: 'duplicate-in-file', row: c }); continue; }
@@ -263,8 +277,8 @@ async function contacts(req, parts, url, s, me) {
         await s.set('contacts/' + c.id, c); created += 1; o.cid = c.id;
       } else if (o.status === 'match') { // never overwrite: only add tags the person does not have yet
         o.cid = o.ex.id;
-        const ex = o.ex, add = (o.row.tags || []).filter((t) => !(ex.tags || []).includes(t)), fill = ['city', 'gender'].filter((f) => o.row[f] && !ex[f]);
-        if (add.length || fill.length) { ex.tags = (ex.tags || []).concat(add); for (const f of fill) ex[f] = o.row[f]; syncTags(ex); ex.updatedAt = now(); await s.set('contacts/' + ex.id, ex); updated += 1; } // a file never overrides a consent record, a city or a gender
+        const ex = o.ex, add = (o.row.tags || []).filter((t) => !(ex.tags || []).includes(t)), fill = ['city', 'gender', 'birthDate'].filter((f) => o.row[f] && !ex[f]);
+        if (add.length || fill.length) { ex.tags = (ex.tags || []).concat(add); for (const f of fill) ex[f] = o.row[f]; syncTags(ex); ex.updatedAt = now(); await s.set('contacts/' + ex.id, ex); updated += 1; } // a file never overrides a consent record, a city, a gender or a birth date
       }
     });
     let added;

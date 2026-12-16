@@ -92,11 +92,15 @@
   function showCode(s) { var v = s.parentNode.querySelector('.g-ccv'); if (v) v.textContent = s.value || '+'; }
   [].slice.call(form.querySelectorAll('.g-cc select')).forEach(showCode); // a browser that restored the form keeps its choice
   // One pass card per guest. Each starts with the host's country code; with plusPass each gets a number and a pass of their own.
+  // One pass card per guest: first and last name, a WhatsApp number of their own and gender (every guest form asks for them).
+  // Each starts with the host's country code; with plusPass each guest also gets a pass of their own.
   function guestCard() {
     var id = ++seq, cc = el.cc ? el.cc.value : '+90';
     return '<div class="g-pass' + (PP ? '' : ' plain') + '"><div class="g-pass-top"><b></b><span class="g-pt-r"><button class="g-rm" type="button">Remove</button>' + (PP ? QR : '') + '</span></div><div class="g-pass-body">' +
-      '<label class="g-box" for="g-gn' + id + '"><span class="g-k">Full name</span><input id="g-gn' + id + '" name="guestName" type="text" autocomplete="off" maxlength="80" required></label>' +
-      (PP ? '<div class="g-box g-tel2"><label class="g-cc"><span class="g-k">Code</span><span class="g-ccv" aria-hidden="true">' + esc(cc || '+') + '</span><select name="guestCc">' + ccOptions(cc) + '</select></label><label class="g-num" for="g-gp' + id + '"><span class="g-k">WhatsApp number</span><input id="g-gp' + id + '" name="guestPhone" type="tel" autocomplete="off" inputmode="tel" maxlength="40" placeholder="532 123 45 67" required></label></div>' : '') +
+      '<div class="g-two"><label class="g-box" for="g-gf' + id + '"><span class="g-k">First name</span><input id="g-gf' + id + '" name="guestFirst" type="text" autocomplete="off" autocapitalize="words" maxlength="60" required></label>' +
+      '<label class="g-box" for="g-gl' + id + '"><span class="g-k">Last name</span><input id="g-gl' + id + '" name="guestLast" type="text" autocomplete="off" autocapitalize="words" maxlength="60" required></label></div>' +
+      '<div class="g-box g-tel2"><label class="g-cc"><span class="g-k">Code</span><span class="g-ccv" aria-hidden="true">' + esc(cc || '+') + '</span><select name="guestCc">' + ccOptions(cc) + '</select></label><label class="g-num" for="g-gp' + id + '"><span class="g-k">WhatsApp number</span><input id="g-gp' + id + '" name="guestPhone" type="tel" autocomplete="off" inputmode="tel" maxlength="40" placeholder="532 123 45 67" required></label></div>' +
+      '<label class="g-box g-sel" for="g-gg' + id + '"><span class="g-k">Gender</span><select id="g-gg' + id + '" name="guestGender" required><option value="">Select</option><option value="female">Female</option><option value="male">Male</option><option value="other">Other</option></select></label>' +
       '</div>' + (PP ? '<div class="g-stub" aria-hidden="true">' + QR + '</div>' : '') + '</div>';
   }
   // The button says what will be asked for: one pass each when guests get their own.
@@ -105,7 +109,7 @@
   function sync() {
     var cs = cards(), n = cs.length;
     cs.forEach(function (c, k) {
-      var t = 'Guest ' + (k + 1), s = c.querySelector('select');
+      var t = 'Guest ' + (k + 1), s = c.querySelector('select[name=guestCc]');
       c.querySelector('.g-pass-top b').textContent = t; c.querySelector('.g-rm').setAttribute('aria-label', 'Remove guest ' + (k + 1));
       if (s) s.setAttribute('aria-label', t + ' country code');
     });
@@ -129,7 +133,7 @@
   // A wrong answer is said under its own box; the box drops the warning as soon as it is changed.
   function clearBad(box) {
     box.removeAttribute('data-bad'); var n = box.nextElementSibling; if (n && n.classList.contains('g-err')) n.parentNode.removeChild(n);
-    [].slice.call(box.querySelectorAll('input,textarea')).forEach(function (i) { i.removeAttribute('aria-invalid'); i.removeAttribute('aria-describedby'); });
+    [].slice.call(box.querySelectorAll('input,textarea,select')).forEach(function (i) { i.removeAttribute('aria-invalid'); i.removeAttribute('aria-describedby'); });
   }
   function markBad(inp, text) {
     var box = inp.closest('.g-box'), p = document.createElement('p'); clearBad(box);
@@ -150,27 +154,45 @@
     if (cta) cta.remove();
     form.outerHTML = '<div class="g-closed" role="status"><h2>' + (sale ? 'Tickets are on sale' : 'Guest list closed') + '</h2><p>' + esc(sale ? 'Requests are closed now that tickets are on sale.' : text) + '</p>' + (sale ? '<a class="btn" href="' + esc(location.pathname + location.search) + '">See tickets</a>' : '') + '</div>';
   }
+  // The date of birth from its three lists: 'YYYY-MM-DD', '' when a part is missing, null for a day that does not exist.
+  function dobOf() {
+    var d = +el.dobDay.value, m = +el.dobMonth.value, y = +el.dobYear.value; if (!d || !m || !y) return '';
+    var t = new Date(Date.UTC(y, m - 1, d)); if (t.getUTCDate() !== d || t.getUTCMonth() !== m - 1) return null;
+    return y + '-' + (m < 10 ? '0' : '') + m + '-' + (d < 10 ? '0' : '') + d;
+  }
+  // full years on the night (the event's date; today when it has none)
+  function ageOn(bd, day) {
+    var b = bd.split('-').map(Number), o = /^\d{4}-\d{2}-\d{2}$/.test(day || '') ? day.split('-').map(Number) : [new Date().getFullYear(), new Date().getMonth() + 1, new Date().getDate()];
+    return o[0] - b[0] - (o[1] < b[1] || (o[1] === b[1] && o[2] < b[2]) ? 1 : 0);
+  }
   form.addEventListener('submit', function (ev) {
     ev.preventDefault(); msg.className = 'g-msg'; msg.textContent = '';
     [].slice.call(form.querySelectorAll('.g-box[data-bad]')).forEach(clearBad);
     var bad = [], need = function (inp, text) { if (inp && text) { markBad(inp, text); bad.push(inp); } };
-    var name = el.name.value.trim(), email = el.email.value.trim(), cc = el.cc ? el.cc.value : '', phone = '';
-    need(el.name, name ? '' : 'Enter your full name.');
+    var first = el.firstName.value.trim(), last = el.lastName.value.trim(), name = (first + ' ' + last).trim(), email = el.email.value.trim(), cc = el.cc ? el.cc.value : '', phone = '';
+    need(el.firstName, first ? '' : 'Enter your first name.');
+    need(el.lastName, last ? '' : 'Enter your last name.');
     need(el.email, !email ? 'Enter your email.' : /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? '' : 'Check your email, for example name@example.com.');
-    if (el.phone) { var pr0 = phoneProblem(cc, el.phone.value, 'Your', el.phone.required); need(el.phone, pr0); if (!pr0) phone = mlPhone(cc, el.phone.value) || ''; }
-    var seen = {}, gn = [], gp = []; if (phone) seen[phone] = 1;
+    var pr0 = phoneProblem(cc, el.phone.value, 'Your', true); need(el.phone, pr0); if (!pr0) phone = mlPhone(cc, el.phone.value) || '';
+    var bd = dobOf();
+    need(el.dobDay, bd === '' ? 'Enter your date of birth.' : bd === null ? 'Check your date of birth: that day does not exist.' : C.age && ageOn(bd, C.d) < C.age ? 'Sorry, this event is for guests aged ' + C.age + ' and over.' : '');
+    need(el.gender, el.gender.value ? '' : 'Choose your gender.');
+    var seen = {}, gn = [], gp = [], people = []; if (phone) seen[phone] = 1;
     cards().forEach(function (c, k) {
-      var ni = c.querySelector('input[name=guestName]'), pi = c.querySelector('input[name=guestPhone]'), cs = c.querySelector('select[name=guestCc]'), nm = ni.value.trim();
-      need(ni, nm ? '' : 'Enter Guest ' + (k + 1) + '’s full name.'); gn.push(nm);
-      if (!pi) return;
-      var pc = cs ? cs.value : '', pr = phoneProblem(pc, pi.value, whose(k, nm), true), v = pr ? '' : mlPhone(pc, pi.value);
+      var q = function (n) { return c.querySelector('[name=' + n + ']'); }, fi = q('guestFirst'), li = q('guestLast'), pi = q('guestPhone'), cs = q('guestCc'), gi = q('guestGender');
+      var f = fi.value.trim(), l = li.value.trim(), G = 'Guest ' + (k + 1) + '’s';
+      need(fi, f ? '' : 'Enter ' + G + ' first name.');
+      need(li, l ? '' : 'Enter ' + G + ' last name.');
+      var pc = cs ? cs.value : '', pr = phoneProblem(pc, pi.value, whose(k, f), true), v = pr ? '' : mlPhone(pc, pi.value);
       if (!pr && seen[v]) pr = 'Each guest needs a number of their own.';
-      need(pi, pr); if (v) seen[v] = 1; gp.push(v || '');
+      need(pi, pr); if (v) seen[v] = 1;
+      need(gi, gi.value ? '' : 'Choose ' + G + ' gender.');
+      gn.push((f + ' ' + l).trim()); gp.push(v || ''); people.push({ firstName: f, lastName: l, phone: v || '', gender: gi.value });
     });
     if (!el.consent.checked) { msg.className = 'g-msg bad'; msg.textContent = 'Please confirm that you have read the privacy notice.'; }
     if (bad.length) { bad[0].focus(); return; }
     if (!el.consent.checked) { el.consent.focus(); return; }
-    var data = { guestNames: gn, guestPhones: gp, t: C.t, slug: C.slug, name: name, email: email, phone: phone, plus: gn.length, note: el.note ? el.note.value : '', website: el.website.value, consent: true, marketing: !!(el.marketing && el.marketing.checked), showName: !!(el.showName && el.showName.checked), ref: ref, utm: utm };
+    var data = { guestPeople: people, guestNames: gn, guestPhones: gp, t: C.t, slug: C.slug, firstName: first, lastName: last, name: name, birthDate: bd, gender: el.gender.value, email: email, phone: phone, plus: gn.length, note: el.note ? el.note.value : '', website: el.website.value, consent: true, marketing: !!(el.marketing && el.marketing.checked), showName: !!(el.showName && el.showName.checked), ref: ref, utm: utm };
     btn.disabled = true; btn.textContent = 'Sending…';
     fetch('/api/public/rsvp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, st: r.status, j: j || {} }; }); })

@@ -115,9 +115,10 @@ var FORMS = {
     ['venue', 'Venue / still looking', 'text', 0], ['capacity', 'Estimated capacity', 'text', 0], ['budget', 'Total project budget (EUR)', BUDGETS, 0],
     ['artist', 'Artist / musical direction (optional)', 'text', 0], ['message', 'Your message', 'area', 1, 'full']],
     note: 'Budget ranges describe your brief, not our prices or an artist fee quote.' },
-  community: { kind: 'community', subject: 'Community sign-up', submit: 'Join the community', ok: 'You’re on the list. Your preferences have been saved.', fields: [
-    ['name', 'Full name', 'text', 1], ['email', 'Email', 'email', 1], ['city', 'Where would you like to hear from us?', [['all', 'All cities'], 'Istanbul', 'Bodrum', 'Çeşme'], 1, 'full']],
-    consent: 'I want to receive More Life event announcements, invitations and early ticket updates by email. I can unsubscribe at any time with the link in any email or by writing to info@morelife.events.', consentLink: ['/acik-riza', 'Consent text'] },
+  // A guest's form: first and last name, e-mail, phone, date of birth and gender (person.js draws '@name' and '@more').
+  community: { kind: 'community', person: true, subject: 'Community sign-up', submit: 'Join the community', ok: 'You’re on the list. Your preferences have been saved.', fields: [
+    ['@name'], ['email', 'Email', 'email', 1], ['phone', 'Phone / WhatsApp', 'tel', 1], ['@more'], ['city', 'Where would you like to hear from us?', [['all', 'All cities'], 'Istanbul', 'Bodrum', 'Çeşme'], 1, 'full']],
+    consent: 'I want to receive More Life event announcements, invitations and early ticket updates by email and WhatsApp. I can unsubscribe at any time with the link in any email or by writing to info@morelife.events.', consentLink: ['/acik-riza', 'Consent text'] },
   // KVKK art. 11 applications (/kvkk-basvuru): what the Communiqué on applications asks for. Turkish, like the page.
   kvkk: { kind: 'kvkk', tr: true, subject: 'KVKK başvurusu', submit: 'Başvuruyu gönder', ok: 'Başvurunuz alındı. En geç 30 gün içinde, yazdığınız e-posta adresine yanıt vereceğiz.', fields: [
     ['name', 'Ad soyad', 'text', 1], ['email', 'E-posta (bizde kayıtlı adresiniz)', 'email', 1], ['phone', 'Telefon (isteğe bağlı)', 'tel', 0], ['idNo', 'T.C. kimlik no · yabancılar: uyruk ve pasaport no', 'text', 1],
@@ -425,7 +426,8 @@ var uid = 0;
 function buildForm(form) {
   var cfg = FORMS[form.getAttribute('data-form')], h = '';
   cfg.fields.forEach(function (f) {
-    var id = 'f' + (++uid), req = f[3] ? ' required' : '', cls = 'field' + (f[4] ? ' full' : ''), ctl;
+    var id = 'f' + (++uid), req = f[3] ? ' required' : '', cls = 'field' + (f[4] ? ' full' : ''), ctl, P = window.MLPerson;
+    if (f[0] === '@name' || f[0] === '@more') { if (P) h += P[f[0] === '@name' ? 'nameFields' : 'moreFields']({ L: 'en', pre: id }); return; }
     if (Array.isArray(f[2])) {
       h += '<fieldset class="field full chipset"><legend>' + esc(f[1]) + '</legend><div class="chips">' + f[2].map(function (o, k) {
         var val = Array.isArray(o) ? o[0] : o, lab = Array.isArray(o) ? o[1] : o;
@@ -455,7 +457,14 @@ function buildForm(form) {
       return;
     }
     var data = { website: '' }, lines = ['More Life — ' + cfg.subject, ''];
+    if (cfg.person) {
+      var me = window.MLPerson ? window.MLPerson.read(form, { L: 'en' }) : { error: 'Please reload the page and try again.' };
+      if (me.error) { box.hidden = false; box.setAttribute('role', 'alert'); box.innerHTML = '<p>' + esc(me.error) + '</p>'; if (me.el) me.el.focus(); return; }
+      Object.keys(me.data).forEach(function (k) { data[k] = me.data[k]; });
+      lines.push('Name: ' + me.data.firstName + ' ' + me.data.lastName, 'Date of birth: ' + me.data.birthDate, 'Gender: ' + me.data.gender);
+    }
     cfg.fields.forEach(function (f) {
+      if (f[0].charAt(0) === '@') return;
       var v = form.elements[f[0]].value.trim(); data[f[0]] = v;
       if (v) lines.push(f[1].replace(' (optional)', '') + ': ' + v);
     });

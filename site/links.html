@@ -264,6 +264,13 @@
     background: rgba(243, 238, 230, 0.05); color: var(--cream); font: 16px var(--font);
   }
   .field input:focus-visible { outline: 2px solid var(--cream); outline-offset: 1px; }
+  .field select {
+    width: 100%; min-width: 0; height: 48px; padding: 0 30px 0 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(243, 238, 230, 0.05) no-repeat;
+    background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 16px) 21px, calc(100% - 11px) 21px; background-size: 5px 5px;
+    color: var(--cream); font: 16px var(--font); appearance: none; -webkit-appearance: none;
+  }
+  .field select option { color: #0e0b0a; }
+  .field select:focus-visible { outline: 2px solid var(--cream); outline-offset: 1px; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .check { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; color: var(--muted); }
   .check input { flex: none; width: 18px; height: 18px; margin-top: 1px; accent-color: var(--cream); }
@@ -381,20 +388,22 @@
   </div>
   <p id="join-lead">New shows and early ticket updates, before anyone else.</p>
   <form id="join-form" novalidate>
-    <div class="field"><label for="j-name">Full name</label><input id="j-name" name="name" type="text" autocomplete="name" required maxlength="120"></div>
+    <div class="two" id="j-who"></div><!-- first and last name: /js/person.js -->
     <div class="field"><label for="j-email">Email</label><input id="j-email" name="email" type="email" autocomplete="email" inputmode="email" required maxlength="200"></div>
     <div class="two">
-      <div class="field"><label for="j-phone">Phone (optional)</label><input id="j-phone" name="phone" type="tel" autocomplete="tel" maxlength="40"></div>
+      <div class="field"><label for="j-phone">Phone / WhatsApp</label><input id="j-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="40" placeholder="+90 532 123 45 67" required></div>
       <div class="field"><label for="j-ig">Instagram (optional)</label><input id="j-ig" name="instagram" type="text" autocapitalize="none" maxlength="60" placeholder="@"></div>
     </div>
+    <div id="j-more" style="display:contents"></div><!-- date of birth and gender: /js/person.js -->
     <div class="hp" aria-hidden="true"><label for="j-web">Website</label><input id="j-web" name="website" type="text" tabindex="-1" autocomplete="off"></div>
-    <label class="check" for="j-consent"><input id="j-consent" name="consent" type="checkbox" required><span>I want to receive More Life event announcements, invitations and early ticket updates by email, and by WhatsApp if I give my phone (<a href="/acik-riza" target="_blank" rel="noopener">consent text</a>). I can unsubscribe at any time: reply STOP, use the link in any email or write to info@morelife.events.</span></label>
+    <label class="check" for="j-consent"><input id="j-consent" name="consent" type="checkbox" required><span>I want to receive More Life event announcements, invitations and early ticket updates by email and WhatsApp (<a href="/acik-riza" target="_blank" rel="noopener">consent text</a>). I can unsubscribe at any time: reply STOP, use the link in any email or write to info@morelife.events.</span></label>
     <p class="msg" id="join-msg" role="alert"></p>
     <button class="act primary" type="submit" id="join-submit">Join the guest list</button>
     <p>Your details stay with the More Life team. <a href="/kvkk">Privacy notice (KVKK)</a></p>
   </form>
 </div>
 
+<script src="/js/person.js"></script>
 <script>
 (function () {
   var c = document.getElementById('wave');
@@ -531,14 +540,19 @@
   document.getElementById('btn-subscribe').addEventListener('click', function () { hit('click', 'subscribe'); openJoin(this); });
   document.getElementById('btn-details').addEventListener('click', function () { hit('click', 'share-details'); openJoin(this); });
   if (location.hash === '#guest-list') openJoin(null);
+  // first and last name, date of birth and gender (with e-mail and phone): every guest form asks for all of them
+  var P = window.MLPerson;
+  if (P) { document.getElementById('j-who').innerHTML = P.nameFields({ L: 'en', pre: 'j' }); document.getElementById('j-more').innerHTML = P.moreFields({ L: 'en', pre: 'j' }); }
   form.addEventListener('submit', function (e) {
     e.preventDefault(); msg.textContent = '';
-    var v = form.elements;
-    if (!v.name.value.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.email.value.trim())) { msg.textContent = 'Please enter your name and a valid email.'; return; }
+    var v = form.elements, me = P ? P.read(form, { L: 'en' }) : { error: 'Please reload the page and try again.' };
+    if (me.error) { msg.textContent = me.error; if (me.el) me.el.focus(); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.email.value.trim())) { msg.textContent = 'Please enter a valid email.'; v.email.focus(); return; }
+    if (!/^\+?[0-9][0-9\s()-]{6,}$/.test(v.phone.value.trim())) { msg.textContent = 'Please enter your phone number with its country code, for example +90 532 123 45 67.'; v.phone.focus(); return; }
     if (!v.consent.checked) { msg.textContent = 'Please tick the box to join the list.'; return; }
     submit.disabled = true; submit.textContent = 'Sending';
     fetch('/api/public/enquiries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
-      kind: 'community', name: v.name.value, email: v.email.value, phone: v.phone.value, instagram: v.instagram.value,
+      kind: 'community', firstName: me.data.firstName, lastName: me.data.lastName, birthDate: me.data.birthDate, gender: me.data.gender, email: v.email.value, phone: v.phone.value, instagram: v.instagram.value,
       city: 'all', consent: true, analyticsPath: '/links', website: v.website.value }) })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (r) {

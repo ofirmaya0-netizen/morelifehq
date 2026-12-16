@@ -17,7 +17,7 @@ try:
     a=C(); anon=C(); a.req('/api/hq/login','POST',{'email':'admin@example.com','password':'test-password-123'})
     st,j,_=a.req('/api/hq/events','POST',{'title':'Table Night','venue':'V','city':'Istanbul','date':'2027-06-16','time':'23:00','visibility':'private'}); ev=j['event']; st,j,_=a.req('/api/hq/events/'+ev['id']+'/publish','POST',{}); tok=j['event']['inviteToken']
     anon.req('/api/public/rsvp','POST',{'t':tok,'name':'Ayşe Yılmaz','email':'ayse@example.com','phone':'0532 111 22 33','consent':True}); anon.req('/api/public/rsvp','POST',{'t':tok,'name':'No Phone','email':'np@example.com','consent':True})
-    st,j,_=a.req('/api/hq/rsvps/'+ev['id']); r1=[r for r in j['rsvps'] if r['email']=='ayse@example.com'][0]; r2=[r for r in j['rsvps'] if r['email']=='np@example.com'][0]
+    st,j,_=a.req('/api/hq/rsvps/'+ev['id']); r1=[r for r in j['rsvps'] if r['email']=='ayse@example.com'][0]; r2=[r for r in j['rsvps'] if r['email']=='np@example.com'][0]; stored('rsvps/'+ev['id']+'/'+r2['id'], lambda r: r.update(phone=''))  # an older request, from before every form asked for a phone
     ok('list says the table template is not set yet', j['whatsapp']['connected'] and j['whatsapp']['table'] is False, j['whatsapp'])
     base='/api/hq/rsvps/'+ev['id']+'/'
     st,_,_=anon.req(base+r1['id']+'/send-table','POST',{'channel':'mail'}); ok('anon cannot send a table link', st==401, st)

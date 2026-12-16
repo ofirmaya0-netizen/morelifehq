@@ -1,6 +1,7 @@
 // Ticket sales: ticket types, stock, codes, checkout, orders, tickets, refunds, transfers and sales figures.
 // Storage has no transactions, so every unit of stock is one record created atomically: two buyers can never hold the same unit.
 import { guessGender } from './names.mjs';
+import { personIn, fillCard, ageLimitOf } from './person.mjs';
 import { inviteOk } from './venue.mjs';
 import crypto from 'node:crypto';
 import { all, pool } from './store.mjs';
@@ -245,12 +246,13 @@ export async function notifyAllWaiting(s, origin) {
   return { waitlistMails: sent };
 }
 // consent: the buyer ticked the optional marketing box. kvkk.mjs keeps it as a dated record (and the `pazarlama-izni` tag) and confirms it by e-mail.
-async function upsertBuyer(s, b, consent, origin) {
+// tag/source: a ticket buyer by default; the waitlist passes its own
+async function upsertBuyer(s, b, consent, origin, tag = 'bilet', source = 'Bilet satışı') {
   const hit = (await s.get('contactEmail/' + hash(b.email))) || (b.phone && normPhone(b.phone).length >= 7 && await s.get('contactPhone/' + hash(normPhone(b.phone))));
   let cid = hit && hit.id;
-  if (hit) { const c = await s.get('contacts/' + hit.id); if (c && !(c.tags || []).includes('bilet')) { c.tags = (c.tags || []).concat('bilet'); c.updatedAt = now(); await s.set('contacts/' + c.id, c); } }
+  if (hit) { const c = await s.get('contacts/' + hit.id); if (c && !(c.tags || []).includes(tag)) { c.tags = (c.tags || []).concat(tag); c.updatedAt = now(); await s.set('contacts/' + c.id, c); } await fillCard(s, hit.id, b); }
   else {
-    const c = { id: id(), name: b.name, email: b.email, phone: b.phone || '', instagram: '', company: '', tags: ['bilet'], source: 'Bilet satışı', notes: '', gender: guessGender(b.name), createdAt: now(), updatedAt: now() };
+    const c = { id: id(), name: b.name, email: b.email, phone: b.phone || '', instagram: '', company: '', tags: [tag], source, notes: '', gender: b.gender || guessGender(b.name), ...(b.birthDate ? { birthDate: b.birthDate } : {}), createdAt: now(), updatedAt: now() };
     await s.set('contacts/' + c.id, c); await s.set('contactEmail/' + hash(c.email), { id: c.id });
     if (c.phone && normPhone(c.phone).length >= 7) await s.set('contactPhone/' + hash(normPhone(c.phone)), { id: c.id });
     cid = c.id;
@@ -369,7 +371,7 @@ async function shopView(s, e, rawCode) {
   for (const x of types) { const full = all.find((y) => y.id === x.id); x.mapped = !!full.mapped; }
   const plan = map.tables.some((x) => shown.has(x.typeId)) ? { image: map.imageId ? '/api/public/image/' + map.imageId : '', w: map.w, h: map.h, tables: map.tables.filter((x) => shown.has(x.typeId)).map((x) => { const ty = all.find((y) => y.id === x.typeId); return { id: x.id, label: x.label, x: x.x, y: x.y, seats: x.seats, typeId: x.typeId, free: ty.state === 'on' && !(ty.busy && ty.busy.has(String(x.n))) }; }) } : null;
   return { enabled: true, ready: !why, currency: shop.currency, note: shop.note, types, plan, questions: shop.questions || [], code: rawCode ? (c ? { ok: true, code: c.code } : { ok: false, error: full ? 'This code has been used up.' : 'This code is not valid.' }) : null,
-    look: shop.look || {}, seller: set.seller, terms: set.terms, refundPolicy: set.refundPolicy, test: set.provider === 'test', provider: set.provider === 'iyzico' ? 'iyzico' : '', support: set.supportEmail || '', event: { title: le.title, date: le.date, time: le.time, venue: le.venue, city: le.city, image: le.imageId ? '/api/public/image/' + le.imageId : '' }, holdMinutes: holdOf(shop), form: formOf(shop), feeIncluded: set.feeMode === 'included', lang: shop.lang === 'tr' || shop.lang === 'en' ? shop.lang : '', installments: set.provider === 'iyzico' && !!set.installments };
+    age: ageLimitOf(le, formOf(shop).adult), look: shop.look || {}, seller: set.seller, terms: set.terms, refundPolicy: set.refundPolicy, test: set.provider === 'test', provider: set.provider === 'iyzico' ? 'iyzico' : '', support: set.supportEmail || '', event: { title: le.title, date: le.date, time: le.time, venue: le.venue, city: le.city, image: le.imageId ? '/api/public/image/' + le.imageId : '' }, holdMinutes: holdOf(shop), form: formOf(shop), feeIncluded: set.feeMode === 'included', lang: shop.lang === 'tr' || shop.lang === 'en' ? shop.lang : '', installments: set.provider === 'iyzico' && !!set.installments };
 }
 async function settle(s, e, o, res, origin) { // payment result → tickets, or the stock goes back
   if (o.status === 'paid') return o;
@@ -407,8 +409,11 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
     const shop = await shopOf(s, e.id), set0 = await tixSettings(s), set = feeOf(set0, shop), why = blocked(set0), le = live(e);
     if (!shop.enabled || le.eventStatus === 'cancelled') return fail(409, say('Tickets are not on sale for this event.', 'Bu etkinlik için bilet satışı açık değil.'));
     if (why) return fail(409, say('Ticket sales are not open yet.', 'Bilet satışı henüz açılmadı.'));
-    const buyer = { name: str(b.name, 120), email: normEmail(b.email), phone: str(b.phone, 40), city: str(b.city, 80), country: str(b.country, 60) };
-    if (buyer.name.split(/\s+/).length < 2 || !emailOk(buyer.email)) return fail(400, say('Please enter your full name and a valid email.', 'Lütfen adınızı soyadınızı ve geçerli bir e-posta girin.'));
+    // first and last name, e-mail, phone, date of birth and gender, like every guest form; under the event's age limit (or under
+    // 18 where the shop asks for adults) nothing is held
+    const me = personIn(b, { L, ev: le, adult: formOf(shop).adult });
+    if (me.error) return fail(400, me.error);
+    const buyer = { ...me.p, city: str(b.city, 80), country: str(b.country, 60) };
     if (b.terms !== true) return fail(400, say('Please accept the terms of sale to continue.', 'Devam etmek için satış koşullarını kabul edin.'));
     await sweep(s, e.id);
     const view = await typesView(s, e.id), map = await mapOf(s, e.id), code = await findCode(s, e.id, b.code), lines = [];
@@ -504,10 +509,13 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
     if (str(b.website)) return json({ ok: true });
     if (await h.limited('wait/' + hash(h.ip), 30, 3600)) return fail(429, tx(L, 'Too many attempts. Please try again later.', 'Çok fazla deneme. Lütfen biraz sonra tekrar deneyin.'));
     const e = await eventFor(s, b); if (!e) return fail(404, 'Not found');
-    const shop = await shopOf(s, e.id), t = (await typesView(s, e.id)).find((x) => x.id === b.typeId), email = normEmail(b.email);
+    const shop = await shopOf(s, e.id), t = (await typesView(s, e.id)).find((x) => x.id === b.typeId);
     if (!shop.enabled || shop.waitlist === false || !t || !['soldout', 'soon'].includes(t.state)) return fail(409, tx(L, 'This list is not open.', 'Bu liste açık değil.'));
-    if (!emailOk(email)) return fail(400, tx(L, 'Please enter a valid email.', 'Lütfen geçerli bir e-posta girin.'));
-    const w = { id: hash(t.id + '|' + email).slice(0, 20), eventId: e.id, typeId: t.id, email, name: str(b.name, 120), qty: int(b.qty, 1, 6, 1), kind: t.state === 'soon' ? 'onsale' : 'waitlist', lang: L, status: 'waiting', at: now() };
+    // the whole person, like every guest form; the waitlist is in the CRM too
+    const me = personIn(b, { L, ev: live(e) || e, adult: formOf(shop).adult }); if (me.error) return fail(400, me.error);
+    const email = me.p.email;
+    const w = { id: hash(t.id + '|' + email).slice(0, 20), eventId: e.id, typeId: t.id, email, name: me.p.name, phone: me.p.phone, birthDate: me.p.birthDate, gender: me.p.gender, qty: int(b.qty, 1, 6, 1), kind: t.state === 'soon' ? 'onsale' : 'waitlist', lang: L, status: 'waiting', at: now() };
+    w.contactId = await upsertBuyer(s, me.p, false, '', 'bekleme-listesi', 'Bilet bekleme listesi');
     // one place per e-mail and type; asking again renews it, and the "request received" mail goes out once
     const was = await s.get('twait/' + e.id + '/' + w.id), le = live(e) || e;
     if (was && was.status === 'waiting' && was.confirm && was.confirm.status === 'sent') w.confirm = was.confirm;
@@ -686,7 +694,7 @@ export async function ticketsAdmin(req, parts, url, s, me, ip) {
     for (const c of codes) c.uses = await usesOf(s, c);
     const allWaits = (await all('twait/' + e.id + '/')).sort((x, y) => y.at.localeCompare(x.at)), waits = allWaits.filter((w) => w.status === 'waiting'); for (const t of types) t.waiting = waits.filter((w) => w.typeId === t.id).reduce((n, w) => n + w.qty, 0);
     const promoters = (await all('tpromo/' + e.id + '/')).sort((a, b) => a.name.localeCompare(b.name, 'tr')).map((pm) => { const x = promoStats(pm, os); return { ...pm, orders: x.orders, tickets: x.tickets, revenue: x.revenue, commission: x.commission, panelUrl: '/promoter?t=' + pm.token }; });
-    return json({ waitlist: allWaits.map((w) => ({ id: w.id, typeId: w.typeId, email: w.email, name: w.name || '', qty: w.qty, kind: w.kind, status: w.status, at: w.at, notifiedAt: w.notifiedAt || '', confirm: (w.confirm || {}).status || '' })), promoters, map: await mapOf(s, e.id), siteUrl: SITE_URL(), event: { id: e.id, title: e.title, slug: e.live ? e.live.slug : e.slug, inviteToken: e.inviteToken, status: e.status, visibility: e.visibility, inviteUrl: '/invite?t=' + e.inviteToken, listed: isListed(e), externalTickets: !!(e.useTickets && e.ticketUrl) }, shop, types, codes, sales: salesOf(os, ts, types), blocked: blocked(set), provider: set.provider, fee: { mode: set.feeMode, pct: set.feePct, fixed: set.feeFixed }, currencies: CURRENCIES });
+    return json({ waitlist: allWaits.map((w) => ({ id: w.id, typeId: w.typeId, email: w.email, name: w.name || '', phone: w.phone || '', birthDate: w.birthDate || '', gender: w.gender || '', qty: w.qty, kind: w.kind, status: w.status, at: w.at, notifiedAt: w.notifiedAt || '', confirm: (w.confirm || {}).status || '' })), promoters, map: await mapOf(s, e.id), siteUrl: SITE_URL(), event: { id: e.id, title: e.title, slug: e.live ? e.live.slug : e.slug, inviteToken: e.inviteToken, status: e.status, visibility: e.visibility, inviteUrl: '/invite?t=' + e.inviteToken, listed: isListed(e), externalTickets: !!(e.useTickets && e.ticketUrl) }, shop, types, codes, sales: salesOf(os, ts, types), blocked: blocked(set), provider: set.provider, fee: { mode: set.feeMode, pct: set.feePct, fixed: set.feeFixed }, currencies: CURRENCIES });
   }
   if (sub === 'shop' && m === 'PUT') {
     const b = await body(req), cur = await shopOf(s, e.id), n = { ...cur };
@@ -805,7 +813,7 @@ export async function ticketsAdmin(req, parts, url, s, me, ip) {
     for (const addr of part) { const r = await sendNotice(live(e) || e, addr, subject, text, url.origin); if (r.status === 'sent') sent += 1; else failed += 1; }
     return json({ sent, failed, total: to.length, next: from + part.length < to.length ? from + part.length : null, eventTitle: e.title });
   }
-  if (sub === 'waitlist.csv') { const ts = await typesOf(e.id); return csv('bekleme-listesi-' + e.slug + '.csv', [['Tür', 'Ad', 'E-posta', 'Adet', 'Liste', 'Durum', 'Kayıt', 'Bildirim']].concat((await all('twait/' + e.id + '/')).sort((a, b) => a.at.localeCompare(b.at)).map((w) => [(ts.find((x) => x.id === w.typeId) || {}).name || '', w.name, w.email, w.qty, w.kind === 'onsale' ? 'satış açılışı' : 'bekleme', w.status === 'waiting' ? 'bekliyor' : 'bildirildi', w.at, w.notifiedAt || '']))); }
+  if (sub === 'waitlist.csv') { const ts = await typesOf(e.id); return csv('bekleme-listesi-' + e.slug + '.csv', [['Tür', 'Ad', 'E-posta', 'Telefon', 'Doğum tarihi', 'Cinsiyet', 'Adet', 'Liste', 'Durum', 'Kayıt', 'Bildirim']].concat((await all('twait/' + e.id + '/')).sort((a, b) => a.at.localeCompare(b.at)).map((w) => [(ts.find((x) => x.id === w.typeId) || {}).name || '', w.name, w.email, w.phone || '', w.birthDate || '', ({ kadin: 'Kadın', erkek: 'Erkek', diger: 'Diğer' })[w.gender] || '', w.qty, w.kind === 'onsale' ? 'satış açılışı' : 'bekleme', w.status === 'waiting' ? 'bekliyor' : 'bildirildi', w.at, w.notifiedAt || '']))); }
   if (sub === 'tickets.csv') return csv('biletler-' + e.slug + '.csv', [['Bilet', 'Tür', 'Ad Soyad', 'E-posta', 'Sipariş', 'Durum', 'Giriş', 'Girişi yapan']].concat((await ticketsOf(e.id)).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map((t) => [t.id, t.typeName, t.name, t.email, t.orderNo, t.status === 'valid' ? 'geçerli' : 'iptal', t.checkedInAt, t.checkedInBy || ''])));
   if (sub === 'orders') {
     if (!parts[3] && m === 'GET') {
