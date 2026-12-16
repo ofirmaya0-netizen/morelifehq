@@ -2,26 +2,61 @@
 (function () {
   var H = HQ, e = H.esc; H.parts = {};
 
+  /* ---------- WhatsApp teslim durumu ve kapı oranı (Başvurular, etkinlik Özeti, davet takibi) ---------- */
+  // x: what a WhatsApp send left on the guest (wa, tableWa, namesWa…): Bird's first answer, then what WhatsApp reported (dlv).
+  H.parts.waLine = function (x, label) {
+    if (!x) return '';
+    var tone = 'ok', say;
+    if (x.status !== 'sent') { tone = 'bad'; say = 'gönderilemedi: ' + e(x.error || ''); }
+    else if (x.dlv === 'failed') { tone = 'bad'; say = 'ulaşmadı: ' + e(x.dlvWhy || ''); }
+    else if (x.dlv === 'read') say = 'okundu · ' + H.fmtTime(x.dlvAt || x.at);
+    else if (x.dlv === 'delivered') say = 'ulaştı · ' + H.fmtTime(x.dlvAt || x.at);
+    else { tone = 'dim'; say = 'gönderildi · ' + H.fmtTime(x.at) + (x.dlv === 'sent' ? ' · WhatsApp’a iletildi' : ''); }
+    return '<span class="small" style="color:var(--' + tone + ')">' + label + ' ' + say + '</span>';
+  };
+  H.parts.waFailed = function (r) { return ['wa', 'tableWa', 'namesWa', 'guestsWa'].some(function (k) { return r[k] && (r[k].status === 'failed' || r[k].dlv === 'failed'); }); };
+  // the entry pass messages of a list of requests: sent, delivered, read, failed
+  H.parts.waCounts = function (rs) {
+    var o = { sent: 0, delivered: 0, read: 0, failed: 0 };
+    rs.forEach(function (r) { var x = r.wa; if (!x) return; if (x.status === 'sent') o.sent++; if (x.status !== 'sent' || x.dlv === 'failed') { o.failed++; return; } if (x.dlv === 'read') { o.read++; o.delivered++; } else if (x.dlv === 'delivered') o.delivered++; });
+    return o;
+  };
+  // Who is on the list by gender (from the CRM card); the people a guest brings without a name are counted apart.
+  H.parts.genders = function (rs) { var o = { kadin: 0, erkek: 0, yok: 0, extra: 0 }; rs.forEach(function (r) { o[r.gender === 'kadin' || r.gender === 'erkek' ? r.gender : 'yok'] += 1; o.extra += Math.max(0, (r.guests || 1) - 1); }); return o; };
+  H.parts.ratio = function (o, label) {
+    var t = o.kadin + o.erkek + o.yok; if (!t) return '';
+    var pc = function (n) { return Math.round(n * 1000 / t) / 10; }, known = o.kadin + o.erkek, kp = known ? Math.round(o.kadin * 100 / known) : 0;
+    return '<div class="ratio"><div class="row between"><span class="eye">' + e(label || 'Kapı oranı') + '</span>' + (known ? '<span class="small"><b class="num-t">%' + kp + '</b> kadın · <b class="num-t">%' + (100 - kp) + '</b> erkek</span>' : '') + '</div>' +
+      '<div class="ratio-bar" role="img" aria-label="' + o.kadin + ' kadın, ' + o.erkek + ' erkek, ' + o.yok + ' bilinmiyor"><i class="k" style="width:' + pc(o.kadin) + '%"></i><i class="e" style="width:' + pc(o.erkek) + '%"></i><i class="u" style="width:' + pc(o.yok) + '%"></i></div>' +
+      '<p class="small mute">' + o.kadin + ' kadın · ' + o.erkek + ' erkek' + (o.yok ? ' · ' + o.yok + ' bilinmiyor' : '') + (o.extra ? ' · ayrıca ' + o.extra + ' isimsiz misafir' : '') + '</p></div>';
+  };
+
   /* ---------- Başvurular ---------- */
   H.parts.apps = async function (root, eventId, start) {
-    var st = { f: (start && start.f) || 'pending', q: '', sel: {} }, data;
+    var st = { f: (start && start.f) || 'pending', q: '', g: '', sel: {} }, data;
     var F = [['pending', 'Beklemede'], ['approved', 'Onaylandı'], ['waitlist', 'Bekleme listesi'], ['rejected', 'Reddedildi'], ['cancelled', 'İptal'], ['checkedin', 'Giriş yaptı'], ['all', 'Tümü']];
-    var inF = function (r, f) { return f === 'all' || (f === 'checkedin' ? !!r.checkedInAt : r.status === f); };
+    var inF = function (r, f) { return f === 'all' || (f === 'checkedin' ? !!r.checkedInAt : f === 'wafail' ? H.parts.waFailed(r) : r.status === f); };
+    var inG = function (r) { return !st.g || (st.g === 'yok' ? r.gender !== 'kadin' && r.gender !== 'erkek' : r.gender === st.g); };
     var first = true;
     // The event's tables (bought, confirmed requests, added by hand) sit next to the requests; roles that cannot see them get none.
     var tables = null;
     async function load() { data = await H.api('rsvps/' + eventId); try { tables = (await H.api('venue-links/notes?event=' + eventId)).tables; } catch (err) { tables = null; } draw(); if (!first) H.refreshBadge(); first = false; }
     function draw() {
       var ev = data.event, rs = data.rsvps, t = st.q.trim().toLocaleLowerCase('tr');
-      var rows = rs.filter(function (r) { return inF(r, st.f) && (!t || (r.name + ' ' + r.email + ' ' + r.phone + (r.via === 'venue' ? ' mekân daveti ' + (r.invitedBy || '') : r.via === 'forward' ? ' iletildi ' + (r.forwardedByName || '') : '')).toLocaleLowerCase('tr').indexOf(t) > -1); });
+      var rows = rs.filter(function (r) { return inF(r, st.f) && inG(r) && (!t || (r.name + ' ' + r.email + ' ' + r.phone + (r.via === 'venue' ? ' mekân daveti ' + (r.invitedBy || '') : r.via === 'forward' ? ' iletildi ' + (r.forwardedByName || '') : '')).toLocaleLowerCase('tr').indexOf(t) > -1); });
       var ids = rows.filter(function (r) { return st.sel[r.id]; }).map(function (r) { return r.id; });
       var canNames = data.whatsapp.connected && data.whatsapp.guestNames, plusN = rs.filter(function (r) { return r.status === 'approved' && r.guests > 1 && r.phone; }).length;
       var canTable = data.email.connected || data.whatsapp.connected, nAppr = rs.filter(function (r) { return r.status === 'approved'; }).length;
       root.innerHTML = '<div class="card" style="margin-bottom:16px"><div class="row between"><div><p class="eye">Onaylanan misafir</p><p style="font-size:26px;font-weight:600" class="num-t">' + ev.counts.approved + (ev.capacity ? '<span class="dim" style="font-size:16px"> / ' + ev.capacity + '</span>' : '') + '</p></div>' +
         '<div class="row"><a class="btn sm" href="/api/hq/rsvps.csv?event=' + ev.id + (st.f !== 'all' ? '&status=' + st.f : '') + (t ? '&q=' + encodeURIComponent(st.q) : '') + '">' + H.ico('down') + 'CSV (' + rows.length + ')</a><button class="btn sm" type="button" data-nav="view=kapi&event=' + ev.id + '">' + H.ico('qr') + 'Check-in</button>' + (canTable && nAppr ? '<button class="btn sm" type="button" id="ap-table-all">' + H.ico('link') + 'Onaylılara masa linki gönder</button>' : '') + (canNames && plusN ? '<button class="btn sm" type="button" id="ap-names-all">' + H.ico('chat') + 'Misafiri olanlara isim sor (' + plusN + ')</button>' : '') +
-        (ev.status === 'published' && ev.invite.enabled !== false ? '<button class="btn sm" type="button" data-copy="' + e(ev.inviteUrl) + '" data-copied="Davet linki kopyalandı">' + H.ico('copy') + 'Davet linki</button>' : '') + '</div></div>' + (ev.capacity ? '<div style="margin-top:12px">' + H.meter(ev.counts.approved, ev.capacity) + '</div>' : '') + '</div>' +
+        (ev.status === 'published' && ev.invite.enabled !== false ? '<button class="btn sm" type="button" data-copy="' + e(ev.inviteUrl) + '" data-copied="Davet linki kopyalandı">' + H.ico('copy') + 'Davet linki</button>' : '') + '</div></div>' + (ev.capacity ? '<div style="margin-top:12px">' + H.meter(ev.counts.approved, ev.capacity) + '</div>' : '') +
+        (function () { var appr = rs.filter(function (r) { return r.status === 'approved'; }), wc = H.parts.waCounts(appr), out = '';
+          if (appr.length) out += '<div style="margin-top:14px">' + H.parts.ratio(H.parts.genders(appr), 'Onaylılarda kapı oranı') + '</div>';
+          if (data.whatsapp.connected && (wc.sent || wc.failed)) out += '<div class="row between wa-sum"><span class="small"><span class="eye" style="margin-right:8px">Giriş kartı WhatsApp</span>' + wc.sent + ' gönderildi · <span style="color:var(--ok)">' + wc.delivered + ' ulaştı</span> · ' + wc.read + ' okundu' + (wc.failed ? ' · <span style="color:var(--bad)">' + wc.failed + ' ulaşmadı</span>' : '') + '</span><span class="row" style="gap:8px">' + (data.delivery && data.delivery.checkedAt ? '<span class="small dim">Son kontrol ' + H.ago(data.delivery.checkedAt) + '</span>' : '') + '<button class="btn sm ghost" type="button" id="ap-wa-sync">' + H.ico('refresh') + 'Durumları güncelle</button></span></div>';
+          return out; })() + '</div>' +
         (ev.status !== 'published' ? H.note('warn', 'Etkinlik yayında değil; davet sayfası ve başvuru formu kapalı.') + '<div style="height:14px"></div>' : '') +
-        '<div class="row" style="margin-bottom:14px">' + H.seg(F.map(function (x) { return [x[0], x[1], rs.filter(function (r) { return inF(r, x[0]); }).length]; }).concat(tables ? [['tables', 'Masalar', tables.length]] : []), st.f, 'data-af') + '<label class="search"><span class="sr">Ara</span>' + H.ico('search') + '<input type="search" id="ap-q" placeholder="İsim, e-posta veya telefon" value="' + e(st.q) + '"></label></div>' +
+        '<div class="row" style="margin-bottom:14px">' + H.seg(F.map(function (x) { return [x[0], x[1], rs.filter(function (r) { return inF(r, x[0]); }).length]; }).concat(rs.some(H.parts.waFailed) || st.f === 'wafail' ? [['wafail', 'WhatsApp ulaşmadı', rs.filter(H.parts.waFailed).length]] : []).concat(tables ? [['tables', 'Masalar', tables.length]] : []), st.f, 'data-af') +
+          '<label class="sr" for="ap-g">Cinsiyet</label><select id="ap-g" class="sel-sm">' + [['', 'Tüm cinsiyetler'], ['kadin', 'Kadın'], ['erkek', 'Erkek'], ['yok', 'Bilinmiyor']].map(function (o) { return '<option value="' + o[0] + '"' + (st.g === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' + '<label class="search"><span class="sr">Ara</span>' + H.ico('search') + '<input type="search" id="ap-q" placeholder="İsim, e-posta veya telefon" value="' + e(st.q) + '"></label></div>' +
         (rows.length && st.f !== 'approved' && st.f !== 'checkedin' ? '<div class="row" style="margin-bottom:10px"><label class="check small"><input type="checkbox" id="ap-all"' + (ids.length && ids.length === rows.length ? ' checked' : '') + '><span>Listedekilerin tümünü seç</span></label>' + (ids.length ? '<button class="btn sm ok" type="button" id="ap-bulk">' + ids.length + ' başvuruyu onayla…</button>' : '') + '</div>' : '') +
         (rows.length ? '<div class="card flat"><div class="list">' + (function () { var under = {}, shown = {}; rows.forEach(function (r) { shown[r.id] = 1; }); rows.forEach(function (r) { if (r.plusOf && shown[r.plusOf]) (under[r.plusOf] = under[r.plusOf] || []).push(r); }); var out = []; rows.forEach(function (r) { if (r.plusOf && shown[r.plusOf]) return; out.push(r); (under[r.id] || []).forEach(function (p) { out.push(p); }); }); return out; })().map(function (r) {
           var tl = function (x, label) { return x ? '<span class="small" style="color:var(--' + (x.status === 'sent' ? 'ok' : 'bad') + ')">' + label + (x.status === 'sent' ? ' gönderildi: ' + H.fmtTime(x.at) : ' gönderilemedi: ' + e(x.error || '')) + '</span>' : ''; };
@@ -32,7 +67,7 @@
               if (r.plusOf) o.push('+1 · ' + e(r.plusOfName || '?') + ' ile geliyor · ayrı onaylanır, kendi QR kartını alır'); if (r.plus && r.plus.length) o.push((function () { var ps = data.rsvps.filter(function (x) { return x.plusOf === r.id; }), w = ps.filter(function (x) { return x.status === 'pending'; }).length; return ps.length + ' misafir getiriyor: ' + ps.map(function (x) { return e(x.name); }).join(', ') + (w ? ' · ' + w + ' tanesi onayınızı bekliyor' : ''); })());
               if (by) o.push('Getiren: ' + e(by.name)); if (n) o.push(n + ' kişi getirdi'); if (r.cancelledBy === 'guest') o.push('Misafir kendi iptal etti');
               if (r.offer && r.status === 'waitlist') o.push(r.offer.expired ? 'Yer teklifi süresi doldu' : 'Yer teklif edildi: ' + H.fmtTime(r.offer.at));
-              return o.length ? '<span class="small" style="color:var(--info)">' + o.join(' · ') + '</span>' : ''; })() + (r.note ? '<span class="small">“' + e(r.note) + '”</span>' : '') + (r.mail ? '<span class="small" style="color:var(--' + (r.mail.status === 'sent' ? 'ok' : 'bad') + ')">' + (r.mail.status === 'sent' ? 'Kart e-postası gönderildi: ' + H.fmtTime(r.mail.at) : 'Kart e-postası gönderilemedi: ' + e(r.mail.error || '')) + '</span>' : '') + (r.wa ? '<span class="small" style="color:var(--' + (r.wa.status === 'sent' ? 'ok' : 'bad') + ')">' + (r.wa.status === 'sent' ? 'WhatsApp’tan gönderildi: ' + H.fmtTime(r.wa.at) : 'WhatsApp gönderilemedi: ' + e(r.wa.error || '')) + '</span>' : '') + tl(r.tableMail, 'Masa linki e-postası') + tl(r.tableWa, 'Masa linki WhatsApp') + tl(r.namesWa, 'Misafir isimleri sorusu') + (r.guestNames ? '<span class="small">Misafirleri: ' + e(r.guestNames) + '</span>' : '') + (r.checkedInAt ? '<span class="small" style="color:var(--ok)">Giriş: ' + H.fmtTime(r.checkedInAt) + '</span>' : '') + '</div><div class="acts">' +
+              return o.length ? '<span class="small" style="color:var(--info)">' + o.join(' · ') + '</span>' : ''; })() + (r.note ? '<span class="small">“' + e(r.note) + '”</span>' : '') + (r.mail ? '<span class="small" style="color:var(--' + (r.mail.status === 'sent' ? 'ok' : 'bad') + ')">' + (r.mail.status === 'sent' ? 'Kart e-postası gönderildi: ' + H.fmtTime(r.mail.at) : 'Kart e-postası gönderilemedi: ' + e(r.mail.error || '')) + '</span>' : '') + (H.parts.waLine(r.wa, 'Giriş kartı WhatsApp’ı')) + tl(r.tableMail, 'Masa linki e-postası') + H.parts.waLine(r.tableWa, 'Masa linki WhatsApp’ı') + H.parts.waLine(r.namesWa, 'Misafir isimleri sorusu') + (r.guestNames ? '<span class="small">Misafirleri: ' + e(r.guestNames) + '</span>' : '') + (r.checkedInAt ? '<span class="small" style="color:var(--ok)">Giriş: ' + H.fmtTime(r.checkedInAt) + '</span>' : '') + '</div><div class="acts">' +
             (r.status === 'approved' ? '<a class="btn sm" href="/pass?t=' + e(r.passToken) + '" target="_blank" rel="noopener">' + H.ico('qr') + 'QR kartı</a><details class="more"><summary class="btn sm">Diğer işlemler</summary><div class="more-menu"><button class="btn sm" type="button" data-copy="/pass?t=' + e(r.passToken) + '" data-copied="Giriş kartı bağlantısı kopyalandı">' + H.ico('copy') + 'Kart linki</button>' + (data.whatsapp.connected && r.phone ? '<button class="btn sm" type="button" data-wa="' + r.id + '">' + (r.wa && r.wa.status === 'sent' ? 'WhatsApp: yeniden' : 'WhatsApp’tan gönder') + '</button>' : '') + (data.email.connected ? '<button class="btn sm" type="button" data-mail="' + r.id + '">' + (r.mail && r.mail.status === 'sent' ? 'Yeniden gönder' : 'E-postayla gönder') + '</button>' : '') + (canTable ? '<button class="btn sm" type="button" data-table="' + r.id + '">' + H.ico('link') + 'Masa linki gönder</button>' : '') + (canNames && r.guests > 1 && r.phone ? '<button class="btn sm" type="button" data-names="' + r.id + '">' + H.ico('chat') + (r.namesWa && r.namesWa.status === 'sent' ? 'İsimleri yeniden sor' : 'Misafir isimlerini sor') + '</button>' : '') + hideBtn(r) + b('cancelled', 'İptal et', 'ghost') + '</div></details>' : hideBtn(r)) +
             b('approved', 'Onayla', 'ok') + (r.status === 'pending' ? b('waitlist', 'Bekleme listesi', '') : '') + (r.status === 'approved' ? '' : b('rejected', 'Reddet', 'ghost')) + '</div></div>';
         }).join('') + '</div></div>' : H.empty('mail', rs.length ? 'Bu durumda başvuru yok.' : 'Henüz başvuru yok.', rs.length ? '' : 'Davet linkini paylaştığınızda başvurular burada görünür.')) +
@@ -93,6 +128,12 @@
       var a = ev.target.closest('[data-af]'), d = ev.target.closest('[data-dec]'), o = ev.target.closest('[data-open]');
       if (a) { st.f = a.getAttribute('data-af'); st.sel = {}; draw(); }
       else if (d) decide(d.getAttribute('data-id'), d.getAttribute('data-dec'), d);
+      else if (ev.target.closest('#ap-wa-sync')) {
+        // asks Bird now; the first call also queues messages sent before HQ followed deliveries
+        var sb = ev.target.closest('#ap-wa-sync'); H.busy(sb, 1, 'Bird’e soruluyor…');
+        try { var left = 1, n = 0, first = true, loops = 0; while (left && loops < 15) { var w = await H.api('rsvps/' + eventId + '/wa-status', 'POST', { seed: first }); first = false; left = w.left; n += w.checked; loops++; } H.toast(n ? n + ' mesajın durumu güncellendi' : 'Değişen bir şey yok', 'ok'); await load(); }
+        catch (err) { H.busy(sb, 0); H.toast(err.message, 'bad'); }
+      }
       else if (ev.target.closest('[data-wa]')) { var wb = ev.target.closest('[data-wa]'); H.busy(wb, 1, 'Gönderiliyor…'); try { await H.api('rsvps/' + eventId + '/' + wb.getAttribute('data-wa') + '/send-pass-wa', 'POST', {}); H.toast('Giriş kartı WhatsApp’tan gönderildi', 'ok'); } catch (err) { H.toast(err.message, 'bad'); } await load(); }
       else if (ev.target.closest('[data-mail]')) { var mb = ev.target.closest('[data-mail]'); H.busy(mb, 1, 'Gönderiliyor…'); try { await H.api('rsvps/' + eventId + '/' + mb.getAttribute('data-mail') + '/send-pass', 'POST', {}); H.toast('Giriş kartı e-postası gönderildi', 'ok'); } catch (err) { H.toast(err.message, 'bad'); } await load(); }
       else if (ev.target.closest('[data-table]')) { var tr = data.rsvps.filter(function (r) { return r.id === ev.target.closest('[data-table]').getAttribute('data-table'); })[0]; if (tr) await tableSend([tr]); }
@@ -112,6 +153,7 @@
       }
     };
     root.onchange = function (ev) {
+      if (ev.target.id === 'ap-g') { st.g = ev.target.value; st.sel = {}; draw(); return; }
       var s = ev.target.closest('[data-sel]');
       if (s) { st.sel[s.getAttribute('data-sel')] = s.checked; draw(); }
       if (ev.target.id === 'ap-all') { root.querySelectorAll('[data-sel]').forEach(function (c) { st.sel[c.getAttribute('data-sel')] = ev.target.checked; }); draw(); }

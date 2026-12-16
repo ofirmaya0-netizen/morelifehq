@@ -1,7 +1,8 @@
 // Admin API, part 2: CRM, tasks, website content, SEO, campaign links, marketing reports, settings.
 // Reached only from adminApi() in api.mjs, i.e. after the session and same-origin checks.
+import { guessGender } from './names.mjs';
 import crypto from 'node:crypto';
-import { all, pool, allContacts } from './store.mjs';
+import { all, pool, allContacts, deployCtx } from './store.mjs';
 import { id, hash } from './auth.mjs';
 import { json, fail, now, str, int, emailOk, normEmail, normPhone, intlPhone, tagList, body, istToday, csv, slugify } from './util.mjs';
 import { seoInput, eventSeo, homeSeo, eventJsonLd, orgJsonLd, isListed, live, isDirty, DEFAULT_SEO_SETTINGS, SITE_URL } from './model.mjs';
@@ -255,7 +256,7 @@ async function contacts(req, parts, url, s, me) {
     let created = 0, updated = 0;
     await pool(out, 16, async (o) => {
       if (o.status === 'new') {
-        const c = { tags: [], notes: '', ...o.row, source: o.row.source || 'CSV içe aktarma', id: o.reuseId || id(), createdAt: now(), updatedAt: now() };
+        const c = { tags: [], notes: '', ...o.row, gender: o.row.gender || guessGender(o.row.name), source: o.row.source || 'CSV içe aktarma', id: o.reuseId || id(), createdAt: now(), updatedAt: now() };
         // index first: if the request dies here, the next run finds the index and completes the record, so no one is created twice
         if (c.email) await s.set(emailKey(c.email), { id: c.id });
         if (c.phone && normPhone(c.phone).length >= 7) await s.set(phoneKey(c.phone), { id: c.id });
@@ -494,7 +495,7 @@ async function enquiries(req, parts, url, s, me) {
     if (!preview.mail.on && !preview.wa.on) return fail(409, 'Onay mesajı gönderilemiyor. ' + preview.mail.why + ' ' + preview.wa.why);
     const claim = 'sent/enq/' + q.id + '/confirm'; // one confirmation per request, unless it is sent again on purpose
     if (!(await s.create(claim, { at: now() })) && b.again !== true) return fail(409, 'Bu talep için onay mesajı zaten gönderildi.', { already: true });
-    const mail = preview.mail.on ? await sendConfirm(q, p) : { status: 'off' }, wa = preview.wa.on ? await waSend(s, phone, tpl, p, line) : { status: 'off' };
+    const mail = preview.mail.on ? await sendConfirm(q, p) : { status: 'off' }, wa = preview.wa.on ? await waSend(s, phone, tpl, p, line, q.eventId ? { ev: q.eventId, kind: 'tableOk', qid: q.id } : null) : { status: 'off' };
     if (mail.status !== 'sent' && wa.status !== 'sent') { if (!q.table) await s.del(claim); return fail(502, 'Onay mesajı gönderilemedi: ' + [mail.error, wa.error].filter(Boolean).join(' · '), { mail, wa }); }
     const first = !q.table;
     delete q.cancelled; q.table = { status: 'confirmed', ...c, at: now(), by: (me && me.name) || '', mail, wa }; q.status = 'done'; q.updatedAt = now(); await s.set('enquiries/' + q.id, q);
@@ -797,7 +798,7 @@ async function whatsapp(req, parts, s, url, me) {
 /* ---------- settings ---------- */
 async function settings(s, storeNameNow) {
   const meta = (await s.get('meta/schema')) || { version: 0, applied: [] };
-  return json({ store: storeNameNow, context: process.env.CONTEXT || 'local', siteUrl: SITE_URL(), schema: { version: meta.version, expected: SCHEMA_VERSION, applied: meta.applied },
+  return json({ store: storeNameNow, context: deployCtx(), siteUrl: SITE_URL(), schema: { version: meta.version, expected: SCHEMA_VERSION, applied: meta.applied },
     env: Object.fromEntries(['HQ_ADMIN_EMAIL', 'HQ_ADMIN_PASSWORD', 'HQ_SESSION_SECRET', 'RESEND_API_KEY', 'EMAIL_FROM', 'BIRD_ACCESS_KEY', 'BIRD_WORKSPACE_ID', 'BIRD_CHANNEL_ID', ...Object.values(G_ENV)].map((k) => [k, !!process.env[k]])),
     sessionKey: process.env.HQ_SESSION_SECRET && process.env.HQ_SESSION_SECRET.length >= 32 ? 'env' : 'store',
     legacy: { total: 12 },

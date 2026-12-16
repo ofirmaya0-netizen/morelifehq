@@ -2,6 +2,7 @@
 // Business-initiated messages must use a template Meta has approved; nothing is recorded as sent unless Bird accepted it.
 import { normPhone, dateEn, str, now, noVenue } from './util.mjs';
 import { hash, id } from './auth.mjs';
+import { all, pool } from './store.mjs';
 const API = () => (process.env.BIRD_API_URL || 'https://api.bird.com').replace(/\/$/, '');
 const WS = () => process.env.BIRD_WORKSPACE_ID;
 export const waStatus = () => ({ connected: !!(process.env.BIRD_ACCESS_KEY && WS()), missing: ['BIRD_ACCESS_KEY', 'BIRD_WORKSPACE_ID'].filter((k) => !process.env[k]) });
@@ -38,8 +39,9 @@ export async function channelId(s, line) {
   const list = (await waChannels()).filter((c) => c.id !== other); if (!list.length) throw new Error('Bird’de WhatsApp kanalı bulunamadı.');
   set.channelId = list[0].id; await s.set('settings/whatsapp', set); return set.channelId;
 }
-// tpl: { projectId, version, locale }; params: { key: value } matching the template's variable names; line: which number sends
-export async function waSend(s, to, tpl, params, line) {
+// tpl: { projectId, version, locale }; params: { key: value } matching the template's variable names; line: which number sends;
+// track: { ev, kind, rid | cid | qid } — the event the message belongs to and what it was, so its delivery can be followed (see below)
+export async function waSend(s, to, tpl, params, line, track) {
   if (!waStatus().connected) return { status: 'off' };
   const phone = normPhone(to);
   if (!/^\+\d{8,15}$/.test(phone)) return { status: 'failed', at: new Date().toISOString(), error: 'Telefon numarası uluslararası biçimde değil (+90…).' };
@@ -49,6 +51,7 @@ export async function waSend(s, to, tpl, params, line) {
       template: { projectId: tpl.projectId, version: tpl.version, locale: tpl.locale || 'en', parameters: Object.entries(params || {}).map(([key, value]) => ({ type: 'string', key, value: String(value == null ? '' : value) })) } });
     const at = new Date().toISOString();
     try { await waRecordOut(s, phone, { birdId: String(j.id || ''), at, kind: 'template', line, text: tplText(await waSettings(s), tpl, params) }); } catch (e) { console.error('wa log', e); }
+    if (track && track.ev && j.id) { try { await queueCheck(s, { id: String(j.id), line: line === 'private' ? 'private' : 'main', at, ...track }); } catch (e) { console.error('wa track', e); } }
     return { status: 'sent', at, id: String(j.id || ''), state: String(j.status || 'accepted') };
   } catch (e) { return { status: 'failed', at: new Date().toISOString(), error: String(e.message || e) }; }
 }
@@ -57,20 +60,20 @@ export const passParams = (e, r, qrUrl) => ({ name: r.name.split(' ')[0], event:
 export const passQrUrl = (origin, token) => origin + '/api/public/pass-qr/' + token + '.png';
 // The template and line an event's message uses: { tpl, line }.
 export const evTpl = async (s, e, key) => { const line = lineOf(e); return { line, tpl: tplFor(await waSettings(s), key, line) }; };
-export const sendPassWa = async (s, e, r, origin) => { const { tpl, line } = await evTpl(s, e, 'pass'); return waSend(s, r.phone, tpl, passParams(e, r, tpl.qr && origin ? passQrUrl(origin, r.passToken) : ''), line); };
+export const sendPassWa = async (s, e, r, origin) => { const { tpl, line } = await evTpl(s, e, 'pass'); return waSend(s, r.phone, tpl, passParams(e, r, tpl.qr && origin ? passQrUrl(origin, r.passToken) : ''), line, { ev: e.id, kind: 'pass', rid: r.id }); };
 // Table link (/tables?e=<event id>) for a guest of the event. The keys must match the variable names of the template in Bird.
 export const tableParams = (e, r) => ({ name: r.name.split(' ')[0], event: e.title, eventId: e.id });
 // Asks an approved guest who is bringing people for their names. Template variables: name, event, guests (how many they bring).
 // The answer is an ordinary WhatsApp reply; it arrives in HQ → Mesajlar.
 export const guestNamesParams = (e, r) => ({ name: r.name.trim().split(/\s+/)[0], event: e.title, guests: String(Math.max(1, (r.guests || 1) - 1)) });
 export const guestNamesText = (p) => 'Hi ' + p.name + ', you are confirmed for ' + p.event + ' with ' + p.guests + (p.guests === '1' ? ' guest' : ' guests') + '.\n\nCould you send us the full name of ' + (p.guests === '1' ? 'your guest' : 'each guest') + '? Just reply to this message.';
-export const sendGuestNamesWa = async (s, e, r) => { const { tpl, line } = await evTpl(s, e, 'guestNames'); return waSend(s, r.phone, tpl, guestNamesParams(e, r), line); };
+export const sendGuestNamesWa = async (s, e, r) => { const { tpl, line } = await evTpl(s, e, 'guestNames'); return waSend(s, r.phone, tpl, guestNamesParams(e, r), line, { ev: e.id, kind: 'names', rid: r.id }); };
 // Tells an approved guest that the size of their party was changed by the host. Template variables: name, event, total
 // (everybody, the guest included).
 export const guestsChangedParams = (e, r) => ({ name: r.name.trim().split(/\s+/)[0], event: e.title, total: String(r.guests || 1) });
 export const guestsChangedText = (p) => 'Hi ' + p.name + ', an update for ' + p.event + ': your entry is now confirmed for a party of ' + p.total + ', including you.\n\nYour QR code stays the same and covers everyone with you.';
-export const sendGuestsChangedWa = async (s, e, r) => { const { tpl, line } = await evTpl(s, e, 'guestsChanged'); return waSend(s, r.phone, tpl, guestsChangedParams(e, r), line); };
-export const sendTableWa = async (s, e, r) => { const { tpl, line } = await evTpl(s, e, 'table'); return waSend(s, r.phone, tpl, tableParams(e, r), line); };
+export const sendGuestsChangedWa = async (s, e, r) => { const { tpl, line } = await evTpl(s, e, 'guestsChanged'); return waSend(s, r.phone, tpl, guestsChangedParams(e, r), line, { ev: e.id, kind: 'guests', rid: r.id }); };
+export const sendTableWa = async (s, e, r) => { const { tpl, line } = await evTpl(s, e, 'table'); return waSend(s, r.phone, tpl, tableParams(e, r), line, { ev: e.id, kind: 'table', rid: r.id }); };
 // The same code the pass page draws: scanning it at the door opens /pass?t=… and checks the guest in.
 export async function passQrPng(origin, token) { const { default: QR } = await import('qrcode'); return QR.toBuffer(origin + '/pass?t=' + token, { type: 'png', width: 720, margin: 4, errorCorrectionLevel: 'M' }); }
 // What the invitation message will say for this event. The wording mirrors the template submitted to Meta;
@@ -105,4 +108,86 @@ export async function waRecordOut(s, phone, m) {
   const t = await s.get('wathreads/' + k);
   if (t && at > (t.lastAt || '')) { Object.assign(t, { lastAt: at, lastText: msg.text.slice(0, 160), lastDir: 'out' }, m.read ? { readAt: at } : {}); await s.set('wathreads/' + k, t); }
   return msg;
+}
+
+/* ---------- delivery: did the message reach the phone? ---------- */
+// Bird answers a send with "accepted"; whether WhatsApp then delivered it, the person read it or it failed comes later.
+// Each message sent for an event is queued (wapend/<message id>) and the scheduled run asks Bird about it now and then:
+// often in the first two hours, hourly for a day, then every six hours up to three days. What Bird says is kept per event
+// in one record (wadlv/<event id>: message id → state), which the guest list and the invitation tracking read.
+const MIN = 60 * 1000, HR = 60 * MIN;
+const DLV = { accepted: 'accepted', pending: 'accepted', processing: 'accepted', scheduled: 'accepted', sending: 'accepted', sent: 'sent', delivered: 'delivered', read: 'read',
+  sending_failed: 'failed', delivery_failed: 'failed', failed: 'failed', rejected: 'failed', undeliverable: 'failed', skipped: 'failed', deleted: 'failed', expired: 'failed' };
+const RANK = { accepted: 0, sent: 1, delivered: 2, read: 3, failed: 4 };
+export const dlvOf = (status) => DLV[String(status || '').toLowerCase()] || '';
+const reasonOf = (p) => str((p && (p.reason || (p.failure && (p.failure.description || p.failure.message || p.failure.code)) || (p.error && (p.error.description || p.error.message || p.error.code)) || p.statusReason)) || '', 200);
+// WhatsApp's reasons, in words HQ can act on; anything else is shown as Bird gave it.
+export function reasonTr(t) {
+  const x = String(t || '');
+  if (/131026|undeliverable|not a whatsapp|not on whatsapp|unable to deliver/i.test(x)) return 'Numara WhatsApp kullanmıyor ya da mesajı alamıyor.';
+  if (/131049|ecosystem|healthy/i.test(x)) return 'WhatsApp, kişiye gelen pazarlama mesajı sınırı yüzünden teslim etmedi. Bir gün sonra yeniden deneyin.';
+  if (/131050|stopped|opted.?out|marketing messages/i.test(x)) return 'Kişi bu hattan pazarlama mesajı almayı kapatmış.';
+  if (/131047|re-?engagement|24.?hour/i.test(x)) return '24 saatlik yanıt penceresi kapalı; şablonla gönderilmeli.';
+  if (/131056|pair rate|too many/i.test(x)) return 'Aynı kişiye kısa sürede çok mesaj gitti; biraz sonra yeniden deneyin.';
+  if (/1320\d\d|template/i.test(x)) return 'Şablon sorunu: ' + x;
+  return x || 'WhatsApp mesajı teslim edemedi.';
+}
+const FINAL = (st) => st === 'read' || st === 'failed';
+async function queueCheck(s, m) { await s.set('wapend/' + m.id, { ...m, n: 0, err: 0, last: '' }); }
+export const deliveries = async (s, ev) => (await s.get('wadlv/' + ev)) || { m: {} };
+
+// Asks Bird about queued messages that are due a look. ev: only that event's; force: look now at anything not looked at
+// in the last minute (the button in HQ). Returns how many were asked about and how many of that event are still due.
+export async function checkDeliveries(s, { ev = '', limit = 60, force = false } = {}) {
+  if (!waStatus().connected) return { checked: 0, left: 0 };
+  const t0 = Date.now(), recs = (await pool(await s.list('wapend/'), 16, (k) => s.get(k))).filter((p) => p && p.id && (!ev || p.ev === ev));
+  const due = (p) => {
+    const since = p.last ? t0 - Date.parse(p.last) : Infinity;
+    if (force) return since > MIN;
+    const age = t0 - Date.parse(p.at); return since >= (age < 2 * HR ? 10 * MIN : age < 24 * HR ? HR : 6 * HR);
+  };
+  const todo = recs.filter(due).sort((a, b) => (a.last || '').localeCompare(b.last || '') || (a.at || '').localeCompare(b.at || '')).slice(0, limit);
+  const chans = {}, chan = (line) => (chans[line] = chans[line] || channelId(s, line)), got = {};
+  let checked = 0;
+  await pool(todo, 4, async (p) => {
+    let st = '', why = '';
+    try { const j = await waCall('/channels/' + (await chan(p.line)) + '/messages/' + encodeURIComponent(p.id), 'GET'); st = dlvOf(j.status); if (st === 'failed') why = reasonOf(j); checked += 1; }
+    catch (e) { p.err = (p.err || 0) + 1; }
+    const age = t0 - Date.parse(p.at), at = new Date().toISOString();
+    if (st) { (got[p.ev] = got[p.ev] || []).push({ id: p.id, v: { s: st, t: at, k: p.kind, ...(why ? { e: why } : {}), ...(p.cid ? { c: p.cid } : {}), ...(p.rid ? { r: p.rid } : {}), ...(p.qid ? { q: p.qid } : {}) } }); p.state = st; }
+    p.n = (p.n || 0) + 1; p.last = at;
+    // done: nothing more will happen (read or failed), a delivered one stopped being read after a day, or Bird never answered
+    p.done = FINAL(st) || (p.state === 'delivered' && age > 24 * HR) || age > 72 * HR || p.err >= 4;
+  });
+  // one write per event, merged into what is there now; a state never goes back (read stays read)
+  for (const [e, list] of Object.entries(got)) {
+    const d = await deliveries(s, e);
+    for (const x of list) { const prev = d.m[x.id]; if (!prev || RANK[x.v.s] >= RANK[prev.s]) d.m[x.id] = x.v; }
+    d.at = new Date().toISOString(); await s.set('wadlv/' + e, d);
+  }
+  await pool(todo, 8, (p) => (p.done ? s.del('wapend/' + p.id) : s.set('wapend/' + p.id, p)));
+  return { checked, left: recs.filter((p) => !todo.includes(p) && due(p)).length };
+}
+
+// Messages sent before HQ followed deliveries are queued once per event: entry passes, table links, guest-name questions,
+// party-size updates, personal invitations and table confirmations that Bird accepted.
+export async function seedDeliveries(s, e, again) {
+  const d = await deliveries(s, e.id); if (d.seeded && !again) return 0;
+  const line = lineOf(e), have = new Set(await s.list('wapend/')), out = [];
+  const add = (x, kind, ref) => { if (x && x.status === 'sent' && x.id && !(d.m[x.id] && FINAL(d.m[x.id].s)) && !have.has('wapend/' + x.id) && !out.some((o) => o.id === x.id)) out.push({ id: String(x.id), line, at: x.at || now(), ev: e.id, kind, ...ref }); };
+  for (const r of await all('rsvps/' + e.id + '/')) { add(r.wa, 'pass', { rid: r.id }); add(r.tableWa, 'table', { rid: r.id }); add(r.namesWa, 'names', { rid: r.id }); add(r.guestsWa, 'guests', { rid: r.id }); }
+  const inv = (await s.list('sent/' + e.id + '/c-')).filter((k) => k.endsWith('/invite-wa')), marks = await pool(inv, 16, (k) => s.get(k));
+  marks.forEach((x, i) => { if (x && x.id) add({ status: 'sent', id: x.id, at: x.at }, 'invite', { cid: inv[i].split('/')[2].slice(2) }); });
+  for (const q of (await all('enquiries/')).filter((q) => q.eventId === e.id && q.table && q.table.wa)) add(q.table.wa, 'tableOk', { qid: q.id });
+  await pool(out, 16, (m) => queueCheck(s, m));
+  if (!d.seeded) { d.seeded = now(); await s.set('wadlv/' + e.id, d); }
+  return out.length;
+}
+// The scheduled run: events from yesterday on get their older messages queued once, then whatever is due is looked at.
+export async function deliveryRun(s, today) {
+  if (!waStatus().connected) return { off: true };
+  let seeded = 0;
+  const evs = (await all('events/')).filter((e) => e.status === 'published' && (!e.date || (e.endDate || e.date) >= today));
+  for (const e of evs) { const d = await deliveries(s, e.id); if (!d.seeded) { seeded += await seedDeliveries(s, e); if (seeded > 300) break; } }
+  return { seeded, ...(await checkDeliveries(s, { limit: 60 })) };
 }

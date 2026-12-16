@@ -1,21 +1,32 @@
-// Scheduled run (production deploys only): reminders, waitlist offers that lapsed, thank-you notes, and the daily backup.
+// Scheduled run (production deploys only): reminders, waitlist offers that lapsed, thank-you notes, WhatsApp delivery checks,
+// the daily backup and its weekly e-mailed copy. Every step runs on its own: one failing never stops the others. What failed
+// is written down (health/cron) and shown in Özet; the owner gets an e-mail about it (health.mjs).
 import { store, setDeployContext, storeName, flushDirty } from './lib/store.mjs';
-import { dailyBackup } from './lib/backup.mjs';
+import { dailyBackup, mailBackup } from './lib/backup.mjs';
 import { sweep, notifyAllWaiting } from './lib/tickets.mjs';
 import { migrate } from './lib/migrations.mjs';
 import { runSchedule } from './lib/guestflow.mjs';
 import { SITE_URL } from './lib/model.mjs';
 import { sweepRate } from './lib/kvkk.mjs';
+import { deliveryRun } from './lib/whatsapp.mjs';
+import { cronBeat, alertProblems } from './lib/health.mjs';
+import { istToday } from './lib/util.mjs';
 
 export default async (req, ctx) => {
   setDeployContext((ctx && ctx.deploy && ctx.deploy.context) || process.env.CONTEXT);
-  const s = await store(); await migrate(s, storeName());
-  try { console.log('automation', JSON.stringify(await runSchedule(s, SITE_URL()))); } catch (err) { console.error('automation', err); }
-  try { console.log('baskets', JSON.stringify(await sweep(s, '', { reconcile: true }))); } catch (err) { console.error('sweep', err); }
-  try { console.log('waitlist', JSON.stringify(await notifyAllWaiting(s, SITE_URL()))); } catch (err) { console.error('waitlist', err); }
-  try { console.log('rate records removed', await sweepRate(s)); } catch (err) { console.error('rate sweep', err); }
+  const t0 = Date.now(), s = await store(), errors = [];
+  await migrate(s, storeName());
+  const step = async (name, fn) => { try { console.log(name, JSON.stringify(await fn())); } catch (err) { console.error(name, err); errors.push({ step: name, msg: String((err && err.message) || err).slice(0, 200) }); } };
+  await step('automation', () => runSchedule(s, SITE_URL()));
+  await step('baskets', () => sweep(s, '', { reconcile: true }));
+  await step('waitlist', () => notifyAllWaiting(s, SITE_URL()));
+  await step('rate', () => sweepRate(s));
+  await step('deliveries', () => deliveryRun(s, new Date(Date.parse(istToday()) - 864e5).toISOString().slice(0, 10)));
   await flushDirty();
-  try { console.log('backup', JSON.stringify(await dailyBackup())); } catch (err) { console.error('backup', err); } // a failed backup never stops the guest messages
+  await step('backup', () => dailyBackup()); // a failed backup never stops the guest messages
+  await step('mail', () => mailBackup(s, SITE_URL()));
+  await cronBeat(s, errors, Date.now() - t0);
+  await step('alerts', () => alertProblems(s, SITE_URL()));
   return new Response('ok');
 };
 export const config = { schedule: '*/15 * * * *' };
