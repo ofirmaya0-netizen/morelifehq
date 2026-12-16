@@ -2,6 +2,7 @@
 import { esc, dateEn, str, noVenue } from './util.mjs';
 import { SITE_URL, eventSeo, homeSeo, eventJsonLd, orgJsonLd, formState } from './model.mjs';
 import { SITE_HTML } from './site-html.mjs';
+import { ageLimitOf } from './person.mjs';
 
 const ld = (o) => '<script type="application/ld+json">' + JSON.stringify(o).replace(/</g, '\\u003c') + '</script>';
 // The site icon: browsers' tab icon, and the logo search engines show next to the address (they need a square of at least 48 px).
@@ -113,8 +114,9 @@ export function renderEvent(e, set, { mode, token = '', ga = '', selling = false
     form = (choice ? '<div class="g-steps" id="g-steps" aria-hidden="true"><i class="on"></i><i></i></div><div class="g-way" id="g-way"><h2>How are you joining us?</h2><div class="g-ways">' + opt('standing', '#g-form', 'Standing', 'Guest list entry.') + opt('table', tableUrl, 'A table', 'For you and your group.') + '</div></div>' : '') +
       '<form class="g-form" id="g-form" novalidate>' + (choice ? '<button class="g-back" id="g-way-back" type="button" hidden>← Standing or a table</button>' : '') + '<h2 style="grid-column:1/-1">' + (invite ? 'Request your place' : 'RSVP') + '</h2>' +
       (e.inviteText ? '<div style="grid-column:1/-1;color:var(--mute)">' + para(e.inviteText) + '</div>' : '') +
-      f('name', 'Full name', 'text', 'name', 1) + f('email', 'Email', 'email', 'email', 1) +
-      (i.askPhone !== 'off' ? '<div class="field"><label for="g-phone">Phone / WhatsApp' + (i.askPhone === 'required' ? '' : ' <span style="opacity:.6">(optional)</span>') + '</label><div class="g-tel"><select name="cc" aria-label="Country code"><option value="+90" selected>TR +90</option><option value="+44">UK +44</option><option value="+1">US/CA +1</option><option value="+49">DE +49</option><option value="+33">FR +33</option><option value="+31">NL +31</option><option value="+39">IT +39</option><option value="+34">ES +34</option><option value="+30">GR +30</option><option value="+41">CH +41</option><option value="+7">RU +7</option><option value="+971">UAE +971</option><option value="+972">IL +972</option><option value="+966">SA +966</option><option value="+994">AZ +994</option><option value="">Other</option></select><input id="g-phone" name="phone" type="tel" autocomplete="tel-national" inputmode="tel" placeholder="532 123 45 67"' + (i.askPhone === 'required' ? ' required' : '') + '></div></div>' : '') +
+      // first and last name (person.js draws them here), e-mail, phone, then date of birth and gender: every guest form asks for all six
+      '<div id="g-who" style="display:contents"></div>' + f('email', 'Email', 'email', 'email', 1) +
+      ('<div class="field"><label for="g-phone">Phone / WhatsApp</label><div class="g-tel"><select name="cc" aria-label="Country code"><option value="+90" selected>TR +90</option><option value="+44">UK +44</option><option value="+1">US/CA +1</option><option value="+49">DE +49</option><option value="+33">FR +33</option><option value="+31">NL +31</option><option value="+39">IT +39</option><option value="+34">ES +34</option><option value="+30">GR +30</option><option value="+41">CH +41</option><option value="+7">RU +7</option><option value="+971">UAE +971</option><option value="+972">IL +972</option><option value="+966">SA +966</option><option value="+994">AZ +994</option><option value="">Other</option></select><input id="g-phone" name="phone" type="tel" autocomplete="tel-national" inputmode="tel" placeholder="532 123 45 67" required></div></div>') + '<div id="g-more" style="display:contents"></div>' +
       (i.plusOnes > 0 ? '<div class="field"><label for="g-plus">Guests with you</label><select id="g-plus" name="plus">' + Array.from({ length: i.plusOnes + 1 }, (_, n) => '<option value="' + n + '">' + (n ? '+' + n : 'Just me') + '</option>').join('') + '</select></div><div class="g-names" id="g-names" hidden></div>' : '') +
       (i.askNote ? '<div class="field" style="grid-column:1/-1"><label for="g-note">Note <span style="opacity:.6">(optional)</span></label><textarea id="g-note" name="note" rows="3"></textarea></div>' : '') +
       '<div style="position:absolute;left:-9999px" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>' +
@@ -126,7 +128,7 @@ export function renderEvent(e, set, { mode, token = '', ga = '', selling = false
   } else if (e.useRsvp && state !== 'off') form = '<p style="color:var(--mute)">' + (state === 'early' ? 'Requests for this event are not open yet.' : 'Requests for this event are closed.') + '</p>';
   const shop = (mode !== 'preview' && e.eventStatus !== 'cancelled' ? '<section id="g-shop" class="g-panel" aria-label="Tickets" hidden></section>' : '');
   const tickets = e.useTickets && e.ticketUrl && e.eventStatus !== 'cancelled' ? '<a class="btn" id="g-tix" href="' + esc(e.ticketUrl) + '" target="_blank" rel="noopener">Get tickets ↗</a>' : '';
-  const cfg = { d: e.date || '', e: e.id, t: invite ? token : '', slug: invite ? '' : e.slug, track: mode !== 'preview', ga, guests: i.showGuests !== false, plusPass: i.plusPass === true };
+  const cfg = { d: e.date || '', e: e.id, t: invite ? token : '', slug: invite ? '' : e.slug, track: mode !== 'preview', ga, guests: i.showGuests !== false, plusPass: i.plusPass === true, age: ageLimitOf(e) };
   const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'], dp = (e.date || '').split('-').map(Number);
   const cal = e.date ? { mon: MON[dp[1] - 1], day: dp[2], long: new Date(Date.UTC(dp[0], dp[1] - 1, dp[2])).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) } : null;
   const hours = [e.time, e.endDate && e.endDate !== e.date ? 'until ' + dateEn(e.endDate) + (e.endTime ? ' ' + e.endTime : '') : (e.endTime ? 'until ' + e.endTime : '')].filter(Boolean).join(' ');
@@ -157,7 +159,7 @@ export function renderEvent(e, set, { mode, token = '', ga = '', selling = false
     tickets + (selling ? '' : shop) + (form && !choice ? '<div class="g-panel">' + form + '</div>' : '') + (mode === 'public' ? '<p><a class="link" href="/#events">All events</a></p>' : '') + '</div></main>\n</div>\n' +
     (choice ? '<nav class="g-dock" id="g-cta" aria-label="How are you joining us?"><a data-way="standing" href="#g-form">Standing</a><a data-way="table" href="' + esc(tableUrl) + '">A table</a></nav>\n' : state === 'open' ? '<a class="btn g-cta" id="g-cta" data-rsvp href="#g-form">' + (invite ? 'Request your place' : 'RSVP') + '</a>\n' : '') +
     (mode === 'preview' ? banner('Taslak önizleme — yayında değil') : '') +
-    '<script>window.ML=' + JSON.stringify(cfg).replace(/</g, '\\u003c') + ';</script>\n<script src="/js/guests.js" defer></script>\n<script src="/js/guest.js?v=2" defer></script>\n<script src="/js/shop.js" defer></script>\n' + (mode === 'public' ? gaTag() : '') + '</body>\n</html>';
+    '<script>window.ML=' + JSON.stringify(cfg).replace(/</g, '\\u003c') + ';</script>\n<script src="/js/guests.js" defer></script>\n<script src="/js/person.js" defer></script>\n<script src="/js/guest.js?v=3" defer></script>\n<script src="/js/shop.js?v=2" defer></script>\n' + (mode === 'public' ? gaTag() : '') + '</body>\n</html>';
 }
 
 // The shop on a page of its own (/tickets/slug), also used inside an iframe on other sites (?embed=1).
@@ -172,7 +174,7 @@ export function renderShop(e, { token = '', embed = false, look = {} }) {
     (embed ? '' : '<a class="g-logo" href="/"><img src="/img/logo.svg" alt="">more life</a>\n') + '<main class="g-card" style="width:100%;max-width:640px">' +
     (embed ? '' : '<div><h1 class="g-title" style="font-size:clamp(28px,6vw,40px)">' + titleHtml(e.title) + '</h1><p style="color:var(--mute);margin:8px 0 0">' + esc(when) + (where ? '<br>' + esc(where) : '') + '</p></div>') +
     '<section id="g-shop" aria-label="Tickets" hidden></section><p id="sh-none" style="color:var(--mute)" hidden>Tickets are not on sale for this event right now.</p>' + (embed || token ? '' : '<p><a class="link" href="/events/' + esc(e.slug) + '">Event details</a></p>') + '</main>\n</div>\n' +
-    '<script>window.ML=' + JSON.stringify(cfg).replace(/</g, '\\u003c') + ';</script>\n<script src="/js/shop.js" defer></script>\n</body>\n</html>';
+    '<script>window.ML=' + JSON.stringify(cfg).replace(/</g, '\\u003c') + ';</script>\n<script src="/js/person.js" defer></script>\n<script src="/js/shop.js?v=2" defer></script>\n</body>\n</html>';
 }
 
 export const notFound = (title, text) => '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>' + esc(title) + ' — More Life</title><link rel="stylesheet" href="/css/fonts.css"><link rel="stylesheet" href="/css/site.css"><link rel="stylesheet" href="/css/guest.css"></head><body><div class="g-wrap"><a class="g-logo" href="/"><img src="/img/logo.svg" alt="">more life</a><main class="g-card"><h1 class="g-title">' + esc(title) + '</h1><p style="color:var(--mute)">' + esc(text) + '</p><a class="btn" href="/">Go to morelife.events</a></main></div></body></html>';

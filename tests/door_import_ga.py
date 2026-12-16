@@ -8,7 +8,7 @@ try:
     a=C(); anon=C(); a.req('/api/hq/login','POST',{'email':'admin@example.com','password':'test-password-123'})
     st,j,_=a.req('/api/hq/events','POST',{'title':'Door Night','venue':'V','date':'2027-06-16','time':'17:00','visibility':'private'}); ev=j['event']; st,j,_=a.req('/api/hq/events/'+ev['id']+'/publish','POST',{}); tok=j['event']['inviteToken']
     st,j,_=a.req('/api/hq/events','POST',{'title':'Other Night','venue':'V','date':'2027-06-17','time':'17:00'}); ev2=j['event']; a.req('/api/hq/events/'+ev2['id']+'/publish','POST',{})
-    for n,em,ph in [('Ayşe Yılmaz','ayse@example.com','0532 111 22 33'),('Cem Kaya','cem@example.com','')]:
+    for n,em,ph in [('Ayşe Yılmaz','ayse@example.com','0532 111 22 33'),('Cem Kaya','cem@example.com','0532 111 22 44')]:
         anon.req('/api/public/rsvp','POST',{'t':tok,'name':n,'email':em,'phone':ph,'note':'secret note','consent':True})
     anon.req('/api/public/rsvp','POST',{'slug':ev2['slug'],'name':'Other Guest','email':'o@example.com','consent':True})
     st,j,_=a.req('/api/hq/rsvps/'+ev['id']); rs=j['rsvps']; ay=[r for r in rs if r['email']=='ayse@example.com'][0]; cem=[r for r in rs if r['email']=='cem@example.com'][0]

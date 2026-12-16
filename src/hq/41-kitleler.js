@@ -11,7 +11,7 @@
     if (r.tags.length) out.push('Etiket: ' + r.tags.join(r.tagMode === 'all' ? ' ve ' : ' veya '));
     if (r.exclude.length) out.push('Hariç: ' + r.exclude.join(', '));
     if (r.cities && r.cities.length) out.push('Şehir: ' + r.cities.join(' veya '));
-    if (r.gender) out.push(r.gender === 'kadin' ? 'Kadınlar' : 'Erkekler');
+    if (r.gender) out.push({ kadin: 'Kadınlar', erkek: 'Erkekler', diger: 'Cinsiyeti “diğer” olanlar' }[r.gender] || r.gender);
     if (r.source) out.push('Kaynak: ' + r.source);
     if (r.reach !== 'any') out.push(REACH[r.reach]);
     if (r.eventId) out.push((ev ? ev.title : 'Etkinlik') + ': ' + STATE[r.eventState]);
@@ -66,7 +66,7 @@
         F({ name: 'reach', label: 'Ulaşılabilirlik', type: 'select', value: r.reach, options: Object.keys(REACH).map(function (k) { return [k, REACH[k]]; }) }) +
         '<div class="f full"><label>Şu etiketlere sahip olanları çıkar</label>' + chips('exclude', r.exclude) + '</div>' +
         '<div class="f full"><label>Şehir</label>' + ((O.cities || []).length ? '<div class="chips">' + O.cities.map(function (t) { return '<label><input type="checkbox" data-chip="cities" value="' + e(t.name) + '"' + ((r.cities || []).indexOf(t.name) > -1 ? ' checked' : '') + '><span>' + e(t.name) + ' <i>' + t.count + '</i></span></label>'; }).join('') + '</div><p class="small mute" style="margin-top:8px">Seçmezseniz her şehirden kişi girer; birkaç şehir seçerseniz herhangi birinde olanlar girer.</p>' : '<p class="small mute">CRM’de şehri kayıtlı kişi yok.</p>') + '</div>' +
-        F({ name: 'gender', label: 'Cinsiyet', type: 'select', value: r.gender || '', options: [['', 'Hepsi'], ['kadin', 'Kadınlar'], ['erkek', 'Erkekler']] }) +
+        F({ name: 'gender', label: 'Cinsiyet', type: 'select', value: r.gender || '', options: [['', 'Hepsi'], ['kadin', 'Kadınlar'], ['erkek', 'Erkekler'], ['diger', 'Diğer']] }) +
         F({ name: 'source', label: 'Kaynak', type: 'select', value: r.source, options: [['', 'Tüm kaynaklar']].concat(O.sources.map(function (x) { return [x.name, x.name + ' (' + x.count + ')']; })), full: 1 }) +
         F({ name: 'eventId', label: 'Etkinlik', type: 'select', value: r.eventId, options: [['', 'Etkinliğe bakma']].concat(O.events.map(function (x) { return [x.id, x.title + (x.date ? ' · ' + H.fmtDate(x.date) : '')]; })) }) +
         F({ name: 'eventState', label: 'Etkinlikteki durumu', type: 'select', value: r.eventState, options: Object.keys(STATE).map(function (k) { return [k, STATE[k][0].toLocaleUpperCase('tr') + STATE[k].slice(1)]; }) }) +

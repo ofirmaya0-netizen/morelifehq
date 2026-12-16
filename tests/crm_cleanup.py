@@ -71,7 +71,7 @@ try:
     plan=[{'keep':g['keep'],'remove':[x['id'] for x in g['members'] if x['link'] not in ('keep','maybe')]} for g in j['groups']]; plan=[p for p in plan if p['remove']]
     st,j,_=a.req('/api/hq/contacts/merge','POST',{'groups':plan}); ok('the sure ones merge: 4 cards removed', st==200 and j['removed']==4 and j['groups']==4, j)
     ada=a.req('/api/hq/contacts/dupAda0000001')[1]
-    c=ada['contact']; ok('the kept card has everything: best-written name, both cards’ tags and notes, Instagram', c['name']=='Ada Tuzcu' and set(c['tags'])>={'vip','rsvp','pazarlama-izni'} and c['notes']=='VIP masası' and c['instagram']=='adatz' and c['phone']=='+905380543743', c)
+    c=ada['contact']; ok('the kept card has everything: best-written name, both cards’ tags and notes, Instagram', c['name']=='Ada Tuzcu' and set(c['tags'])>={'vip','rsvp','pazarlama-izni'} and c['notes'] in ('VIP masası','VIP masası\nDiğer e-posta: ada.t@y.com') and c['instagram']=='adatz' and c['phone']=='+905380543743', c)
     ok('its marketing permission is kept', ada['consent']['state']=='yes' and ada['consent']['channels']==['email'], ada['consent'])
     ok('the copy is gone', a.req('/api/hq/contacts/'+k1['id'])[0]==404)
     ok('the event request moved to the kept card (history shows it)', len(ada['history'])==1 and ada['history'][0]['eventId']==eid, ada['history'])

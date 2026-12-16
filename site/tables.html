@@ -141,9 +141,10 @@
         <label class="opt"><input type="radio" name="area" value="either" checked><span><b>No preference</b><small>We suggest what is available.</small></span></label>
       </div>
     </fieldset>
-    <div class="field"><label for="t-name">Full name</label><input id="t-name" name="name" type="text" autocomplete="name" required maxlength="120"></div>
+    <div id="t-who" style="display:contents"></div><!-- first and last name: /js/person.js -->
     <div class="field"><label for="t-phone">Phone / WhatsApp</label><div class="tel"><select name="cc" aria-label="Country code"><option value="+90" selected>TR +90</option><option value="+44">UK +44</option><option value="+1">US/CA +1</option><option value="+49">DE +49</option><option value="+33">FR +33</option><option value="+31">NL +31</option><option value="+39">IT +39</option><option value="+34">ES +34</option><option value="+30">GR +30</option><option value="+41">CH +41</option><option value="+7">RU +7</option><option value="+971">UAE +971</option><option value="+972">IL +972</option><option value="+966">SA +966</option><option value="+994">AZ +994</option><option value="">Other</option></select><input id="t-phone" name="phone" type="tel" autocomplete="tel-national" inputmode="tel" required maxlength="40" placeholder="532 123 45 67"></div></div>
     <div class="field"><label for="t-email">Email</label><input id="t-email" name="email" type="email" autocomplete="email" inputmode="email" required maxlength="200"></div>
+    <div id="t-more" style="display:contents"></div><!-- date of birth and gender: /js/person.js -->
     <div class="field"><label for="t-note">Anything we should know (optional)</label><textarea id="t-note" name="message" rows="3" maxlength="2000"></textarea></div>
     <div class="dep" id="dep" hidden><p><b id="dep-amt"></b> <span id="dep-txt"></span> It is deducted from your bill on the night. Cancel at least 48 hours before the event and it is refunded in full; after that it is not refundable.</p>
       <label class="dep-ok" for="t-dep"><input id="t-dep" name="depositOk" type="checkbox"><span id="dep-ok-txt">I accept the deposit terms.</span></label></div>
@@ -160,6 +161,7 @@
     <a class="act" href="/" style="text-decoration:none">Back to More Life</a>
   </div>
 </main>
+<script src="/js/person.js"></script>
 <script>
 (function () {
   var f = document.getElementById('tf'), msg = document.getElementById('msg'), send = document.getElementById('send'), out = document.getElementById('party'), sel = document.getElementById('t-event');
@@ -258,10 +260,14 @@
     document.getElementById('ev-wrap').hidden = !!fixed; // a link for one event does not ask which event
     if (!fixed) loadPlan();
   }).catch(function () {});
+  // first and last name, date of birth and gender, like every guest form (with e-mail and phone below)
+  var P = window.MLPerson;
+  if (P) { document.getElementById('t-who').innerHTML = P.nameFields({ L: 'en', pre: 't' }); document.getElementById('t-more').innerHTML = P.moreFields({ L: 'en', pre: 't' }); }
   f.addEventListener('submit', function (ev) {
     ev.preventDefault(); msg.textContent = '';
-    var v = f.elements;
-    if (!v.name.value.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.email.value.trim())) { msg.textContent = 'Please enter your name and a valid email.'; return; }
+    var v = f.elements, me = P ? P.read(f, { L: 'en' }) : { error: 'Please reload the page and try again.' };
+    if (me.error) { msg.textContent = me.error; if (me.el) me.el.focus(); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.email.value.trim())) { msg.textContent = 'Please enter a valid email.'; v.email.focus(); return; }
     if (sel.required && !cur()) { document.getElementById('ev-wrap').hidden = false; msg.textContent = 'Please choose the event.'; sel.focus(); return; }
     var phone = mlPhone(v.cc.value, v.phone.value);
     if (!box.hidden && !pick) { msg.textContent = 'Please choose a table on the plan.'; box.scrollIntoView({ block: 'center' }); return; }
@@ -269,7 +275,7 @@
     if (due() && !v.depositOk.checked) { msg.textContent = due().kind === 'full' ? 'Please accept the payment and cancellation terms to continue.' : 'Please accept the deposit terms to continue.'; return; }
     var mine = !box.hidden ? pick : '', mineLabel = mine ? label[mine] : '';
     send.disabled = true; send.textContent = 'Sending…';
-    fetch('/api/public/enquiries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'table', name: v.name.value, email: v.email.value, phone: phone, party: n, area: mine ? 'either' : v.area.value, tableId: mine, eventId: cur(), message: v.message.value, website: v.website.value, analyticsPath: '/tables', t: inv, depositOk: !!(dep && v.depositOk.checked), marketing: !!(v.marketing && v.marketing.checked) }) })
+    fetch('/api/public/enquiries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'table', firstName: me.data.firstName, lastName: me.data.lastName, birthDate: me.data.birthDate, gender: me.data.gender, email: v.email.value, phone: phone, party: n, area: mine ? 'either' : v.area.value, tableId: mine, eventId: cur(), message: v.message.value, website: v.website.value, analyticsPath: '/tables', t: inv, depositOk: !!(dep && v.depositOk.checked), marketing: !!(v.marketing && v.marketing.checked) }) })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (r) {
         if (!r.ok) { var er = new Error(r.j.error || 'Something went wrong. Please try again.'); er.taken = !!r.j.taken; throw er; }

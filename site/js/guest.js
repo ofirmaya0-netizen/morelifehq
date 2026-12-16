@@ -73,31 +73,34 @@
   var msg = document.getElementById('g-msg'), btn = form.querySelector('button[type=submit]');
   // The number always leaves the form in international form: the chosen country code is put in front unless one was typed.
   function mlPhone(cc, raw) { var d = String(raw || '').replace(/[^0-9+]/g, ''); if (!d) return ''; if (/^00/.test(d)) d = '+' + d.slice(2); if (d.charAt(0) !== '+') d = (cc || '+') + d.replace(/^0+/, ''); return /^\+[1-9][0-9]{7,14}$/.test(d) ? d : null; }
-  // Bringing people: one required full-name field per guest, shown as soon as a number is chosen.
+  // First and last name, date of birth and gender (person.js), around the form's own e-mail and phone: every guest form asks for all of them.
+  var P = window.MLPerson, who = document.getElementById('g-who'), more = document.getElementById('g-more');
+  var wrap = function (id, label, ctl, k) { return '<div class="field"' + (k === 'birthDate' ? ' style="grid-column:1/-1"' : '') + '><label for="' + id + '">' + label + '</label>' + ctl + '</div>'; };
+  if (P && who) who.innerHTML = P.nameFields({ L: 'en', pre: 'g', wrap: wrap });
+  if (P && more) more.innerHTML = P.moreFields({ L: 'en', pre: 'g', wrap: wrap });
+  // Bringing people: first and last name, a phone number of their own and gender for each, shown as soon as a number is chosen.
   var plusSel = form.elements.plus, namesBox = document.getElementById('g-names');
-  function nameInputs() { return namesBox ? [].slice.call(namesBox.querySelectorAll('input[name=guestName]')) : []; }
-  function phoneInputs() { return namesBox ? [].slice.call(namesBox.querySelectorAll('input[name=guestPhone]')) : []; }
   function drawNames() {
-    if (!plusSel || !namesBox) return;
-    var n = parseInt(plusSel.value, 10) || 0, old = nameInputs().map(function (x) { return x.value; }), oldP = phoneInputs().map(function (x) { return x.value; }), h = '';
-    for (var k = 0; k < n; k++) h += '<div class="field"><label for="g-gn' + k + '">Guest ' + (k + 1) + ' · full name</label><input id="g-gn' + k + '" name="guestName" type="text" autocomplete="off" maxlength="80" required></div>' + (!C.plusPass ? '' :
-      '<div class="field"><label for="g-gp' + k + '">Guest ' + (k + 1) + ' · phone / WhatsApp</label><input id="g-gp' + k + '" name="guestPhone" type="tel" autocomplete="off" inputmode="tel" maxlength="40" placeholder="532 123 45 67" required></div>');
+    if (!plusSel || !namesBox || !P) return;
+    var n = parseInt(plusSel.value, 10) || 0, kept = P.keepPlus(namesBox), h = '';
+    for (var k = 0; k < n; k++) h += P.plusFields(k, { L: 'en', pre: 'g', v: kept[k] });
     if (n && C.plusPass) h += '<p class="g-plusnote">Each guest gets an entry pass of their own on WhatsApp once your request is confirmed.</p>';
     namesBox.innerHTML = h; namesBox.hidden = !n;
-    nameInputs().forEach(function (x, k) { if (old[k]) x.value = old[k]; });
-    phoneInputs().forEach(function (x, k) { if (oldP[k]) x.value = oldP[k]; });
   }
   if (plusSel) { plusSel.addEventListener('change', drawNames); drawNames(); }
+  // a guest's box stops looking wrong as soon as it is filled in
+  if (namesBox) namesBox.addEventListener('input', function (ev) { var t = ev.target; if (t && t.value && t.hasAttribute('aria-invalid')) t.removeAttribute('aria-invalid'); });
   form.addEventListener('submit', function (ev) {
     ev.preventDefault(); msg.className = 'g-msg'; msg.textContent = '';
-    var gn = nameInputs(), miss = gn.filter(function (x) { var bad = !x.value.trim(); if (bad) x.setAttribute('aria-invalid', 'true'); else x.removeAttribute('aria-invalid'); return bad; });
-    var el = form.elements, gp = phoneInputs().map(function (x) { var v = mlPhone(el.cc ? el.cc.value : '', x.value); if (!v) x.setAttribute('aria-invalid', 'true'); else x.removeAttribute('aria-invalid'); return v; }), data = { guestNames: gn.map(function (x) { return x.value.trim(); }), guestPhones: gp, t: C.t, slug: C.slug, name: el.name.value, email: el.email.value, phone: el.phone ? mlPhone(el.cc ? el.cc.value : '', el.phone.value) : '', plus: el.plus ? el.plus.value : 0, note: el.note ? el.note.value : '', website: el.website.value, consent: el.consent.checked, marketing: !!(el.marketing && el.marketing.checked), showName: !!(el.showName && el.showName.checked), ref: ref, utm: utm };
-    if (!data.name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(data.email.trim())) { msg.className = 'g-msg bad'; msg.textContent = 'Please enter your name and a valid email.'; return; }
-    if (data.phone === null) { msg.className = 'g-msg bad'; msg.textContent = 'Please enter your phone number with its country code, for example +90 532 123 45 67.'; return; }
-    if (el.phone && el.phone.required && !data.phone) { msg.className = 'g-msg bad'; msg.textContent = 'Please enter your phone number.'; return; }
-    if (miss.length) { msg.className = 'g-msg bad'; msg.textContent = 'Please enter the full name of each guest you are bringing.'; miss[0].focus(); return; }
-    if (gp.some(function (v) { return !v; })) { msg.className = 'g-msg bad'; msg.textContent = 'Please enter a phone number for each guest you are bringing, for example 532 123 45 67 or +44 7700 900123.'; phoneInputs()[gp.findIndex(function (v) { return !v; })].focus(); return; }
-    if (!data.consent) { msg.className = 'g-msg bad'; msg.textContent = 'Please confirm that you have read the privacy notice.'; return; }
+    var el = form.elements, cc = el.cc ? el.cc.value : '', bad = function (t, x) { msg.className = 'g-msg bad'; msg.textContent = t; if (x) x.focus(); };
+    if (!P) { bad('Please reload the page and try again.'); return; }
+    var me = P.read(form, { L: 'en', limit: C.age, onDay: C.d }); if (me.error) { bad(me.error, me.el); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(el.email.value.trim())) { bad('Please enter a valid email.', el.email); return; }
+    var phone = mlPhone(cc, el.phone.value); if (!phone) { bad('Please enter your phone number with its country code, for example +90 532 123 45 67.', el.phone); return; }
+    var pl = { list: [] };
+    if (plusSel && +plusSel.value) { pl = P.readPlus(namesBox, { L: 'en', phone: function (raw) { return mlPhone(cc, raw) || ''; } }); if (pl.error) { bad(pl.error, pl.el); return; } }
+    if (!el.consent.checked) { bad('Please confirm that you have read the privacy notice.', el.consent); return; }
+    var data = { t: C.t, slug: C.slug, firstName: me.data.firstName, lastName: me.data.lastName, birthDate: me.data.birthDate, gender: me.data.gender, email: el.email.value, phone: phone, plus: el.plus ? el.plus.value : 0, guestPeople: pl.list, note: el.note ? el.note.value : '', website: el.website.value, consent: true, marketing: !!(el.marketing && el.marketing.checked), showName: !!(el.showName && el.showName.checked), ref: ref, utm: utm };
     btn.disabled = true; btn.textContent = 'Sending…';
     fetch('/api/public/rsvp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })

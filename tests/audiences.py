@@ -24,7 +24,7 @@ try:
     for n,e in [('Ada','ada@x.com'),('Bora','bora@x.com'),('Ece','ece@x.com')]:
         st,j,_=anon.req('/api/public/rsvp','POST',{'slug':slug,'invite':tok,'name':n,'email':e,'guests':1,'consent':True}); rs[n]=j
     st,lst,_=a.req('/api/hq/rsvps/'+eid); rows=lst.get('rsvps',[])
-    by={r['name']:r for r in rows}
+    by={r['name'].split()[0]:r for r in rows}
     ok('rsvps created', len(by)==3, (rs,lst if not rows else ''))
     for n in ['Ada','Bora']: a.req('/api/hq/rsvps/'+eid+'/'+by[n]['id']+'/decision','POST',{'decision':'approved'})
     a.req('/api/hq/checkin','POST',{'eventId':eid,'rsvpId':by['Ada']['id']})

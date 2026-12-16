@@ -11,6 +11,31 @@ def next_code(email):
         now=int(time.time()//30); st=max(now-1, LAST.get(email,-1)+1)
         if st<=now+1: LAST[email]=st; return totp(SECRETS[email], st)
         time.sleep(1)
+# Since December 2026 every guest form asks for first and last name, e-mail, phone, date of birth and gender (and the +1s'
+# names, phones and genders). Older tests post only what they are about; the person is completed here the way a guest
+# would fill the form. A test about the rule itself sends `_raw: True` and gets exactly what it wrote.
+PERSON_FORMS=('/api/public/rsvp','/api/public/checkout','/api/public/waitlist','/api/public/enquiries')
+def _ph(seed): return '+905'+str(int(hashlib.md5(seed.encode()).hexdigest(),16))[-9:]
+def _split(n):
+    w=str(n or '').split()
+    return (' '.join(w[:-1]), w[-1]) if len(w)>1 else ((w[0] if w else ''), 'Test')
+def person(path, data):
+    if not isinstance(data, dict) or path not in PERSON_FORMS: return data
+    d=dict(data)
+    if d.pop('_raw', False): return d
+    if path=='/api/public/enquiries' and not (d.get('kind') in ('community','table') or d.get('analyticsPath')=='/links'): return d
+    if 'firstName' not in d and 'lastName' not in d: d['firstName'], d['lastName'] = _split(d['name']) if d.get('name') else ('Test', 'Guest')
+    d.setdefault('birthDate','1990-06-15'); d.setdefault('gender','female')
+    if 'phone' not in d and d.get('email'): d['phone']=_ph(d['email'])
+    if 'guestPeople' not in d and d.get('guestNames'):
+        ph=d.get('guestPhones') or []
+        # numbers given by the test are kept as written (an empty one too); none given: each guest gets one
+        d['guestPeople']=[dict(zip(('firstName','lastName'), _split(n)), phone=(ph[k] if k<len(ph) else '') if 'guestPhones' in d else _ph(str(d.get('email',''))+'+'+str(k)), gender='male') for k,n in enumerate(d['guestNames'])]
+    return d
+# A record in the local store changed in place, the way requests made before a rule look (fn edits the dict).
+def stored(key, fn):
+    import urllib.parse as _u
+    f=os.path.join(ROOT,'.data',_u.quote(key, safe='')); r=json.load(open(f)); fn(r); json.dump(r, open(f,'w')); return r
 class C:
     def __init__(s): s.cookie=''; s.auto_mfa=True
     def req(s, path, method='GET', data=None, headers=None, raw=False):
@@ -25,7 +50,7 @@ class C:
         h={'x-hq':'1','user-agent':'Mozilla/5.0 test'}; h.update(headers or {})
         if s.cookie: h['cookie']=s.cookie
         d=None
-        if data is not None: d=json.dumps(data).encode(); h['content-type']='application/json'
+        if data is not None: d=json.dumps(person(path.split('?')[0], data)).encode(); h['content-type']='application/json'
         r=urllib.request.Request(B+path, data=d, method=method, headers=h)
         class NoRedir(urllib.request.HTTPRedirectHandler):
             def redirect_request(self,*a,**k): return None
