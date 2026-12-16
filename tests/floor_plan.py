@@ -28,11 +28,15 @@ try:
     i1=event('Plus One, Minus Resolutions','INDOCHINE'); i2=event('Another Indochine Night','Indochine Istanbul')
     st,j,_=a.req(P+'?event='+i1['id']); ip=j['plan']; its=[x for x in ip['shapes'] if x['k']=='table']
     ok('Indochine has its plan whatever the spelling of the venue', st==200 and ip['name']=='Indochine' and a.req(P+'?event='+i2['id'])[1]['plan']['name']=='Indochine', ip.get('name'))
-    ok('the Indochine tables: Booth 1–4, Table 1–10 and the lounge, each with its own id', sorted(x['label'] for x in its)==sorted(['Booth 1','Booth 2','Booth 3','Booth 4','Lounge']+['Table %d'%k for k in range(1,11)]) and len({x['id'] for x in its})==15, [x['label'] for x in its])
+    ok('the Indochine tables: Booth 1–4, Table 1–7, Stand 1–3 and the lounge, each with its own id', sorted(x['label'] for x in its)==sorted(['Booth 1','Booth 2','Booth 3','Booth 4','Lounge']+['Table %d'%k for k in range(1,8)]+['Stand %d'%k for k in range(1,4)]) and len({x['id'] for x in its})==15, [x['label'] for x in its])
+    st3=[x for x in its if x['label'].startswith('Stand')]; sq=[x for x in its if x['label'] in ('Table 4','Table 5')]
+    ok('the stands are round and slimmer than the square tables', all(x['s']=='e' and x['w']<min(y['w'] for y in sq) for x in st3), [(x['label'],x['w']) for x in st3])
     ok('every Indochine shape lies inside the drawing', all(0<=x['x'] and 0<=x['y'] and x['x']+x['w']<=ip['w']+1 and x['y']+x['h']<=ip['h']+1 for x in ip['shapes']))
     po=[x for x in ip['shapes'] if x['s']=='p']
-    ok('the walls, the curved seating and the DJ booth are outlines; nothing else is', {(x['k'],x.get('c'),x['label']) for x in po}=={('fix','room',''),('fix','sofa',''),('fix','bar','DJ')} and len(po)==5 and all(x['d'][0]=='M' and x['d'][-1]=='Z' and '"' not in x['d'] for x in po) and sum(1 for x in po if x.get('sd'))==3, [(x.get('c'),len(x['d'])) for x in po])
-    ok('the bar, the DJ booth, the stairs and the entrance are scenery', {x['label'] for x in ip['shapes'] if x['k']=='fix' and x['label']}=={'BAR','DJ','Merdiven','Giriş'})
+    ok('the walls, the curved seating and the reception desk are outlines; nothing else is', {(x['k'],x.get('c'),x['label']) for x in po}=={('fix','room',''),('fix','sofa',''),('fix','dark','Resepsiyon')} and len(po)==5 and all(x['d'][0]=='M' and x['d'][-1]=='Z' and '"' not in x['d'] for x in po) and sum(1 for x in po if x.get('sd'))==3, [(x.get('c'),len(x['d'])) for x in po])
+    ok('the bar, the DJ booth, the reception, the stairs and the entrance are scenery', {x['label'] for x in ip['shapes'] if x['k']=='fix' and x['label']}=={'BAR','DJ','Resepsiyon','Merdiven','Giriş'})
+    dj=[x for x in ip['shapes'] if x['label']=='DJ'][0]; t4,t5=[[x for x in its if x['label']==l][0] for l in ('Table 4','Table 5')]; mid=lambda x: x['y']+x['h']/2
+    ok('the DJ booth stands in the middle of the room, between Table 4 and Table 5', t4['x']+t4['w']<dj['x'] and dj['x']+dj['w']<t5['x'] and abs(mid(dj)-mid(t4))<5 and abs(mid(dj)-mid(t5))<5, dj)
     bk1=a.req('/api/hq/venue-links/notes','POST',{'event':i1['id'],'name':'Deniz Ak','people':5})[1]['table']['key']
     st,j,_=a.req(P,'PUT',{'event':i1['id'],'table':'booth-2','add':{'type':'table','id':bk1}}); ok('a booth takes a reservation like any table', st==200 and [o['name'] for o in j['assign']['booth-2']]==['Deniz Ak'], j.get('assign',{}).get('booth-2'))
     st,j,_=anon.req('/api/public/table-plan?e='+i1['id']); ok('the guest table page gets the Indochine plan with booth-2 taken', st==200 and j['plan']['name']=='Indochine' and j['taken']==['booth-2'] and sum(1 for x in j['plan']['shapes'] if x['k']=='table')==15, j.get('taken'))
