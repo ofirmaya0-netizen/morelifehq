@@ -1,7 +1,10 @@
 // Floor plans that come with HQ. A venue whose name matches gets the plan without any set-up; a plan saved for the venue
 // in HQ (`vplan/<hash of venue key>`) takes its place. Coordinates are points of the venue's own drawing.
-// k: table (can be given to a party: the Table, Back, Sedir and Paris spots, and Kabin in front of the DJ) · seat (drawn but not given out) · fix (walls, bar, sofas) · text.
-// s: e ellipse · b box · r rounded box. c: colour role of a fixture.
+// k: table (can be given to a party: at Alice the Table, Back, Sedir and Paris spots, and Kabin in front of the DJ; at
+// Indochine the four booths, Table 1–7, Stand 1–3 and the lounge) · seat (drawn but not given out) · fix (walls, bar, sofas) · text.
+// s: e ellipse · b box · r rounded box · p path (d: the outline in plan units, sd: the seams of a curved sofa; x, y, w, h stay
+// its bounding box). c: colour role of a fixture (room, carpet, sofa, dark, bar, wood, door, bistro, stairs).
+// A bar wider than 150 gets its stools drawn in front; the room may be a path when its walls are not a box.
 export const PLANS = [
   { match: /alice/, name: 'Alice Club', source: 'ALİCE CLUB OTURUM PLANI', w: 740, h: 426, shapes: [
     {"x": 8.4, "y": 7.8, "w": 722.7, "h": 409.7, "s": "b", "k": "fix", "label": "", "c": "room"},
@@ -57,5 +60,46 @@ export const PLANS = [
     {"x": 96.0, "y": 281.4, "w": 43.2, "h": 13.7, "s": "b", "k": "text", "label": "Bistro 1"},
     {"x": 561.5, "y": 107.6, "w": 43.2, "h": 13.7, "s": "b", "k": "text", "label": "Bistro"},
     {"x": 169.8, "y": 316.4, "w": 45.0, "h": 22.4, "s": "b", "k": "text", "label": "Paris yan", "rot": -85.8},
-  ] }
+  ] },
+  // Indochine (Restaurant & Bar): the interior on sheet ZP-01 of Oney Architecture's drawing set (24/04/2025), page 4 of
+  // ONEY-IND-DRW-SET-1001. The room is 1584 x 644 cm; one plan unit is 2 cm. Tables are where the furnished sheet (GP-02)
+  // puts them: Booth 1–3 along the left wall and Booth 4 in the corner by the side door, Table 1–3 at the banquette on the
+  // top wall, Table 4–5 standing free either side of the DJ booth, Table 6–7 at the corner banquette and the lounge by the
+  // entrance. Changed from the sheet at Ofir's request: the DJ booth stands where it has a square table (the reception desk
+  // stays by the entrance), and three slimmer standing tables, Stand 1–3, replace its two square tables by the bar.
+  { match: /indochine/, name: 'Indochine', source: 'ONEY · INDOCHINE RESTAURANT & BAR · ZP-01 Interior General Layout Plan', w: 872, h: 360, shapes: [
+    {"x": 6.0, "y": 7.0, "w": 859.0, "h": 337.0, "s": "p", "k": "fix", "label": "", "c": "room", "d": "M6,74A67,67 0 0 1 73,7L770,7A50,50 0 0 1 820,57L820,156.5L865,156.5L865,206.5L820,206.5L820,294A50,50 0 0 1 770,344L73,344A67,67 0 0 1 6,277Z"},
+    {"x": 204.0, "y": 16.0, "w": 164.5, "h": 17.0, "s": "b", "k": "fix", "label": "", "c": "dark"},
+    {"x": 178.5, "y": 80.0, "w": 190.0, "h": 49.0, "s": "r", "k": "fix", "label": "BAR", "c": "bar"},
+    {"x": 22.5, "y": 17.0, "w": 108.6, "h": 318.3, "s": "p", "k": "fix", "label": "", "c": "sofa", "d": "M59.3,128.1L60.4,129.2L60.3,131L54.3,136.2L49.4,141.7L45.9,146.7L42.3,153.3L40.3,158.7L38.7,164.6L37.8,170.3L37.5,176.1L38,183.6L39.1,189.3L40.8,194.9L43.2,200.5L46,205.5L49.3,210.3L54.4,215.8L60.5,221L60.9,222.8L60,224L50.3,228.8L43,234L36.9,239.9L30.5,248.8L26.7,256.5L24,264.9L22.5,275.8L22.9,284.7L25.3,295.8L29.9,306.2L36.4,315.5L44.6,323.3L54.2,329.4L64.8,333.5L76,335.4L87.3,335L95.7,333.3L103.7,330.4L111.2,326.3L118,321.2L125.5,313.2L130.6,305.2L131.2,301.3L129.7,297.7L127.6,295.8L124.8,294.8L122.7,294.8L120,295.8L117.8,297.7L112.4,305.5L108,310L101.2,314.8L95.4,317.6L89.4,319.4L83.2,320.4L76.9,320.4L70.6,319.5L62.8,316.8L57.1,313.8L50.6,308.7L46.3,303.9L41.9,296.9L39.5,291L37.8,282.9L37.5,276.5L37.9,272.3L39.2,266.2L42.3,258.3L44.5,254.7L48.2,249.8L54.5,244L59.7,240.7L63.5,238.9L71.6,236.3L79.9,235.5L86.1,235.9L91.5,237L94.3,236.7L97,235.2L99.1,232.1L100.5,223.2L99.6,220.4L97.7,218.2L95,216.8L84.6,215.6L76.5,213L68.1,207.9L62,202L57.9,196.2L54.9,189.8L53.1,183L52.5,176L53.1,168.9L55,162.1L57.9,155.7L62,149.9L68.1,144.1L76.5,139L83.2,136.7L88.7,135.7L94.2,135.4L97.6,133.9L99.5,131.7L100.4,128.9L99.4,121.4L97.6,117.9L94.3,115.8L91.5,115.5L86.1,116.6L79.9,117L71.5,116.1L65.5,114.5L61.5,112.8L56.2,109.7L52.8,107.2L46.9,101.1L43.3,96L41.4,92.2L39.2,86.4L38.2,82.2L37.5,76L37.6,71.8L38.5,65.5L41,57.6L44,51.9L47.7,46.9L53.7,41.1L59,37.5L66.6,34.2L72.8,32.6L79.1,32L85.4,32.3L91.4,33.6L97.4,35.7L103,38.8L109.5,43.9L113.7,48.6L117.8,54.8L119.3,56.3L121.8,57.5L123.9,57.8L126.6,57.2L128.4,56.1L130.7,53L131.1,49.2L130.2,46.4L125.5,39.4L120.1,33.3L113.5,27.8L108.4,24.5L100.8,20.9L90.2,17.9L78.8,17L67.6,18.4L56.8,21.9L46.9,27.5L38.3,34.9L31.3,43.9L26.3,54L23.3,65L22.5,76.3L24,87.6L27.7,98.3L33.4,108.2L40.9,116.7L50,123.5Z", "sd": "M69.1,117.1L66.1,128.8M50.2,106.9L42,115.7M38.4,88.8L27.1,92.7M36.6,67.4L24.7,65.4M45.2,47.6L35.7,40.3M62.1,34.3L57.2,23.3M83.3,30.6L84.2,18.7M103.7,37.5L110.2,27.4M72,212.4L66,222.8M56.6,197L46.2,203M51,176L39,176M56.6,155L46.2,149M72,139.6L66,129.2M103.7,315L110.2,325.1M83.3,321.9L84.2,333.8M62.1,318.2L57.2,329.2M45.2,304.9L35.7,312.2M36.6,285.1L24.7,287.1M38.4,263.7L27.1,259.8M50.2,245.6L42,236.8M69.1,235.4L66.1,223.7"},
+    {"x": 405.0, "y": 17.0, "w": 404.5, "h": 111.4, "s": "p", "k": "fix", "label": "", "c": "sofa", "d": "M411.7,17L406.8,20.6L405.6,22.7L405.1,25L405,76.1L405.6,79.3L406.9,81.6L409.4,83.7L412.7,84.9L416.2,84.7L419.4,83.2L421.7,80.6L422.7,78.2L423,40L696.4,40L691.1,47.3L686.9,55.2L683.4,65.5L681.9,74.3L681.5,82.8L681.7,86.2L682.5,88.4L684.2,90.7L685.9,91.9L688.1,92.7L690.9,92.8L694.7,91.1L697.1,87.7L697.6,85.4L697.9,74.7L700,65.6L703.9,57L709.7,49L717.7,41.9L726.9,36.7L736.1,33.9L745.6,33L754.1,33.8L760.3,35.3L766.7,37.9L772.2,41.1L778.5,46.1L782.8,50.8L787.1,57L790.3,63.7L792.2,69.8L793.2,76.1L793.5,82.5L792.9,88.8L791,96.4L788.2,103L784.9,108.4L778.7,115.8L777.6,117.8L777.1,120.6L777.5,123L778.8,125.5L780.3,127L783.3,128.4L787.5,128.2L790.2,126.7L794.7,121.9L799.7,115L803.6,107.8L806.7,99.9L808.6,91.6L809.5,80L808.3,68.6L806.2,60.8L804.2,55.5L798.5,45.2L795.1,40.6L789.6,34.6L780.4,27.4L775.5,24.5L768.1,21.1L757.1,18.1L748.3,17.1L737.4,17.5L728.7,19.3L720,22.3L719.8,18.2L719.1,17.3L718,17Z", "sd": "M449,19L449,38M475,19L475,38M501,19L501,38M527,19L527,38M553,19L553,38M579,19L579,38M605,19L605,38M631,19L631,38M657,19L657,38M683,19L683,38M406.5,49L421.5,49M406.5,67L421.5,67M704.2,53.8L693.3,46.6M721.3,37.8L715,26.5M743.9,31.5L743.5,18.5M766.8,36.3L772.4,24.6M785,51.1L795.3,43.3M794.3,72.6L807.1,70.4M792.7,96L805.1,99.9"},
+    {"x": 582.5, "y": 251.0, "w": 235.5, "h": 91.0, "s": "p", "k": "fix", "label": "", "c": "sofa", "d": "M582.5,342L770,342A48,48 0 0 0 818,294L818,251L797,251L797,294A27,27 0 0 1 770,321L582.5,321Z", "sd": "M608.5,322.5L608.5,340.5M634.5,322.5L634.5,340.5M660.5,322.5L660.5,340.5M686.5,322.5L686.5,340.5M712.5,322.5L712.5,340.5M738.5,322.5L738.5,340.5M764.5,322.5L764.5,340.5M794.7,308.2L810.3,317.2M784.2,318.7L793.2,334.3M798.5,272.5L816.5,272.5"},
+    {"x": 126.5, "y": 319.0, "w": 178.5, "h": 23.0, "s": "r", "k": "fix", "label": "", "c": "sofa"},
+    {"x": 149.5, "y": 265.0, "w": 28.0, "h": 21.0, "s": "r", "k": "fix", "label": "", "c": "sofa"},
+    {"x": 197.0, "y": 265.0, "w": 28.0, "h": 21.0, "s": "r", "k": "fix", "label": "", "c": "sofa"},
+    {"x": 244.5, "y": 265.0, "w": 28.0, "h": 21.0, "s": "r", "k": "fix", "label": "", "c": "sofa"},
+    {"x": 383.5, "y": 243.0, "w": 30.0, "h": 72.0, "s": "p", "k": "fix", "label": "Resepsiyon", "c": "dark", "rot": -90, "d": "M383.5,315L383.5,273A30,30 0 0 1 413.5,243L413.5,315Z"},
+    {"x": 536.0, "y": 142.5, "w": 40.0, "h": 75.0, "s": "r", "k": "fix", "label": "DJ", "c": "bar"},
+    {"x": 433.0, "y": 244.5, "w": 147.0, "h": 94.0, "s": "b", "k": "fix", "label": "Merdiven", "c": "stairs"},
+    {"x": 606.5, "y": 158.5, "w": 27.5, "h": 22.0, "s": "b", "k": "fix", "label": "", "c": "dark"},
+    {"x": 763.0, "y": 135.0, "w": 44.0, "h": 23.5, "s": "r", "k": "fix", "label": "", "c": "dark"},
+    {"x": 763.0, "y": 204.5, "w": 44.0, "h": 23.5, "s": "r", "k": "fix", "label": "", "c": "dark"},
+    {"x": 329.5, "y": 337.0, "w": 49.0, "h": 16.0, "s": "b", "k": "fix", "label": "Giriş", "c": "door"},
+    {"x": 856.0, "y": 161.5, "w": 9.0, "h": 40.0, "s": "b", "k": "fix", "label": "", "c": "door"},
+    {"x": 56.0, "y": 54.0, "w": 50.0, "h": 50.0, "s": "e", "k": "table", "label": "Booth 1", "id": "booth-1"},
+    {"x": 65.0, "y": 151.0, "w": 50.0, "h": 50.0, "s": "e", "k": "table", "label": "Booth 2", "id": "booth-2"},
+    {"x": 56.0, "y": 248.5, "w": 50.0, "h": 50.0, "s": "e", "k": "table", "label": "Booth 3", "id": "booth-3"},
+    {"x": 716.0, "y": 51.5, "w": 59.0, "h": 59.0, "s": "e", "k": "table", "label": "Booth 4", "id": "booth-4"},
+    {"x": 441.0, "y": 53.5, "w": 65.0, "h": 39.0, "s": "b", "k": "table", "label": "Table 1", "id": "table-1"},
+    {"x": 529.5, "y": 53.5, "w": 38.5, "h": 39.0, "s": "b", "k": "table", "label": "Table 2", "id": "table-2"},
+    {"x": 591.5, "y": 53.5, "w": 65.0, "h": 39.0, "s": "b", "k": "table", "label": "Table 3", "id": "table-3"},
+    {"x": 433.0, "y": 157.0, "w": 46.0, "h": 46.0, "s": "r", "k": "table", "label": "Table 4", "id": "table-4"},
+    {"x": 663.0, "y": 157.0, "w": 46.0, "h": 46.0, "s": "r", "k": "table", "label": "Table 5", "id": "table-5"},
+    {"x": 614.5, "y": 263.0, "w": 65.0, "h": 39.0, "s": "b", "k": "table", "label": "Table 6", "id": "table-6"},
+    {"x": 705.0, "y": 263.0, "w": 64.5, "h": 39.0, "s": "b", "k": "table", "label": "Table 7", "id": "table-7"},
+    {"x": 188.5, "y": 192.5, "w": 32.0, "h": 32.0, "s": "e", "k": "table", "label": "Stand 1", "id": "stand-1"},
+    {"x": 248.5, "y": 192.5, "w": 32.0, "h": 32.0, "s": "e", "k": "table", "label": "Stand 2", "id": "stand-2"},
+    {"x": 308.5, "y": 192.5, "w": 32.0, "h": 32.0, "s": "e", "k": "table", "label": "Stand 3", "id": "stand-3"},
+    {"x": 148.5, "y": 291.0, "w": 125.0, "h": 23.0, "s": "r", "k": "table", "label": "Lounge", "id": "lounge"},
+  ] },
 ];

@@ -30,13 +30,24 @@
     '<filter id="fpShadow" x="-40%" y="-40%" width="180%" height="190%"><feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#000" flood-opacity=".55"/></filter>' +
     '<filter id="fpGlow" x="-70%" y="-70%" width="240%" height="240%"><feGaussianBlur stdDeviation="5" result="b"/><feFlood flood-color="#E0705F" flood-opacity=".75"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
     '</defs>';
-  var FIX = { carpet: 'url(#fpRug)', sofa: 'url(#fpSofa)', dark: '#2a2321', bar: 'url(#fpBar)', wood: 'url(#fpWood)', door: 'rgba(243,238,230,.28)', bistro: '#9a8e6e' };
+  var FIX = { carpet: 'url(#fpRug)', sofa: 'url(#fpSofa)', dark: '#2a2321', bar: 'url(#fpBar)', wood: 'url(#fpWood)', door: 'rgba(243,238,230,.28)', bistro: '#9a8e6e', stairs: '#1d1715' };
+  // s: e ellipse · b box · r rounded box · p path (d: outline in plan units; x, y, w, h stay its bounding box): a round booth, a curved bench, the walls
   function shape2(s, attrs, rx) {
+    if (s.s === 'p') return '<path d="' + e(s.d) + '"' + attrs + '/>';
     return s.s === 'e' ? '<ellipse cx="' + (s.x + s.w / 2) + '" cy="' + (s.y + s.h / 2) + '" rx="' + s.w / 2 + '" ry="' + s.h / 2 + '"' + attrs + '/>'
       : '<rect x="' + s.x + '" y="' + s.y + '" width="' + s.w + '" height="' + s.h + '" rx="' + (rx != null ? rx : s.s === 'r' ? 12 : 4) + '"' + attrs + '/>';
   }
+  // the room: a box, or the outline of the walls when the venue's room is not one
+  function roomShape(r, attrs) { return r.s === 'p' ? '<path d="' + e(r.d) + '"' + attrs + '/>' : '<rect x="' + r.x + '" y="' + r.y + '" width="' + r.w + '" height="' + r.h + '" rx="14"' + attrs + '/>'; }
+  // steps of a staircase, across its run
+  function steps(s) {
+    var out = '', horiz = s.w > s.h, len = horiz ? s.w : s.h, n = Math.max(3, Math.round(len / 11));
+    for (var i = 1; i < n; i++) { var t = (len / n) * i; out += horiz ? '<line x1="' + (s.x + t) + '" y1="' + (s.y + 3) + '" x2="' + (s.x + t) + '" y2="' + (s.y + s.h - 3) + '" class="fp-step"/>' : '<line x1="' + (s.x + 3) + '" y1="' + (s.y + t) + '" x2="' + (s.x + s.w - 3) + '" y2="' + (s.y + t) + '" class="fp-step"/>'; }
+    return out;
+  }
   // cushions on a sofa, stools at the bar: what makes a drawing read as a room
   function cushions(s) {
+    if (s.s === 'p') return s.sd ? '<path d="' + e(s.sd) + '" class="fp-seam" fill="none"/>' : ''; // a curved sofa brings its own seams
     var out = '', horiz = s.w > s.h, len = horiz ? s.w : s.h, n = Math.max(2, Math.round(len / 26));
     for (var i = 1; i < n; i++) { var t = (len / n) * i; out += horiz ? '<line x1="' + (s.x + t) + '" y1="' + (s.y + 2) + '" x2="' + (s.x + t) + '" y2="' + (s.y + s.h - 2) + '" class="fp-seam"/>' : '<line x1="' + (s.x + 2) + '" y1="' + (s.y + t) + '" x2="' + (s.x + s.w - 2) + '" y2="' + (s.y + t) + '" class="fp-seam"/>'; }
     return out;
@@ -51,7 +62,7 @@
     // the dance floor glow sits under the tables: the middle of where they stand
     var cx = ts.reduce(function (n, s) { return n + s.x + s.w / 2; }, 0) / (ts.length || 1), cy = ts.reduce(function (n, s) { return n + s.y + s.h / 2; }, 0) / (ts.length || 1);
     return '<svg class="fplan" viewBox="0 0 ' + p.w + ' ' + p.h + '" role="group" aria-label="' + e(p.name) + ' masa planı">' + DEFS +
-      (room ? '<rect x="' + room.x + '" y="' + room.y + '" width="' + room.w + '" height="' + room.h + '" rx="14" fill="url(#fpRoom)" stroke="rgba(243,238,230,.34)" stroke-width="1.4"/><rect x="' + (room.x + 3.5) + '" y="' + (room.y + 3.5) + '" width="' + (room.w - 7) + '" height="' + (room.h - 7) + '" rx="11" fill="none" stroke="rgba(243,238,230,.1)" stroke-width=".8"/><rect x="' + room.x + '" y="' + room.y + '" width="' + room.w + '" height="' + room.h + '" rx="14" fill="url(#fpGrid)"/>' : '') +
+      (room ? roomShape(room, ' fill="url(#fpRoom)" stroke="rgba(243,238,230,.34)" stroke-width="1.4"') + (room.s === 'p' ? '' : '<rect x="' + (room.x + 3.5) + '" y="' + (room.y + 3.5) + '" width="' + (room.w - 7) + '" height="' + (room.h - 7) + '" rx="11" fill="none" stroke="rgba(243,238,230,.1)" stroke-width=".8"/>') + roomShape(room, ' fill="url(#fpGrid)"') : '') +
       (ts.length ? '<ellipse cx="' + cx + '" cy="' + cy + '" rx="' + p.w * 0.29 + '" ry="' + p.h * 0.36 + '" fill="url(#fpFloor)"/>' + [-0.16, 0, 0.16].map(function (o) { var x = cx + o * p.w; return '<polygon class="fp-beam" points="' + (x - 8) + ',' + (cy - p.h * 0.3) + ' ' + (x + 8) + ',' + (cy - p.h * 0.3) + ' ' + (x + 46 + o * 120) + ',' + (cy + p.h * 0.34) + ' ' + (x - 46 + o * 120) + ',' + (cy + p.h * 0.34) + '" fill="url(#fpBeam)"/>'; }).join('') : '') +
       p.shapes.map(function (s) {
         if (s.c === 'room') return '';
@@ -59,9 +70,10 @@
           var dj = s.label === 'DJ', out = shape2(s, ' fill="' + (FIX[s.c] || FIX.dark) + '"' + (s.c === 'carpet' ? ' stroke="rgba(243,238,230,.07)"' : s.c === 'bar' ? ' filter="url(#fpShadow)" stroke="rgba(255,255,255,.12)"' : s.c === 'sofa' ? ' stroke="rgba(0,0,0,.35)"' : ''), s.c === 'carpet' ? 10 : s.c === 'sofa' ? 6 : null);
           if (s.c === 'sofa') out += cushions(s);
           if (s.c === 'dark' && s.s === 'e') out = shape2(s, ' fill="url(#fpCol)" stroke="rgba(243,238,230,.25)" stroke-width=".8" filter="url(#fpShadow)"');
-          if (s.c === 'dark' && s.s !== 'e' && !s.label && s.w > 200) out += shelf(s);
-          if (s.c === 'bar' && s.w > 200) out += stools(s);
-          if (s.c === 'bar' && s.w > 200) out += '<rect x="' + (s.x + 10) + '" y="' + (s.y + 5) + '" width="' + (s.w - 20) + '" height="2" rx="1" fill="rgba(255,255,255,.22)"/>';
+          if (s.c === 'dark' && s.s !== 'e' && !s.label && s.w > 120) out += shelf(s);
+          if (s.c === 'bar' && s.s !== 'p' && s.w > 150) out += stools(s);
+          if (s.c === 'bar' && s.s !== 'p' && s.w > 150) out += '<rect x="' + (s.x + 10) + '" y="' + (s.y + 5) + '" width="' + (s.w - 20) + '" height="2" rx="1" fill="rgba(255,255,255,.22)"/>';
+          if (s.c === 'stairs') out += steps(s);
           if (dj) out += [0, 1, 2].map(function (i) { return '<circle class="fp-pulse" style="animation-delay:' + (i * 0.9) + 's" cx="' + (s.x + s.w / 2) + '" cy="' + (s.y + s.h / 2) + '" r="10" fill="none" stroke="#E0705F" stroke-width="1"/>'; }).join('') + '<circle cx="' + (s.x + s.w / 2) + '" cy="' + (s.y + s.h / 2 - 22) + '" r="9" fill="#17110f" stroke="rgba(243,238,230,.35)"/><circle cx="' + (s.x + s.w / 2) + '" cy="' + (s.y + s.h / 2 + 22) + '" r="9" fill="#17110f" stroke="rgba(243,238,230,.35)"/><circle cx="' + (s.x + s.w / 2) + '" cy="' + (s.y + s.h / 2 - 22) + '" r="2" fill="#E0705F"/><circle cx="' + (s.x + s.w / 2) + '" cy="' + (s.y + s.h / 2 + 22) + '" r="2" fill="#E0705F"/>';
           return out + (s.label ? text(s, words(s, 70), 'fp-fix') : '');
         }
@@ -71,7 +83,7 @@
         return '<g class="fp-table' + (on ? ' on' : hold ? ' hold' : '') + '" data-t="' + e(s.id) + '" tabindex="0" role="button" aria-label="' + e(tip) + '"><title>' + e(tip) + '</title>' +
           '<ellipse class="fp-ring" cx="' + (s.x + s.w / 2) + '" cy="' + (s.y + s.h / 2) + '" rx="' + (s.w / 2 + 6) + '" ry="' + (s.h / 2 + 6) + '"/>' + shape2(s, ' class="fp-top" fill="url(#' + (on ? 'fpOn' : hold ? 'fpHold' : 'fpFree') + ')" filter="url(#' + (on ? 'fpGlow' : 'fpShadow') + ')"') +
           text(s, hold ? (s.h < 30 ? [[s.label + ' · ' + short(hd[0].name, 8) + ' · bekliyor', 'fp-b']] : [[s.label, 'fp-sm'], [short(hd[0].name, 9), 'fp-b'], ['bekliyor', 'fp-sm']]) : on ? (s.h < 30 ? [[s.label + ' · ' + short(it[0].name, 8) + (it.length > 1 ? ' +' + (it.length - 1) : '') + ' · ' + n, 'fp-b']] : [[s.label, 'fp-sm'], [it.length > 1 ? short(it[0].name, 7) + ' +' + (it.length - 1) : short(it[0].name, 9), 'fp-b'], [n + ' kişi', 'fp-sm']]) : s.h < 30 ? [[s.label]] : (function () { var w = s.label.split(' '); return w.length > 1 ? [[w[0].toLocaleUpperCase('tr'), 'fp-cap'], [w.slice(1).join(' '), 'fp-num']] : [[s.label]]; })(), 'fp-t') + '</g>';
-      }).join('') + (room ? '<rect x="' + room.x + '" y="' + room.y + '" width="' + room.w + '" height="' + room.h + '" rx="14" fill="url(#fpVig)" pointer-events="none"/>' : '') + '</svg>';
+      }).join('') + (room ? roomShape(room, ' fill="url(#fpVig)" pointer-events="none"') : '') + '</svg>';
   };
 
   // Cancelling a table request, confirmed or still waiting: asks first, tells nobody. x: { id, name, table?, pickLabel? }
