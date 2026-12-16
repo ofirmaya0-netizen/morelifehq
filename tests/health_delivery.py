@@ -2,10 +2,12 @@
 # (python3 tests/health_delivery.py).
 import sys, os, json, threading, http.server, gzip, base64, glob, urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-WA=[]; MAIL=[]; GETS=[]; STATUS={}; N={'n':0}
+WA=[]; MAIL=[]; GETS=[]; STATUS={}; READ=set(); N={'n':0}
 class Mock(http.server.BaseHTTPRequestHandler):
     def _out(self,code,obj): self.send_response(code); self.end_headers(); self.wfile.write(json.dumps(obj).encode())
     def do_GET(self):
+        if self.path.endswith('/interactions'):
+            mid=self.path.rsplit('/',2)[1]; return self._out(200,{'results':[{'id':'i1','messageId':mid,'type':'read'}] if mid in READ else []})
         if '/messages/' in self.path:
             mid=self.path.rsplit('/',1)[1]; GETS.append(mid); st=STATUS.get(mid,'sent')
             if st=='missing': return self._out(404,{'message':'not found'})
@@ -51,6 +53,13 @@ try:
     st,j,_=a.req('/api/hq/rsvps/'+eid); RS={r['email']:r for r in j['rsvps']}
     ok('states come back after the refresh', RS['ayse@x.com']['wa']['dlv']=='delivered' and RS['mehmet@x.com']['wa']['dlv']=='failed', [RS[k]['wa'].get('dlv') for k in RS])
     st,j,_=a.req('/api/hq/rsvps/'+eid+'/wa-status','POST',{}); ok('asking again right away asks nothing (one minute apart)', st==200 and j['checked']==0, j)
+    import glob as _g
+    for f in _g.glob(os.path.join(ROOT,'.data','wapend%2F'+md)): os.remove(f)
+    a.req('/api/hq/rsvps/'+eid+'/wa-status','POST',{'seed':True}); READ.add(md)
+    for f in _g.glob(os.path.join(ROOT,'.data','wapend%2F'+md)):
+        rec=json.load(open(f)); rec['last']=''; json.dump(rec,open(f,'w'))
+    st,j,_=a.req('/api/hq/rsvps/'+eid+'/wa-status','POST',{}); st,j,_=a.req('/api/hq/rsvps/'+eid); RS={r['email']:r for r in j['rsvps']}
+    ok('a read receipt that comes as an interaction counts as read', RS['deniz@x.com']['wa']['dlv']=='read', RS['deniz@x.com']['wa'])
     # --- invitations: a WhatsApp invitation that never arrives shows in the tracking
     for nm,ph in [('Can Er','0532 222 00 01'),('Ece Su','0532 222 00 02')]: a.req('/api/hq/contacts','POST',{'name':nm,'phone':ph,'tags':'davetli'})
     st,j,_=a.req('/api/hq/audiences','POST',{'name':'Davetli','rules':{'tags':['davetli']}}); aid=j['audience']['id']

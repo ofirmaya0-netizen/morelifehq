@@ -151,7 +151,13 @@ export async function checkDeliveries(s, { ev = '', limit = 60, force = false } 
   let checked = 0;
   await pool(todo, 4, async (p) => {
     let st = '', why = '';
-    try { const j = await waCall('/channels/' + (await chan(p.line)) + '/messages/' + encodeURIComponent(p.id), 'GET'); st = dlvOf(j.status); if (st === 'failed') why = reasonOf(j); checked += 1; }
+    try {
+      const path = '/channels/' + (await chan(p.line)) + '/messages/' + encodeURIComponent(p.id), j = await waCall(path, 'GET');
+      st = dlvOf(j.status); if (st === 'failed') why = reasonOf(j);
+      // WhatsApp's read receipt arrives as an interaction on the message; its status stays "delivered" (or "sent")
+      if (st === 'delivered' || st === 'sent') { try { const it = await waCall(path + '/interactions', 'GET'); if ((it.results || []).some((x) => /^(read|opened)$/i.test(String(x.type || '')))) st = 'read'; } catch {} }
+      checked += 1;
+    }
     catch (e) { p.err = (p.err || 0) + 1; }
     const age = t0 - Date.parse(p.at), at = new Date().toISOString();
     if (st) { (got[p.ev] = got[p.ev] || []).push({ id: p.id, v: { s: st, t: at, k: p.kind, ...(why ? { e: why } : {}), ...(p.cid ? { c: p.cid } : {}), ...(p.rid ? { r: p.rid } : {}), ...(p.qid ? { q: p.qid } : {}) } }); p.state = st; }
