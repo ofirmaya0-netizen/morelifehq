@@ -1,7 +1,7 @@
 # WhatsApp via Bird, against a local stand-in for Bird's Channels API (python3 tests/whatsapp.py).
 import sys, os, json, threading, http.server
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-SENT=[]; FAIL={'on':False}
+SENT=[]; FAIL={'on':False}; QRGET=[]
 class Mock(http.server.BaseHTTPRequestHandler):
     def _out(self,code,obj): self.send_response(code); self.end_headers(); self.wfile.write(json.dumps(obj).encode())
     def do_GET(self):
@@ -10,7 +10,14 @@ class Mock(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         b=json.loads(self.rfile.read(int(self.headers['content-length'])))
         if FAIL['on']: return self._out(422,{'message':'template not approved'})
-        SENT.append((self.path,self.headers.get('authorization'),b)); self._out(202,{'id':'msg1','status':'accepted'})
+        SENT.append((self.path,self.headers.get('authorization'),b))
+        # like WhatsApp: a template with a picture header fetches the picture while the message is being sent
+        qr=[x['value'] for x in ((b.get('template') or {}).get('parameters') or []) if x.get('key')=='qr']
+        if qr:
+            import urllib.request as U, urllib.error as UE
+            try: QRGET.append(U.build_opener(U.ProxyHandler({})).open(qr[0]).status)
+            except UE.HTTPError as e: QRGET.append(e.code)
+        self._out(202,{'id':'msg1','status':'accepted'})
     def log_message(self,*a): pass
 m=http.server.ThreadingHTTPServer(('127.0.0.1',8991),Mock); threading.Thread(target=m.serve_forever,daemon=True).start()
 os.environ.update(BIRD_ACCESS_KEY='bk_test', BIRD_WORKSPACE_ID='ws1', BIRD_API_URL='http://127.0.0.1:8991')
@@ -45,6 +52,10 @@ try:
     ok('QR address answers with a PNG picture', st==200 and h.get('content-type')=='image/png' and raw[:8]==b'\x89PNG\r\n\x1a\n' and len(raw)>1500, (st,h.get('content-type'),len(raw)))
     st,_,_=anon.req('/api/public/pass-qr/not-a-real-key.png',raw=True); ok('unknown pass key: no picture', st==404, st)
     st,j,_=a.req('/api/hq/whatsapp/settings','PUT',{'invite':{'projectId':'aa','version':'bb'}}); ok('saving other templates keeps the QR setting', j['settings']['pass']['qr'] is True, j)
+    anon.req('/api/public/rsvp','POST',{'t':tok,'name':'Qr Guest','email':'qrg@example.com','phone':'0532 444 55 66','consent':True})
+    st,j,_=a.req('/api/hq/rsvps/'+ev['id']); rq=[r for r in j['rsvps'] if r['email']=='qrg@example.com'][0]; n0=len(QRGET)
+    st,j,_=a.req('/api/hq/rsvps/'+ev['id']+'/'+rq['id']+'/decision','POST',{'decision':'approved'})
+    ok('approval with the QR template: WhatsApp can fetch the QR picture while the message is sent', len(QRGET)==n0+1 and QRGET[-1]==200 and j['rsvp']['wa']['status']=='sent', (QRGET[n0:], j['rsvp'].get('wa')))
     a.req('/api/hq/rsvps/'+ev['id']+'/'+r1['id']+'/decision','POST',{'decision':'rejected'}); st,_,_=anon.req('/api/public/pass-qr/'+tk+'.png',raw=True); ok('pass no longer approved: picture gone', st==404, st); a.req('/api/hq/rsvps/'+ev['id']+'/'+r1['id']+'/decision','POST',{'decision':'approved'})
     # table confirmation over WhatsApp (no mail service in this file)
     anon.req('/api/public/enquiries','POST',{'kind':'table','name':'Deniz Kaya','email':'deniz@example.com','phone':'0532 777 88 99','party':6,'area':'either','eventId':ev['id'],'analyticsPath':'/tables'})
