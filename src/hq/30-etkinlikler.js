@@ -33,7 +33,7 @@
     dr.querySelector('[data-x].btn').onclick = H.closeLayer;
     dr.querySelector('#nf').onsubmit = async function (ev) {
       ev.preventDefault(); var btn = dr.querySelector('button[type=submit]'), msg = dr.querySelector('#nf-msg'); msg.textContent = ''; H.busy(btn, 1);
-      try { var r = await H.api('events', 'POST', H.vals(this)); H.closeLayer(); H.toast('Taslak oluşturuldu', 'ok'); H.go('view=etkinlik&id=' + r.event.id); } catch (err) { msg.textContent = err.message; H.busy(btn, 0); }
+      try { var r = await H.api('events', 'POST', H.vals(this)); H.closeLayer(); H.toast('Taslak oluşturuldu', 'ok'); H.go('view=etkinlik&id=' + r.event.id + '&tab=genel'); } catch (err) { msg.textContent = err.message; H.busy(btn, 0); }
     };
   }
 })();
