@@ -24,6 +24,20 @@ try:
     ok('every shape lies inside the drawing', all(0<=s['x'] and 0<=s['y'] and s['x']+s['w']<=j['plan']['w']+1 and s['y']+s['h']<=j['plan']['h']+1 for s in j['plan']['shapes']))
     ok('nobody is seated, nobody to seat yet', all(v==[] for v in j['assign'].values()) and len(j['assign'])==24 and j['options']==[])
 
+    # ---------- Indochine: the interior from Oney's drawing set (sheet ZP-01), drawn with outlines for the round booths ----------
+    i1=event('Plus One, Minus Resolutions','INDOCHINE'); i2=event('Another Indochine Night','Indochine Istanbul')
+    st,j,_=a.req(P+'?event='+i1['id']); ip=j['plan']; its=[x for x in ip['shapes'] if x['k']=='table']
+    ok('Indochine has its plan whatever the spelling of the venue', st==200 and ip['name']=='Indochine' and a.req(P+'?event='+i2['id'])[1]['plan']['name']=='Indochine', ip.get('name'))
+    ok('the Indochine tables: Booth 1–4, Table 1–10 and the lounge, each with its own id', sorted(x['label'] for x in its)==sorted(['Booth 1','Booth 2','Booth 3','Booth 4','Lounge']+['Table %d'%k for k in range(1,11)]) and len({x['id'] for x in its})==15, [x['label'] for x in its])
+    ok('every Indochine shape lies inside the drawing', all(0<=x['x'] and 0<=x['y'] and x['x']+x['w']<=ip['w']+1 and x['y']+x['h']<=ip['h']+1 for x in ip['shapes']))
+    po=[x for x in ip['shapes'] if x['s']=='p']
+    ok('the walls, the curved seating and the DJ booth are outlines; nothing else is', {(x['k'],x.get('c'),x['label']) for x in po}=={('fix','room',''),('fix','sofa',''),('fix','bar','DJ')} and len(po)==5 and all(x['d'][0]=='M' and x['d'][-1]=='Z' and '"' not in x['d'] for x in po) and sum(1 for x in po if x.get('sd'))==3, [(x.get('c'),len(x['d'])) for x in po])
+    ok('the bar, the DJ booth, the stairs and the entrance are scenery', {x['label'] for x in ip['shapes'] if x['k']=='fix' and x['label']}=={'BAR','DJ','Merdiven','Giriş'})
+    bk1=a.req('/api/hq/venue-links/notes','POST',{'event':i1['id'],'name':'Deniz Ak','people':5})[1]['table']['key']
+    st,j,_=a.req(P,'PUT',{'event':i1['id'],'table':'booth-2','add':{'type':'table','id':bk1}}); ok('a booth takes a reservation like any table', st==200 and [o['name'] for o in j['assign']['booth-2']]==['Deniz Ak'], j.get('assign',{}).get('booth-2'))
+    st,j,_=anon.req('/api/public/table-plan?e='+i1['id']); ok('the guest table page gets the Indochine plan with booth-2 taken', st==200 and j['plan']['name']=='Indochine' and j['taken']==['booth-2'] and sum(1 for x in j['plan']['shapes'] if x['k']=='table')==15, j.get('taken'))
+    st,h,_=anon.req('/tables',raw=True); ok('the table page draws outlines and turns them with the room on a phone', "s.s === 'p'" in h and 'matrix(0 1 -1 0' in h and 'stairs' in h)
+
     for n,em,pl in [('Ada Yılmaz','ada@x.com',2),('Cem Bekleyen','cem@x.com',1)]: anon.req('/api/public/rsvp','POST',{'slug':e1['slug'],'name':n,'email':em,'plus':pl,'guestNames':['Misafir %d Ad'%k for k in range(pl)],'consent':True})
     rs={r['email']:r for r in a.req('/api/hq/rsvps/'+e1['id'])[1]['rsvps']}; a.req('/api/hq/rsvps/'+e1['id']+'/'+rs['ada@x.com']['id']+'/decision','POST',{'decision':'approved'})
     N='/api/hq/venue-links/notes'; mk=a.req(N,'POST',{'event':e1['id'],'name':'Kerem Öztürk','people':6,'label':'B4','note':'Doğum günü'})[1]['table']['key']; bk=a.req(N,'POST',{'event':e1['id'],'name':'Bora Kaya','people':4})[1]['table']['key']
@@ -44,7 +58,7 @@ try:
     tb={t['name']:t for t in a.req(N+'?event='+e1['id'])[1]['tables']}; ok('the table list carries the plan table instead of the hand-typed number', tb['Kerem Öztürk']['label']=='Sedir 3' and tb['Kerem Öztürk']['placed'] is True and tb['Kerem Öztürk']['note']=='Doğum günü' and tb['Bora Kaya']['label']=='Table 3' and tb['Selin Talep']['label']=='Back 2', tb)
     key2=a.req('/api/hq/venue-links','POST',{'venue':'ALICE Club'})[1]['link']['url'].split('k=')[1]; pj=anon.req('/api/public/venue?k='+key2)[1]
     ok('the venue sees the plan table on each reservation; guests carry no table', sorted(t['label'] for t in pj['event']['tables'])==['Back 2','Sedir 3','Table 3'] and all('table' not in g for g in pj['event']['guests']), pj['event'])
-    ov={v['venue']:v for v in a.req('/api/hq/venue-links/overview')[1]['venues']}; ok('Mekânlar shows which venues have a plan', ov['ALICE Club']['plan']=={'name':'Alice Club','tables':24} and ov['Some Rooftop']['plan'] is None, ov['ALICE Club'].get('plan'))
+    ov={v['venue']:v for v in a.req('/api/hq/venue-links/overview')[1]['venues']}; ok('Mekânlar shows which venues have a plan', ov['ALICE Club']['plan']=={'name':'Alice Club','tables':24} and ov['INDOCHINE']['plan']=={'name':'Indochine','tables':15} and ov['Some Rooftop']['plan'] is None, ov['ALICE Club'].get('plan'))
 
     # ---------- removing ----------
     st,j,_=put(remove=T(bk)); ok('removed from the table', st==200 and j['assign']['table-3']==[])
@@ -56,7 +70,7 @@ try:
     ok('the door role can neither read nor change the seating', d.req(P+'?event='+e1['id'])[0]==403 and d.req(P,'PUT',{'event':e1['id'],'table':'table-1','clear':True})[0]==403)
     log=[x['action'] for x in a.req('/api/hq/audit')[1].get('entries',a.req('/api/hq/audit')[1].get('items',[]))]
     ok('seating is in the record of actions', all(any(w in x for x in log) for w in ['Masaya oturttu','Masadan kaldırdı','Masayı boşalttı']), log[:10])
-    st,h,_=a.req('/hq',raw=True); ok('HQ bundle carries the plan', 'fp-table' in h and 'venue-links/plan' in h and 'Masa planı · ' in h and 'fp-chip' in h and 'fp-unseat' in h and 'Oturtulmamış rezervasyon' in h)
+    st,h,_=a.req('/hq',raw=True); ok('HQ bundle carries the plan', 'fp-table' in h and 'fp-step' in h and 'venue-links/plan' in h and 'Masa planı · ' in h and 'fp-chip' in h and 'fp-unseat' in h and 'Oturtulmamış rezervasyon' in h)
 finally:
     srv.terminate()
 print(sum(R),'/',len(R),'passed'); sys.exit(0 if all(R) else 1)
