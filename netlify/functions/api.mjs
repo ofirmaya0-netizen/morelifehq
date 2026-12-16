@@ -549,7 +549,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
         enquiries: enq.slice(0, 5).map((q) => ({ id: q.id, name: q.name, kind: q.kindLabel, at: q.createdAt })) });
     }
     if (money) { const al = await bookingAlerts(14); out.payments = al.payments; out.offers = al.offers; out.activeBookings = al.active; }
-    out.health = full && !scoped ? await problems(s, { events: evs }).catch((err) => { console.error('health', err); return []; }) : [];
+    out.health = full && !scoped ? await problems(s, { events: evs, rsvps: new Map(per.map((x) => [x.e.id, x.rs])) }).catch((err) => { console.error('health', err); return []; }) : [];
     return json(out);
   }
 

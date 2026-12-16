@@ -508,13 +508,102 @@ dialog.g-card small{color:var(--mute);font-size:13px}
 .sh-pay{margin:0;display:flex;justify-content:center}.sh-pay img{width:min(340px,100%);height:auto}.sh-pay .l{display:none}.sh-light .sh-pay .d{display:none}.sh-light .sh-pay .l{display:block}
 .od-mem{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:14px 16px;border:1px solid var(--line);border-radius:16px}.od-mem p{margin:0;font-size:14px;color:var(--mute)}
 
-/* RSVP: one name field per guest brought */
-.g-form .g-names{grid-column:1/-1;display:grid;gap:14px}.g-form .g-names[hidden]{display:none}.g-form .field input[aria-invalid=true]{border-color:#F09A8C}
+/* Marked answers in the other guest forms (shop details, ticket moves). */
+.g-form .field input[aria-invalid=true]{border-color:#F09A8C}
 
-/* Guests brought along: a name and a number each, side by side where there is room. */
-@media(min-width:560px){.g-form .g-names:has(input[name=guestPhone]){grid-template-columns:1fr 1fr}}
-.g-form .g-names .g-plusnote{grid-column:1/-1;margin:0;font-size:13px;color:var(--mute)}
+/* ---- RSVP request form, the pass look: your pass, one pass per guest, colour only where an answer is wrong ---- */
+#g-form{display:flex;flex-direction:column;gap:20px;container-type:inline-size;color-scheme:dark;--k:#A39A91;--bad:#EE8A7B}
+#g-form[hidden]{display:none}
+#g-form .g-back{align-self:flex-start}
+#g-form :focus-visible{outline-color:var(--ink)}
+#g-form .g-fh{display:flex;flex-direction:column;gap:6px}
+#g-form .g-sub,#g-form .g-itext{font-size:15px;line-height:1.5;color:var(--mute)}
+#g-form .g-itext{display:flex;flex-direction:column;gap:10px}
+.g-passes{display:flex;flex-direction:column;gap:12px}
+/* a pass: name strip, perforation, the answers; two notches cut where the perforation meets the edge */
+.g-pass{display:grid;grid-template-columns:minmax(0,1fr);border-radius:18px;background:rgba(243,238,230,.045);border:1px solid rgba(243,238,230,.13);-webkit-mask:radial-gradient(circle at 0 52.5px,#0000 9px,#000 9.5px) left/51% 100% no-repeat,radial-gradient(circle at 100% 52.5px,#0000 9px,#000 9.5px) right/51% 100% no-repeat;mask:radial-gradient(circle at 0 52.5px,#0000 9px,#000 9.5px) left/51% 100% no-repeat,radial-gradient(circle at 100% 52.5px,#0000 9px,#000 9.5px) right/51% 100% no-repeat}
+.g-pass-top{display:flex;align-items:center;justify-content:space-between;gap:12px;height:52px;padding:0 16px;border-bottom:1px dashed rgba(243,238,230,.22)}
+.g-pass-top b{font-size:15px;font-weight:600;letter-spacing:-.01em}
+.g-pt-r{display:flex;align-items:center;gap:14px}
+.g-pass svg{flex:none;width:22px;height:22px;fill:none;stroke:rgba(243,238,230,.45);stroke-width:1.4}
+.g-pass-body{display:flex;flex-direction:column;gap:10px;padding:14px 16px 16px}
+.g-stub{display:none}
+.g-pass.plain{-webkit-mask:none;mask:none}
+.g-pass.plain .g-pass-top{border-bottom-style:solid;border-bottom-color:rgba(243,238,230,.1)}
+/* where there is room the stub moves to the right edge, as on a printed ticket */
+@container (min-width:440px){
+  .g-pass{grid-template-columns:minmax(0,1fr) 68px;-webkit-mask:radial-gradient(circle at calc(100% - 68.5px) 0,#0000 9px,#000 9.5px) top/100% 51% no-repeat,radial-gradient(circle at calc(100% - 68.5px) 100%,#0000 9px,#000 9.5px) bottom/100% 51% no-repeat;mask:radial-gradient(circle at calc(100% - 68.5px) 0,#0000 9px,#000 9.5px) top/100% 51% no-repeat,radial-gradient(circle at calc(100% - 68.5px) 100%,#0000 9px,#000 9.5px) bottom/100% 51% no-repeat}
+  .g-pass-top{grid-column:1;height:auto;padding:18px 18px 0;border:0}
+  .g-pass-top>svg,.g-pt-r svg{display:none}
+  .g-pass-body{grid-column:1;padding:12px 18px 18px}
+  .g-stub{display:flex;grid-column:2;grid-row:1/span 2;align-items:center;justify-content:center;border-left:1px dashed rgba(243,238,230,.22)}
+  .g-pass.plain{grid-template-columns:minmax(0,1fr)}
+  .g-pass.plain .g-pass-top{border:0}
+}
+/* one box per answer, its label inside */
+#g-form .g-box{position:relative;display:flex;flex-direction:column;justify-content:center;gap:2px;min-height:60px;padding:9px 14px;border-radius:12px;background:rgba(14,11,10,.38);border:1px solid rgba(243,238,230,.14);cursor:text;transition:border-color .2s,box-shadow .2s}
+#g-form .g-box:focus-within{border-color:rgba(243,238,230,.6);box-shadow:0 0 0 3px rgba(243,238,230,.1)}
+#g-form .g-box[data-bad]{border-color:var(--bad)}
+#g-form .g-box[data-bad]:focus-within{box-shadow:0 0 0 3px rgba(238,138,123,.18)}
+#g-form .g-k{font-size:12.5px;line-height:1.25;color:var(--k)}
+#g-form .g-k i{font-style:normal;opacity:.8}
+#g-form .g-box input,#g-form .g-box textarea{display:block;width:100%;min-width:0;height:auto;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;outline:none;color:var(--ink);font:500 17px/1.35 var(--sans);letter-spacing:-.005em}
+#g-form .g-box input::placeholder{color:rgba(243,238,230,.32);font-weight:400}
+#g-form .g-box textarea{min-height:66px;resize:vertical}
+#g-form .g-note{justify-content:flex-start}
+#g-form .g-tel2{flex-direction:row;align-items:stretch;gap:0;padding:0}
+#g-form .g-cc{position:relative;flex:none;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:9px 30px 9px 14px;border-right:1px solid rgba(243,238,230,.12);cursor:pointer}
+#g-form .g-ccv{font:500 17px/1.35 var(--sans)}
+#g-form .g-cc::after{content:"";position:absolute;right:13px;bottom:17px;width:6px;height:6px;border-right:1.5px solid var(--k);border-bottom:1.5px solid var(--k);transform:rotate(45deg);pointer-events:none}
+#g-form .g-cc select{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;opacity:0;font-size:16px;cursor:pointer;-webkit-appearance:none;appearance:none}
+#g-form .g-num{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:9px 14px;cursor:text}
+#g-form .g-err{display:flex;align-items:flex-start;gap:8px;margin:-2px 2px 0;font-size:13.5px;line-height:1.45;color:#F4AFA4}
+#g-form .g-err svg{flex:none;width:15px;height:15px;margin-top:2px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round}
+/* adding and removing guests */
+#g-form .g-crew{display:flex;flex-direction:column;gap:12px}
+#g-form .g-crew:empty{display:none}
+#g-form .g-crew .g-pass{animation:g-rise .35s cubic-bezier(.2,.8,.2,1) both}
+#g-form .g-add{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:56px;padding:0 18px;border-radius:18px;border:1px dashed rgba(243,238,230,.3);background:none;color:var(--ink);font:500 16px var(--sans);text-align:left;cursor:pointer;transition:background .2s,border-color .2s}
+#g-form .g-add:hover{background:rgba(243,238,230,.05);border-color:rgba(243,238,230,.5)}
+#g-form .g-add[hidden],#g-form .g-full[hidden]{display:none}
+#g-form .g-add span{display:flex;align-items:center;gap:10px}
+#g-form .g-add svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+#g-form .g-add small,#g-form .g-full{font-size:13.5px;font-weight:400;color:var(--k)}
+#g-form .g-full{margin:2px 0 0;text-align:center}
+#g-form .g-rm{min-height:44px;margin:-12px -8px;padding:0 8px;border:0;background:none;color:var(--k);font:500 13.5px var(--sans);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+#g-form .g-rm:hover{color:var(--ink)}
+/* consent boxes, the alert, the button */
+#g-form .g-checks{display:flex;flex-direction:column;gap:12px}
+#g-form .check{font-size:14px;line-height:1.5}
+#g-form .check input{width:20px;height:20px;margin:1px 0 0;accent-color:var(--ink)}
+#g-form .check a{color:var(--ink);text-underline-offset:3px}
+#g-form .g-msg{min-height:0}
+#g-form .g-msg:empty{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+#g-form .g-msg.bad{padding:12px 14px;border-radius:12px;background:rgba(238,138,123,.1);border:1px solid rgba(238,138,123,.38);color:#F6B9AF;font-size:14.5px;line-height:1.45}
+#g-form .btn{width:100%}
+/* closed, and the answer after sending */
+.g-closed{display:flex;flex-direction:column;gap:8px}
+.g-closed h2{font-size:24px;font-weight:500;letter-spacing:-.03em}
+.g-closed p{color:var(--mute)}
+.g-closed .btn{justify-content:center;margin-top:12px}
+.g-plist{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.g-prow{display:flex;min-width:0;border-radius:14px;background:rgba(243,238,230,.045);border:1px solid rgba(243,238,230,.13)}
+.g-prow div{flex:1;min-width:0;display:flex;flex-direction:column;padding:11px 16px}
+.g-prow b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.g-prow small{font-size:13px;color:#A39A91}
+.g-prow em{flex:none;display:flex;align-items:center;padding:0 14px;border-left:1px dashed rgba(243,238,230,.22);font-style:normal}
+.g-prow em span{padding:4px 10px;border-radius:999px;border:1px solid rgba(243,238,230,.22);font-size:12.5px;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){#g-form .g-crew .g-pass{animation:none}#g-form .g-box,#g-form .g-add{transition:none}}
 /* every list box on the guest pages shows that it opens: date of birth, gender, guests, country code (the arrow is drawn, so it looks the same on every phone) */
 .g-form .field select{-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23948a84' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 14px center!important;background-size:12px 8px!important;padding-right:36px!important}
 .g-form .mlp-dob select{padding-left:12px!important;padding-right:28px!important;background-position:right 10px center!important}
 .g-form .g-tel select{padding-right:30px!important;background-position:right 10px center!important}
+/* the request form: first and last name side by side where there is room; gender and the date of birth (three lists in one box) answered like the rest */
+#g-form .g-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+#g-form .g-box select{display:block;width:100%;min-width:0;height:auto;margin:0;padding:0 22px 0 0;border:0;border-radius:0;background:none;box-shadow:none;outline:none;color:var(--ink);font:500 17px/1.35 var(--sans);letter-spacing:-.005em;-webkit-appearance:none;appearance:none;cursor:pointer}
+#g-form .g-box select:invalid{color:rgba(243,238,230,.38);font-weight:400}
+#g-form .g-sel,#g-form .g-dob{cursor:pointer}
+#g-form .g-sel::after{content:"";position:absolute;right:16px;bottom:19px;width:6px;height:6px;border-right:1.5px solid var(--k);border-bottom:1.5px solid var(--k);transform:rotate(45deg);pointer-events:none}
+#g-form .g-dob3{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.6fr) minmax(0,1fr)}
+#g-form .g-dob3 select{padding:0 20px 0 0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23948a84' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 6px center/10px 7px}
+#g-form .g-dob3 select+select{padding-left:12px;border-left:1px solid rgba(243,238,230,.12)}

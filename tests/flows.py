@@ -61,7 +61,7 @@ try:
     st,t,_=anon.req('/events/private-dinner',raw=True); ok('private event has no public URL', st==404, st)
     st,j,_=anon.req('/api/public/events'); ok('private not in public list', all(e['slug']!='private-dinner' for e in j['events']))
     st,t,_=anon.req('/sitemap.xml',raw=True); ok('private not in sitemap', 'private-dinner' not in t and tok not in t)
-    st,t,h=anon.req('/invite?t='+tok,raw=True); ok('invite page opens with key, noindex, no JSON-LD', st==200 and 'You are invited' in t and 'noindex' in t and 'ld+json' not in t and 'Guests with you' in t, st)
+    st,t,h=anon.req('/invite?t='+tok,raw=True); ok('invite page opens with key, noindex, no JSON-LD', st==200 and 'You are invited' in t and 'noindex' in t and 'ld+json' not in t and 'Add a guest' in t, st)
     st,t,_=anon.req('/invite?t=wrongkey',raw=True); ok('wrong key -> 404', st==404)
     g={'t':tok,'name':'Ayşe Yılmaz','email':'Ayse@Example.com','phone':'0532 111 22 33','plus':1,'guestNames':['Deniz Ak'],'note':'vegan','consent':True,'utm':{'source':'instagram','medium':'social','campaign':'private-dinner-story'}}
     st,j,_=anon.req('/api/public/rsvp','POST',g); ok('RSVP saved', st==200 and j['created'] and j.get('ref'), j)
