@@ -163,10 +163,11 @@ const address = (a) => c('PostalAddress', b('Room', a.room) + b('StreetName', a.
 const party = (p) => c('Party', b('WebsiteURI', p.web) + c('PartyIdentification', b('ID', p.id, ' schemeID="' + p.scheme + '"')) + (p.ids || []).map(([k, v]) => c('PartyIdentification', b('ID', v, ' schemeID="' + k + '"'))).join('')
   + (p.name ? c('PartyName', b('Name', p.name)) : '') + address(p.address) + (p.taxOffice ? c('PartyTaxScheme', c('TaxScheme', b('Name', p.taxOffice))) : '')
   + c('Contact', b('Telephone', p.phone) + b('ElectronicMail', p.email)) + (p.person ? c('Person', b('FirstName', p.person.first) + b('FamilyName', p.person.family)) : ''));
+// A sole proprietorship sells under its owner's TCKN: the owner is the person on the invoice, the trade name (if any) its name.
 function sellerParty(s, d) {
-  const tc = /^\d{11}$/.test(s.id), nm = personName(sellerName(s));
+  const tc = /^\d{11}$/.test(s.id), person = !tc ? null : s.surname ? { first: s.name || personName(sellerName(s)).first, family: s.surname } : personName(s.name || sellerName(s));
   return party({ web: s.web, id: s.id, scheme: tc ? 'TCKN' : 'VKN', ids: [['MERSISNO', s.mersis], ['TICARETSICILNO', s.sicil]].filter((x) => x[1]), name: sellerName(s),
-    person: tc ? { first: s.name || nm.first, family: s.surname || nm.family } : null, address: { ...s.address, district: s.address.district || d.district, city: s.address.city || d.city, country: s.address.country || 'Türkiye' }, taxOffice: s.taxOffice, phone: s.phone, email: s.email });
+    person, address: { ...s.address, district: s.address.district || d.district, city: s.address.city || d.city, country: s.address.country || 'Türkiye' }, taxOffice: s.taxOffice, phone: s.phone, email: s.email });
 }
 function buyerParty(bu, d) {
   const id = buyerId(bu), tc = id.length === 11;

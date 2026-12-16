@@ -25,7 +25,9 @@ SEQ = {
   'OrderReference': 'ID SalesOrderID IssueDate OrderTypeCode DocumentReference', 'PricingExchangeRate': 'SourceCurrencyCode TargetCurrencyCode CalculationRate Date', 'Item': 'Description Name', 'Price': 'PriceAmount',
 }
 loc = lambda t: t.split('}')[-1]
-SELLER = {'WSUSER': ('3810468072', 'MORE LIFE ORGANİZASYON LTD. ŞTİ.', 'ŞİŞLİ'), 'Uyumsoft': ('9000068418', 'Uyumsoft Test Firma', 'KADIKÖY')}
+# The live account is a sole proprietorship (its owner's TCKN, like More Life's); Uyumsoft's public test account is a company.
+SELLER = {'WSUSER': {'id': '12345678950', 'type': 'Person', 'name': 'Deniz', 'surname': 'Kaya', 'title': 'Deniz Kaya Organizasyon', 'office': 'ŞİŞLİ'},
+          'Uyumsoft': {'id': '9000068418', 'type': 'Enterprise', 'name': 'Uyumsoft Test Firma', 'surname': '', 'title': 'Uyumsoft Test Firma', 'office': 'KADIKÖY'}}
 US = {'pass': 'WSPASS', 'ts': 'any', 'invoices': {}, 'counter': {}, 'errors': [], 'ops': [], 'cancelled': [], 'credits': 240, 'refuse': None, 'drop': None, 'next_status': 'SentToGib', 'lag': 1, 'zip': False,
       'users': {'9876543210': 'urn:mail:defaultpk@kayitli.com'}}
 
@@ -65,7 +67,8 @@ def validate(info, user):
         if scheme == 'TCKN' and (not re.match(r'^\d{11}$', idv) or not txt(p, 'cac:Person/cbc:FirstName') or not txt(p, 'cac:Person/cbc:FamilyName')): errs.append(who + ' TCKN needs 11 digits and a person')
         if scheme == 'VKN' and (not re.match(r'^\d{10}$', idv) or not txt(p, 'cac:PartyName/cbc:Name')): errs.append(who + ' VKN needs 10 digits and a name')
         if not txt(p, 'cac:PostalAddress/cbc:CitySubdivisionName') or not txt(p, 'cac:PostalAddress/cbc:CityName') or not txt(p, 'cac:PostalAddress/cac:Country/cbc:Name'): errs.append(who + ' address')
-    if sup.find('cac:PartyIdentification/cbc:ID', NS).text != SELLER[user][0]: errs.append('supplier is not the account')
+    if sup.find('cac:PartyIdentification/cbc:ID', NS).text != SELLER[user]['id']: errs.append('supplier is not the account')
+    f['seller'] = (sup.find('cac:PartyIdentification/cbc:ID', NS).get('schemeID'), txt(sup, 'cac:Person/cbc:FirstName'), txt(sup, 'cac:Person/cbc:FamilyName'), txt(sup, 'cac:PartyName/cbc:Name'))
     cid = cus.find('cac:PartyIdentification/cbc:ID', NS); tc = info.find('t:TargetCustomer', NS)
     f.update(buyerId=cid.text, buyerScheme=cid.get('schemeID'), buyerName=txt(cus, 'cac:PartyName/cbc:Name'), first=txt(cus, 'cac:Person/cbc:FirstName'), family=txt(cus, 'cac:Person/cbc:FamilyName'), country=txt(cus, 'cac:PostalAddress/cac:Country/cbc:Name'),
              street=txt(cus, 'cac:PostalAddress/cbc:StreetName'), taxOffice=txt(cus, 'cac:PartyTaxScheme/cac:TaxScheme/cbc:Name'), target=dict(tc.attrib) if tc is not None else {}, notes=[n.text for n in inv.findall('cbc:Note', NS)], order=txt(inv, 'cac:OrderReference/cbc:ID'))
@@ -122,10 +125,10 @@ class Uyum(BaseHTTPRequestHandler):
         if pw is None or pw.get('Type') != PWTEXT or not ((user == 'WSUSER' and pw.text == US['pass']) or (user == 'Uyumsoft' and pw.text == 'Uyumsoft')): return self.fault('InvalidSecurity', 'An error occurred when verifying security for the message.')
         R = op + 'Result'
         if op == 'WhoAmI':
-            vkn, name, office = SELLER[user]
-            return self.out(op, '<%s IsSucceded="true"><Value><User><Username>%s</Username></User><Customer><Name>%s</Name><VkTckNo>%s</VkTckNo><TypeEnum>Enterprise</TypeEnum><TaxOffice>%s</TaxOffice><AddressCountry>Türkiye</AddressCountry><AddressCity>İstanbul</AddressCity><AddressSubDivisionName>Şişli</AddressSubDivisionName><AddressStreetName>Halaskargazi Cd. No:1</AddressStreetName><Title>%s</Title><WebSite>https://morelife.events</WebSite></Customer><Services HasEarchive="true" HasEInvoice="true"/></Value></%s>' % (R, user, name, vkn, office, name, R))
+            sl = SELLER[user]
+            return self.out(op, '<%s IsSucceded="true"><Value><User><Username>%s</Username></User><Customer><Name>%s</Name><VkTckNo>%s</VkTckNo><TypeEnum>%s</TypeEnum><TaxOffice>%s</TaxOffice><AddressCountry>Türkiye</AddressCountry><AddressCity>İstanbul</AddressCity><AddressSubDivisionName>Şişli</AddressSubDivisionName><AddressStreetName>Halaskargazi Cd. No:1</AddressStreetName><Surname>%s</Surname><Title>%s</Title><WebSite>https://morelife.events</WebSite></Customer><Services HasEarchive="true" HasEInvoice="true"/></Value></%s>' % (R, user, sl['name'], sl['id'], sl['type'], sl['office'], sl['surname'], sl['title'], R))
         if op == 'GetCustomerCreditInfo':
-            return self.out(op, '<%s IsSucceded="true"><Value><VknTckn>3810468072</VknTckn><Product>eArchive</Product><Credits>%d</Credits><IsNeedToBuy>%s</IsNeedToBuy><QuantityUnitEnum>Adet</QuantityUnitEnum></Value><Value><VknTckn>3810468072</VknTckn><Product>gibArchiveInvoice</Product><Credits>5</Credits><QuantityUnitEnum>GB</QuantityUnitEnum></Value></%s>' % (R, US['credits'], 'true' if US['credits'] <= 0 else 'false', R))
+            return self.out(op, '<%s IsSucceded="true"><Value><VknTckn>12345678950</VknTckn><Product>eArchive</Product><Credits>%d</Credits><IsNeedToBuy>%s</IsNeedToBuy><QuantityUnitEnum>Adet</QuantityUnitEnum></Value><Value><VknTckn>12345678950</VknTckn><Product>gibArchiveInvoice</Product><Credits>5</Credits><QuantityUnitEnum>GB</QuantityUnitEnum></Value></%s>' % (R, US['credits'], 'true' if US['credits'] <= 0 else 'false', R))
         if op == 'TestConnection': return self.out(op, '<%s IsSucceded="true" Value="true"/>' % R)
         if op == 'IsEInvoiceUser': return self.out(op, '<%s IsSucceded="true" Value="%s"/>' % (R, 'true' if txt(body, 't:vknTckn') in US['users'] else 'false'))
         if op == 'GetUserAliasses':
@@ -204,7 +207,7 @@ try:
     st, j, _ = a.req(INV + '/settings', 'PUT', {'mode': 'uyumsoft', 'series': 'ofr'}); ok('Uyumsoft chosen, series upper-cased', st == 200 and j['settings']['mode'] == 'uyumsoft' and j['settings']['series'] == 'OFR', j)
     US['ts'] = 'forbidden'; n0 = len(US['ops'])
     st, j, _ = a.req(INV + '/uyumsoft/check', 'POST', {})
-    ok('check reads the account: seller, services, credits', st == 200 and j['uyumsoft']['seller']['id'] == '3810468072' and j['uyumsoft']['seller']['name'].startswith('MORE LIFE') and j['uyumsoft']['services'] == {'earchive': True, 'einvoice': True} and {k: j['uyumsoft']['credits'][0][k] for k in ('product', 'name', 'left', 'invoice')} == {'product': 'eArchive', 'name': 'e-Arşiv', 'left': 240, 'invoice': True} and j['uyumsoft']['credits'][1]['invoice'] is False, j)
+    ok('check reads the account: seller, services, credits', st == 200 and j['uyumsoft']['seller']['id'] == '12345678950' and j['uyumsoft']['seller']['name'] == 'Deniz Kaya Organizasyon' and j['uyumsoft']['services'] == {'earchive': True, 'einvoice': True} and {k: j['uyumsoft']['credits'][0][k] for k in ('product', 'name', 'left', 'invoice')} == {'product': 'eArchive', 'name': 'e-Arşiv', 'left': 240, 'invoice': True} and j['uyumsoft']['credits'][1]['invoice'] is False, j)
     ok('a service that refuses the timestamp is tried once without it, and that is remembered', [o[2] for o in US['ops'][n0:n0 + 2]] == [True, False])
     n0 = len(US['ops']); a.req(INV + '/uyumsoft/check', 'POST', {}); ok('the next call goes without a timestamp straight away', all(not o[2] for o in US['ops'][n0:]) and len(US['ops']) - n0 == 2, US['ops'][n0:])
     US['ts'] = 'any'; US['pass'] = 'rotated'
@@ -219,6 +222,7 @@ try:
     ok('the run sends it and Uyumsoft numbers it from the series', r['issued'] == 0 and i1['status'] == 'working' and i1['number'] == 'OFR2026000000001' and i1['doc'] == 'e-arsiv' and len(i1['p']['id']) == 36, (r, i1))
     v = US['invoices'][i1['p']['id']]
     ok('e-Arşiv for a consumer: 11111111111, first and family name, no tax office', v['scenario'] == 'eArchive' and v['buyerId'] == '11111111111' and v['buyerScheme'] == 'TCKN' and (v['first'], v['family']) == ('Ada Nur', 'Yılmaz') and v['taxOffice'] == '' and v['target'] == {'VknTckn': '11111111111', 'Title': 'Ada Nur Yılmaz'}, v)
+    ok('a sole proprietorship sells under its owner’s TCKN: owner as the person, trade name as the name', v['seller'] == ('TCKN', 'Deniz', 'Kaya', 'Deniz Kaya Organizasyon'), v['seller'])
     ok('internet sale: site, iyzico, payment type and time', v['internet'] and v['internet']['PaymentType'] == 'ODEMEARACISI' and v['internet']['PaymentMidierName'] == 'iyzico' and v['internet']['WebAddress'].startswith('https://') and 'T' in v['internet']['PaymentDate'], v['internet'])
     ok('lines and KDV as paid: 2 tickets and the fee, totals add up', [(l[0].split(' · ')[-1], l[1], l[2], l[3], l[4]) for l in v['lines']] == [('General', 2, 2000.0, 400.0, 20.0), ('Hizmet bedeli', 1, 100.0, 20.0, 20.0)] and v['total'] == 2520 and v['tax'] == 420, v['lines'])
     ok('the order and event are noted, the record is the local document id', v['order'] == i1['orderNo'] and v['notes'][0].startswith('Sipariş ' + i1['orderNo']) and 'Uyum Gecesi' in v['notes'][0] and v['local'] == i1['key'], (v['notes'], v['local']))
