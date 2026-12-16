@@ -3,13 +3,15 @@
   var H = HQ, e = H.esc;
   var REACH = { any: 'Herkes', phone: 'Telefonu olanlar', email: 'E-postası olanlar', both: 'Telefonu ve e-postası olanlar' };
   var STATE = { applied: 'başvuranlar', approved: 'onaylananlar', attended: 'katılanlar', noshow: 'onaylanıp gelmeyenler', none: 'başvurmayanlar' };
-  function blank() { return { tags: [], tagMode: 'any', exclude: [], source: '', reach: 'any', eventId: '', eventState: 'applied', union: [] }; }
+  function blank() { return { tags: [], tagMode: 'any', exclude: [], cities: [], gender: '', source: '', reach: 'any', eventId: '', eventState: 'applied', union: [] }; }
   var AUD = [];
   function summary(r, evs) {
     var out = [], ev = evs.filter(function (x) { return x.id === r.eventId; })[0];
     if (r.union && r.union.length) out.push('Birleşim: ' + r.union.map(function (i) { var a = AUD.filter(function (x) { return x.id === i; })[0]; return a ? a.name : 'silinmiş kitle'; }).join(' + '));
     if (r.tags.length) out.push('Etiket: ' + r.tags.join(r.tagMode === 'all' ? ' ve ' : ' veya '));
     if (r.exclude.length) out.push('Hariç: ' + r.exclude.join(', '));
+    if (r.cities && r.cities.length) out.push('Şehir: ' + r.cities.join(' veya '));
+    if (r.gender) out.push(r.gender === 'kadin' ? 'Kadınlar' : 'Erkekler');
     if (r.source) out.push('Kaynak: ' + r.source);
     if (r.reach !== 'any') out.push(REACH[r.reach]);
     if (r.eventId) out.push((ev ? ev.title : 'Etkinlik') + ': ' + STATE[r.eventState]);
@@ -63,6 +65,8 @@
         F({ name: 'tagMode', label: 'Etiket eşleşmesi', type: 'select', value: r.tagMode, options: [['any', 'Seçilenlerden herhangi biri'], ['all', 'Seçilenlerin hepsi']] }) +
         F({ name: 'reach', label: 'Ulaşılabilirlik', type: 'select', value: r.reach, options: Object.keys(REACH).map(function (k) { return [k, REACH[k]]; }) }) +
         '<div class="f full"><label>Şu etiketlere sahip olanları çıkar</label>' + chips('exclude', r.exclude) + '</div>' +
+        '<div class="f full"><label>Şehir</label>' + ((O.cities || []).length ? '<div class="chips">' + O.cities.map(function (t) { return '<label><input type="checkbox" data-chip="cities" value="' + e(t.name) + '"' + ((r.cities || []).indexOf(t.name) > -1 ? ' checked' : '') + '><span>' + e(t.name) + ' <i>' + t.count + '</i></span></label>'; }).join('') + '</div><p class="small mute" style="margin-top:8px">Seçmezseniz her şehirden kişi girer; birkaç şehir seçerseniz herhangi birinde olanlar girer.</p>' : '<p class="small mute">CRM’de şehri kayıtlı kişi yok.</p>') + '</div>' +
+        F({ name: 'gender', label: 'Cinsiyet', type: 'select', value: r.gender || '', options: [['', 'Hepsi'], ['kadin', 'Kadınlar'], ['erkek', 'Erkekler']] }) +
         F({ name: 'source', label: 'Kaynak', type: 'select', value: r.source, options: [['', 'Tüm kaynaklar']].concat(O.sources.map(function (x) { return [x.name, x.name + ' (' + x.count + ')']; })), full: 1 }) +
         F({ name: 'eventId', label: 'Etkinlik', type: 'select', value: r.eventId, options: [['', 'Etkinliğe bakma']].concat(O.events.map(function (x) { return [x.id, x.title + (x.date ? ' · ' + H.fmtDate(x.date) : '')]; })) }) +
         F({ name: 'eventState', label: 'Etkinlikteki durumu', type: 'select', value: r.eventState, options: Object.keys(STATE).map(function (k) { return [k, STATE[k][0].toLocaleUpperCase('tr') + STATE[k].slice(1)]; }) }) +
@@ -70,7 +74,7 @@
         '<p class="msg bad full" id="af-msg" role="alert"></p></form><div class="card" id="a-live" style="margin-top:16px" aria-live="polite"></div>',
         foot: '<button class="btn ghost" type="button" id="af-x">Vazgeç</button><button class="btn pri" type="submit" form="af">' + (a ? 'Kaydet' : 'Kitleyi oluştur') + '</button>' });
       var form = dr.querySelector('#af'), live = dr.querySelector('#a-live'), timer, seq = 0;
-      function rules() { var v = H.vals(form), pick = function (n) { return [].map.call(form.querySelectorAll('[data-chip=' + n + ']:checked'), function (x) { return x.value; }); }; return { tags: pick('tags'), tagMode: v.tagMode, exclude: pick('exclude'), source: v.source, reach: v.reach, eventId: v.eventId, eventState: v.eventState, union: showUnion ? pick('union') : [] }; }
+      function rules() { var v = H.vals(form), pick = function (n) { return [].map.call(form.querySelectorAll('[data-chip=' + n + ']:checked'), function (x) { return x.value; }); }; return { tags: pick('tags'), tagMode: v.tagMode, exclude: pick('exclude'), cities: pick('cities'), gender: v.gender, source: v.source, reach: v.reach, eventId: v.eventId, eventState: v.eventState, union: showUnion ? pick('union') : [] }; }
       async function count() {
         var n = ++seq; form.eventState.disabled = !form.eventId.value;
         try { var p = await H.api('audiences/preview', 'POST', { rules: rules(), id: a ? a.id : '' }); if (n !== seq) return;

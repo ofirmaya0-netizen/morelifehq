@@ -13,7 +13,7 @@ export const normPhone = (p) => { let d = str(p, 40).replace(/[^\d+]/g, ''); if 
 // The number in international form (+country code…), or '' when it cannot be read as one. WhatsApp needs this form.
 export const intlPhone = (p) => { const d = normPhone(p); return /^\+[1-9]\d{7,14}$/.test(d) ? d : ''; };
 export const PHONE_HINT = 'Please enter your phone number with its country code, for example +90 532 123 45 67.';
-export const tagList = (t) => [...new Set((Array.isArray(t) ? t : String(t || '').split(',')).map((x) => str(x, 40).toLowerCase()).filter(Boolean))].slice(0, 20);
+export const tagList = (t) => [...new Set((Array.isArray(t) ? t : String(t || '').split(',')).map((x) => str(x, 40).replace(/İ/g, 'i').toLowerCase().replace(/\u0307/g, '')).filter(Boolean))].slice(0, 20); // “İstanbul” → “istanbul”, not “i̇stanbul” with a loose dot
 export const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export async function body(req) { try { return await req.json(); } catch { return {}; } }
 export const ipOf = (req, ctx) => (ctx && ctx.ip) || req.headers.get('x-nf-client-connection-ip') || 'local';

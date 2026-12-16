@@ -18,9 +18,33 @@ import { consentOf, applyConsent, syncTags, personExport, personErase, iysCsv, G
 
 /* ---------- CRM ---------- */
 const C_TEXT = { name: 120, email: 200, phone: 40, instagram: 80, company: 120, source: 80, notes: 4000 };
+// City and gender are fields of their own. They used to arrive as tags from imported files (“istanbul”, “kız”), which made
+// the tag list a mix of places, genders and real tags.
+export const GENDERS = { kadin: 'Kadın', erkek: 'Erkek' };
+const lowTr = (v) => String(v == null ? '' : v).normalize('NFC').replace(/İ/g, 'i').toLocaleLowerCase('tr').replace(/i\u0307/g, 'i').replace(/\s+/g, ' ').trim();
+export function genderOf(v) {
+  const k = lowTr(v).replace(/[^a-zçğıöşü]/g, '');
+  if (['kadin', 'kadın', 'kiz', 'kız', 'kz', 'k', 'f', 'female', 'woman', 'w', 'bayan', 'girl'].includes(k)) return 'kadin'; // “kz”: a “kız” whose ı a wrongly read file lost
+  if (['erkek', 'e', 'm', 'male', 'man', 'bay', 'boy'].includes(k)) return 'erkek';
+  return '';
+}
+// One way of writing each place: Turkish spelling for Turkish places, a district under its city, the usual forms merged.
+const CITY_FIX = { istanbul: 'İstanbul', 'ıstanbul': 'İstanbul', izmir: 'İzmir', izmit: 'İzmit', iskenderun: 'İskenderun', mugla: 'Muğla', 'muğla/bodrum': 'Bodrum', 'mugla/bodrum': 'Bodrum', 'muğla bodrum': 'Bodrum', 'mugla bodrum': 'Bodrum', 'bodrum/muğla': 'Bodrum', 'bodrum, muğla': 'Bodrum',
+  cesme: 'Çeşme', gocek: 'Göcek', nyc: 'New York', ny: 'New York', 'new york city': 'New York', 'new york, ny': 'New York', brooklyn: 'New York', manhattan: 'New York', londres: 'London', londra: 'London', 'münih': 'Munich', 'milan': 'Milano',
+  sariyer: 'İstanbul', 'sarıyer': 'İstanbul', 'beşiktaş': 'İstanbul', besiktas: 'İstanbul', 'kadıköy': 'İstanbul', kadikoy: 'İstanbul', 'şişli': 'İstanbul', sisli: 'İstanbul', 'beyoğlu': 'İstanbul', beyoglu: 'İstanbul', 'üsküdar': 'İstanbul', uskudar: 'İstanbul', bebek: 'İstanbul', etiler: 'İstanbul', nisantasi: 'İstanbul', 'nişantaşı': 'İstanbul',
+  portugak: 'Portugal', 'gramado - brasil': 'Gramado', 'são paulo': 'São Paulo', 'sao paulo': 'São Paulo' };
+export function cityName(v) {
+  const raw = String(v == null ? '' : v).normalize('NFC').replace(/\u0307/g, '').replace(/\s+/g, ' ').trim().slice(0, 80); if (!raw) return '';
+  const k = lowTr(raw); if (CITY_FIX[k]) return CITY_FIX[k];
+  if (raw !== raw.toLocaleLowerCase('tr') && raw !== raw.toLocaleUpperCase('tr')) return raw; // written with capitals by someone: kept as written
+  const loc = /[çğıöşü]/.test(k) ? 'tr' : 'en';
+  return k.split(' ').map((w) => w.split('-').map((x) => (x ? x[0].toLocaleUpperCase(loc) + x.slice(1) : x)).join('-')).join(' ');
+}
 function contactInput(b, prev = {}) {
   const c = { ...prev };
   for (const f of Object.keys(C_TEXT)) if (f in b) c[f] = f === 'email' ? normEmail(b[f]) : str(b[f], C_TEXT[f]);
+  if ('city' in b) c.city = cityName(b.city);
+  if ('gender' in b) c.gender = genderOf(b.gender);
   if ('tags' in b) c.tags = tagList(b.tags);
   if (!c.name && !c.email) return { error: 'İsim veya e-posta gerekli.' };
   if (c.email && !emailOk(c.email)) return { error: 'E-posta geçersiz.' };
@@ -39,7 +63,7 @@ async function saveContact(s, c, prev) {
   if (c.email) await s.set(emailKey(c.email), { id: c.id });
   if (c.phone && normPhone(c.phone).length >= 7) await s.set(phoneKey(c.phone), { id: c.id });
 }
-const matchC = (c, q, tag) => (!q || [c.name, c.email, c.phone, c.instagram, c.company, c.source, (c.tags || []).join(' '), c.notes].join(' ').toLocaleLowerCase('tr').includes(q)) && (!tag.length || tag.some((x) => (c.tags || []).includes(x))); // several tags: anyone carrying at least one of them
+const matchC = (c, q, tag) => (!q || [c.name, c.email, c.phone, c.instagram, c.company, c.source, c.city, GENDERS[c.gender], (c.tags || []).join(' '), c.notes].join(' ').toLocaleLowerCase('tr').includes(q)) && (!tag.length || tag.some((x) => (c.tags || []).includes(x))); // several tags: anyone carrying at least one of them
 
 /* ---------- duplicate cards and clean-up ---------- */
 // The same person on two or more cards (two imports, an RSVP whose number was written another way…). A shared phone or
@@ -108,7 +132,7 @@ function mergedCard(k, rs) {
   const P = phoneOf(k) || all.map(phoneOf).find(Boolean) || '';
   if (P) { const same = all.filter((c) => phoneOf(c) === P).map((c) => String(c.phone).trim()); m.phone = same.find((x) => x.startsWith('+')) || (/^\+\d{8,15}$/.test(P) ? P : same[0]); } // written in full (+90…) when any card or the number itself allows
   if (!mailOf(k)) m.email = all.map(mailOf).find(Boolean) || '';
-  for (const f of ['instagram', 'company']) if (!m[f]) m[f] = (all.find((c) => c[f]) || {})[f] || '';
+  for (const f of ['instagram', 'company', 'city', 'gender']) if (!m[f]) m[f] = (all.find((c) => c[f]) || {})[f] || '';
   const notes = [], add = (t) => { t = String(t || '').trim(); if (t && !notes.includes(t)) notes.push(t); };
   for (const c of all) add(c.notes);
   const mf = fold(m.name);
@@ -171,22 +195,26 @@ async function dropCards(s, cards) {
   for (const a of await all('audiences/')) if (Array.isArray(a.members) && a.members.some((x) => gone.has(x))) await s.set('audiences/' + a.id, { ...a, members: a.members.filter((x) => !gone.has(x)), updatedAt: now() });
 }
 const lacking = (miss) => (c) => (miss === 'telefon' ? !hasPhone(c) : miss === 'iletisim' ? !hasPhone(c) && !c.email : true);
+// ?sehir=<city> and ?cinsiyet=kadin|erkek|yok, on the list and the CSV export
+const placed = (url) => { const city = lowTr(url.searchParams.get('sehir')), g = url.searchParams.get('cinsiyet') || ''; return (c) => (!city || lowTr(c.city) === city) && (!g || (g === 'yok' ? !GENDERS[c.gender] : c.gender === g)); };
+const countBy = (list, f) => { const o = {}; for (const c of list) { const k = f(c); if (k) o[k] = (o[k] || 0) + 1; } return Object.keys(o).sort((a, b) => o[b] - o[a] || a.localeCompare(b, 'tr')).map((name) => ({ name, count: o[name] })); };
 
 async function contacts(req, parts, url, s, me) {
   const m = req.method;
   if (parts[0] === 'contacts.csv') {
-    const q = (url.searchParams.get('q') || '').toLocaleLowerCase('tr'), tag = url.searchParams.getAll('tag').filter(Boolean), lacks = lacking(url.searchParams.get('eksik'));
-    const rows = (await allContacts()).filter((c) => matchC(c, q, tag) && lacks(c)).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
-    return csv('kisiler.csv', [['Ad Soyad', 'E-posta', 'Telefon', 'Instagram', 'Şirket', 'Etiketler', 'Kaynak', 'Not', 'Eklendi']].concat(rows.map((c) => [c.name, c.email, c.phone, c.instagram, c.company, (c.tags || []).join(', '), c.source, c.notes, c.createdAt])));
+    const q = (url.searchParams.get('q') || '').toLocaleLowerCase('tr'), tag = url.searchParams.getAll('tag').filter(Boolean), lacks = lacking(url.searchParams.get('eksik')), at = placed(url);
+    const rows = (await allContacts()).filter((c) => matchC(c, q, tag) && lacks(c) && at(c)).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+    return csv('kisiler.csv', [['Ad Soyad', 'E-posta', 'Telefon', 'Şehir', 'Cinsiyet', 'Instagram', 'Şirket', 'Etiketler', 'Kaynak', 'Not', 'Eklendi']].concat(rows.map((c) => [c.name, c.email, c.phone, c.city || '', GENDERS[c.gender] || '', c.instagram, c.company, (c.tags || []).join(', '), c.source, c.notes, c.createdAt])));
   }
   if (!parts[1] && m === 'GET') {
-    const list = (await allContacts()).slice().sort((a, b) => a.name.localeCompare(b.name, 'tr')), miss = url.searchParams.get('eksik') || '', lacks = lacking(miss);
-    if (!url.searchParams.has('limit')) return json({ contacts: miss ? list.filter(lacks) : list });
+    const list = (await allContacts()).slice().sort((a, b) => a.name.localeCompare(b.name, 'tr')), miss = url.searchParams.get('eksik') || '', lacks = lacking(miss), at = placed(url), narrowed = miss || url.searchParams.get('sehir') || url.searchParams.get('cinsiyet');
+    if (!url.searchParams.has('limit')) return json({ contacts: narrowed ? list.filter((c) => lacks(c) && at(c)) : list });
     // One page at a time for the CRM screen: search and tag filter run here, the browser only ever holds what it shows.
     const q = (url.searchParams.get('q') || '').trim().toLocaleLowerCase('tr'), tag = url.searchParams.getAll('tag').filter(Boolean), limit = int(url.searchParams.get('limit'), 1, 200, 100), offset = int(url.searchParams.get('offset'), 0, 1e6), tags = {};
     for (const c of list) for (const x of c.tags || []) tags[x] = (tags[x] || 0) + 1;
-    const hit = list.filter((c) => matchC(c, q, tag) && lacks(c)), noPhone = list.filter((c) => !hasPhone(c));
-    return json({ contacts: hit.slice(offset, offset + limit), matched: hit.length, total: list.length, noPhone: noPhone.length, noPhoneMail: noPhone.filter((c) => c.email).length, next: offset + limit < hit.length ? offset + limit : null, tags: Object.keys(tags).sort((a, b) => a.localeCompare(b, 'tr')).map((name) => ({ name, count: tags[name] })) });
+    const hit = list.filter((c) => matchC(c, q, tag) && lacks(c) && at(c)), noPhone = list.filter((c) => !hasPhone(c));
+    const genders = { kadin: 0, erkek: 0, yok: 0 }; for (const c of list) genders[GENDERS[c.gender] ? c.gender : 'yok'] += 1;
+    return json({ contacts: hit.slice(offset, offset + limit), matched: hit.length, total: list.length, noPhone: noPhone.length, noPhoneMail: noPhone.filter((c) => c.email).length, cities: countBy(list, (c) => c.city), genders, next: offset + limit < hit.length ? offset + limit : null, tags: Object.keys(tags).sort((a, b) => a.localeCompare(b, 'tr')).map((name) => ({ name, count: tags[name] })) });
   }
   if (!parts[1] && m === 'POST') {
     const r = contactInput(await body(req)); if (r.error) return fail(400, r.error);
@@ -234,8 +262,8 @@ async function contacts(req, parts, url, s, me) {
         await s.set('contacts/' + c.id, c); created += 1; o.cid = c.id;
       } else if (o.status === 'match') { // never overwrite: only add tags the person does not have yet
         o.cid = o.ex.id;
-        const ex = o.ex, add = (o.row.tags || []).filter((t) => !(ex.tags || []).includes(t));
-        if (add.length) { ex.tags = (ex.tags || []).concat(add); syncTags(ex); ex.updatedAt = now(); await s.set('contacts/' + ex.id, ex); updated += 1; } // a file never overrides a consent record
+        const ex = o.ex, add = (o.row.tags || []).filter((t) => !(ex.tags || []).includes(t)), fill = ['city', 'gender'].filter((f) => o.row[f] && !ex[f]);
+        if (add.length || fill.length) { ex.tags = (ex.tags || []).concat(add); for (const f of fill) ex[f] = o.row[f]; syncTags(ex); ex.updatedAt = now(); await s.set('contacts/' + ex.id, ex); updated += 1; } // a file never overrides a consent record, a city or a gender
       }
     });
     let added;
@@ -281,6 +309,30 @@ async function contacts(req, parts, url, s, me) {
     const cards = (await pool(ids, 16, (x) => s.get('contacts/' + x))).filter(Boolean), kept = cards.filter((c) => consentOf(c).state), go = cards.filter((c) => !consentOf(c).state);
     await dropCards(s, go);
     return json({ deleted: go.length, kept: kept.length, keptNames: kept.slice(0, 5).map((c) => c.name), missing: ids.length - cards.length });
+  }
+  // Tags that were really places or genders become the person's city and gender, and leave the tag list:
+  // { cityTags: [tag], genderTags: { tag: 'kadin' | 'erkek' }, dropTags: [tag], dryRun }. At most 400 people a call; `left` says how many remain.
+  if (parts[1] === 'retag' && m === 'POST') {
+    const b = await body(req), list = (x) => new Set((Array.isArray(x) ? x : []).map((t) => str(t, 40)).filter(Boolean).slice(0, 1000));
+    const cityT = list(b.cityTags), dropT = list(b.dropTags), genT = new Map(Object.entries(b.genderTags && typeof b.genderTags === 'object' ? b.genderTags : {}).map(([t, g]) => [str(t, 40), genderOf(g)]).filter(([t, g]) => t && g));
+    if (!cityT.size && !genT.size && !dropT.size) return fail(400, 'Taşınacak etiket seçin.');
+    const plan = { people: 0, city: 0, gender: 0, dropped: 0, otherCity: 0, genderClash: 0 }, places = {}, todo = [];
+    for (const c of await allContacts()) {
+      const t = c.tags || []; if (!t.some((x) => cityT.has(x) || genT.has(x) || dropT.has(x))) continue;
+      const n = { ...c, tags: t.filter((x) => !cityT.has(x) && !genT.has(x) && !dropT.has(x)), updatedAt: now() }, notes = [];
+      const ps = [...new Set(t.filter((x) => cityT.has(x)).map(cityName).filter(Boolean))], gs = [...new Set(t.filter((x) => genT.has(x)).map((x) => genT.get(x)))];
+      for (const x of t) if (cityT.has(x)) { const k = x + ' → ' + cityName(x); places[k] = (places[k] || 0) + 1; }
+      if (!n.city && ps.length) { n.city = ps[0]; plan.city += 1; }
+      const other = ps.filter((x) => x !== n.city); if (other.length) { notes.push('Diğer şehir: ' + other.join(', ')); plan.otherCity += 1; }
+      if (gs.length > 1) { notes.push('Cinsiyet etiketleri çelişiyordu: ' + t.filter((x) => genT.has(x)).join(', ')); plan.genderClash += 1; } // not guessed
+      else if (!n.gender && gs.length) { n.gender = gs[0]; plan.gender += 1; }
+      if (notes.length) n.notes = [n.notes].concat(notes).filter(Boolean).join('\n').slice(0, C_TEXT.notes);
+      plan.dropped += t.filter((x) => dropT.has(x)).length; plan.people += 1; todo.push(n);
+    }
+    const mapping = Object.keys(places).sort((a, b) => places[b] - places[a]).map((k) => ({ tag: k.split(' → ')[0], city: k.split(' → ')[1], count: places[k] }));
+    if (b.dryRun) return json({ plan, mapping });
+    const now1 = todo.slice(0, 400); await pool(now1, 16, (c) => s.set('contacts/' + c.id, c));
+    return json({ plan, done: now1.length, left: todo.length - now1.length });
   }
   // The permissions given or withdrawn (since a date), laid out for the İYS bulk upload.
   if (parts[1] === 'consents.csv' && m === 'GET') return iysCsv(await allContacts(), /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('since') || '') ? url.searchParams.get('since') : '');
@@ -334,7 +386,7 @@ const pubAud = ({ members, ...a }) => ({ ...a, ...(Array.isArray(members) ? { li
 const hasPhone = (c) => !!c.phone && normPhone(c.phone).length >= 7;
 function audienceRules(b) {
   const r = b && typeof b === 'object' ? b : {};
-  return { tags: tagList(r.tags), tagMode: r.tagMode === 'all' ? 'all' : 'any', exclude: tagList(r.exclude), source: str(r.source, 80), reach: A_REACH.includes(r.reach) ? r.reach : 'any', eventId: str(r.eventId, 40), eventState: A_STATE.includes(r.eventState) ? r.eventState : 'applied', union: [...new Set((Array.isArray(r.union) ? r.union : []).map((x) => str(x, 40)).filter(Boolean))].slice(0, 12) };
+  return { tags: tagList(r.tags), tagMode: r.tagMode === 'all' ? 'all' : 'any', exclude: tagList(r.exclude), cities: [...new Set((Array.isArray(r.cities) ? r.cities : []).map(cityName).filter(Boolean))].slice(0, 30), gender: GENDERS[r.gender] ? r.gender : '', source: str(r.source, 80), reach: A_REACH.includes(r.reach) ? r.reach : 'any', eventId: str(r.eventId, 40), eventState: A_STATE.includes(r.eventState) ? r.eventState : 'applied', union: [...new Set((Array.isArray(r.union) ? r.union : []).map((x) => str(x, 40)).filter(Boolean))].slice(0, 12) };
 }
 // A merged audience names other audiences: whoever is in any of them is in. The rules of those audiences are read in here (`subs`), so a merge follows its parts as they change.
 const flatRules = (r) => [r].concat((r.subs || []).flatMap(flatRules));
@@ -359,6 +411,8 @@ function inAudience(c, r, ev) {
   if (r.union && r.union.length && !(r.subs || []).some((x) => inAudience(c, x, ev))) return false;
   if (r.tags.length && !(r.tagMode === 'all' ? r.tags.every((x) => t.includes(x)) : r.tags.some((x) => t.includes(x)))) return false;
   if (r.exclude.some((x) => t.includes(x))) return false;
+  if (r.cities && r.cities.length && !r.cities.some((x) => lowTr(x) === lowTr(c.city))) return false;
+  if (r.gender && c.gender !== r.gender) return false;
   if (r.source && (c.source || '') !== r.source) return false;
   if ((r.reach === 'phone' || r.reach === 'both') && !hasPhone(c)) return false;
   if ((r.reach === 'email' || r.reach === 'both') && !c.email) return false;
@@ -386,13 +440,13 @@ async function audiences(req, parts, s) {
   };
   if (!parts[1] && m === 'GET') {
     const [cs, list, evs] = await Promise.all([people(), all('audiences/'), all('events/')]), rl = await expand(list.map(rulesOf), list.map((a) => a.id)), ev = await audienceEvents(rl);
-    const tags = {}, sources = {};
-    for (const c of cs) { for (const t of c.tags || []) tags[t] = (tags[t] || 0) + 1; if (c.source) sources[c.source] = (sources[c.source] || 0) + 1; }
+    const tags = {}, sources = {}, cities = {};
+    for (const c of cs) { for (const t of c.tags || []) tags[t] = (tags[t] || 0) + 1; if (c.source) sources[c.source] = (sources[c.source] || 0) + 1; if (c.city) cities[c.city] = (cities[c.city] || 0) + 1; }
     const top = (o) => Object.entries(o).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'tr')).map(([name, count]) => ({ name, count }));
     const ruleOf = new Map(list.map((a, n) => [a.id, rl[n]]));
     const titleOf = Object.fromEntries(evs.map((e) => [e.id, e.title]));
     return json({ audiences: list.sort((a, b) => a.name.localeCompare(b.name, 'tr')).map((a) => ({ ...pubAud(a), ...(a.forEvent ? { forEventTitle: titleOf[a.forEvent] || '' } : {}), rules: audienceRules(a.rules), ...audienceSize(cs.filter((c) => inAudience(c, ruleOf.get(a.id), ev))) })), total: cs.length,
-      options: { tags: top(tags), sources: top(sources), events: evs.filter((e) => e.status !== 'archived' || list.some((a) => a.rules.eventId === e.id)).sort((a, b) => (b.date || '').localeCompare(a.date || '')).map((e) => ({ id: e.id, title: e.title, date: e.date })) } });
+      options: { tags: top(tags), sources: top(sources), cities: top(cities), events: evs.filter((e) => e.status !== 'archived' || list.some((a) => a.rules.eventId === e.id)).sort((a, b) => (b.date || '').localeCompare(a.date || '')).map((e) => ({ id: e.id, title: e.title, date: e.date })) } });
   }
   if (parts[1] === 'preview' && m === 'POST') { // live count while the rules are being edited; saves nothing
     const pb = await body(req), own = pb.id ? await s.get('audiences/' + str(pb.id, 40)) : null, [rules] = await expand([rulesOf({ rules: pb.rules, members: own && own.members })], [str(pb.id, 40)]), mem = (await people()).filter(((ev) => (c) => inAudience(c, rules, ev))(await audienceEvents([rules])));
