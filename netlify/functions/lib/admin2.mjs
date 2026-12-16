@@ -780,7 +780,7 @@ async function whatsapp(req, parts, s, url, me) {
       // Incoming messages follow the channel: a new channel is connected when the main line already is, a removed one is disconnected.
       if (next.channelId !== prev.channelId) {
         try { if (!next.channelId) await hookDisconnect(s, 'private'); else if ((await hookStatus(s)).connected) await hookConnect(s, url.origin, me, 'private'); }
-        catch (e) { hook = 'Hat kaydedildi, ama gelen mesajlar bağlanamadı: ' + String(e.message || e) + ' Mesajlar ekranından yeniden deneyin.'; }
+        catch (e) { hook = 'Hat kaydedildi, ama gelen mesajlar bağlanamadı: ' + String(e.message || e) + ' Gelen kutusu ekranından yeniden deneyin.'; }
       }
     } else await s.set('settings/whatsapp', n);
     return json({ settings: await waSettings(s), hook: await hookStatus(s), hookError: hook }); }

@@ -3,9 +3,11 @@
   var H = HQ, e = H.esc;
   // one waiting item: tone (bad | warn | info), icon, title, detail line, where it goes, button label
   function row(x) {
-    return '<div class="item todo ' + x.tone + '"><span class="chip-i">' + H.ico(x.icon) + '</span><div class="main"><span class="t">' + x.title + '</span>' + (x.sub ? '<span class="mute small">' + x.sub + '</span>' : '') + '</div><div class="acts"><button class="btn sm' + (x.tone === 'bad' ? ' pri' : '') + '" type="button" data-nav="' + x.nav + '">' + e(x.go) + '</button></div></div>';
+    return '<div class="item todo ' + x.tone + '"><span class="chip-i">' + H.ico(x.icon) + '</span><div class="main"><span class="t">' + x.title + '</span>' + (x.sub ? '<span class="mute small">' + x.sub + '</span>' : '') + '</div><div class="acts">' + (x.btn || '<button class="btn sm' + (x.tone === 'bad' ? ' pri' : '') + '" type="button" data-nav="' + x.nav + '">' + e(x.go) + '</button>') + '</div></div>';
   }
+  H.todoRow = row;
   function ago(iso) { var h = Math.floor((Date.now() - Date.parse(iso)) / 36e5); return h < 1 ? 'az önce' : h < 24 ? h + ' saat önce' : Math.floor(h / 24) + ' gün önce'; }
+  H.ago = ago;
   function left(n) { return n == null ? '' : n < 0 ? 'Sürüyor' : n === 0 ? 'Bugün' : n === 1 ? 'Yarın' : n + ' gün'; }
 
   H.views.ozet = async function (main) {
@@ -26,7 +28,7 @@
       var n = H.daysTo(t.due);
       (n <= 0 ? now : soon).push({ tone: t.late ? 'bad' : n === 0 ? 'warn' : 'info', icon: 'task', title: e(t.title), sub: [t.late ? 'Son tarih ' + H.inDays(n) + ' geçti' : 'Son tarih ' + H.inDays(n), t.event ? e(t.event) : '', t.assignee ? 'Sorumlu: ' + e(t.assignee) : ''].filter(Boolean).join(' · '), nav: t.eventId ? 'view=etkinlik&id=' + t.eventId + '&tab=gorevler' : 'view=gorevler', go: 'Görevi aç' });
     });
-    if (s.unreadMessages) now.push({ tone: 'warn', icon: 'chat', title: '<b class="num-t">' + s.unreadMessages + '</b> okunmamış WhatsApp konuşması', sub: 'More Life hattına gelen mesajlar. Yanıt için son mesajdan sonra 24 saat var.', nav: 'view=mesajlar', go: 'Mesajlar' });
+    if (s.unreadMessages) now.push({ tone: 'warn', icon: 'chat', title: '<b class="num-t">' + s.unreadMessages + '</b> okunmamış WhatsApp konuşması', sub: 'More Life hattına gelen mesajlar. Yanıt için son mesajdan sonra 24 saat var.', nav: 'view=mesajlar', go: 'Gelen kutusu' });
     if (s.newEnquiries) now.push({ tone: 'warn', icon: 'info', title: '<b class="num-t">' + s.newEnquiries + '</b> yeni talep', sub: s.enquiries.map(function (q) { return e(q.name) + ' (' + e(q.kind) + ')'; }).join(' · '), nav: 'view=talepler', go: 'Talepler' });
     s.unpublished.forEach(function (u) { now.push({ tone: 'info', icon: 'globe', title: e(u.title) + ': yayınlanmamış değişiklik var', sub: 'Kaydedildi ama sitede hâlâ eski hali görünüyor.', nav: 'view=etkinlik&id=' + u.id + '&tab=public', go: 'Gözden geçir' }); });
     var order = { bad: 0, warn: 1, info: 2 }; now.sort(function (a, b) { return order[a.tone] - order[b.tone]; });

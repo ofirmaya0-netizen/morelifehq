@@ -1,7 +1,7 @@
 // More Life HQ — one Netlify Function: public pages (home, event, invite, sitemap, robots), the guest API
 // (/api/public/*), the gated HQ page (/hq) and the admin API (/api/hq/*). Every admin route passes the same session check.
 import crypto from 'node:crypto';
-import { store, all, setDeployContext, storeName, flushDirty } from './lib/store.mjs';
+import { store, all, pool, setDeployContext, storeName, flushDirty } from './lib/store.mjs';
 import { missingConfig, initSecret, checkLogin, verifyPassword, sessionCookie, clearCookie, sameOrigin, token, id, hash } from './lib/auth.mjs';
 import { currentUser, ownerUser, ownerAccount, findMember, allowed, screens, scopedTo, inScope, scopeGate, ROLES, logAudit, describe, auditRoute, teamRoute, setupRoute, meRoute } from './lib/team.mjs';
 import { secondStep, readTicket, checkTicket, ownerBreakGlass } from './lib/mfa.mjs';
@@ -513,18 +513,22 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     const scoped = !!scopedTo(me), evs = (await all('events/')).filter((e) => inScope(me, e.id)), td = istToday(), up = [], waiting = [], full = ['owner', 'manager', 'viewer'].includes(me.role), money = ['owner', 'manager'].includes(me.role) && !scoped;
     const day = (n) => new Date(Date.parse(td) + n * 864e5).toISOString().slice(0, 10), w1 = Date.now() - 7 * 864e5, w2 = Date.now() - 14 * 864e5;
     let pending = 0, approved = 0;
-    for (const e of evs) {
-      if (e.status !== 'published') continue;
-      const rs = await rsvpsOf(e.id), c = counts(rs);
+    // each published event's requests, page hits and sales are read side by side; the totals are then added up in order
+    const per = await pool(evs.filter((e) => e.status === 'published'), 6, async (e) => {
+      const rs = await rsvpsOf(e.id), soon = !(e.date && (e.endDate || e.date) < td);
+      return { e, rs, keys: soon && full ? await s.list('hits/' + e.id + '/') : [], sales: soon && full ? await eventSales(s, e.id) : null };
+    });
+    for (const { e, rs, keys, sales } of per) {
+      const c = counts(rs);
       pending += c.pending;
       if (c.pending) waiting.push({ id: e.id, title: e.title, date: e.date, pending: c.pending, oldest: rs.filter((r) => r.status === 'pending').map((r) => r.createdAt).sort()[0] || '' });
       if (e.date && (e.endDate || e.date) < td) continue;
       approved += c.approved;
-      const v = adminEvent(e, rs), keys = full ? await s.list('hits/' + e.id + '/') : [], recent = (k) => k.split('/')[2] >= day(-6);
+      const v = adminEvent(e, rs), recent = (k) => k.split('/')[2] >= day(-6);
       v.daysLeft = e.date ? Math.round((Date.parse(e.date) - Date.parse(td)) / 864e5) : null;
       // requests in the last 7 days against the 7 before, plus page visits and ticket-link clicks of the last 7 days (clicks are not sales)
       v.pace = { last7: rs.filter((r) => Date.parse(r.createdAt) >= w1).length, prev7: rs.filter((r) => Date.parse(r.createdAt) < w1 && Date.parse(r.createdAt) >= w2).length, views7: keys.filter((k) => recent(k) && k.split('/')[3] === 'view').length, clicks7: keys.filter((k) => recent(k) && k.split('/')[3] === 'ticket').length };
-      v.sales = full ? await eventSales(s, e.id) : null; // tickets sold here: count, net revenue and the 7-day pace
+      v.sales = sales; // tickets sold here: count, net revenue and the 7-day pace
       up.push(v);
     }
     const out = { role: me.role, name: me.name, upcoming: up.sort((a, b) => (a.date || '9').localeCompare(b.date || '9')), waiting: waiting.sort((a, b) => (a.oldest || '').localeCompare(b.oldest || '')), pendingRsvps: pending, approvedGuests: approved,
@@ -542,14 +546,13 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
 
   if (parts[0] === 'events') {
     if (!parts[1] && m === 'GET') {
-      const out = [], seeMoney = ['owner', 'manager'].includes(me.role);
-      for (const e of await all('events/')) {
-        if (!inScope(me, e.id)) continue;
+      const seeMoney = ['owner', 'manager'].includes(me.role);
+      const out = await pool((await all('events/')).filter((e) => inScope(me, e.id)), 6, async (e) => {
         const v = adminEvent(e, await rsvpsOf(e.id));
         // what the priced tables of a coming event add up to; only for the roles that see money
         if (seeMoney && e.status !== 'archived' && (!e.date || (e.endDate || e.date) >= istToday())) { const sh = await shopOf(s, e.id); if (sh.tablePrices && Object.keys(sh.tablePrices).length) { const { tableRevenue } = await import('./lib/venue.mjs'); v.tableRevenue = await tableRevenue(s, e, sh).catch(() => null); } }
-        out.push(v);
-      }
+        return v;
+      });
       return json({ events: out.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt.localeCompare(a.createdAt)) });
     }
     if (!parts[1] && m === 'POST') {
