@@ -7,10 +7,11 @@ export const emailStatus = () => ({ connected: !!(process.env.RESEND_API_KEY && 
 // EMAIL_FROM may be a bare address (rsvp@morelife.events); the display name is added here.
 const fromHeader = () => { const v = String(process.env.EMAIL_FROM || '').trim(); return /</.test(v) ? v : (process.env.EMAIL_FROM_NAME || 'More Life') + ' <' + v + '>'; };
 // headers: extra message headers, e.g. List-Unsubscribe on advertising mail, so the mail app shows its own one-click way out.
-async function send(to, subject, html, text, replyTo, headers) {
+// attachments: [{ filename, content (base64) }] — only the owner's backup copy carries one.
+async function send(to, subject, html, text, replyTo, headers, attachments) {
   if (!emailStatus().connected || !to) return { status: 'off' }; // a guest brought by someone has a phone number and no address
   try {
-    const r = await fetch(API(), { method: 'POST', headers: { authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ from: fromHeader(), to: [to], subject, html, text, reply_to: replyTo || undefined, headers: headers || undefined }) });
+    const r = await fetch(API(), { method: 'POST', headers: { authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ from: fromHeader(), to: [to], subject, html, text, reply_to: replyTo || undefined, headers: headers || undefined, attachments: attachments || undefined }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) return { status: 'failed', at: new Date().toISOString(), error: String(j.message || j.error || 'HTTP ' + r.status).slice(0, 200) };
     return { status: 'sent', at: new Date().toISOString(), id: String(j.id || '') };
@@ -176,4 +177,23 @@ export function sendMyTickets(to, orders, lang) {
   const tr = lang === 'tr', rows = orders.map((o) => '<tr><td style="padding:10px 0;border-top:1px solid #3a302c"><b>' + esc(o.title) + '</b><br><span style="color:#C9C0B5;font-size:13px">' + esc((tr ? 'Sipariş ' : 'Order ') + o.no) + '</span></td><td style="padding:10px 0;border-top:1px solid #3a302c;text-align:right"><a href="' + esc(o.url) + '" style="color:#F3EEE6;font-weight:600">' + (tr ? 'Biletleri aç' : 'Open tickets') + '</a></td></tr>').join('');
   const html = shell('<h1 style="margin:0 0 14px;font-size:30px;line-height:1.1;font-weight:500">' + (tr ? 'Biletlerin' : 'Your tickets') + '</h1><p style="margin:0 0 14px">' + (tr ? 'Yaklaşan etkinlikler için siparişlerin burada. Bu linkleri kimseyle paylaşma: linke sahip olan biletleri açabilir.' : 'Here are your orders for upcoming events. Keep these links to yourself: whoever has a link can open the tickets.') + '</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0">' + rows + '</table><p style="margin:18px 0 0;font-size:13px;color:#8F867D">' + (tr ? 'Bu e-postayı sen istemediysen bir şey yapmana gerek yok.' : 'If you did not ask for this email, you can ignore it.') + '</p>');
   return send(to, tr ? 'Biletlerin — More Life' : 'Your tickets — More Life', html, orders.map((o) => o.title + ': ' + o.url).join('\n'));
+}
+
+/* ---------- to the owner: HQ's own health and the weekly backup copy ---------- */
+const hqRow = (p) => '<p style="margin:0 0 12px"><b>' + esc(p.title) + '</b>' + (p.sub ? '<br><span style="color:#C9C0B5">' + esc(p.sub) + '</span>' : '') + '</p>';
+// problems: what HQ found wrong with itself (see health.mjs); sent at most once a day per problem
+export function sendHealthMail(to, problems, origin) {
+  const html = shell('<p style="margin:0 0 6px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#C9C0B5">More Life HQ</p><h1 style="margin:0 0 18px;font-size:24px;font-weight:500">Kontrol etmeniz gereken ' + (problems.length > 1 ? problems.length + ' şey' : 'bir şey') + ' var</h1>' +
+    problems.map(hqRow).join('') + '<a href="' + esc(origin + '/hq') + '" style="display:inline-block;margin-top:8px;background:#F3EEE6;color:#0E0B0A;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:12px">HQ’yu aç</a>' +
+    '<p style="margin:18px 0 0;font-size:12px;color:#8F867D">Aynı uyarı en fazla günde bir kez gelir. Sorun çözülünce Özet ekranından da kalkar.</p>');
+  const text = problems.map((p) => '- ' + p.title + (p.sub ? ': ' + p.sub : '')).join('\n') + '\n\n' + origin + '/hq';
+  return send(to, 'HQ uyarısı: ' + problems[0].title + (problems.length > 1 ? ' (+' + (problems.length - 1) + ')' : ''), html, text);
+}
+// The newest backup as a gzip file, so a copy of More Life's data also lives outside Netlify.
+export function sendBackupMail(to, meta, b64, filename, origin) {
+  const when = new Date(meta.at).toLocaleString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' });
+  const html = shell('<p style="margin:0 0 6px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#C9C0B5">More Life HQ · haftalık yedek</p><h1 style="margin:0 0 14px;font-size:24px;font-weight:500">Verilerin bir kopyası ekte</h1>' +
+    '<p style="margin:0 0 10px">' + esc(when) + ' tarihli yedek: <b>' + meta.total + '</b> kayıt.</p><p style="margin:0 0 10px;color:#C9C0B5">Dosya kişisel veri içerir (CRM, başvurular). Güvenli bir yerde saklayın, kimseyle paylaşmayın. Ekip şifreleri ve giriş anahtarları dosyada yoktur.</p>' +
+    '<p style="margin:0;color:#C9C0B5">HQ’ya erişim kaybolursa bu dosyayla veriler geri kurulabilir. Bu e-postayı HQ → Yedekler’den kapatabilirsiniz.</p>');
+  return send(to, 'More Life HQ yedeği — ' + when, html, 'More Life HQ haftalık yedeği ekte (' + meta.total + ' kayıt). Dosya kişisel veri içerir; güvenli saklayın.\n\n' + origin + '/hq?view=yedekler', '', undefined, [{ filename, content: b64 }]);
 }

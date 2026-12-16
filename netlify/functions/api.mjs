@@ -1,7 +1,7 @@
 // More Life HQ — one Netlify Function: public pages (home, event, invite, sitemap, robots), the guest API
 // (/api/public/*), the gated HQ page (/hq) and the admin API (/api/hq/*). Every admin route passes the same session check.
 import crypto from 'node:crypto';
-import { store, all, pool, setDeployContext, storeName, flushDirty } from './lib/store.mjs';
+import { store, all, pool, setDeployContext, storeName, flushDirty, allContacts } from './lib/store.mjs';
 import { missingConfig, initSecret, checkLogin, verifyPassword, sessionCookie, clearCookie, sameOrigin, token, id, hash } from './lib/auth.mjs';
 import { currentUser, ownerUser, ownerAccount, findMember, allowed, screens, scopedTo, inScope, scopeGate, ROLES, logAudit, describe, auditRoute, teamRoute, setupRoute, meRoute } from './lib/team.mjs';
 import { secondStep, readTicket, checkTicket, ownerBreakGlass } from './lib/mfa.mjs';
@@ -19,8 +19,10 @@ import { migrate } from './lib/migrations.mjs';
 import { admin2 } from './lib/admin2.mjs';
 import { inviteRoute, personalOf, markPersonal, personalOpen, shareToken, shareUrl } from './lib/invites.mjs';
 import { emailStatus, sendPass, sendTable, passMail, notifyEnquiry } from './lib/email.mjs';
-import { waStatus, waSettings, lineOf, lineName, lineReady, tplFor, sendPassWa, sendTableWa, sendGuestNamesWa, guestNamesParams, guestNamesText, sendGuestsChangedWa, guestsChangedParams, guestsChangedText, passParams, invitePreview, passQrPng } from './lib/whatsapp.mjs';
+import { waStatus, waSettings, lineOf, lineName, lineReady, tplFor, sendPassWa, sendTableWa, sendGuestNamesWa, guestNamesParams, guestNamesText, sendGuestsChangedWa, guestsChangedParams, guestsChangedText, passParams, invitePreview, passQrPng, deliveries, reasonTr, seedDeliveries, checkDeliveries, deliveryRun } from './lib/whatsapp.mjs';
 import { waHook, inboxRoute, unreadThreads } from './lib/inbox.mjs';
+import { guessGender } from './lib/names.mjs';
+import { problems } from './lib/health.mjs';
 import { APP_HTML, LOGIN_HTML, DOOR_HTML } from './lib/hq-html.mjs';
 import { LEGACY_EVENTS } from './lib/legacy-events.mjs';
 import { venuePublic, venueAdmin, inviteOk, venueOfInvite, pickState } from './lib/venue.mjs';
@@ -53,7 +55,7 @@ const inviteUrl = (e) => '/invite?t=' + e.inviteToken;
 async function upsertContactFromRsvp(s, r) {
   const hit = (r.email && await s.get('contactEmail/' + hash(r.email))) || (r.phone && await s.get('contactPhone/' + hash(normPhone(r.phone))));
   if (hit) return hit.id;
-  const c = { id: id(), name: r.name, email: r.email, phone: r.phone, instagram: '', company: '', tags: ['rsvp'], source: 'RSVP', notes: '', createdAt: now(), updatedAt: now() };
+  const c = { id: id(), name: r.name, email: r.email, phone: r.phone, instagram: '', company: '', tags: ['rsvp'], source: 'RSVP', notes: '', gender: guessGender(r.name), createdAt: now(), updatedAt: now() };
   await s.set('contacts/' + c.id, c); if (c.email) await s.set('contactEmail/' + hash(c.email), { id: c.id });
   if (c.phone) await s.set('contactPhone/' + hash(normPhone(c.phone)), { id: c.id });
   return c.id;
@@ -270,7 +272,7 @@ async function publicApi(req, ctx, parts, url) {
     const hit = await s.get('contactEmail/' + hash(q.email));
     if (hit) { q.contactId = hit.id; const c = await s.get('contacts/' + hit.id); const add = c ? tags.filter((t) => !(c.tags || []).includes(t)) : []; if (add.length) { c.tags = (c.tags || []).concat(add); c.updatedAt = now(); await s.set('contacts/' + c.id, c); } }
     else {
-      const c = { id: id(), name: q.name, email: q.email, phone: bio || table ? q.phone : '', instagram: bio ? q.instagram : '', company: q.company, tags, source: bio ? 'Link sayfası (Instagram bio)' : 'Site formu: ' + q.kindLabel, notes: '', createdAt: now(), updatedAt: now() };
+      const c = { id: id(), name: q.name, email: q.email, phone: bio || table ? q.phone : '', instagram: bio ? q.instagram : '', company: q.company, tags, source: bio ? 'Link sayfası (Instagram bio)' : 'Site formu: ' + q.kindLabel, notes: '', gender: guessGender(q.name), createdAt: now(), updatedAt: now() };
       await s.set('contacts/' + c.id, c); await s.set('contactEmail/' + hash(c.email), { id: c.id }); q.contactId = c.id;
       if (normPhone(c.phone).length >= 7 && !(await s.get('contactPhone/' + hash(normPhone(c.phone))))) await s.set('contactPhone/' + hash(normPhone(c.phone)), { id: c.id });
     }
@@ -541,6 +543,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
         enquiries: enq.slice(0, 5).map((q) => ({ id: q.id, name: q.name, kind: q.kindLabel, at: q.createdAt })) });
     }
     if (money) { const al = await bookingAlerts(14); out.payments = al.payments; out.offers = al.offers; out.activeBookings = al.active; }
+    out.health = full && !scoped ? await problems(s, { events: evs }).catch((err) => { console.error('health', err); return []; }) : [];
     return json(out);
   }
 
@@ -616,7 +619,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
   }
 
   // The same run the schedule makes in production; here so it can be tried on a preview.
-  if (parts[0] === 'automation' && parts[1] === 'run' && m === 'POST') return json({ ...(await runSchedule(s, url.origin)), ...(await notifyAllWaiting(s, url.origin)) });
+  if (parts[0] === 'automation' && parts[1] === 'run' && m === 'POST') return json({ ...(await runSchedule(s, url.origin)), ...(await notifyAllWaiting(s, url.origin)), deliveries: await deliveryRun(s, new Date(Date.parse(istToday()) - 864e5).toISOString().slice(0, 10)) });
   if (parts[0] === 'rsvps.csv') {
     const e = await s.get('events/' + str(url.searchParams.get('event'), 40)); if (!e) return fail(404, 'Etkinlik bulunamadı.');
     const st = url.searchParams.get('status') || '', q = (url.searchParams.get('q') || '').toLocaleLowerCase('tr');
@@ -629,7 +632,16 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     if (!parts[2] && m === 'GET') {
       // the door role gets what a door link gets: approved guests, name and party size only
       if (me.role === 'door') return json({ event: { id: e.id, title: e.title, date: e.date, venue: e.venue, status: e.status, counts: counts(rs) }, rsvps: rs.filter((r) => r.status === 'approved').map((r) => ({ ...doorGuest(r), status: r.status, email: '', phone: '' })), tickets: (await eventTickets(e.id)).map(ticketGuest), email: { connected: false }, whatsapp: { connected: false } });
-      return json({ event: adminEvent(e, rs), rsvps: rs.sort((a, b) => b.createdAt.localeCompare(a.createdAt)), tickets: (await eventTickets(e.id)).map((x) => ({ ...ticketGuest(x), email: x.email })), email: emailStatus(), whatsapp: { ...waStatus(), line: lineOf(e), lineName: lineName(await waSettings(s), lineOf(e)), table: !!tplFor(await waSettings(s), 'table', lineOf(e)).projectId, guestNames: !!tplFor(await waSettings(s), 'guestNames', lineOf(e)).projectId, guestNamesText: guestNamesText(guestNamesParams(e, { name: 'Ada Yılmaz', guests: 3 })), guestsChanged: !!tplFor(await waSettings(s), 'guestsChanged', lineOf(e)).projectId, guestsChangedText: guestsChangedText(guestsChangedParams(e, { name: 'Ada Yılmaz', guests: 4 })) } });
+      const dl = await deliveries(s, e.id), gen = new Map((await allContacts()).filter((c) => c.gender).map((c) => [c.id, c.gender]));
+      const withDlv = (x) => { const v = x && x.id && dl.m[x.id]; return v ? { ...x, dlv: v.s, dlvAt: v.t, ...(v.s === 'failed' ? { dlvWhy: reasonTr(v.e) } : {}) } : x; };
+      const rows = rs.map((r) => ({ ...r, gender: gen.get(r.contactId) || '', wa: withDlv(r.wa), tableWa: withDlv(r.tableWa), namesWa: withDlv(r.namesWa), guestsWa: withDlv(r.guestsWa) }));
+      return json({ event: adminEvent(e, rs), rsvps: rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)), delivery: { checkedAt: dl.at || '', seeded: !!dl.seeded }, tickets: (await eventTickets(e.id)).map((x) => ({ ...ticketGuest(x), email: x.email })), email: emailStatus(), whatsapp: { ...waStatus(), line: lineOf(e), lineName: lineName(await waSettings(s), lineOf(e)), table: !!tplFor(await waSettings(s), 'table', lineOf(e)).projectId, guestNames: !!tplFor(await waSettings(s), 'guestNames', lineOf(e)).projectId, guestNamesText: guestNamesText(guestNamesParams(e, { name: 'Ada Yılmaz', guests: 3 })), guestsChanged: !!tplFor(await waSettings(s), 'guestsChanged', lineOf(e)).projectId, guestsChangedText: guestsChangedText(guestsChangedParams(e, { name: 'Ada Yılmaz', guests: 4 })) } });
+    }
+    if (parts[2] === 'wa-status' && m === 'POST') {
+      if (!waStatus().connected) return fail(409, 'WhatsApp bağlı değil.');
+      const b = await body(req), seeded = b.seed ? await seedDeliveries(s, e, true) : 0;
+      try { return json({ seeded, ...(await checkDeliveries(s, { ev: e.id, limit: 40, force: true })) }); }
+      catch (err) { return fail(502, 'Bird teslim durumunu vermedi: ' + String(err.message || err)); }
     }
     let freed = false;
     const plusOf = (r) => rs.filter((x) => x.plusOf === r.id);

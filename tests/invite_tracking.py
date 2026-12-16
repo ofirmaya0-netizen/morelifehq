@@ -22,7 +22,7 @@ try:
     a.req('/api/hq/whatsapp/settings','PUT',{'invite':{'projectId':'aaaa1111','version':'bbbb2222'}})
     E='/api/hq/events/'+eid
     ok('anon cannot read the tracking', anon.req(E+'/invite-tracking')[0]==401)
-    ok('nothing to track before a send', a.req(E+'/invite-tracking')[1]=={'rows':[],'totals':{'links':0,'opened':0,'applied':0,'forwarders':0,'forwarded':0,'rings':0}})
+    T0=a.req(E+'/invite-tracking')[1]; ok('nothing to track before a send', T0['rows']==[] and {k:T0['totals'][k] for k in ['links','opened','applied','forwarders','forwarded','rings','waSent','delivered','waFailed']}=={'links':0,'opened':0,'applied':0,'forwarders':0,'forwarded':0,'rings':0,'waSent':0,'delivered':0,'waFailed':0}, T0)
     st,j,_=a.req(E+'/invite-send','POST',{'audienceId':aid,'channels':{'wa':True,'mail':True}}); ok('sent to the audience', st==200 and j['sent']=={'wa':3,'mail':3}, j)
     key=lambda html: re.search(r'/invite\?t=([A-Za-z0-9_-]+)', html).group(1)
     mk={x['to'][0]:key(x['html']) for x in MAIL}
@@ -30,7 +30,7 @@ try:
     ok('every e-mail carries a different link, none of them the shared one', len(set(mk.values()))==3 and tok not in mk.values(), mk)
     ok('WhatsApp and e-mail of the same person carry the same link; the template is unchanged', wk['+905321110001']==mk['ada@x.com'] and wk['+905321110004']==mk['derin@x.com'] and len(set(wk.values()))==3, wk)
     st,j,_=a.req(E+'/invite-tracking'); rows={r['name']:r for r in j['rows']}
-    ok('tracking lists the four people with their own link, nothing opened yet', st==200 and j['totals']=={'links':4,'opened':0,'applied':0,'forwarders':0,'forwarded':0,'rings':0} and rows['Ada Yılmaz']['url']=='/invite?t='+mk['ada@x.com'] and rows['Cem Demir']['sent']=={'wa':True,'mail':False} and rows['Bora Kaya']['sent']=={'wa':False,'mail':True}, j)
+    ok('tracking lists the four people with their own link, nothing opened yet', st==200 and {k:j['totals'][k] for k in ['links','opened','applied','forwarders','forwarded','rings']}=={'links':4,'opened':0,'applied':0,'forwarders':0,'forwarded':0,'rings':0} and rows['Ada Yılmaz']['url']=='/invite?t='+mk['ada@x.com'] and rows['Cem Demir']['sent']=={'wa':True,'mail':False} and rows['Bora Kaya']['sent']=={'wa':False,'mail':True}, j)
 
     # ---------- opening ----------
     st,h,_=anon.req('/invite?t='+mk['ada@x.com'],raw=True); ok('a personal link opens the invitation page and posts with its own key', st==200 and mk['ada@x.com'] in h and tok not in h, st)
@@ -51,7 +51,7 @@ try:
     a.req('/api/hq/rsvps/'+eid+'/'+rs['zeynep@y.com']['id']+'/decision','POST',{'decision':'approved'})
     st,j,_=a.req(E+'/invite-tracking'); rows={r['name']:r for r in j['rows']}
     ok('tracking: Ada first, with her own request and the two she passed it on to', j['rows'][0]['name']=='Ada Yılmaz' and rows['Ada Yılmaz']['own']['status']=='pending' and [(f['name'],f['status'],f['guests']) for f in rows['Ada Yılmaz']['forwarded']]==[('Zeynep Arkadaş','approved',2),('Mert Arkadaş','pending',1)], rows['Ada Yılmaz'])
-    ok('totals', j['totals']=={'links':4,'opened':1,'applied':3,'forwarders':1,'forwarded':2,'rings':1} and rows['Bora Kaya']['own'] is None and rows['Bora Kaya']['forwarded']==[], j['totals'])
+    ok('totals', {k:j['totals'][k] for k in ['links','opened','applied','forwarders','forwarded','rings']}=={'links':4,'opened':1,'applied':3,'forwarders':1,'forwarded':2,'rings':1} and rows['Bora Kaya']['own'] is None and rows['Bora Kaya']['forwarded']==[], j['totals'])
     c=a.req('/api/hq/rsvps.csv?event='+eid,raw=True)[1]; ok('guest export says who passed the link on', 'İletti: Ada Yılmaz' in c and 'Kişisel link' in c)
 
     # ---------- the next rings ----------

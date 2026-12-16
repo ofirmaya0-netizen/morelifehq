@@ -1,15 +1,18 @@
 // Backups of the HQ store. A backup is one JSON record holding every HQ record, written to a separate store
 // (see backupStore), plus a copy of each uploaded image and booking file. One is taken automatically every day by
 // the scheduled run; the owner can also take one by hand, download it, or restore the store to it.
-import { store, backupStore, pool, touchContacts } from './store.mjs';
+import { store, backupStore, pool, touchContacts, scheduledHere } from './store.mjs';
 import { json, fail, now, str, body, istToday } from './util.mjs';
 import { resetMigrate } from './migrations.mjs';
 import { reapplyErasures } from './kvkk.mjs';
+import { gzipSync } from 'node:zlib';
+import { emailStatus, sendBackupMail } from './email.mjs';
 
 // Not in a backup: counters and caches that rebuild themselves, the session signing key, one-time links, access keys,
-// page-view hits, and two-step sign-in (authenticator keys, recovery codes, sign-in tickets). Being outside backups, those
+// page-view hits, two-step sign-in (authenticator keys, recovery codes, sign-in tickets), HQ's own health marks and the
+// queue of WhatsApp messages still being followed. Being outside backups, those
 // are also never rolled back by a restore.
-const SKIP = ['rate/', 'cache/', 'config/', 'setup/', 'hits/', 'meta/contactsStamp', 'apikeys/', 'apikeyHash/', 'mfa/', 'mfaTicket/'];
+const SKIP = ['rate/', 'cache/', 'config/', 'setup/', 'hits/', 'meta/contactsStamp', 'apikeys/', 'apikeyHash/', 'mfa/', 'mfaTicket/', 'health/', 'wapend/'];
 const BIN = ['images/', 'files/'];
 const isBin = (k) => BIN.some((p) => k.startsWith(p)), skipped = (k) => SKIP.some((p) => k.startsWith(p));
 // A restore leaves these as they are today: the record of actions is never rolled back, an old backup must not
@@ -38,6 +41,7 @@ export async function createBackup(kind, by) {
   const bins = await copyBins(s, bs);
   const meta = { id: at.replace(/[^0-9]/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 6), at, day: istDay(at), kind, kindLabel: KIND[kind] || kind, by: by || '', total: Object.keys(records).length, counts, bytes: Buffer.byteLength(text), bins, ms: Date.now() - t0 };
   await bs.set('snap/' + meta.id, { v: 1, at, kind, by, records }); await bs.set('meta/' + meta.id, meta);
+  if (kind === 'auto') await bs.set('last/auto', meta); // read by the health check without listing every backup
   await prune(bs);
   return meta;
 }
@@ -59,16 +63,52 @@ export async function dailyBackup() {
   catch (e) { await bs.del('lock/' + day); throw e; } // let the next run try again
 }
 
+// The newest automatic backup (its meta), for the health check and the weekly e-mail. Older stores had no `last/auto` yet.
+export async function lastAuto() {
+  const bs = await backupStore(), l = await bs.get('last/auto'); if (l) return l;
+  const a = (await listMeta(bs)).find((x) => x.kind === 'auto'); if (a) await bs.set('last/auto', a); return a || null;
+}
+
+/* ---------- a weekly copy outside Netlify ---------- */
+// The newest backup goes to the owner's address (HQ_ADMIN_EMAIL) as a gzip file once a week, so that the data survives even
+// if this Netlify site or its storage were lost. On by default; the owner can turn it off in Yedekler.
+export const backupMailSettings = async (s) => ({ on: true, at: '', bytes: 0, ...((await s.get('settings/backupMail')) || {}) });
+const ownerMail = () => String(process.env.HQ_ADMIN_EMAIL || '').trim();
+const masked = (m) => m.replace(/^(.{2})[^@]*(@.*)$/, '$1…$2');
+export async function mailBackup(s, origin, { force = false } = {}) {
+  const set = await backupMailSettings(s), to = ownerMail();
+  if (!to || !emailStatus().connected) return { skipped: 'mail' };
+  if (!force) {
+    if (!scheduledHere() || !set.on) return { skipped: 'off' };
+    if (set.at && Date.now() - Date.parse(set.at) < 6.5 * 864e5) return { skipped: 'recent' };
+    if (!(await s.create('health/backupmail/' + istToday(), { at: now() }))) return { skipped: 'running' };
+  }
+  const bs = await backupStore(), meta = force ? (await listMeta(bs))[0] : await lastAuto(); if (!meta) return { skipped: 'none' };
+  const snap = await bs.get('snap/' + meta.id); if (!snap) return { skipped: 'none' };
+  const gz = gzipSync(Buffer.from(JSON.stringify(noSecrets(snap)))), name = 'morelife-hq-yedek-' + meta.day + '.json.gz';
+  const r = await sendBackupMail(to, meta, gz.toString('base64'), name, origin);
+  if (r.status === 'sent') await s.set('settings/backupMail', { ...set, at: now(), bytes: gz.length, backupAt: meta.at });
+  return { status: r.status, error: r.error || '', bytes: gz.length };
+}
+
 const noSecrets = (snap) => { const r = { ...snap.records }; for (const k of Object.keys(r)) if (k.startsWith('users/')) r[k] = { ...r[k], pass: null, setup: null }; return { ...snap, records: r }; };
 
 export async function backupsRoute(req, parts, url, s, me) {
   const m = req.method, bs = await backupStore();
   if (!parts[1] && m === 'GET') {
     const list = await listMeta(bs), auto = list.find((x) => x.kind === 'auto');
-    return json({ backups: list, lastAuto: auto ? auto.at : '', scheduled: (process.env.CONTEXT || 'local') === 'production', keep: { daily: KEEP_DAILY, monthly: KEEP_MONTHLY, other: KEEP_OTHER }, bins: list[0] ? list[0].bins : null,
+    const mail = await backupMailSettings(s);
+    return json({ backups: list, lastAuto: auto ? auto.at : '', scheduled: scheduledHere(), mail: { on: mail.on, at: mail.at, bytes: mail.bytes, to: ownerMail() ? masked(ownerMail()) : '', connected: emailStatus().connected }, keep: { daily: KEEP_DAILY, monthly: KEEP_MONTHLY, other: KEEP_OTHER }, bins: list[0] ? list[0].bins : null,
       notes: ['Yedekler HQ verisinden ayrı bir depoda durur; HQ’daki hiçbir silme ya da düzenleme onlara dokunmaz.', 'Sayfa görüntüleme sayaçları, oturum anahtarı ve iki adımlı doğrulama anahtarları yedeğe girmez. İndirilen dosyada ekip şifreleri yer almaz.'] });
   }
   if (!parts[1] && m === 'POST') return json({ backup: await createBackup('manual', me.name) }, 201);
+  if (parts[1] === 'settings' && m === 'PUT') { const b = await body(req), set = await backupMailSettings(s); set.on = b.mail !== false; await s.set('settings/backupMail', set); return json({ mail: { on: set.on } }); }
+  if (parts[1] === 'mail' && m === 'POST') {
+    const r = await mailBackup(s, url.origin, { force: true });
+    if (r.skipped) return fail(409, { mail: 'E-posta servisi bağlı değil ya da sahibin adresi (HQ_ADMIN_EMAIL) tanımlı değil.', none: 'Henüz yedek yok; önce “Şimdi yedekle”.' }[r.skipped] || 'Gönderilemedi.');
+    if (r.status !== 'sent') return fail(502, 'E-posta gönderilemedi: ' + (r.error || r.status));
+    return json({ ok: true, bytes: r.bytes, to: masked(ownerMail()) });
+  }
   const bid = str(parts[1], 40).replace(/[^0-9a-z-]/g, ''), meta = bid && await bs.get('meta/' + bid); if (!meta) return fail(404, 'Yedek bulunamadı.');
   if (parts[2] === 'download' && m === 'GET') {
     const snap = await bs.get('snap/' + bid); if (!snap) return fail(404, 'Yedek bulunamadı.');

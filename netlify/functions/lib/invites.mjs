@@ -6,7 +6,7 @@ import { json, fail, now, str, int, body, normPhone, csv } from './util.mjs';
 import { live } from './model.mjs';
 import { audienceMembers } from './admin2.mjs';
 import { emailStatus, sendInvite, inviteMail } from './email.mjs';
-import { waStatus, waSettings, waSend, inviteParams, lineOf, lineName, lineReady, tplFor, LINE_OFF } from './whatsapp.mjs';
+import { waStatus, waSettings, waSend, inviteParams, lineOf, lineName, lineReady, tplFor, LINE_OFF, deliveries, reasonTr } from './whatsapp.mjs';
 import { token, id } from './auth.mjs';
 import { inviteGen } from './venue.mjs';
 import { scopedTo } from './team.mjs';
@@ -80,19 +80,22 @@ export async function inviteRoute(req, s, e, url, sub, me) {
     const g = inviteGen(e), links = (await all('pinv/' + e.id + '/')).filter((l) => l.g === g).map((l) => ({ ...l })), rs = (await all('rsvps/' + e.id + '/')).concat(tq), hits = await s.list('pinvhits/' + e.id + '/'), sentKeys = new Set(await s.list('sent/' + e.id + '/c-'));
     const opens = {}; for (const k of hits) { const c = k.split('/')[2]; opens[c] = (opens[c] || 0) + 1; }
     const people = new Map((await allContacts()).map((c) => [c.id, c]));
+    // what WhatsApp reported for each person's invitation: delivered, read or failed (see whatsapp.mjs, deliveries)
+    const dl = await deliveries(s, e.id), dlv = {}; for (const v of Object.values(dl.m)) if (v.k === 'invite' && v.c && (!dlv[v.c] || v.t > dlv[v.c].t)) dlv[v.c] = v;
+    const dlvOut = (cid) => { const v = dlv[cid]; return v ? { s: v.s, t: v.t, ...(v.s === 'failed' ? { why: reasonTr(v.e) } : {}) } : null; };
     // the chain: a request made through a guest's own link points at that guest's request (`referredBy`)
     const kids = {}; for (const r of rs) if (r.via === 'forward' && r.referredBy) (kids[r.referredBy] = kids[r.referredBy] || []).push(r);
     let chained = 0, deepest = 0, passers = 0;
     const node = (r, depth, seen) => { deepest = Math.max(deepest, depth); const ch = seen.has(r.id) ? [] : (kids[r.id] || []).sort((a, b) => a.createdAt.localeCompare(b.createdAt)); seen.add(r.id); chained += ch.length; if (ch.length) passers += 1; return { id: r.id, name: r.name, status: r.status, guests: r.guests, ...(r.table ? { table: true } : {}), at: r.createdAt, opens: opens['r-' + r.id] || 0, children: ch.map((x) => node(x, depth + 1, seen)) }; };
     const rows = links.map((l) => {
       const own = rs.find((r) => r.inviteOf === l.contactId && r.via !== 'forward'), fw = rs.filter((r) => r.forwardedBy === l.contactId).concat(own ? kids[own.id] || [] : []).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-      return { contactId: l.contactId, name: (people.get(l.contactId) || {}).name || l.name, url: '/invite?t=' + l.token, sent: { wa: sentKeys.has('sent/' + e.id + '/c-' + l.contactId + '/invite-wa'), mail: sentKeys.has('sent/' + e.id + '/c-' + l.contactId + '/invite-mail') }, opens: opens[l.contactId] || 0, own: own ? { id: own.id, status: own.status, guests: own.guests, ...(own.table ? { table: true } : {}) } : null, forwarded: fw.map((r) => node(r, 1, new Set(own ? [own.id] : []))) };
+      return { contactId: l.contactId, name: (people.get(l.contactId) || {}).name || l.name, url: '/invite?t=' + l.token, sent: { wa: sentKeys.has('sent/' + e.id + '/c-' + l.contactId + '/invite-wa'), mail: sentKeys.has('sent/' + e.id + '/c-' + l.contactId + '/invite-mail') }, dlv: dlvOut(l.contactId), opens: opens[l.contactId] || 0, own: own ? { id: own.id, status: own.status, guests: own.guests, ...(own.table ? { table: true } : {}) } : null, forwarded: fw.map((r) => node(r, 1, new Set(own ? [own.id] : []))) };
     })
       // people who came through the shared link (or were added by hand) and passed their own link on
       .concat(rs.filter((r) => !r.table && kids[r.id] && r.via !== 'forward' && !r.inviteOf).map((r) => ({ guest: true, contactId: '', name: r.name, url: shareUrl(e, r), sent: { wa: false, mail: false }, opens: opens['r-' + r.id] || 0, own: { id: r.id, status: r.status, guests: r.guests }, forwarded: node(r, 0, new Set()).children })))
       .sort((a, b) => b.forwarded.length - a.forwarded.length || b.opens - a.opens || a.name.localeCompare(b.name, 'tr'));
     const mine = rows.filter((x) => !x.guest);
-    return json({ rows, totals: { links: mine.length, opened: mine.filter((x) => x.opens).length, applied: mine.filter((x) => x.own).length, forwarders: mine.filter((x) => x.forwarded.length).length + passers, forwarded: mine.reduce((n, x) => n + x.forwarded.length, 0) + chained, rings: deepest } });
+    return json({ rows, totals: { links: mine.length, waSent: mine.filter((x) => x.sent.wa).length, delivered: mine.filter((x) => x.dlv && (x.dlv.s === 'delivered' || x.dlv.s === 'read')).length, read: mine.filter((x) => x.dlv && x.dlv.s === 'read').length, waFailed: mine.filter((x) => x.dlv && x.dlv.s === 'failed').length, checkedAt: dl.at || '', opened: mine.filter((x) => x.opens).length, applied: mine.filter((x) => x.own).length, forwarders: mine.filter((x) => x.forwarded.length).length + passers, forwarded: mine.reduce((n, x) => n + x.forwarded.length, 0) + chained, rings: deepest } });
   }
   // Makes the personal links of a whole audience without sending anything (for invitations sent by hand): name, phone, link.
   if (sub === 'invite-links.csv' && m === 'GET') {
@@ -151,7 +154,7 @@ export async function inviteRoute(req, s, e, url, sub, me) {
   };
   await pool(todo, 2, async (t) => { // two at a time keeps under the mail provider's per-second limit
     const pt = await personalToken(s, e, t.c); // each person's own link, so what comes back can be traced to them
-    if (t.wa) await one(t.c, 'wa', () => waSend(s, t.c.phone, rd.tpl, inviteParams(le, t.c, url.origin, pt), rd.line));
+    if (t.wa) await one(t.c, 'wa', () => waSend(s, t.c.phone, rd.tpl, inviteParams(le, t.c, url.origin, pt), rd.line, { ev: e.id, kind: 'invite', cid: t.c.id }));
     if (t.mail) await one(t.c, 'mail', async () => sendInvite(le, t.c, url.origin, pt, await optoutUrl(s, url.origin, t.c.id)));
   });
   return json({ sent, failed, skip: plan.skip, noConsent: plan.noConsent, total: mem.length, next: to < mem.length ? to : null });

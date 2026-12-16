@@ -13,6 +13,8 @@
   H.views.ozet = async function (main) {
     var s = await H.api('summary'), me = H.me, hr = new Date(Date.now() + 3 * 36e5).getUTCHours(), hi = hr < 6 ? 'İyi geceler' : hr < 12 ? 'Günaydın' : hr < 18 ? 'İyi günler' : 'İyi akşamlar';
     var money = !!s.payments, full = H.can('gorevler'), canRsvp = H.can('rsvp'), make = H.can('etkinlikler') && !me.readOnly && !me.scoped, now = [], soon = [];
+    // HQ's own problems first (backups, the scheduled run, connections, WhatsApp messages that never arrived); texts come plain from the server
+    (s.health || []).forEach(function (p) { now.push({ tone: p.tone, icon: p.icon, title: e(p.title), sub: e(p.sub || ''), nav: p.nav, go: p.go, btn: p.nav ? '' : ' ' }); });
 
     // --- what is waiting, most urgent first ---
     (s.payments || []).forEach(function (p) {

@@ -1,5 +1,6 @@
 // Ticket sales: ticket types, stock, codes, checkout, orders, tickets, refunds, transfers and sales figures.
 // Storage has no transactions, so every unit of stock is one record created atomically: two buyers can never hold the same unit.
+import { guessGender } from './names.mjs';
 import { inviteOk } from './venue.mjs';
 import crypto from 'node:crypto';
 import { all, pool } from './store.mjs';
@@ -249,7 +250,7 @@ async function upsertBuyer(s, b, consent, origin) {
   let cid = hit && hit.id;
   if (hit) { const c = await s.get('contacts/' + hit.id); if (c && !(c.tags || []).includes('bilet')) { c.tags = (c.tags || []).concat('bilet'); c.updatedAt = now(); await s.set('contacts/' + c.id, c); } }
   else {
-    const c = { id: id(), name: b.name, email: b.email, phone: b.phone || '', instagram: '', company: '', tags: ['bilet'], source: 'Bilet satışı', notes: '', createdAt: now(), updatedAt: now() };
+    const c = { id: id(), name: b.name, email: b.email, phone: b.phone || '', instagram: '', company: '', tags: ['bilet'], source: 'Bilet satışı', notes: '', gender: guessGender(b.name), createdAt: now(), updatedAt: now() };
     await s.set('contacts/' + c.id, c); await s.set('contactEmail/' + hash(c.email), { id: c.id });
     if (c.phone && normPhone(c.phone).length >= 7) await s.set('contactPhone/' + hash(normPhone(c.phone)), { id: c.id });
     cid = c.id;

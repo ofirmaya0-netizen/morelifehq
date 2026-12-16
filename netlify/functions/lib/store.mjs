@@ -41,8 +41,12 @@ async function blobStore(name) {
 }
 
 // Preview and branch deploys get their own store so tests never touch live records.
-let deployContext = 'production';
-export function setDeployContext(c) { if (c && c !== deployContext) { deployContext = c; cached = null; cachedBackup = null; } }
+let deployContext = 'production', deployKnown = false;
+export function setDeployContext(c) { if (c) deployKnown = true; if (c && c !== deployContext) { deployContext = c; cached = null; cachedBackup = null; } }
+// Where this code is running, as Netlify reports it: production, deploy-preview, branch-deploy… or local (tests, dev server).
+export const deployCtx = () => (deployKnown ? deployContext : 'local');
+// The scheduled run (cron) exists only on the live deploy: backups, reminders and checks run by themselves there and nowhere else.
+export const scheduledHere = () => deployCtx() === 'production';
 export function storeName() { return deployContext === 'production' ? 'morelife-hq' : 'morelife-hq-preview'; }
 
 // Every write to a CRM contact is noticed here, so the contact snapshot (see allContacts) knows when it is out of date.
