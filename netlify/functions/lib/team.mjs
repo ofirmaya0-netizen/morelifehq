@@ -169,6 +169,7 @@ export async function describe(s, parts, m, b, j) {
   if (a === 'checkin') return b.undo && j.rsvp ? ['Girişi geri aldı', j.rsvp.name, await title(j.rsvp.eventId)] : null; // each entry is kept on the guest's own record
   if (a === 'contacts') {
     if (p1 === 'duplicates') return null;
+    if (p1 === 'retag') return b.dryRun ? null : ['Şehir ve cinsiyet etiketlerini alanlara taşıdı', '', (j.done || 0) + ' kişi' + (j.plan ? ' · ' + j.plan.city + ' şehir, ' + j.plan.gender + ' cinsiyet' : '')];
     if (p1 === 'merge') return ['Kopya kişileri birleştirdi', (j.names || []).slice(0, 3).join(', ') + ((j.groups || 0) > 3 ? ' ve ' + (j.groups - 3) + ' kişi daha' : ''), (j.removed || 0) + ' kopya kart silindi'];
     if (p1 === 'delete') return ['Kişileri CRM’den sildi', '', (j.deleted || 0) + ' kişi' + (j.kept ? ' · izin kaydı olan ' + j.kept + ' kişi tutuldu' : '')];
     if (p1 === 'import') return b.commit ? [b.audienceId ? 'Kitleye liste yükledi' : 'CSV’den kişi aktardı', b.audienceId ? ((await s.get('audiences/' + str(b.audienceId, 40))) || {}).name || '' : '', (b.audienceId ? (j.added || 0) + ' kişi kitleye, ' : '') + j.created + ' yeni, ' + j.updated + ' güncellendi'] : null;
