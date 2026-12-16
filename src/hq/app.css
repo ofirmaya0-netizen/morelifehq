@@ -426,7 +426,7 @@ select{padding-right:38px}
 .msel-l span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.msel-l i{font-style:normal;font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}.msel-l input{accent-color:var(--acc);width:16px;height:16px;flex:none}
 button.pill{cursor:pointer;font:inherit;font-size:12px}
 .selbar{position:fixed;z-index:60;left:50%;bottom:22px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;max-width:calc(100vw - 24px);padding:8px 8px 8px 18px;border-radius:999px;border:1px solid var(--ln);background:var(--gl2),rgba(24,19,18,.82);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:var(--shine),0 24px 60px -18px rgba(0,0,0,.9);font-size:14px;font-weight:500;white-space:nowrap}
-.selbar[hidden]{display:none}.selbar #crm-sel-count{margin-right:6px}
+.selbar[hidden]{display:none}.card[hidden]{display:none}.selbar #crm-sel-count{margin-right:6px}
 @media (min-width:901px){.selbar{left:calc(50% + var(--side) / 2)}}
 @supports not ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))){.msel-p,.selbar{background:#17110F}}
 /* Ekip: event access of a member (every event, or only the chosen ones) */
