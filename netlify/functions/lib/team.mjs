@@ -37,7 +37,7 @@ export async function findMember(s, email) {
 }
 
 // What a role may reach. Every admin route passes through here after the session check.
-const HIDDEN_FROM_VIEWER = ['bookings', 'audit', 'pnl'];
+const HIDDEN_FROM_VIEWER = ['bookings', 'audit', 'pnl', 'invoices']; // invoices carry buyers' tax numbers and payments
 export function allowed(u, m, parts) {
   const a = parts[0], r = u.role;
   if (a === 'session' || a === 'me') return true;
@@ -79,6 +79,7 @@ export async function scopeGate(req, parts, url, s, me) {
   if (!scopedTo(me)) return null;
   const [a, p1, p2] = parts, m = req.method, ev = (eid) => (inScope(me, str(eid, 40)) ? null : OUT);
   if (a === 'session' || a === 'me' || a === 'summary') return null;
+  if (a === 'invoices') return CLOSED; // invoices span every event
   if (a === 'events') {
     if (!p1) return m === 'GET' ? null : CLOSED; // a new event is made by someone who sees all events
     if (p2 === 'invite-send' || p2 === 'invite-links.csv') return CLOSED; // both draw on the CRM's audiences
@@ -222,6 +223,20 @@ export async function describe(s, parts, m, b, j) {
   if (a === 'backups') {
     if (!p1) return ['Yedek aldı', '', (j.backup && j.backup.total) + ' kayıt'];
     if (p2 === 'restore') return b.step === 'begin' ? ['Yedekten geri yüklemeyi başlattı', p1] : b.step === 'finish' ? ['Yedekten geri yükleme tamamlandı', p1] : null;
+    return null;
+  }
+  if (a === 'invoices') {
+    const no = (j.invoice && (j.invoice.number || j.invoice.orderNo)) || '';
+    if (p1 === 'settings') return ['Fatura ayarlarını düzenledi', '', b.mode != null ? 'yöntem: ' + ({ off: 'kapalı', manual: 'muhasebeci', parasut: 'Paraşüt' }[j.settings && j.settings.mode] || '') : ''];
+    if (p1 === 'parasut') return p2 === 'connect' ? null : p2 === 'disconnect' ? ['Paraşüt bağlantısını kaldırdı', '', ''] : null;
+    if (p1 === 'backfill') return ['Geçmiş siparişleri faturaya ekledi', '', j.added + ' fatura · ' + str(b.from, 10) + ' sonrası'];
+    if (p1 === 'move') return ['Bekleyen faturaları taşıdı', '', j.moved + ' fatura'];
+    if (p1 === 'run') return null;
+    if (p2 === 'mark') return ['Faturayı kesildi olarak işaretledi', no, ''];
+    if (p2 === 'retry') return ['Faturayı yeniden sıraya aldı', no, ''];
+    if (p2 === 'returned') return ['İadenin belgelendiğini işaretledi', no, ''];
+    if (p2 === 'reissue') return ['Faturayı iptal edip yeniden kesime aldı', no, ''];
+    if (p2 === 'send') return ['Faturayı alıcıya gönderdi', no, ''];
     return null;
   }
   if (a === 'tickets') {

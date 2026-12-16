@@ -44,6 +44,7 @@ export async function problems(s, { events, rsvps } = {}) {
       if (inv) out.push({ code: 'wa-invite-' + e.id, tone: 'info', icon: 'chat', title: e.title + ': ' + inv + ' WhatsApp daveti ulaşmadı', sub: 'Davet takibinde kim olduğunu görebilir, e-postayla ya da elle iletebilirsiniz.', nav: 'view=etkinlik&id=' + e.id + '&tab=mesajlar', go: 'Davet takibi' });
     }
   }
+  try { const { invoiceProblems } = await import('./invoices.mjs'); out.push(...(await invoiceProblems(s))); } catch (err) { console.error('invoice health', err); }
   return out;
 }
 

@@ -14,6 +14,7 @@ import { memberOf, priorityOf } from './loyalty.mjs';
 import { inScope } from './team.mjs';
 import { formConsent } from './kvkk.mjs';
 import { sendOrder, sendRefund, sendWaitlist, sendWaitJoined, sendCart, sendNotice, sendMyTickets, orderMail, emailStatus } from './email.mjs';
+import { invoiceQueue, invoiceRefunded, invoiceLinks, invoicesOf } from './invoices.mjs';
 
 export const CURRENCIES = ['TRY', 'EUR', 'USD', 'GBP'];
 const HOLD_MIN = 12, GRACE_MIN = 8; // a basket is held for 12 minutes; its stock is released 8 minutes after that
@@ -274,6 +275,7 @@ async function issue(s, e, o, origin, quiet) {
   o.slots = (o.slots || []).filter((x) => !x.startsWith('tresaleTaken/'));
   if (!quiet && o.buyer.email) { const m = await sendOrder(live(e) || e, o, await ticketsFor(s, o), origin); if (m.status !== 'off') o.mail = m; }
   await s.set(orderKey(o), o); await depositMark(s, o, 'paid', origin);
+  await invoiceQueue(s, e, o); // e-Arşiv / e-Fatura: queued for Paraşüt or the accountant (invoices.mjs); never holds up the sale
   await emit(s, 'order.paid', { order: hookOrder(o), tickets: (await ticketsFor(s, o)).map((x) => ({ id: x.id, type: x.typeName, name: x.name, email: x.email, table: x.table || '' })) });
 }
 // A resold ticket: the old one stops working and its holder gets the ticket price back (the service fee is not returned).
@@ -290,7 +292,7 @@ async function handOver(s, e, o, claimKey, origin) {
   let rf = { ok: true, ref: '' };
   if (amount > 0 && oo.channel === 'online' && oo.provider !== 'free') { const p = provider(oo.provider); rf = p.error ? { ok: false, error: p.error } : await p.refund(oo, amount, { ip: '' }); }
   oo.refunds = (oo.refunds || []).concat({ at: now(), by: 'Yeniden satış', amount: rf.ok ? amount : 0, owed: rf.ok ? 0 : amount, ticketIds: [old.id], reason: 'Bilet ' + o.no + ' siparişine yeniden satıldı', ok: rf.ok, ref: rf.ref || '', error: rf.error || '' });
-  const left = (await ticketsFor(s, oo)).filter((x) => x.status === 'valid').length; oo.status = left ? 'partial' : 'refunded'; await s.set(orderKey(oo), oo);
+  const left = (await ticketsFor(s, oo)).filter((x) => x.status === 'valid').length; oo.status = left ? 'partial' : 'refunded'; await s.set(orderKey(oo), oo); await invoiceRefunded(s, e, oo);
   if (rf.ok && oo.buyer.email) await sendRefund(live(e) || e, oo, amount, 1, origin, oo.lang, true);
 }
 const ticketsFor = async (s, o) => (await pool(o.tickets || [], 8, (tid) => s.get('tickets/' + o.eventId + '/' + tid))).filter(Boolean);
@@ -446,10 +448,12 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
       if (v && q.options.length && !q.options.includes(v)) return fail(400, say('Please choose one of the options: ', 'Lütfen seçeneklerden birini seçin: ') + q.label);
       if (v) answers.push({ id: q.id, label: q.label, value: v });
     }
-    const inv = b.invoice && typeof b.invoice === 'object' ? { company: str(b.invoice.company, 160).trim(), office: str(b.invoice.office, 80).trim(), no: str(b.invoice.no, 20).replace(/\s/g, '') } : null;
-    if (inv && (inv.company || inv.no)) { // a company invoice: both the name and a 10 or 11 digit tax number, or neither
+    const inv = b.invoice && typeof b.invoice === 'object' ? { company: str(b.invoice.company, 160).trim(), office: str(b.invoice.office, 80).trim(), no: str(b.invoice.no, 20).replace(/\s/g, ''), address: str(b.invoice.address, 300).trim(), city: str(b.invoice.city, 60).trim() } : null;
+    if (inv && (inv.company || inv.no)) { // a company invoice: the name, a 10 or 11 digit tax number and the address the invoice is made out to, or none of them
       if (!inv.company || !/^\d{10,11}$/.test(inv.no)) return fail(400, say('For a company invoice, enter the company name and a 10 or 11 digit tax number.', 'Kurumsal fatura için firma adını ve 10 ya da 11 haneli vergi numarasını girin.'));
+      if (!inv.address || !inv.city) return fail(400, say('For a company invoice, enter the company address and city.', 'Kurumsal fatura için firma adresini ve şehrini girin.'));
       answers.push({ id: 'inv-company', label: 'Fatura: firma', value: inv.company }, { id: 'inv-no', label: 'Fatura: vergi no', value: inv.no }); if (inv.office) answers.push({ id: 'inv-office', label: 'Fatura: vergi dairesi', value: inv.office });
+      answers.push({ id: 'inv-address', label: 'Fatura: adres', value: inv.address }, { id: 'inv-city', label: 'Fatura: şehir', value: inv.city });
     }
     if (b.adult === true) answers.push({ id: 'adult', label: '18 yaş onayı', value: 'Evet' });
     if (b.marketing === true) answers.push({ id: 'marketing', label: 'Pazarlama izni', value: 'Evet' });
@@ -546,7 +550,7 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
         canResell: shop.resale === true && !started && !t.table && t.status === 'valid' && !t.checkedInAt && ((types.find((x) => x.id === t.typeId) || {}).admits || 1) === 1, back: t.net != null ? t.net : t.paid || 0 })), transfers: transferOpen(shop, le), thanks: shop.thanks || '',
       ga: /^G-[A-Z0-9]{4,}$/.test(process.env.GA4_MEASUREMENT_ID || '') ? process.env.GA4_MEASUREMENT_ID : '',
       friends: o.refCode && isListed(e) && ['paid', 'partial'].includes(o.status) && !started ? { url: '/events/' + le.slug + '?ref=' + o.refCode, bought: (await ordersOf(e.id)).filter((x) => x.referredBy === o.id && ['paid', 'partial'].includes(x.status) && x.buyer.email !== o.buyer.email).reduce((n, x) => n + x.items.reduce((m, i) => m + i.qty * i.admits, 0), 0) } : null,
-      event: { title: le.title, date: le.date, time: le.time, venue: le.venue, city: le.city, image: le.imageId ? '/api/public/image/' + le.imageId : '', url: isListed(e) ? '/events/' + le.slug : '' }, support: set.supportEmail });
+      event: { title: le.title, date: le.date, time: le.time, venue: le.venue, city: le.city, image: le.imageId ? '/api/public/image/' + le.imageId : '', url: isListed(e) ? '/events/' + le.slug : '' }, support: set.supportEmail, invoices: await invoiceLinks(s, o) });
   }
   // the buyer puts a ticket in someone else's name: the old QR stops working and the new holder gets theirs by e-mail
   if (parts[0] === 'ticket' && m === 'POST') {
@@ -639,6 +643,7 @@ async function refund(s, e, o, b, me, url, ip) {
   }
   o.refunds.push({ at: now(), by: me.name, amount, ticketIds: keep ? [] : pick.map((t) => t.id), reason: str(b.reason, 200), ok: true, ref: rf.ref || '' });
   o.status = !keep && wholeOrder ? 'refunded' : 'partial'; await s.set(orderKey(o), o); if (o.status === 'refunded') await depositMark(s, o, 'refunded', '');
+  await invoiceRefunded(s, e, o); // the invoice follows: changed before it is issued, cancelled or listed for a return document after
   if (!keep) for (const t of pick) if (t.listed) { await s.del('tresale/' + t.typeId + '/' + t.id); await s.del('tresaleTaken/' + t.typeId + '/' + t.id); }
   if (b.notify !== false && o.buyer.email) await sendRefund(live(e) || e, o, amount, keep ? 0 : pick.length, url.origin, o.lang);
   if (b.restock !== false) await notifyWaitlist(s, e, url.origin);
@@ -838,13 +843,13 @@ export async function ticketsAdmin(req, parts, url, s, me, ip) {
       return json({ order: orderView(o), tickets: (await ticketsFor(s, o)).map((x) => ({ id: x.id, url: '/pass?t=' + x.token })), eventTitle: e.title }, 201);
     }
     const o = await s.get('orders/' + e.id + '/' + parts[3]); if (!o) return fail(404, 'Sipariş bulunamadı.');
-    if (!parts[4] && m === 'GET') return json({ order: orderView(o), tickets: await ticketsFor(s, o), mail: emailStatus() });
+    if (!parts[4] && m === 'GET') return json({ order: orderView(o), tickets: await ticketsFor(s, o), mail: emailStatus(), invoices: (await invoicesOf(o.id)).map((x) => ({ key: x.orderId + '~' + x.kind, kind: x.kind, status: x.status, number: x.number, doc: x.doc, total: x.total, provider: x.provider, error: x.error, note: x.note, open: (x.returns || []).filter((r) => !r.done).reduce((n, r) => n + r.amount, 0) })) });
     if (parts[4] === 'refund' && m === 'POST') { if (!['paid', 'partial'].includes(o.status)) return fail(409, 'Bu sipariş iade edilemez.'); return refund(s, e, o, await body(req), me, url, ip); }
     if (parts[4] === 'collect' && m === 'POST') { // the rest of a deposit order, taken at the venue
       if (!o.due || o.collected) return fail(409, 'Bu siparişte tahsil edilecek kalan tutar yok.');
       const b = await body(req); o.collected = { at: now(), by: me.name, amount: o.due, method: b.method === 'card' ? 'card' : 'cash' };
       for (const x of await ticketsFor(s, o)) if (x.due) { x.due = 0; await s.set('tickets/' + e.id + '/' + x.id, x); }
-      await s.set(orderKey(o), o); return json({ order: orderView(o), eventTitle: e.title });
+      await s.set(orderKey(o), o); await invoiceQueue(s, e, o, 'rest'); return json({ order: orderView(o), eventTitle: e.title });
     }
     if (parts[4] === 'resend' && m === 'POST') {
       if (!['paid', 'partial'].includes(o.status) || !o.buyer.email) return fail(400, 'Gönderilecek geçerli bilet ya da e-posta adresi yok.');
