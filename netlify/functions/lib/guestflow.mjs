@@ -20,6 +20,9 @@ export async function approve(s, e, r, origin) {
   if (!r.passToken) { r.passToken = token(24); await s.set('passes/' + r.passToken, { eventId: e.id, rsvpId: r.id }); }
   if (!r.refCode) { r.refCode = token(6); await s.set('refs/' + r.refCode, { eventId: e.id, rsvpId: r.id }); }
   const le = live(e) || e;
+  // Saved before anything is sent: the WhatsApp pass can carry the QR picture, which WhatsApp fetches at once and which
+  // answers only for a pass that is already approved. Saving afterwards made some of those messages fail.
+  await s.set('rsvps/' + e.id + '/' + r.id, r);
   // the pass is e-mailed once on approval; a failed attempt is stored as failed, never as sent
   if (!(r.mail && r.mail.status === 'sent')) { const m = await sendPass(le, r, origin); if (m.status !== 'off') r.mail = m; }
   if (r.phone && !(r.wa && r.wa.status === 'sent')) { const w = await sendPassWa(s, le, r, origin); if (w.status !== 'off') r.wa = w; }
