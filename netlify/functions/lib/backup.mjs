@@ -9,10 +9,10 @@ import { gzipSync } from 'node:zlib';
 import { emailStatus, sendBackupMail } from './email.mjs';
 
 // Not in a backup: counters and caches that rebuild themselves, the session signing key, one-time links, access keys,
-// page-view hits, two-step sign-in (authenticator keys, recovery codes, sign-in tickets), HQ's own health marks and the
-// queue of WhatsApp messages still being followed. Being outside backups, those
-// are also never rolled back by a restore.
-const SKIP = ['rate/', 'cache/', 'config/', 'setup/', 'hits/', 'meta/contactsStamp', 'apikeys/', 'apikeyHash/', 'mfa/', 'mfaTicket/', 'health/', 'wapend/'];
+// page-view hits, two-step sign-in (authenticator keys, recovery codes, sign-in tickets), HQ's own health marks, the
+// queue of WhatsApp messages still being followed and HQ's copies of invoice PDFs (Uyumsoft keeps the originals). Being
+// outside backups, those are also never rolled back by a restore.
+const SKIP = ['rate/', 'cache/', 'config/', 'setup/', 'hits/', 'meta/contactsStamp', 'apikeys/', 'apikeyHash/', 'mfa/', 'mfaTicket/', 'health/', 'wapend/', 'invpdf/'];
 const BIN = ['images/', 'files/'];
 const isBin = (k) => BIN.some((p) => k.startsWith(p)), skipped = (k) => SKIP.some((p) => k.startsWith(p));
 // A restore leaves these as they are today: the record of actions is never rolled back, an old backup must not

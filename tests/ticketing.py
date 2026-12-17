@@ -245,7 +245,7 @@ try:
     form(anon,'/api/public/pay/test?o='+tokx,{'result':'ok'}); ok('late payment still gets tickets while stock allows', order(tokx)['order']['status']=='paid' and len(order(tokx)['tickets'])==3)
     # ---------- guest names, consents, company invoice ----------
     nt=a.req(T+'/types','POST',{'name':'İsimli','price':100,'stock':10})[1]['type']['id']
-    st,j,tn2=buy([{'typeId':nt,'qty':2}],email='names@x.com',name='İsim Veren',names=['','Misafir İki'],adult=True,marketing=True,invoice={'company':'Örnek A.Ş.','office':'Beşiktaş','no':'1234567890'})
+    st,j,tn2=buy([{'typeId':nt,'qty':2}],email='names@x.com',name='İsim Veren',names=['','Misafir İki'],adult=True,marketing=True,invoice={'company':'Örnek A.Ş.','office':'Beşiktaş','no':'1234567890','address':'Barbaros Bulvarı 1','city':'İstanbul'})
     ok('second ticket carries the guest name, the first the buyer', [t['name'] for t in order(tn2)['tickets']]==['İsim Veren','Misafir İki'], order(tn2)['tickets'])
     od=[o for o in a.req(T+'/orders')[1]['orders'] if o['buyer']['email']=='names@x.com'][0]; an={x['id']:x['value'] for x in od['answers']}
     ok('invoice details and consents are kept on the order', an.get('inv-company')=='Örnek A.Ş.' and an.get('inv-no')=='1234567890' and an.get('marketing')=='Evet' and an.get('adult')=='Evet', an)

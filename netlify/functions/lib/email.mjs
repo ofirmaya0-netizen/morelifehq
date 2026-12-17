@@ -142,6 +142,14 @@ export function sendRefund(e, o, sum, count, origin, lang, resold) {
   const html = shell(head(tr ? 'İade' : 'Refund', e) + '<p style="margin:0 0 14px">' + body + '</p><p style="margin:0 0 22px;color:#C9C0B5">' + (tr ? 'Tutarın hesabına yansıması bankana göre birkaç iş günü sürebilir.' : 'Depending on your bank, the amount can take a few working days to appear on your statement.') + '</p>' + btn(origin + '/order?t=' + o.token, tr ? 'Siparişini görüntüle' : 'View your order'));
   return send(o.buyer.email, (tr ? 'İade — ' : 'Refund — ') + e.title, html, (tr ? count + ' bilet için ' + amount(sum, o.currency, true) + ' iade edildi. Sipariş ' : 'We have refunded ' + amount(sum, o.currency) + ' for ' + count + ' ticket(s) on order ') + o.no + '.\n' + origin + '/order?t=' + o.token);
 }
+// The invoice of an order, once it has been issued (invoices.mjs). url opens the PDF through the order's private key.
+export function sendInvoiceMail(inv, url, lang) {
+  const tr = lang === 'tr', who = esc(String(inv.buyer.person || inv.buyer.name || '').trim().split(/\s+/)[0]), money = esc(amount(inv.total, inv.currency, tr)), doc = inv.doc === 'e-fatura' ? 'e-Fatura' : tr ? 'e-Arşiv faturası' : 'e-Arşiv invoice';
+  const body = tr ? 'Merhaba ' + who + ', <b>' + esc(inv.orderNo) + '</b> numaralı siparişinin ' + doc + ' kesildi: <b>' + esc(inv.number) + '</b> · ' + money + '.'
+    : 'Hi ' + who + ', the ' + doc + ' for your order <b>' + esc(inv.orderNo) + '</b> has been issued: <b>' + esc(inv.number) + '</b> · ' + money + '.';
+  const html = shell(head(tr ? 'Faturan' : 'Your invoice', { title: inv.event.title }) + '<p style="margin:0 0 22px">' + body + '</p>' + btn(url, tr ? 'Faturayı indir' : 'Download invoice') + '<p style="margin:18px 0 0;font-size:13px;color:#8F867D">' + (tr ? 'Fatura, sipariş sayfanda da duruyor.' : 'You can also find it on your order page.') + '</p>');
+  return send(inv.buyer.email, (tr ? 'Faturan — ' : 'Your invoice — ') + inv.event.title, html, (tr ? 'Fatura ' : 'Invoice ') + inv.number + ': ' + url);
+}
 // To someone who asked to be told. Nothing is held for them: the mail says so.
 export function sendWaitlist(e, w, typeName, url, onsale, lang) {
   const tr = lang === 'tr', x = ww(e, tr), hi = w.name ? (tr ? 'Merhaba ' : 'Hi ') + esc(w.name.split(' ')[0]) + ', ' : '';
