@@ -373,7 +373,7 @@ async function shopView(s, e, rawCode) {
   for (const x of types) { const full = all.find((y) => y.id === x.id); x.mapped = !!full.mapped; }
   const plan = map.tables.some((x) => shown.has(x.typeId)) ? { image: map.imageId ? '/api/public/image/' + map.imageId : '', w: map.w, h: map.h, tables: map.tables.filter((x) => shown.has(x.typeId)).map((x) => { const ty = all.find((y) => y.id === x.typeId); return { id: x.id, label: x.label, x: x.x, y: x.y, seats: x.seats, typeId: x.typeId, free: ty.state === 'on' && !(ty.busy && ty.busy.has(String(x.n))) }; }) } : null;
   return { enabled: true, ready: !why, currency: shop.currency, note: shop.note, types, plan, questions: shop.questions || [], code: rawCode ? (c ? { ok: true, code: c.code } : { ok: false, error: full ? 'This code has been used up.' : 'This code is not valid.' }) : null,
-    age: ageLimitOf(le, formOf(shop).adult), look: shop.look || {}, seller: set.seller, terms: set.terms, refundPolicy: set.refundPolicy, test: set.provider === 'test', provider: set.provider === 'iyzico' ? 'iyzico' : '', support: set.supportEmail || '', event: { title: le.title, date: le.date, time: le.time, venue: le.venue, city: le.city, image: le.imageId ? '/api/public/image/' + le.imageId : '' }, holdMinutes: holdOf(shop), form: formOf(shop), feeIncluded: set.feeMode === 'included', lang: shop.lang === 'tr' || shop.lang === 'en' ? shop.lang : '', installments: set.provider === 'iyzico' && !!set.installments };
+    age: ageLimitOf(le, formOf(shop).adult), look: shop.look || {}, seller: set.seller, terms: set.terms, refundPolicy: set.refundPolicy, test: set.provider === 'test', provider: ['iyzico', 'tami'].includes(set.provider) ? set.provider : '', support: set.supportEmail || '', event: { title: le.title, date: le.date, time: le.time, venue: le.venue, city: le.city, image: le.imageId ? '/api/public/image/' + le.imageId : '' }, holdMinutes: holdOf(shop), form: formOf(shop), feeIncluded: set.feeMode === 'included', lang: shop.lang === 'tr' || shop.lang === 'en' ? shop.lang : '', installments: set.provider === 'iyzico' && !!set.installments };
 }
 async function settle(s, e, o, res, origin) { // payment result → tickets, or the stock goes back
   if (o.status === 'paid') return o;
@@ -544,7 +544,7 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
     }
     const le = live(e) || e, shop = await shopOf(s, e.id), ts = await ticketsFor(s, o), set = await tixSettings(s), types = await typesOf(e.id), started = !!le.date && le.date < istToday();
     return json({ order: { no: o.no, status: o.status, items: o.items.map((i) => ({ name: i.name, qty: i.qty, unit: i.unit, unitNet: i.unitPay != null ? i.unitPay : i.unitNet })), subtotal: o.subtotal, discount: o.discount, fee: o.fee, due: o.collected ? 0 : o.due || 0, total: o.total, currency: o.currency, refunded: refunded(o), name: o.buyer.name, email: o.buyer.email, paidAt: o.paidAt || '', expiresAt: o.expiresAt, error: (o.payment && o.payment.lastError) || '',
-        payUrl: o.status === 'pending' && o.provider === 'test' ? '/pay/test?o=' + o.token : '' },
+        payUrl: o.status === 'pending' && o.provider === 'test' ? '/pay/test?o=' + o.token : o.status === 'pending' && o.provider === 'tami' ? '/pay/card?o=' + o.token : '' },
       member: ['paid', 'partial'].includes(o.status) ? await memberOf(s, o.buyer.email) : null,
       lang: o.lang || 'en', tickets: ts.map((t) => ({ id: t.id, type: t.typeName, name: t.name, status: t.status, checkedIn: !!t.checkedInAt, url: t.status === 'valid' ? '/pass?t=' + t.token : '', resold: !!t.resoldTo, listed: !!t.listed,
         canResell: shop.resale === true && !started && !t.table && t.status === 'valid' && !t.checkedInAt && ((types.find((x) => x.id === t.typeId) || {}).admits || 1) === 1, back: t.net != null ? t.net : t.paid || 0 })), transfers: transferOpen(shop, le), thanks: shop.thanks || '',
@@ -658,7 +658,7 @@ export async function ticketsAdmin(req, parts, url, s, me, ip) {
     if (m === 'GET') return json({ settings: cur, providers: providerStatus(), blocked: blocked(cur), email: emailStatus(), currencies: CURRENCIES });
     if (m === 'PUT') {
       const b = await body(req), n = { ...cur };
-      if ('provider' in b) n.provider = ['test', 'iyzico'].includes(b.provider) ? b.provider : '';
+      if ('provider' in b) n.provider = ['test', 'iyzico', 'tami'].includes(b.provider) ? b.provider : '';
       if ('feeMode' in b) n.feeMode = ['absorb', 'included'].includes(b.feeMode) ? b.feeMode : 'buyer';
       if ('installments' in b) n.installments = !!b.installments;
       if ('feePct' in b) { n.feePct = money(b.feePct); if (n.feePct == null || n.feePct > 30) return fail(400, 'Hizmet bedeli yüzdesi 0–30 arasında olmalı.'); }

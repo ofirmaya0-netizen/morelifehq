@@ -128,8 +128,8 @@ var FORMS = {
   partner: { kind: 'partner', subject: 'Partnership enquiry', submit: 'Send request', ok: 'Your message has been received by More Life.', fields: [
     ['name', 'Full name', 'text', 1], ['email', 'Email', 'email', 1], ['company', 'Company / venue (optional)', 'text', 0, 'full'], ['message', 'Your message', 'area', 1, 'full']] }
 };
-var VIEWS = ['home', 'tickets', 'events', 'gallery', 'artists', 'references', 'shop', 'about', 'contact', 'book', 'community', 'partnerships', 'guide', 'privacy', 'kvkk', 'acik-riza', 'cerez-politikasi', 'kvkk-basvuru', 'teslimat-iade', 'mesafeli-satis', 'on-bilgilendirme'];
-var PATHS = { '/hakkimizda': 'hakkimizda', '/gizlilik': 'gizlilik', '/kvkk': 'kvkk', '/acik-riza': 'acik-riza', '/cerez-politikasi': 'cerez-politikasi', '/kvkk-basvuru': 'kvkk-basvuru', '/teslimat-iade': 'teslimat-iade', '/mesafeli-satis': 'mesafeli-satis', '/on-bilgilendirme': 'on-bilgilendirme' }; // the legal pages have addresses of their own
+var VIEWS = ['home', 'tickets', 'events', 'gallery', 'artists', 'references', 'shop', 'about', 'contact', 'book', 'community', 'partnerships', 'guide', 'privacy', 'kvkk', 'acik-riza', 'cerez-politikasi', 'kvkk-basvuru', 'teslimat-iade', 'mesafeli-satis', 'on-bilgilendirme', 'urun-ve-hizmetler'];
+var PATHS = { '/hakkimizda': 'hakkimizda', '/gizlilik': 'gizlilik', '/kvkk': 'kvkk', '/acik-riza': 'acik-riza', '/cerez-politikasi': 'cerez-politikasi', '/kvkk-basvuru': 'kvkk-basvuru', '/teslimat-iade': 'teslimat-iade', '/mesafeli-satis': 'mesafeli-satis', '/on-bilgilendirme': 'on-bilgilendirme', '/urun-ve-hizmetler': 'urun-ve-hizmetler' }; // the legal pages have addresses of their own
 var ALIAS = { hakkimizda: 'about', gizlilik: 'privacy' }; // Turkish addresses for the pages a payment provider looks for
 
 function $(s, r) { return (r || document).querySelector(s); }

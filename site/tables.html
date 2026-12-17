@@ -95,6 +95,7 @@
   .glass .fx.rug { fill: rgba(255, 255, 255, 0.025); }
   .glass .fx.door { fill: rgba(255, 255, 255, 0.22); }
   .glass .seam { stroke: rgba(14, 11, 10, 0.5); stroke-width: 1; }
+  .glass .step { stroke: rgba(255, 255, 255, 0.13); stroke-width: 0.8; }
   .glass .stool { fill: rgba(255, 255, 255, 0.09); stroke: rgba(255, 255, 255, 0.2); stroke-width: 0.6; }
   .glass .deck { fill: rgba(14, 11, 10, 0.35); stroke: rgba(255, 255, 255, 0.3); stroke-width: 0.7; }
   .glass .deck.dot { fill: var(--amber); stroke: none; }
@@ -161,6 +162,8 @@
     <a class="act" href="/" style="text-decoration:none">Back to More Life</a>
   </div>
 </main>
+<script src="/js/i18n-tr.js?v=1"></script>
+<script src="/js/i18n.js?v=1"></script>
 <script src="/js/person.js"></script>
 <script>
 (function () {
@@ -181,25 +184,30 @@
   // ---- drawing the room: a few quiet shapes for orientation (bar, DJ, sofas, entrance), and the tables ----
   var narrow = window.matchMedia('(max-width: 799px)');
   box.classList.add('glass');
-  function geo(s, cls, rx) { return s.s === 'e' ? '<ellipse class="' + cls + '" cx="' + (s.x + s.w / 2) + '" cy="' + (s.y + s.h / 2) + '" rx="' + s.w / 2 + '" ry="' + s.h / 2 + '"/>' : '<rect class="' + cls + '" x="' + s.x + '" y="' + s.y + '" width="' + s.w + '" height="' + s.h + '" rx="' + rx + '"/>'; }
+  // s: e ellipse · b box · r rounded box · p path (a round booth, a curved bench, the walls), drawn from its outline `d`;
+  // on a phone the outline turns with the room (`turn`), the box around it (x, y, w, h) is turned like every other shape
+  function geo(s, cls, rx) { return s.s === 'p' ? '<path class="' + cls + '" d="' + esc(s.d) + '"' + (s.turn ? ' transform="' + s.turn + '"' : '') + '/>' : s.s === 'e' ? '<ellipse class="' + cls + '" cx="' + (s.x + s.w / 2) + '" cy="' + (s.y + s.h / 2) + '" rx="' + s.w / 2 + '" ry="' + s.h / 2 + '"/>' : '<rect class="' + cls + '" x="' + s.x + '" y="' + s.y + '" width="' + s.w + '" height="' + s.h + '" rx="' + rx + '"/>'; }
   function lines(s, rows) { var cx = s.x + s.w / 2, cy = s.y + s.h / 2, gap = 10.5, y0 = cy - (rows.length - 1) * gap / 2 + (rows.length > 1 ? -1.5 : 0); return '<text text-anchor="middle" dominant-baseline="central">' + rows.map(function (r, i) { return '<tspan class="' + r[1] + '" x="' + cx + '" y="' + (y0 + i * gap) + '">' + esc(r[0]) + '</tspan>'; }).join('') + '</text>'; }
-  function tableText(s) { var w = s.label.split(' '), rest = w.slice(1).join(' '); return w.length > 1 && s.h >= 30 ? lines(s, [[w[0].toUpperCase(), 'cap'], [rest, /^\d+$/.test(rest) ? 'num' : 'word']]) : lines(s, [[s.label, 'word']]); }
+  // a one-word name on a long, narrow table (the lounge's, turned on a phone) runs along it
+  function tableText(s) { var w = s.label.split(' '), rest = w.slice(1).join(' '); if (w.length > 1 && s.h >= 30) return lines(s, [[w[0].toUpperCase(), 'cap'], [rest, /^\d+$/.test(rest) ? 'num' : 'word']]); var t = lines(s, [[s.label, 'word']]); return s.h > s.w * 2 && s.label.length * 4.8 > s.w - 4 ? '<g transform="rotate(-90 ' + (s.x + s.w / 2) + ' ' + (s.y + s.h / 2) + ')">' + t + '</g>' : t; }
   function zone(s, t) { var cx = s.x + s.w / 2, cy = s.y + s.h / 2; return '<text class="zone" text-anchor="middle" dominant-baseline="central" x="' + cx + '" y="' + cy + '"' + (s.h > s.w * 1.5 ? ' transform="rotate(-90 ' + cx + ' ' + cy + ')"' : '') + '>' + t + '</text>'; }
   // furniture, in the same quiet line as the rest: cushions on a sofa, stools at the bar, two decks in the booth
-  function seams(s) { var out = '', hz = s.w > s.h, len = hz ? s.w : s.h, n = Math.max(2, Math.round(len / 26)); for (var i = 1; i < n; i++) { var t = len / n * i; out += hz ? '<line class="seam" x1="' + (s.x + t) + '" y1="' + (s.y + 3) + '" x2="' + (s.x + t) + '" y2="' + (s.y + s.h - 3) + '"/>' : '<line class="seam" x1="' + (s.x + 3) + '" y1="' + (s.y + t) + '" x2="' + (s.x + s.w - 3) + '" y2="' + (s.y + t) + '"/>'; } return out; }
+  // the seams between a sofa's cushions (a curved sofa brings its own, `sd`); with a gap and a class, the steps of a staircase
+  function seams(s, gap, cls) { cls = cls || 'seam'; if (s.s === 'p') return s.sd ? '<path class="' + cls + '" fill="none" d="' + esc(s.sd) + '"' + (s.turn ? ' transform="' + s.turn + '"' : '') + '/>' : ''; var out = '', hz = s.w > s.h, len = hz ? s.w : s.h, n = Math.max(gap ? 3 : 2, Math.round(len / (gap || 26))); for (var i = 1; i < n; i++) { var t = len / n * i; out += hz ? '<line class="' + cls + '" x1="' + (s.x + t) + '" y1="' + (s.y + 3) + '" x2="' + (s.x + t) + '" y2="' + (s.y + s.h - 3) + '"/>' : '<line class="' + cls + '" x1="' + (s.x + 3) + '" y1="' + (s.y + t) + '" x2="' + (s.x + s.w - 3) + '" y2="' + (s.y + t) + '"/>'; } return out; }
   function stools(s, W, H) { var out = '', hz = s.w > s.h, len = hz ? s.w : s.h, n = Math.floor(len / 30); for (var i = 0; i < n; i++) { var t = 22 + i * ((len - 44) / (n - 1)); out += hz ? '<circle class="stool" cx="' + (s.x + t).toFixed(1) + '" cy="' + (s.y + s.h / 2 < H / 2 ? s.y + s.h + 9 : s.y - 9) + '" r="4"/>' : '<circle class="stool" cx="' + (s.x + s.w / 2 < W / 2 ? s.x + s.w + 9 : s.x - 9) + '" cy="' + (s.y + t).toFixed(1) + '" r="4"/>'; } return out; }
-  function decks(s) { var cx = s.x + s.w / 2, cy = s.y + s.h / 2, hz = s.w > s.h, d = 30, one = function (x, y) { return '<circle class="deck" cx="' + x + '" cy="' + y + '" r="9"/><circle class="deck dot" cx="' + x + '" cy="' + y + '" r="1.6"/>'; }; return hz ? one(cx - d, cy) + one(cx + d, cy) : one(cx, cy - d) + one(cx, cy + d); }
+  function decks(s) { var cx = s.x + s.w / 2, cy = s.y + s.h / 2, hz = s.w > s.h, d = Math.min(30, Math.max(s.w, s.h) / 2 - 12), /* a short booth keeps both decks on it */ one = function (x, y) { return '<circle class="deck" cx="' + x + '" cy="' + y + '" r="9"/><circle class="deck dot" cx="' + x + '" cy="' + y + '" r="1.6"/>'; }; return hz ? one(cx - d, cy) + one(cx + d, cy) : one(cx, cy - d) + one(cx, cy + d); }
   function planSvg() {
     // a phone gets the room turned upright (a quarter turn): every table is large enough to tap and nothing scrolls sideways
     var up = narrow.matches, W = up ? plan.h : plan.w, H = up ? plan.w : plan.h;
-    var shapes = plan.shapes.map(function (s) { return up ? Object.assign({}, s, { x: plan.h - s.y - s.h, y: s.x, w: s.h, h: s.w }) : s; });
+    var shapes = plan.shapes.map(function (s) { return up ? Object.assign({}, s, { x: plan.h - s.y - s.h, y: s.x, w: s.h, h: s.w, turn: 'matrix(0 1 -1 0 ' + plan.h + ' 0)' }) : s; });
     return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="group" aria-label="' + esc(plan.name) + ' floor plan">' + shapes.map(function (s) {
       if (s.c === 'room') return geo(s, 'room', 20);
       if (s.k === 'fix') {
         var m = Math.min(s.w, s.h);
         if (s.c === 'carpet') return geo(s, 'fx rug', 14);
         if (s.c === 'sofa') return geo(s, 'fx', 7) + seams(s);
-        if (s.c === 'bar') return geo(s, 'fx', m / 4) + (s.label === 'DJ' ? decks(s) : Math.max(s.w, s.h) > 200 ? stools(s, W, H) : '') + (s.label === 'BAR' || s.label === 'DJ' ? zone(s, s.label) : '');
+        if (s.c === 'bar') return geo(s, 'fx', m / 4) + (s.label === 'DJ' ? decks(s) : s.s !== 'p' && Math.max(s.w, s.h) > 150 ? stools(s, W, H) : '') + (s.label === 'BAR' || s.label === 'DJ' ? zone(s, s.label) : '');
+        if (s.c === 'stairs') return geo(s, 'fx', 4) + seams(s, 11, 'step');
         if (s.c === 'door') return geo(s, 'fx door', m / 2) + (/giri/i.test(s.label) ? zone(up ? { x: s.x + 16, y: s.y, w: s.w, h: s.h } : { x: s.x, y: s.y - 14, w: s.w, h: s.h }, 'ENTRANCE') : '');
         return geo(s, 'fx', Math.min(6, m / 2)); // columns, console, cabinet, bistro tables, the shelf behind the bar
       }
