@@ -115,24 +115,61 @@ export function sendConfirm(q, p) { const m = confirmMail(p); return send(q.emai
 
 /* ---------- ticket orders ---------- */
 // Buyer mails are written in the language the buyer used on the shop page (English or Turkish).
+const r2 = (n) => Math.round(n * 100) / 100;
 const amount = (n, cur, tr) => { try { return new Intl.NumberFormat(tr ? 'tr-TR' : 'en-GB', { style: 'currency', currency: cur, currencyDisplay: 'narrowSymbol' }).format(n); } catch { return n.toFixed(2) + ' ' + cur; } };
 const MONTHS_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 const ww = (e, tr) => { const w = whenWhere(e); if (tr && e.date) { const [y, m, d] = e.date.split('-'); w.when = [parseInt(d, 10) + ' ' + MONTHS_TR[m - 1] + ' ' + y, e.time].filter(Boolean).join(' · '); } return w; };
-// transfer: the mail goes to someone who was handed a ticket, not to the buyer, so it carries no order total or order link
-export function orderMail(e, o, tickets, origin, transfer) {
-  const tr = o.lang === 'tr', w = ww(e, tr), ok = tickets.filter((t) => t.status === 'valid');
-  const rows = ok.map((t) => '<tr><td style="padding:10px 0;border-top:1px solid #3a302c"><b>' + esc(t.typeName) + '</b><br><span style="color:#C9C0B5;font-size:13px">' + esc(t.name) + '</span></td><td style="padding:10px 0;border-top:1px solid #3a302c;text-align:right"><a href="' + esc(origin + '/pass?t=' + t.token) + '" style="color:#F3EEE6;font-weight:600">' + (tr ? 'Bileti aç' : 'Open ticket') + '</a></td></tr>').join('');
+// transfer: the mail goes to someone who was handed a ticket, not to the buyer, so it carries no order total or order link.
+// legal (the buyer's own order mail): { seller, terms, refundPolicy, vat, acceptedAt, invoice } from tickets.mjs. The mail then
+// also carries what was bought and paid with the KDV in it, the seller, and the full texts the buyer accepted before paying:
+// an e-mail stays in the buyer's mailbox, which is the durable copy the distance sales rules ask for.
+const paras = (t) => String(t || '').split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+const at = (iso, tr) => { try { return new Date(iso).toLocaleString(tr ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' }); } catch { return ''; } };
+function orderSummary(o, legal, tr) {
+  const m = (n) => amount(n, o.currency, tr), row = (l, r, dim) => '<tr><td style="padding:6px 0;color:' + (dim ? '#8F867D' : '#C9C0B5') + '">' + l + '</td><td style="padding:6px 0;text-align:right;white-space:nowrap;color:' + (dim ? '#8F867D' : '#F3EEE6') + '">' + r + '</td></tr>';
+  const lines = o.items.map((i) => row(esc(i.qty + ' × ' + i.name) + (i.unitDue > 0 ? ' · ' + (tr ? 'depozito' : 'deposit') : ''), esc(m(r2((i.unitPay != null ? i.unitPay : i.unitNet) * i.qty))))).join('') +
+    (o.fee > 0 ? row(tr ? 'Hizmet bedeli' : 'Service fee', esc(m(o.fee))) : '') + (o.due > 0 ? row(tr ? 'Mekânda ödenecek kalan' : 'Rest, paid at the venue', esc(m(o.due)), true) : '');
+  const vat = legal && legal.vat && legal.vat.parts.length ? (tr ? 'Tüm vergiler dâhil · İçindeki ' : 'All taxes included · Includes ') + legal.vat.parts.map((p) => (tr ? 'KDV %' + p.rate + ': ' : 'VAT ' + p.rate + '%: ') + m(p.amount)).join(' · ') : (tr ? 'Tüm vergiler dâhil' : 'All taxes included');
+  const keep = (x) => esc(x).replace(/(KDV|VAT) (%?\d+%?): /g, '$1&nbsp;$2:&nbsp;'); // "KDV %20: ₺525" stays on one line
+  const html = '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 22px;font-size:14px">' + lines +
+    '<tr><td style="padding:10px 0 0;border-top:1px solid #3a302c;font-weight:600;color:#F3EEE6">' + (tr ? 'Ödenen toplam' : 'Total paid') + '</td><td style="padding:10px 0 0;border-top:1px solid #3a302c;text-align:right;font-weight:600;white-space:nowrap;color:#F3EEE6">' + esc(m(o.total)) + '</td></tr>' +
+    '<tr><td colspan="2" style="padding:4px 0 0;font-size:12px;color:#8F867D">' + keep(vat) + '</td></tr></table>';
+  const text = o.items.map((i) => i.qty + ' × ' + i.name + ': ' + m(r2((i.unitPay != null ? i.unitPay : i.unitNet) * i.qty))).join('\n') + (o.fee > 0 ? '\n' + (tr ? 'Hizmet bedeli: ' : 'Service fee: ') + m(o.fee) : '') + (o.due > 0 ? '\n' + (tr ? 'Mekânda ödenecek kalan: ' : 'Rest, paid at the venue: ') + m(o.due) : '') +
+    '\n' + (tr ? 'Ödenen toplam: ' : 'Total paid: ') + m(o.total) + '\n' + vat;
+  return { html, text };
+}
+function orderPapers(o, legal, tr, origin) {
+  const h = (t) => '<p style="margin:18px 0 6px;color:#C9C0B5;font-weight:600;font-size:13px">' + t + '</p>', p = (t) => '<p style="margin:0 0 8px">' + esc(t).replace(/\n/g, '<br>') + '</p>';
+  const when = legal.acceptedAt ? at(legal.acceptedAt, tr) : '', link = (path, t) => '<a href="' + esc(origin + path) + '" style="color:#C9C0B5">' + t + '</a>';
+  const html = '<div style="margin:28px 0 0;padding:18px 0 0;border-top:1px solid #3a302c;font-size:12px;line-height:1.55;color:#8F867D">' +
+    h(tr ? 'Satıcı' : 'Seller') + p(legal.seller) +
+    (legal.invoice ? '<p style="margin:0 0 8px">' + (tr ? 'Bu satışın e-Arşiv faturası (kurumsal fatura istediysen e-Fatura) ayrıca e-posta adresine gönderilir.' : 'The e-Arşiv invoice for this sale (or an e-Fatura, if you asked for a company invoice) is sent to your email separately.') + '</p>' : '') +
+    h(tr ? 'Ön bilgilendirme ve sözleşme' : 'Pre-contract information and agreement') +
+    '<p style="margin:0 0 8px">' + (tr ? 'Ödemeden önce ' + link('/on-bilgilendirme', 'Ön Bilgilendirme Formu') + '’nu ve ' + link('/mesafeli-satis', 'Mesafeli Satış Sözleşmesi') + '’ni' + (when ? ' ' + esc(when) + ' tarihinde' : '') + ' elektronik ortamda onayladın. Onayladığın koşullar aşağıdadır; bu e-postayı saklamanı öneririz.'
+      : 'Before paying you accepted the ' + link('/on-bilgilendirme', 'pre-information form') + ' and the ' + link('/mesafeli-satis', 'distance sales agreement') + (when ? ' on ' + esc(when) : '') + '. The terms you accepted are below, in Turkish; please keep this email.') + '</p>' +
+    '<p style="margin:0 0 8px"><b style="color:#C9C0B5">' + (tr ? 'Cayma hakkı yok.' : 'No right of withdrawal.') + '</b> ' + (tr ? 'Belirli bir tarihte yapılan etkinliğe ait biletlerde, Mesafeli Sözleşmeler Yönetmeliği’nin 15. maddesi uyarınca 14 günlük cayma hakkı bulunmaz.' : 'Tickets for an event on a set date carry no 14-day right of withdrawal (Distance Contracts Regulation, art. 15).') + '</p>' +
+    (legal.refundPolicy ? h(tr ? 'İptal ve iade koşulları' : 'Cancellations and refunds (Turkish)') + paras(legal.refundPolicy).map(p).join('') : '') +
+    (legal.terms ? h(tr ? 'Mesafeli Satış Sözleşmesi' : 'Distance sales agreement (Turkish)') + paras(legal.terms).map(p).join('') : '') + '</div>';
+  const text = '\n\n' + (tr ? 'SATICI' : 'SELLER') + '\n' + legal.seller + '\n\n' + (tr ? 'Ödemeden önce Ön Bilgilendirme Formu’nu ve Mesafeli Satış Sözleşmesi’ni' + (when ? ' ' + when + ' tarihinde' : '') + ' onayladın. Belirli tarihli etkinlik biletlerinde 14 günlük cayma hakkı yoktur.' : 'Before paying you accepted the pre-information form and the distance sales agreement' + (when ? ' on ' + when : '') + '. Tickets for an event on a set date carry no 14-day right of withdrawal.') +
+    (legal.refundPolicy ? '\n\n' + (tr ? 'İPTAL VE İADE KOŞULLARI' : 'CANCELLATIONS AND REFUNDS') + '\n' + paras(legal.refundPolicy).join('\n\n') : '') + (legal.terms ? '\n\n' + (tr ? 'MESAFELİ SATIŞ SÖZLEŞMESİ' : 'DISTANCE SALES AGREEMENT') + '\n' + paras(legal.terms).join('\n\n') : '');
+  return { html, text };
+}
+export function orderMail(e, o, tickets, origin, transfer, legal) {
+  const tr = o.lang === 'tr', w = ww(e, tr), ok = tickets.filter((t) => t.status === 'valid'), paid = !transfer && o.total > 0;
+  const rows = ok.map((t) => '<tr><td style="padding:10px 0;border-top:1px solid #3a302c;color:#F3EEE6"><b>' + esc(t.typeName) + '</b><br><span style="color:#C9C0B5;font-size:13px">' + esc(t.name) + '</span></td><td style="padding:10px 0;border-top:1px solid #3a302c;text-align:right"><a href="' + esc(origin + '/pass?t=' + t.token) + '" style="color:#F3EEE6;font-weight:600">' + (tr ? 'Bileti aç' : 'Open ticket') + '</a></td></tr>').join('');
   const img = e.imageId ? '<img src="' + esc(origin + '/api/public/image/' + e.imageId) + '" alt="' + esc(e.imageAlt || '') + '" width="520" style="display:block;width:100%;height:auto;border-radius:12px;margin:0 0 22px">' : '';
   const hello = tr ? 'Merhaba ' + first(o.buyer) + ', ' + (transfer ? 'adına bir bilet düzenlendi.' : '<b>' + esc(o.no) + '</b> numaralı siparişin için teşekkürler.') + ' Her biletin kendi QR kodu var ve kapıda bir kez okutulur.'
     : 'Hi ' + first(o.buyer) + ', ' + (transfer ? 'a ticket has been put in your name.' : 'thank you for your order <b>' + esc(o.no) + '</b>.') + ' Each ticket has its own QR code and is scanned once at the door.';
+  const sum = paid ? orderSummary(o, legal, tr) : null, papers = paid && legal ? orderPapers(o, legal, tr, origin) : null;
   const html = shell(img + head(tr ? (transfer ? 'Senin için bir bilet' : 'Biletlerin') : (transfer ? 'A ticket for you' : 'Your tickets'), e) + '<p style="margin:0 0 4px;color:#C9C0B5">' + esc(w.when) + (e.doors ? ' · ' + (tr ? 'kapı ' : 'doors ') + esc(e.doors) : '') + '</p><p style="margin:0 0 22px;color:#C9C0B5">' + esc(w.where) + '</p>' +
     '<p style="margin:0 0 14px">' + hello + '</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 22px">' + rows + '</table>' +
-    (transfer ? '' : (o.total > 0 ? '<p style="margin:0 0 22px;color:#C9C0B5">' + (tr ? 'Ödenen toplam' : 'Total paid') + ': <b style="color:#F3EEE6">' + esc(amount(o.total, o.currency, tr)) + '</b>' + (o.fee > 0 ? ' (' + (tr ? esc(amount(o.fee, o.currency, tr)) + ' hizmet bedeli dahil' : 'includes ' + esc(amount(o.fee, o.currency)) + ' service fee') + ')' : '') + '</p>' : '') + btn(origin + '/order?t=' + o.token, tr ? 'Siparişini görüntüle' : 'View your order') +
-      '<p style="margin:18px 0 0;font-size:13px;color:#8F867D">' + (tr ? 'Sipariş sayfandan bir bileti arkadaşının adına geçirebilirsin.' : 'From your order page you can put a ticket in a friend’s name.') + '</p>'));
-  const text = (tr ? (transfer ? 'Senin için bir bilet: ' : 'Biletlerin: ') : (transfer ? 'A ticket for you: ' : 'Your tickets: ')) + e.title + '\n' + w.when + '\n' + w.where + '\n\n' + ok.map((t) => t.typeName + ' — ' + t.name + ': ' + origin + '/pass?t=' + t.token).join('\n') + (transfer ? '' : '\n\n' + (tr ? 'Sipariş ' : 'Order ') + o.no + ': ' + origin + '/order?t=' + o.token);
+    (transfer ? '' : (sum ? sum.html : '') + btn(origin + '/order?t=' + o.token, tr ? 'Siparişini görüntüle' : 'View your order') +
+      '<p style="margin:18px 0 0;font-size:13px;color:#8F867D">' + (tr ? 'Sipariş sayfandan bir bileti arkadaşının adına geçirebilirsin.' : 'From your order page you can put a ticket in a friend’s name.') + '</p>' + (papers ? papers.html : '')));
+  const text = (tr ? (transfer ? 'Senin için bir bilet: ' : 'Biletlerin: ') : (transfer ? 'A ticket for you: ' : 'Your tickets: ')) + e.title + '\n' + w.when + '\n' + w.where + '\n\n' + ok.map((t) => t.typeName + ' — ' + t.name + ': ' + origin + '/pass?t=' + t.token).join('\n') +
+    (transfer ? '' : (sum ? '\n\n' + sum.text : '') + '\n\n' + (tr ? 'Sipariş ' : 'Order ') + o.no + ': ' + origin + '/order?t=' + o.token + (papers ? papers.text : ''));
   return { subject: (tr ? (transfer ? 'Biletin — ' : 'Biletlerin — ') : (transfer ? 'Your ticket — ' : 'Your tickets — ')) + e.title, html, text };
 }
-export function sendOrder(e, o, tickets, origin, transfer) { const m = orderMail(e, o, tickets, origin, transfer); return send(o.buyer.email, m.subject, m.html, m.text); }
+export function sendOrder(e, o, tickets, origin, transfer, legal) { const m = orderMail(e, o, tickets, origin, transfer, legal); return send(o.buyer.email, m.subject, m.html, m.text); }
 // resold: the buyer listed the ticket for resale and someone bought it
 export function sendRefund(e, o, sum, count, origin, lang, resold) {
   const tr = lang === 'tr', money = esc(amount(sum, o.currency, tr));

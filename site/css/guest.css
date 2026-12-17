@@ -607,3 +607,16 @@ dialog.g-card small{color:var(--mute);font-size:13px}
 #g-form .g-dob3{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.6fr) minmax(0,1fr)}
 #g-form .g-dob3 select{padding:0 20px 0 0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23948a84' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 6px center/10px 7px}
 #g-form .g-dob3 select+select{padding-left:12px;border-left:1px solid rgba(243,238,230,.12)}
+/* the order summary right before the terms box and the pay button: what is bought, the total with the KDV inside it, delivery, no withdrawal, the seller */
+.sh-review{display:flex;flex-direction:column;gap:10px;padding:16px 18px;border:1px solid var(--ln);border-radius:18px;background:var(--sf)}
+.sh-review-k{margin:0;font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.sh-review-ev{margin:0;display:flex;flex-direction:column;gap:2px}.sh-review-ev b{font-weight:600}.sh-review-ev span{font-size:13px;color:var(--mute)}
+.sh-review-lines{display:flex;flex-direction:column;gap:6px;font-size:14px}.sh-review-lines div{display:flex;justify-content:space-between;gap:12px;color:var(--mute)}
+.sh-review-lines b{font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}.sh-review-lines .off,.sh-review-lines .off b{color:#7FD1A0}
+.sh-review-tot{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding-top:10px;border-top:1px solid var(--ln)}
+.sh-review-tot span{font-weight:600}.sh-review-tot small{display:block;margin-top:3px;font-size:12px;font-weight:400;color:var(--mute)}
+.sh-review-tot b{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sh-review-facts{margin:0;padding:0 0 0 16px;display:flex;flex-direction:column;gap:4px;font-size:12.5px;line-height:1.5;color:var(--mute)}
+.sh-oblig{font-size:12.5px}
+.sh-stub-vat{display:block;margin-top:6px;font-size:11.5px;line-height:1.4;color:var(--mute)}
+.sh-light .sh-review-lines .off,.sh-light .sh-review-lines .off b,.sh-light .sh-stub-lines .off,.sh-light .sh-stub-lines .off b{color:#1E7A45}

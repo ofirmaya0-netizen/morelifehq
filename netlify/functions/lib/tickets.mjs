@@ -14,7 +14,8 @@ import { memberOf, priorityOf } from './loyalty.mjs';
 import { inScope } from './team.mjs';
 import { formConsent } from './kvkk.mjs';
 import { sendOrder, sendRefund, sendWaitlist, sendWaitJoined, sendCart, sendNotice, sendMyTickets, orderMail, emailStatus } from './email.mjs';
-import { invoiceQueue, invoiceRefunded, invoiceLinks, invoicesOf } from './invoices.mjs';
+import { invoiceQueue, invoiceRefunded, invoiceLinks, invoicesOf, invSettings } from './invoices.mjs';
+import { orderVat } from './vat.mjs';
 
 export const CURRENCIES = ['TRY', 'EUR', 'USD', 'GBP'];
 const HOLD_MIN = 12, GRACE_MIN = 8; // a basket is held for 12 minutes; its stock is released 8 minutes after that
@@ -48,6 +49,9 @@ const DEFAULTS = { provider: '', feeMode: 'buyer', feePct: 0, feeFixed: 0, insta
 // An empty sale text falls back to the standard one, so the buyer always has something to read and accept.
 const filled = (set) => { for (const k of ['seller', 'refundPolicy', 'terms']) if (!String(set[k] || '').trim()) set[k] = LEGAL_DEFAULTS[k]; return set; };
 export const tixSettings = async (s) => filled({ ...DEFAULTS, ...((await s.get('settings/tickets')) || {}) });
+// What the order e-mail carries besides the tickets: the seller, the KDV inside the total and the texts the buyer accepted
+// before paying. The e-mail is the buyer's durable copy of the pre-information form and the distance sales agreement.
+const mailLegal = async (s, o) => { const set = await tixSettings(s), inv = await invSettings(s); return { seller: set.seller, terms: set.terms, refundPolicy: set.refundPolicy, vat: orderVat(o, inv), acceptedAt: (o.terms && o.terms.at) || '', invoice: inv.mode !== 'off' && (!o.enquiryId || !!inv.tables) }; };
 export const shopOf = async (s, eventId) => ({ enabled: false, currency: 'TRY', transfers: true, waitlist: true, resale: false, remind: false, note: '', ...((await s.get('tshop/' + eventId)) || {}) });
 // What the buyer is asked on the details step, per event; everything is on unless the organiser turns it off.
 const formOf = (shop) => { const f = shop.form || {}; return { phone: ['required', 'optional', 'off'].includes(f.phone) ? f.phone : 'required', names: f.names !== false, adult: f.adult !== false, invoice: f.invoice !== false, marketing: f.marketing !== false }; };
@@ -273,7 +277,7 @@ async function issue(s, e, o, origin, quiet) {
   if (!o.refCode && o.channel === 'online') { o.refCode = token(6); await s.set('refs/' + o.refCode, { eventId: e.id, orderId: o.id }); } // the buyer's own link for friends
   for (const k of (o.slots || []).filter((x) => x.startsWith('tresaleTaken/'))) await handOver(s, e, o, k, origin); // units that came from another holder
   o.slots = (o.slots || []).filter((x) => !x.startsWith('tresaleTaken/'));
-  if (!quiet && o.buyer.email) { const m = await sendOrder(live(e) || e, o, await ticketsFor(s, o), origin); if (m.status !== 'off') o.mail = m; }
+  if (!quiet && o.buyer.email) { const m = await sendOrder(live(e) || e, o, await ticketsFor(s, o), origin, false, await mailLegal(s, o)); if (m.status !== 'off') o.mail = m; }
   await s.set(orderKey(o), o); await depositMark(s, o, 'paid', origin);
   await invoiceQueue(s, e, o); // e-Arşiv / e-Fatura: queued for Paraşüt or the accountant (invoices.mjs); never holds up the sale
   await emit(s, 'order.paid', { order: hookOrder(o), tickets: (await ticketsFor(s, o)).map((x) => ({ id: x.id, type: x.typeName, name: x.name, email: x.email, table: x.table || '' })) });
@@ -359,7 +363,7 @@ async function eventFor(s, b) { // by invite key (private events) or slug (publi
   return e0 && live(e0) ? e0 : null;
 }
 async function shopView(s, e, rawCode) {
-  const shop = await shopOf(s, e.id), set0 = await tixSettings(s), set = feeOf(set0, shop), why = blocked(set0), le = live(e) || e, lowAt = shop.lowAt == null ? 10 : shop.lowAt;
+  const shop = await shopOf(s, e.id), set0 = await tixSettings(s), set = feeOf(set0, shop), why = blocked(set0), le = live(e) || e, lowAt = shop.lowAt == null ? 10 : shop.lowAt, inv = await invSettings(s);
   if (!shop.enabled || le.eventStatus === 'cancelled') return { enabled: false };
   await sweep(s, e.id);
   const code = await findCode(s, e.id, rawCode), full = code && code.maxUses && await usesOf(s, code) >= code.maxUses, c = full ? null : code;
@@ -373,7 +377,8 @@ async function shopView(s, e, rawCode) {
   for (const x of types) { const full = all.find((y) => y.id === x.id); x.mapped = !!full.mapped; }
   const plan = map.tables.some((x) => shown.has(x.typeId)) ? { image: map.imageId ? '/api/public/image/' + map.imageId : '', w: map.w, h: map.h, tables: map.tables.filter((x) => shown.has(x.typeId)).map((x) => { const ty = all.find((y) => y.id === x.typeId); return { id: x.id, label: x.label, x: x.x, y: x.y, seats: x.seats, typeId: x.typeId, free: ty.state === 'on' && !(ty.busy && ty.busy.has(String(x.n))) }; }) } : null;
   return { enabled: true, ready: !why, currency: shop.currency, note: shop.note, types, plan, questions: shop.questions || [], code: rawCode ? (c ? { ok: true, code: c.code } : { ok: false, error: full ? 'This code has been used up.' : 'This code is not valid.' }) : null,
-    age: ageLimitOf(le, formOf(shop).adult), look: shop.look || {}, seller: set.seller, terms: set.terms, refundPolicy: set.refundPolicy, test: set.provider === 'test', provider: ['iyzico', 'tami'].includes(set.provider) ? set.provider : '', support: set.supportEmail || '', event: { title: le.title, date: le.date, time: le.time, venue: le.venue, city: le.city, image: le.imageId ? '/api/public/image/' + le.imageId : '' }, holdMinutes: holdOf(shop), form: formOf(shop), feeIncluded: set.feeMode === 'included', lang: shop.lang === 'tr' || shop.lang === 'en' ? shop.lang : '', installments: set.provider === 'iyzico' && !!set.installments };
+    age: ageLimitOf(le, formOf(shop).adult), look: shop.look || {}, seller: set.seller, terms: set.terms, refundPolicy: set.refundPolicy, test: set.provider === 'test', provider: ['iyzico', 'tami'].includes(set.provider) ? set.provider : '', support: set.supportEmail || '', event: { title: le.title, date: le.date, time: le.time, venue: le.venue, city: le.city, image: le.imageId ? '/api/public/image/' + le.imageId : '' }, holdMinutes: holdOf(shop), form: formOf(shop), feeIncluded: set.feeMode === 'included', lang: shop.lang === 'tr' || shop.lang === 'en' ? shop.lang : '', installments: set.provider === 'iyzico' && !!set.installments,
+    vat: { ticket: inv.ticketVat, fee: inv.feeVat } }; // KDV rates of the invoice, so the summary before payment shows the KDV the invoice will show
 }
 async function settle(s, e, o, res, origin) { // payment result → tickets, or the stock goes back
   if (o.status === 'paid') return o;
@@ -542,9 +547,11 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
     if (o.status === 'pending' && o.payment && o.payment.session && Date.now() - Date.parse(o.createdAt) > 20000) { // back from the payment page before the provider's own call arrived
       const pr = provider(o.provider), res = pr.error || !pr.check ? null : await pr.check(o).catch(() => null); if (res && res.paid) await settle(s, e, o, res, url.origin);
     }
-    const le = live(e) || e, shop = await shopOf(s, e.id), ts = await ticketsFor(s, o), set = await tixSettings(s), types = await typesOf(e.id), started = !!le.date && le.date < istToday();
+    const le = live(e) || e, shop = await shopOf(s, e.id), ts = await ticketsFor(s, o), set = await tixSettings(s), types = await typesOf(e.id), started = !!le.date && le.date < istToday(), inv = await invSettings(s);
     return json({ order: { no: o.no, status: o.status, items: o.items.map((i) => ({ name: i.name, qty: i.qty, unit: i.unit, unitNet: i.unitPay != null ? i.unitPay : i.unitNet })), subtotal: o.subtotal, discount: o.discount, fee: o.fee, due: o.collected ? 0 : o.due || 0, total: o.total, currency: o.currency, refunded: refunded(o), name: o.buyer.name, email: o.buyer.email, paidAt: o.paidAt || '', expiresAt: o.expiresAt, error: (o.payment && o.payment.lastError) || '',
-        payUrl: o.status === 'pending' && o.provider === 'test' ? '/pay/test?o=' + o.token : o.status === 'pending' && o.provider === 'tami' ? '/pay/card?o=' + o.token : '' },
+        payUrl: o.status === 'pending' && o.provider === 'test' ? '/pay/test?o=' + o.token : o.status === 'pending' && o.provider === 'tami' ? '/pay/card?o=' + o.token : '',
+        vat: o.total > 0 ? orderVat(o, inv) : null, acceptedAt: (o.terms && o.terms.at) || '' },
+      seller: set.seller,
       member: ['paid', 'partial'].includes(o.status) ? await memberOf(s, o.buyer.email) : null,
       lang: o.lang || 'en', tickets: ts.map((t) => ({ id: t.id, type: t.typeName, name: t.name, status: t.status, checkedIn: !!t.checkedInAt, url: t.status === 'valid' ? '/pass?t=' + t.token : '', resold: !!t.resoldTo, listed: !!t.listed,
         canResell: shop.resale === true && !started && !t.table && t.status === 'valid' && !t.checkedInAt && ((types.find((x) => x.id === t.typeId) || {}).admits || 1) === 1, back: t.net != null ? t.net : t.paid || 0 })), transfers: transferOpen(shop, le), thanks: shop.thanks || '',
@@ -854,10 +861,10 @@ export async function ticketsAdmin(req, parts, url, s, me, ip) {
     if (parts[4] === 'resend' && m === 'POST') {
       if (!['paid', 'partial'].includes(o.status) || !o.buyer.email) return fail(400, 'Gönderilecek geçerli bilet ya da e-posta adresi yok.');
       if (!emailStatus().connected) return fail(409, 'E-posta servisi bağlı değil.');
-      o.mail = await sendOrder(live(e) || e, o, (await ticketsFor(s, o)).filter((t) => t.status === 'valid'), url.origin); await s.set(orderKey(o), o);
+      o.mail = await sendOrder(live(e) || e, o, (await ticketsFor(s, o)).filter((t) => t.status === 'valid'), url.origin, false, await mailLegal(s, o)); await s.set(orderKey(o), o);
       return o.mail.status === 'sent' ? json({ order: orderView(o) }) : fail(502, 'E-posta gönderilemedi: ' + (o.mail.error || ''));
     }
-    if (parts[4] === 'preview' && m === 'GET') { const mm = orderMail(live(e) || e, o, await ticketsFor(s, o), url.origin); return json({ subject: mm.subject, html: mm.html }); }
+    if (parts[4] === 'preview' && m === 'GET') { const mm = orderMail(live(e) || e, o, await ticketsFor(s, o), url.origin, false, await mailLegal(s, o)); return json({ subject: mm.subject, html: mm.html }); }
   }
   return fail(404, 'Bulunamadı.');
 }

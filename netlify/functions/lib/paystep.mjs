@@ -6,6 +6,9 @@
 import { esc, str } from './util.mjs';
 import { live } from './model.mjs';
 import { I18N } from './render.mjs';
+import { tixSettings } from './tickets.mjs';
+import { invSettings } from './invoices.mjs';
+import { orderVat } from './vat.mjs';
 
 const MON = { tr: ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'], en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'] };
 const DAY = { tr: ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'], en: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] };
@@ -19,6 +22,9 @@ export async function cardStepPage(s, url) {
   const tok = str(url.searchParams.get('o'), 60), r = tok && await s.get('orderTok/' + tok), o = r && await s.get('orders/' + r.eventId + '/' + r.id), e0 = o && await s.get('events/' + o.eventId);
   if (!o || !e0 || o.token !== tok || o.provider !== 'tami' || o.status !== 'pending') return null;
   const e = live(e0) || e0, cur = o.currency || 'TRY', lang = o.lang === 'tr' ? 'tr' : 'en';
+  const vat = orderVat(o, await invSettings(s)), seller = String((await tixSettings(s)).seller || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  // the KDV inside the total, the way the invoice will show it; nothing is added on top
+  const vatLine = vat.parts.length ? L('Tüm vergiler dâhil · İçindeki ' + vat.parts.map((p) => 'KDV\u00a0%' + p.rate + ':\u00a0' + esc(fmt(p.amount, cur, 'tr'))).join(' · '), 'All taxes included · Includes ' + vat.parts.map((p) => 'VAT\u00a0' + p.rate + '%:\u00a0' + esc(fmt(p.amount, cur, 'en'))).join(' · ')) : L('Tüm vergiler dâhil', 'All taxes included');
   const rows = o.items.map((it) => {
     const each = it.unitPay != null ? it.unitPay : it.unitNet, deposit = it.unitDue > 0;
     return '<div class="ps-row"><span class="ps-l">' + esc(it.name) + (it.qty > 1 ? ' <i>× ' + it.qty + '</i>' : '') + (deposit ? '<small>' + L('depozito', 'deposit') + '</small>' : '') + '</span><b>' + money2(r2(each * it.qty), cur) + '</b></div>';
@@ -53,16 +59,18 @@ export async function cardStepPage(s, url) {
     '<ol class="sh-steps" aria-label="' + (lang === 'tr' ? 'Adımlar' : 'Steps') + '"><li class="done"><i>✓</i>' + L('Biletler', 'Tickets') + '</li><li class="done"><i>✓</i>' + L('Bilgiler', 'Details') + '</li><li class="on" aria-current="step"><i>3</i>' + L('Ödeme', 'Payment') + '</li></ol>' +
     '<div><h1 class="g-title">' + L('Ödeme', 'Payment') + '</h1><p class="ps-ev"><b>' + esc(e.title) + '</b><br>' + L(esc(when(e.date, 'tr')), esc(when(e.date, 'en'))) + (e.time ? ' · ' + esc(e.time) : '') + (place ? '<br>' + place : '') + '</p></div>' +
     '<section class="ps-box" aria-label="' + (lang === 'tr' ? 'Sipariş özeti' : 'Order summary') + '"><p class="ps-k">' + L('Sipariş özeti', 'Order summary') + ' · ' + esc(o.no) + '</p>' + rows +
-      '<div class="ps-row ps-total"><span class="ps-l">' + L('Ödenecek toplam', 'Total to pay') + '<small>' + L('Tüm vergiler dâhil', 'All taxes included') + '</small></span><b>' + money2(o.total, cur) + '</b></div></section>' +
+      '<div class="ps-row ps-total"><span class="ps-l">' + L('Ödenecek toplam', 'Total to pay') + '<small>' + vatLine + '</small></span><b>' + money2(o.total, cur) + '</b></div></section>' +
     '<p class="ps-who">' + L('Alıcı', 'Buyer') + ': <b>' + esc(o.buyer.name) + '</b> · ' + esc(o.buyer.email) + '<br>' + L('E-biletiniz ödeme onaylanınca bu adrese gönderilir.', 'Your e-ticket is sent to this address once payment is approved.') + '</p>' +
     '<section class="ps-box" aria-label="' + (lang === 'tr' ? 'Ödeme yöntemi' : 'Payment method') + '"><p class="ps-k">' + L('Ödeme yöntemi', 'Payment method') + '</p>' +
       '<div class="ps-opt"><span class="ps-dot" aria-hidden="true"></span>' + CARD + '<span><b>' + L('Banka kartı / kredi kartı', 'Debit / credit card') + '</b><small>' + L('Tami güvenli ödeme sayfası · 3D Secure', 'Tami secure payment page · 3D Secure') + '</small></span></div>' +
       '<img class="ps-cards" src="/img/pay/cards-band-white.svg" width="329" height="32" alt="Visa · Mastercard · American Express · Troy">' +
       '<p class="ps-sec">' + LOCK + '<span>' + L('Kart bilgileriniz bu sitede değil, Tami’nin 3D Secure güvenli ödeme sayfasında girilir. More Life kart bilgilerinizi görmez ve saklamaz.', 'You enter your card details on Tami’s 3D Secure payment page, not on this site. More Life never sees or stores your card details.') + '</span></p>' +
       '<p class="ps-wait" role="status"><b>' + L('Kartla ödeme çok yakında açılıyor.', 'Card payment opens very soon.') + '</b> ' + L('Ödeme altyapımızın (Tami) hesap onayı tamamlandığında “Öde” düğmesi bu adımda çalışacak. Şu an ödeme alınmıyor ve kartınızdan çekim yapılmıyor; siparişiniz kesinleşmedi.', 'Once our payment provider (Tami) activates our account, the Pay button on this step will work. No payment is taken right now and nothing is charged to your card; your order is not confirmed.') + '</p>' +
+      '<p class="ps-sec">' + L('“Öde” düğmesine bastığınızda siparişiniz ödeme yükümlülüğü doğurur; ödeme onaylanınca sözleşme kurulur ve e-biletiniz gönderilir.', 'Pressing “Pay” places your order with an obligation to pay; once the payment is approved the contract is made and your e-ticket is sent.') + '</p>' +
       '<button class="btn" type="button" disabled aria-disabled="true">' + L('Öde', 'Pay') + ' · ' + money2(o.total, cur) + '</button></section>' +
-    '<p class="ps-legal">' + L('Siparişten önce ' + doc('/on-bilgilendirme', 'Ön Bilgilendirme Formu') + '’nu ve ' + doc('/mesafeli-satis', 'Mesafeli Satış Sözleşmesi') + '’ni onayladınız. İptal ve iade koşulları: ' + doc('/teslimat-iade', 'Teslimat ve İade Şartları') + '.',
-      'Before ordering you accepted the ' + doc('/on-bilgilendirme', 'pre-information form') + ' and the ' + doc('/mesafeli-satis', 'distance sales agreement') + '. Cancellations and refunds: ' + doc('/teslimat-iade', 'delivery and returns') + '.') + '</p>' +
+    '<p class="ps-legal">' + L('Siparişten önce ' + doc('/on-bilgilendirme', 'Ön Bilgilendirme Formu') + '’nu ve ' + doc('/mesafeli-satis', 'Mesafeli Satış Sözleşmesi') + '’ni onayladınız. Belirli tarihli etkinlik bileti olduğu için 14 günlük cayma hakkı yoktur (Mesafeli Sözleşmeler Yönetmeliği m. 15). İptal ve iade koşulları: ' + doc('/teslimat-iade', 'Teslimat ve İade Şartları') + '.',
+      'Before ordering you accepted the ' + doc('/on-bilgilendirme', 'pre-information form') + ' and the ' + doc('/mesafeli-satis', 'distance sales agreement') + '. Tickets for an event on a set date carry no 14-day right of withdrawal. Cancellations and refunds: ' + doc('/teslimat-iade', 'delivery and returns') + '.') + '</p>' +
+    (seller.length ? '<p class="ps-legal">' + L('Satıcı', 'Seller') + ': ' + seller.map(esc).join(' · ') + '</p>' : '') +
     '<p class="ps-foot"><a href="' + esc(back) + '">' + L('← Etkinliğe dön', '← Back to the event') + '</a><a href="/urun-ve-hizmetler">' + L('Ürün ve hizmetler', 'What we sell') + '</a><a href="mailto:info@morelife.events">info@morelife.events</a></p>' +
     '</main>\n</div>\n' + I18N.replace(/\n$/, '') + '\n</body>\n</html>';
 }
