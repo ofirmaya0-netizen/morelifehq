@@ -31,9 +31,9 @@ export async function cardStepPage(s, url) {
   const doc = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + '</a>';
   const LOCK = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
   const CARD = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 9.5h19M6 15h4"/></svg>';
-  return '<!DOCTYPE html>\n<html lang="' + lang + '" data-lang="' + lang + '" data-default-lang="' + lang + '">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="robots" content="noindex">\n<meta name="referrer" content="no-referrer">\n' +
+  return '<!DOCTYPE html>\n<html lang="' + lang + '" data-ui-lang="' + lang + '" data-default-lang="' + lang + '">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="robots" content="noindex">\n<meta name="referrer" content="no-referrer">\n' +
     '<title>' + (lang === 'tr' ? 'Ödeme' : 'Payment') + ' — ' + esc(e.title) + ' | More Life</title>\n<link rel="icon" href="/favicon.ico" sizes="48x48">\n<link rel="stylesheet" href="/css/fonts.css">\n<link rel="stylesheet" href="/css/site.css">\n<link rel="stylesheet" href="/css/guest.css">\n' +
-    '<style>[data-l]{display:none!important}html[data-lang="tr"] [data-l="tr"],html[data-lang="en"] [data-l="en"]{display:revert!important}' +
+    '<style>[data-l]{display:none!important}html[data-ui-lang="tr"] [data-l="tr"],html[data-ui-lang="en"] [data-l="en"]{display:revert!important}' +
     '.ps{width:100%;max-width:560px;gap:22px}.ps .sh-steps{--sh-a:var(--ink)}.ps h1{font-size:clamp(34px,7vw,48px);margin:0}' +
     '.ps-ev{margin:6px 0 0;color:var(--mute)}.ps-ev b{color:var(--ink);font-weight:600}' +
     '.ps-box{border:1px solid var(--line);border-radius:18px;padding:18px 18px 14px;display:flex;flex-direction:column;gap:10px;background:rgba(243,238,230,.03)}' +

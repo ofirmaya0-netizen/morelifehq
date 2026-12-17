@@ -17,7 +17,9 @@
   if (q === 'tr' || q === 'en') { lang = q; try { localStorage.setItem(KEY, q); } catch (e) {} }
   var collecting = q === 'collect';
   if (collecting) lang = 'tr';
-  root.setAttribute('data-lang', collecting ? 'en' : lang);
+  // data-ui-lang, not data-lang: the ticket shop finds its own EN / TR buttons with closest('[data-lang]'), and an attribute of that
+  // name on <html> made every tap in the shop read as a language change.
+  root.setAttribute('data-ui-lang', collecting ? 'en' : lang);
   var D = window.ML_TR || {}, TEXT = collecting ? {} : D.text || {}, MULTI = collecting ? {} : D.multi || {};
   var seen = collecting ? { text: {}, multi: {}, attr: {} } : null;
   var I = window.MLI18N = { lang: collecting ? 'en' : lang, seen: seen, t: function (s) { return lang === 'tr' ? (tr(norm(s)) || s) : s; } };
@@ -31,7 +33,7 @@
     '.menu .ml-lang{align-self:flex-start;margin-top:22px;background:rgba(243,238,230,.14)}.menu .ml-lang button{height:40px;min-width:52px;font-size:15px}' +
     '.ml-lang.ml-float{position:absolute;top:18px;right:18px;z-index:40;background:rgba(14,11,10,.55);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}' +
     'html.ml-has-switch .sh-lang{display:none!important}' +
-    '[data-l]{display:none!important}html[data-lang="tr"] [data-l="tr"],html[data-lang="en"] [data-l="en"]{display:revert!important}';
+    '[data-l]{display:none!important}html[data-ui-lang="tr"] [data-l="tr"],html[data-ui-lang="en"] [data-l="en"]{display:revert!important}';
   function sw(extra) {
     var d = document.createElement('div');
     d.className = 'ml-lang' + (extra ? ' ' + extra : '');

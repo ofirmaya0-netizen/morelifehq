@@ -30,7 +30,7 @@ try:
     st,loc,h=raw('/pay/card?o='+tok)
     ok('payment step: the order, its number and total', st==200 and 'Ödeme' in h and 'Payment' in h and '₺3.000' in h and '£' not in h and 'Genel Giriş' in h and '× 2' in h, (st, h[:300]))
     o=anon.req('/api/public/order?t='+tok)[1]['order']
-    ok('payment step: order number shown, page in the language of the order', o['no'] in h and 'data-lang="tr"' in h and 'lang="tr"' in h)
+    ok('payment step: order number shown, page in the language of the order', o['no'] in h and 'data-ui-lang="tr"' in h and 'lang="tr"' in h)
     ok('payment step: card schemes and Tami named, card details never asked for', 'cards-band-white.svg' in h and 'Tami' in h and '<input' not in h and '<form' not in h)
     ok('payment step: the pay button is there but off, and says no money is taken', 'disabled' in h and 'çekim yapılmıyor' in h and 'No payment is taken' in h)
     ok('payment step: the accepted contracts are linked', '/mesafeli-satis' in h and '/on-bilgilendirme' in h and '/teslimat-iade' in h)
@@ -41,7 +41,7 @@ try:
     ok('the held tickets count against stock until the hold runs out', {t['name']:t for t in anon.req('/api/public/shop?slug='+slug)[1]['types']}['Genel Giriş']['max']==4)
     st,loc,_=raw('/pay/card?o=nope'); ok('unknown order: back to the order page', st==303 and loc=='/order?t=nope', (st,loc))
     st,j,_=anon.req('/api/public/checkout','POST',{'slug':slug,'items':[{'typeId':ga,'qty':1}],'name':'Can Ak','email':'can@x.com','terms':True,'lang':'en'}); tok2=j['url'].split('o=')[-1]
-    st,loc,h=raw('/pay/card?o='+tok2); ok('an English order opens the step in English first', st==200 and 'data-lang="en"' in h and '₺1,500' in h, h[:200])
+    st,loc,h=raw('/pay/card?o='+tok2); ok('an English order opens the step in English first', st==200 and 'data-ui-lang="en"' in h and '₺1,500' in h, h[:200])
     a.req('/api/hq/tickets/settings','PUT',{'provider':'test'})
     st,j,_=anon.req('/api/public/checkout','POST',{'slug':slug,'items':[{'typeId':ga,'qty':1}],'name':'Lale Kor','email':'lale@x.com','terms':True}); tok3=j['url'].split('o=')[-1]
     st,loc,_=raw('/pay/card?o='+tok3); ok('an order of another provider never shows this step', st==303 and loc=='/order?t='+tok3, (st,loc))
