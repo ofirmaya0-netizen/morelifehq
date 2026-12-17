@@ -13,7 +13,8 @@ export const testAllowed = () => storeName() !== 'morelife-hq' || !!process.env.
 export function providerStatus() {
   const i = IYZI();
   return { test: { ready: testAllowed(), note: testAllowed() ? 'Deneme sağlayıcısı: para hareketi olmaz. Yalnızca önizleme verisinde çalışır.' : 'Canlı sitede kapalı.' },
-    iyzico: { ready: !!(i.key && i.secret), sandbox: /sandbox/.test(i.base), missing: ['IYZICO_API_KEY', 'IYZICO_SECRET_KEY'].filter((k) => !process.env[k]) } };
+    iyzico: { ready: !!(i.key && i.secret), sandbox: /sandbox/.test(i.base), missing: ['IYZICO_API_KEY', 'IYZICO_SECRET_KEY'].filter((k) => !process.env[k]) },
+    tami: { ready: true, active: false, note: 'Tami sanal POS başvurusu inceleniyor. Alıcı bilet seçip bilgilerini girer, sözleşmeleri onaylar ve ödeme adımına gelir; kart bilgisi istenmez, para çekilmez. Tami hesabı onaylanıp anahtarlar gelince kart ödemesi bu adıma bağlanacak.' } };
 }
 
 async function iyziCall(path, payload) {
@@ -32,6 +33,15 @@ const PROVIDERS = {
     async start(order, { origin }) { return { url: origin + '/pay/test?o=' + order.token }; },
     async confirm(order, input) { return input.result === 'ok' ? { paid: true, ref: 'TEST-' + order.no } : { paid: false, error: 'Payment was declined.' }; },
     async refund(order, amount) { return { ok: true, ref: 'TEST-REFUND-' + Date.now().toString(36) }; }
+  },
+  // Tami, while its merchant account is under review: the buyer goes through the whole checkout and lands on the payment step
+  // (/pay/card), which shows the order and where the card will be paid; no card is asked for and no money moves. The order
+  // stays pending and its tickets go back on sale when the hold runs out. Once Tami issues the merchant keys, start() opens
+  // Tami's 3D Secure payment page instead.
+  tami: {
+    async start(order, { origin }) { return { url: origin + '/pay/card?o=' + order.token }; },
+    async confirm() { return { paid: false, error: 'Card payment is not open yet.' }; },
+    async refund() { return { ok: false, error: 'Tami hesabı henüz aktif değil; bu siparişte ödeme alınmadı.' }; }
   },
   // iyzico Checkout Form: HQ opens a payment session, the buyer pays on iyzico's page, iyzico posts a token back,
   // and HQ asks iyzico what happened to that token. The amount is never taken from the browser.
@@ -77,5 +87,6 @@ export function provider(name) {
   const st = providerStatus();
   if (name === 'test') return st.test.ready ? { name, ...PROVIDERS.test } : { error: 'Deneme sağlayıcısı canlı sitede kullanılamaz.' };
   if (name === 'iyzico') return st.iyzico.ready ? { name, ...PROVIDERS.iyzico } : { error: 'iyzico anahtarları tanımlı değil: ' + st.iyzico.missing.join(', ') };
+  if (name === 'tami') return { name, ...PROVIDERS.tami };
   return { error: 'Ödeme sağlayıcısı seçilmedi.' };
 }
