@@ -17,7 +17,7 @@ import { sendConsentMail } from './email.mjs';
 
 export const CONSENT_TAG = 'pazarlama-izni', OPT_OUT = 'mesaj-istemiyor';
 // The dates of the texts on /kvkk and /acik-riza. A record keeps the version that was shown: change these with the texts.
-export const NOTICE_VERSION = '2026-12-16', CONSENT_VERSION = '2026-12-16';
+export const NOTICE_VERSION = '2026-12-17', CONSENT_VERSION = '2026-12-16';
 export const CHANNELS = ['email', 'whatsapp'];
 export const GONE = 'Silinmiş kişi';
 export const LOG_MAX = 40;

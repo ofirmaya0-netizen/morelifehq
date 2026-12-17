@@ -461,7 +461,6 @@ dialog.g-card small{color:var(--mute);font-size:13px}
 .sh-steps li{font-size:0;padding:0}.sh-steps i{display:none}
 @media (max-width:560px){.sh-steps li{padding:0}}
 .sh-link{align-self:flex-start;padding:0;border:0;background:none;color:var(--mute);font:500 14px/1.3 inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.sh-link:hover{color:var(--ink)}
-#g-shop #sh-terms-d:not([open]){display:none}
 #g-shop .sh-fold summary b{margin-left:auto;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
 #g-shop .sh-fold .sh-stub{margin-top:14px;border:0;box-shadow:none;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;animation:none}#g-shop .sh-fold .sh-stub::after{display:none}
 #g-shop .sh-fold .sh-stub-top,#g-shop .sh-fold .sh-stub-lines,#g-shop .sh-fold .sh-stub-foot{padding-left:0;padding-right:0}#g-shop .sh-fold .sh-perf{margin:0}#g-shop .sh-fold .sh-perf::before,#g-shop .sh-fold .sh-perf::after{display:none}
@@ -607,3 +606,20 @@ dialog.g-card small{color:var(--mute);font-size:13px}
 #g-form .g-dob3{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.6fr) minmax(0,1fr)}
 #g-form .g-dob3 select{padding:0 20px 0 0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23948a84' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 6px center/10px 7px}
 #g-form .g-dob3 select+select{padding-left:12px;border-left:1px solid rgba(243,238,230,.12)}
+/* the order summary right before the terms box and the pay button: what is bought, the total with the KDV inside it, delivery, no withdrawal, the seller */
+.sh-review{display:flex;flex-direction:column;gap:10px;padding:16px 18px;border:1px solid var(--ln);border-radius:18px;background:var(--sf)}
+.sh-review-k{margin:0;font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.sh-review-ev{margin:0;display:flex;flex-direction:column;gap:2px}.sh-review-ev b{font-weight:600}.sh-review-ev span{font-size:13px;color:var(--mute)}
+.sh-review-lines{display:flex;flex-direction:column;gap:6px;font-size:14px}.sh-review-lines div{display:flex;justify-content:space-between;gap:12px;color:var(--mute)}
+.sh-review-lines b{font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}.sh-review-lines .off,.sh-review-lines .off b{color:#7FD1A0}
+.sh-review-tot{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding-top:10px;border-top:1px solid var(--ln)}
+.sh-review-tot span{font-weight:600}.sh-review-tot small{display:block;margin-top:3px;font-size:12px;font-weight:400;color:var(--mute)}
+.sh-review-tot b{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sh-review-note{margin:0;font-size:12.5px;line-height:1.5;color:var(--mute)}
+/* "All taxes included" opens to the KDV inside the total */
+.sh-vat,.sh-vat:last-of-type{margin-top:3px;border:0}.sh-vat summary{display:inline-flex;justify-content:flex-start;align-items:center;gap:5px;padding:0;font-size:12px;font-weight:400;letter-spacing:0;color:var(--mute);cursor:pointer;list-style:none;-webkit-tap-highlight-color:transparent}
+.sh-vat summary::-webkit-details-marker{display:none}.sh-vat summary::after{content:'';width:6px;height:6px;margin-top:-3px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);transition:transform .2s}
+.sh-vat[open] summary::after{transform:rotate(-135deg);margin-top:3px}.sh-vat summary:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:4px}.sh-vat small{margin-top:4px}
+.sh-oblig{font-size:12.5px}
+.sh-stub-vat{display:block;margin-top:6px;font-size:11.5px;line-height:1.4;color:var(--mute)}
+.sh-light .sh-review-lines .off,.sh-light .sh-review-lines .off b,.sh-light .sh-stub-lines .off,.sh-light .sh-stub-lines .off b{color:#1E7A45}
