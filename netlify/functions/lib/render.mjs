@@ -18,6 +18,8 @@ function headTags(seo, extra = '') {
 }
 // GA4 is added only to public pages (never to invite or pass pages, whose URLs carry private keys) and only when configured.
 const gaTag = () => (/^G-[A-Z0-9]{4,}$/.test(process.env.GA4_MEASUREMENT_ID || '') ? '<script>window.ML_GA=' + JSON.stringify(process.env.GA4_MEASUREMENT_ID) + ';</script>\n<script src="/js/consent.js" defer></script>\n' : '');
+// The Turkish option (TR / EN switch and the Turkish texts), loaded before each page's own scripts: see site/js/i18n.js.
+export const I18N = '<script src="/js/i18n-tr.js?v=1"></script>\n<script src="/js/i18n.js?v=1"></script>\n';
 const banner = (t) => '<div style="position:fixed;z-index:9999;left:50%;bottom:16px;transform:translateX(-50%);padding:10px 16px;border-radius:999px;background:#F2C46B;color:#0E0B0A;font:600 14px Inter Tight,system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.5)">' + esc(t) + '</div>';
 
 /* ---------- home ---------- */
@@ -60,7 +62,7 @@ export function renderHome(pageRec, set, featured, preview) {
 export const LEGAL_PAGES = {
   '/hakkimizda': ['about', 'Hakkımızda'], '/gizlilik': ['privacy', 'Gizlilik Sözleşmesi'], '/teslimat-iade': ['teslimat-iade', 'Teslimat ve İade Şartları'],
   '/kvkk': ['kvkk', 'KVKK Aydınlatma Metni'], '/acik-riza': ['acik-riza', 'Ticari İleti ve Açık Rıza Metni'], '/cerez-politikasi': ['cerez-politikasi', 'Çerez Politikası'], '/kvkk-basvuru': ['kvkk-basvuru', 'KVKK Başvuru Formu'],
-  '/mesafeli-satis': ['mesafeli-satis', 'Mesafeli Satış Sözleşmesi'], '/on-bilgilendirme': ['on-bilgilendirme', 'Ön Bilgilendirme Formu']
+  '/mesafeli-satis': ['mesafeli-satis', 'Mesafeli Satış Sözleşmesi'], '/on-bilgilendirme': ['on-bilgilendirme', 'Ön Bilgilendirme Formu'], '/urun-ve-hizmetler': ['urun-ve-hizmetler', 'Ürün ve Hizmetler']
 };
 export function renderLegal(home, path) {
   const [view, title] = LEGAL_PAGES[path], url = SITE_URL() + path, t = title + ' — More Life';
@@ -174,7 +176,7 @@ export function renderEvent(e, set, { mode, token = '', ga = '', selling = false
     (e.description ? '<div class="g-desc" style="display:flex;flex-direction:column;gap:18px;color:var(--mute)">' + desc(e.description) + '</div>' : '') +
     tickets + (selling ? '' : shop) + (form && !choice ? '<div class="g-panel">' + form + '</div>' : '') + (mode === 'public' ? '<p><a class="link" href="/#events">All events</a></p>' : '') + '</div></main>\n</div>\n' +
     (choice ? '<nav class="g-dock" id="g-cta" aria-label="How are you joining us?"><a data-way="standing" href="#g-form">Standing</a><a data-way="table" href="' + esc(tableUrl) + '">A table</a></nav>\n' : state === 'open' ? '<a class="btn g-cta" id="g-cta" data-rsvp href="#g-form">' + (invite ? 'Request your place' : 'RSVP') + '</a>\n' : '') +
-    (mode === 'preview' ? banner('Taslak önizleme — yayında değil') : '') +
+    (mode === 'preview' ? banner('Taslak önizleme — yayında değil') : '') + I18N +
     '<script>window.ML=' + JSON.stringify(cfg).replace(/</g, '\\u003c') + ';</script>\n<script src="/js/guests.js" defer></script>\n<script src="/js/person.js" defer></script>\n<script src="/js/guest.js?v=4" defer></script>\n<script src="/js/shop.js?v=2" defer></script>\n' + (mode === 'public' ? gaTag() : '') + '</body>\n</html>';
 }
 
@@ -189,11 +191,11 @@ export function renderShop(e, { token = '', embed = false, look = {} }) {
     '<style>' + (acc ? ':root{--sh-acc:' + acc + '}' : '') + (embed ? 'html,body{background:transparent!important}.g-wrap{padding:0!important;min-height:0!important}.g-wrap::before{display:none}' : '') + '</style>\n</head>\n<body class="sh-page' + (light ? ' sh-light' : '') + (embed ? ' sh-embed' : '') + '">\n<div class="g-wrap">\n' +
     (embed ? '' : '<a class="g-logo" href="/"><img src="/img/logo.svg" alt="">more life</a>\n') + '<main class="g-card" style="width:100%;max-width:640px">' +
     (embed ? '' : '<div><h1 class="g-title" style="font-size:clamp(28px,6vw,40px)">' + titleHtml(e.title) + '</h1><p style="color:var(--mute);margin:8px 0 0">' + esc(when) + (where ? '<br>' + esc(where) : '') + '</p></div>') +
-    '<section id="g-shop" aria-label="Tickets" hidden></section><p id="sh-none" style="color:var(--mute)" hidden>Tickets are not on sale for this event right now.</p>' + (embed || token ? '' : '<p><a class="link" href="/events/' + esc(e.slug) + '">Event details</a></p>') + '</main>\n</div>\n' +
+    '<section id="g-shop" aria-label="Tickets" hidden></section><p id="sh-none" style="color:var(--mute)" hidden>Tickets are not on sale for this event right now.</p>' + (embed || token ? '' : '<p><a class="link" href="/events/' + esc(e.slug) + '">Event details</a></p>') + '</main>\n</div>\n' + I18N +
     '<script>window.ML=' + JSON.stringify(cfg).replace(/</g, '\\u003c') + ';</script>\n<script src="/js/person.js" defer></script>\n<script src="/js/shop.js?v=2" defer></script>\n</body>\n</html>';
 }
 
-export const notFound = (title, text) => '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>' + esc(title) + ' — More Life</title><link rel="stylesheet" href="/css/fonts.css"><link rel="stylesheet" href="/css/site.css"><link rel="stylesheet" href="/css/guest.css"></head><body><div class="g-wrap"><a class="g-logo" href="/"><img src="/img/logo.svg" alt="">more life</a><main class="g-card"><h1 class="g-title">' + esc(title) + '</h1><p style="color:var(--mute)">' + esc(text) + '</p><a class="btn" href="/">Go to morelife.events</a></main></div></body></html>';
+export const notFound = (title, text) => '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>' + esc(title) + ' — More Life</title><link rel="stylesheet" href="/css/fonts.css"><link rel="stylesheet" href="/css/site.css"><link rel="stylesheet" href="/css/guest.css"></head><body><div class="g-wrap"><a class="g-logo" href="/"><img src="/img/logo.svg" alt="">more life</a><main class="g-card"><h1 class="g-title">' + esc(title) + '</h1><p style="color:var(--mute)">' + esc(text) + '</p><a class="btn" href="/">Go to morelife.events</a></main></div>' + I18N + '</body></html>';
 
 /* ---------- sitemap + robots ---------- */
 export function sitemap(homeIndexable, events, set) {

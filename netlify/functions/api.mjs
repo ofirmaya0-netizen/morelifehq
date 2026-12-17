@@ -9,6 +9,7 @@ import { bearer, keyUser, keysRoute } from './lib/apikeys.mjs';
 import { bookingsRoute, bookingAlerts } from './lib/bookings.mjs';
 import { backupsRoute } from './lib/backup.mjs';
 import { pnlRoute } from './lib/pnl.mjs';
+import { cardStepPage } from './lib/paystep.mjs';
 import { ticketsPublic, ticketsAdmin, testPayPage, eventSales, eventTickets, ticketGuest, findTicket, shopOf, emit, saleInfo, notifyAllWaiting, depositInfo, startDeposit, tablePay } from './lib/tickets.mjs';
 import { json, fail, page, gated, now, str, int, emailOk, normEmail, normPhone, intlPhone, PHONE_HINT, body, ipOf, istToday, csv, isBot, slugify, noVenue } from './lib/util.mjs';
 import { eventInput, snapshot, isDirty, live, isListed, formState, guestEvent, guestList, counts, guestsOf, DEFAULT_SEO_SETTINGS, eventSeo, RSVP_STATUS } from './lib/model.mjs';
@@ -29,7 +30,7 @@ import { LEGACY_EVENTS } from './lib/legacy-events.mjs';
 import { venuePublic, venueAdmin, inviteOk, venueOfInvite, pickState } from './lib/venue.mjs';
 import { formConsent, optoutRoute, NOTICE_VERSION } from './lib/kvkk.mjs';
 
-export const config = { path: ['/', '/hakkimizda', '/gizlilik', '/kvkk', '/acik-riza', '/cerez-politikasi', '/kvkk-basvuru', '/teslimat-iade', '/mesafeli-satis', '/on-bilgilendirme', '/events/*', '/invite', '/sitemap.xml', '/robots.txt', '/door', '/pay/*', '/tickets', '/tickets/*', '/hq', '/hq/*', '/api/hq/*', '/api/public/*', '/api/door/*'] };
+export const config = { path: ['/', '/hakkimizda', '/gizlilik', '/kvkk', '/acik-riza', '/cerez-politikasi', '/kvkk-basvuru', '/teslimat-iade', '/mesafeli-satis', '/on-bilgilendirme', '/urun-ve-hizmetler', '/events/*', '/invite', '/sitemap.xml', '/robots.txt', '/door', '/pay/*', '/tickets', '/tickets/*', '/hq', '/hq/*', '/api/hq/*', '/api/public/*', '/api/door/*'] };
 
 // Abuse limits count requests per network address without keeping the address: a record is named by a keyed hash that
 // changes every day, so it cannot be turned back into an address or linked across days, and the scheduled run deletes
@@ -811,6 +812,8 @@ async function route(req, ctx) {
     }
     if (parts[0] === 'api' && parts[1] === 'public') return await publicApi(req, ctx, parts.slice(2), url);
     if (parts[0] === 'api' && parts[1] === 'door') return await doorApi(req, ctx, parts.slice(2), url);
+    // the payment step while card payments are not open yet (Tami under review): the order and how it will be paid, no card asked for
+    if (parts[0] === 'pay' && parts[1] === 'card') { const html = await cardStepPage(s, url); return html ? page(html, 200, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer' }) : new Response(null, { status: 303, headers: { location: url.searchParams.get('o') ? '/order?t=' + encodeURIComponent(url.searchParams.get('o')) : '/' } }); }
     if (parts[0] === 'pay' && parts[1] === 'test') { const html = await testPayPage(s, url); return html ? page(html, 200, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' }) : new Response(null, { status: 303, headers: { location: url.searchParams.get('o') ? '/order?t=' + encodeURIComponent(url.searchParams.get('o')) : '/' } }); }
     if (parts[0] === 'door') return page(DOOR_HTML, 200, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY' });
     if (req.method !== 'GET' && req.method !== 'HEAD') return fail(405, 'Method not allowed');
