@@ -37,7 +37,7 @@ export async function findMember(s, email) {
 }
 
 // What a role may reach. Every admin route passes through here after the session check.
-const HIDDEN_FROM_VIEWER = ['bookings', 'audit', 'pnl', 'invoices']; // invoices carry buyers' tax numbers and payments
+const HIDDEN_FROM_VIEWER = ['bookings', 'audit', 'pnl', 'pastsales', 'invoices']; // invoices carry buyers' tax numbers and payments; past sales are revenue
 export function allowed(u, m, parts) {
   const a = parts[0], r = u.role;
   if (a === 'session' || a === 'me') return true;
@@ -259,6 +259,14 @@ export async function describe(s, parts, m, b, j) {
     return null;
   }
   if (a === 'pnl') return [j.removed ? 'Kâr/zarar satırını sildi' : j.line ? 'Kâr/zarar satırı kaydetti' : 'Kâr/zarar ayarını düzenledi', j.eventTitle || await title(p1), j.line ? j.line.label + ' · ' + j.line.amount + ' ' + j.line.currency : j.removed ? j.removed.label : ''];
+  if (a === 'pastsales') {
+    const ln = (l) => l.name + ' · ' + l.qty + ' × ' + l.price + ' ' + ((j.sales && j.sales.currency) || '');
+    if (j.removedAll != null) return ['Geçmiş satış kaydını sildi', j.eventTitle || await title(p1), j.removedAll + ' satır'];
+    if (j.removed) return ['Geçmiş satış satırını sildi', j.eventTitle || await title(p1), ln(j.removed)];
+    if (j.added) return ['Geçmiş satış ekledi', j.eventTitle || await title(p1), j.added.length === 1 ? ln(j.added[0]) : j.added.length + ' satır · ' + j.added.reduce((n, l) => n + l.qty, 0) + ' bilet'];
+    if (j.line) return ['Geçmiş satış satırını düzenledi', j.eventTitle || await title(p1), ln(j.line)];
+    return ['Geçmiş satış bilgisini düzenledi', j.eventTitle || await title(p1), j.sales ? [j.sales.source, j.sales.currency, j.sales.fee != null ? 'kesinti ' + j.sales.fee : ''].filter(Boolean).join(' · ') : ''];
+  }
   if (a === 'me') return p1 === 'recovery' ? ['Kurtarma kodlarını yeniledi', ''] : p1 === 'authenticator' && p2 === 'confirm' ? ['Doğrulayıcıyı yeni telefona taşıdı', ''] : p1 === 'signout-others' ? ['Diğer cihazlardaki oturumları kapattı', ''] : null;
   if (a === 'images') return null;
   return [m + ' ' + parts.join('/'), ''];

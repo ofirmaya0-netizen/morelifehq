@@ -5,17 +5,32 @@ import { all } from './store.mjs';
 import { id } from './auth.mjs';
 import { json, fail, now, str, body } from './util.mjs';
 import { eventSales, CURRENCIES } from './tickets.mjs';
+import { pastOf, pastSummary } from './pastsales.mjs';
 
 const r2 = (n) => Math.round(n * 100) / 100;
 const CATS = { income: ['Bar / mekân payı', 'Sponsorluk', 'Masa / loca', 'Kapı nakit', 'Diğer gelir'], expense: ['Prodüksiyon (ses, ışık, sahne)', 'Mekân', 'Seyahat ve konaklama', 'Pazarlama', 'Ekip ve güvenlik', 'Vergi ve harç', 'Ödeme komisyonu', 'Diğer gider'] };
 const num = (v) => { const n = r2(parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.'))); return Number.isFinite(n) && n >= 0 && n < 1e9 ? n : null; };
 
+// Cost per ticket and the break-even count, from the ticket income lines (HQ's own sale and any past sale) once each is in
+// the reporting currency; a line still waiting for a rate leaves both out rather than guessing.
+function perTicket(rows, expense) {
+  const t = rows.filter((r) => r.auto === 'tickets' || r.auto === 'past');
+  const tickets = t.reduce((n, r) => n + (r.paidTickets || 0), 0);
+  if (!tickets || t.some((r) => r.inReport == null)) return null;
+  const income = t.reduce((n, r) => n + r.inReport, 0);
+  return { tickets, cost: r2(expense / tickets), breakEven: income > 0 ? Math.ceil(expense / (income / tickets)) : null };
+}
+
 export async function pnlRoute(req, parts, s, me) {
   const m = req.method, e = await s.get('events/' + parts[1]); if (!e) return fail(404, 'Etkinlik bulunamadı.');
   const rec = { currency: '', rates: {}, lines: [], ...((await s.get('pnl/' + e.id)) || {}) }, save = () => s.set('pnl/' + e.id, { ...rec, updatedAt: now() });
   if (!parts[2] && m === 'GET') {
-    const sales = await eventSales(s, e.id), cur = rec.currency || (sales && sales.currency) || 'TRY', rows = [];
-    if (sales && (sales.tickets || sales.net)) rows.push({ auto: 'tickets', kind: 'income', category: 'Bilet satışı', label: sales.tickets + ' bilet (iadeler düşülmüş, hizmet bedeli dahil)', amount: sales.net, currency: sales.currency, settled: true });
+    const sales = await eventSales(s, e.id), past = pastSummary(await pastOf(s, e.id)), rows = [];
+    const cur = rec.currency || (sales && sales.tickets && sales.currency) || (past && past.currency) || (sales && sales.currency) || 'TRY';
+    if (sales && (sales.tickets || sales.net)) rows.push({ auto: 'tickets', kind: 'income', category: 'Bilet satışı', label: sales.tickets + ' bilet (iadeler düşülmüş, hizmet bedeli dahil)', amount: sales.net, currency: sales.currency, settled: true, paidTickets: sales.tickets });
+    // tickets sold before HQ sold them, as entered under Biletler → Geçmiş satış; the platform's cut is its own expense line
+    if (past && past.revenue) rows.push({ auto: 'past', kind: 'income', category: 'Bilet satışı', label: past.paid.toLocaleString('tr-TR') + ' bilet' + (past.free ? ' + ' + past.free.toLocaleString('tr-TR') + ' ücretsiz' : '') + (past.source ? ' · ' + past.source : '') + ' (geçmiş satış)', amount: past.revenue, currency: past.currency, settled: true, paidTickets: past.paid });
+    if (past && past.fee) rows.push({ auto: 'pastFee', kind: 'expense', category: 'Ödeme komisyonu', label: (past.source || 'Bilet platformu') + ' kesintisi (geçmiş satış)', amount: past.fee, currency: past.currency, settled: true });
     for (const k of (await all('bookings/')).filter((b) => b.eventId === e.id && b.stage !== 'cancelled' && b.fee != null)) {
       const paid = r2((k.payments || []).filter((p) => p.paidAt && p.currency === k.currency).reduce((n, p) => n + p.amount, 0));
       rows.push({ auto: 'booking', bookingId: k.id, kind: 'expense', category: 'Sanatçı ücreti', label: k.artist + (k.agency ? ' · ' + k.agency : ''), amount: k.fee, currency: k.currency, settled: paid >= k.fee, paid, note: k.feeNote || '' });
@@ -26,7 +41,7 @@ export async function pnlRoute(req, parts, s, me) {
     for (const r of rows) { const rate = r.currency === cur ? 1 : rec.rates[r.currency]; r.inReport = rate > 0 ? r2(r.amount * rate) : null; if (r.inReport == null) continue; if (r.kind === 'income') income += r.inReport; else { expense += r.inReport; if (!r.settled) open += r.inReport - (r.paid ? r2(r.paid * rate) : 0); } }
     return json({ event: { id: e.id, title: e.title, date: e.date }, currency: cur, currencies: CURRENCIES, rates: rec.rates, need, missing, rows, categories: CATS,
       totals: { income: r2(income), expense: r2(expense), net: r2(income - expense), margin: income > 0 ? Math.round((income - expense) / income * 100) : null, unpaid: r2(open), complete: !missing.length },
-      perTicket: sales && sales.tickets ? { tickets: sales.tickets, cost: r2(expense / sales.tickets), breakEven: sales.tickets && sales.net > 0 ? Math.ceil(expense / (sales.net / sales.tickets)) : null } : null });
+      perTicket: perTicket(rows, expense) });
   }
   if (!parts[2] && m === 'PUT') { // reporting currency and the rates used for this event
     const b = await body(req);
