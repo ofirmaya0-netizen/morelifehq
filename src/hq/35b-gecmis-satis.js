@@ -32,12 +32,12 @@
     async function load() { d = await H.api(P); draw(); }
     function span(l) { return l.first ? H.fmtDate(l.first) + (l.last && l.last !== l.first ? ' – ' + H.fmtDate(l.last) : '') : (l.last ? H.fmtDate(l.last) : ''); }
     function draw() {
-      var s = d.summary;
-      if (!s && !(opts && opts.past)) { root.innerHTML = ''; return; } // yaklaşan etkinlikte, kayıt yoksa hiç görünmez
-      var acts = ro ? '' : '<div class="row">' + (s ? '<button class="btn sm" type="button" data-ps="settings">Kaynak ve kesinti</button>' : '') + '<button class="btn sm" type="button" data-ps="paste">' + H.ico('copy') + 'Excel’den yapıştır</button><button class="btn sm pri" type="button" data-ps="add">' + H.ico('plus') + 'Satır ekle</button></div>';
+      var s = d.summary, info = !!(d.note || d.source);
+      if (!s && !info && !(opts && opts.past)) { root.innerHTML = ''; return; } // yaklaşan etkinlikte, kayıt yoksa hiç görünmez
+      var acts = ro ? '' : '<div class="row">' + (s || info ? '<button class="btn sm" type="button" data-ps="settings">Kaynak ve kesinti</button>' : '') + '<button class="btn sm" type="button" data-ps="paste">' + H.ico('copy') + 'Excel’den yapıştır</button><button class="btn sm pri" type="button" data-ps="add">' + H.ico('plus') + 'Satır ekle</button></div>';
       var head = '<div class="sec-h"><h2 class="h2">Geçmiş satış' + (s && d.source ? ' <span class="small mute" style="font-weight:400">· ' + e(d.source) + '</span>' : '') + '</h2>' + acts + '</div>';
       if (!s) {
-        root.innerHTML = '<div style="margin-bottom:22px">' + head + H.empty('coin', 'Geçmiş satış girilmedi.', 'Bu etkinliğin biletleri HQ’dan önce satıldıysa (Weeztix ya da başka bir platform) her bilet tipini fiyatı ve adediyle buraya girin. Sadece HQ’da görünür, sitede yayınlanmaz.') + '</div>';
+        root.innerHTML = '<div style="margin-bottom:22px">' + head + H.empty('coin', 'Geçmiş satış girilmedi.', 'Bu etkinliğin biletleri HQ’dan önce satıldıysa (Weeztix ya da başka bir platform) her bilet tipini fiyatı ve adediyle buraya girin. Sadece HQ’da görünür, sitede yayınlanmaz.') + (d.note ? '<p class="small dim" style="margin-top:8px">' + e(d.note) + '</p>' : '') + '</div>';
         return;
       }
       var tiles = '<div class="grid g4" style="margin-bottom:14px">' +
