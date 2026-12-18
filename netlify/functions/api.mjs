@@ -11,7 +11,7 @@ import { backupsRoute } from './lib/backup.mjs';
 import { pnlRoute } from './lib/pnl.mjs';
 import { pastSalesRoute, pastOf, pastSummary } from './lib/pastsales.mjs';
 import { cardStepPage } from './lib/paystep.mjs';
-import { ticketsPublic, ticketsAdmin, testPayPage, eventSales, eventTickets, ticketGuest, findTicket, shopOf, emit, saleInfo, notifyAllWaiting, depositInfo, startDeposit, tablePay } from './lib/tickets.mjs';
+import { ticketsPublic, ticketsAdmin, testPayPage, eventSales, eventTickets, ticketGuest, findTicket, shopOf, emit, saleInfo, notifyAllWaiting, depositInfo, startDeposit, tablePay, saleTypesIn, startSale } from './lib/tickets.mjs';
 import { keyOpened } from './lib/treq.mjs';
 import { json, fail, page, gated, now, str, int, emailOk, normEmail, normPhone, intlPhone, PHONE_HINT, body, ipOf, istToday, csv, isBot, slugify, noVenue } from './lib/util.mjs';
 import { eventInput, snapshot, isDirty, live, isListed, formState, guestEvent, guestList, counts, guestsOf, DEFAULT_SEO_SETTINGS, eventSeo, RSVP_STATUS } from './lib/model.mjs';
@@ -567,9 +567,10 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     if (!parts[1] && m === 'GET') {
       const seeMoney = ['owner', 'manager'].includes(me.role);
       const out = await pool((await all('events/')).filter((e) => inScope(me, e.id)), 6, async (e) => {
-        const v = adminEvent(e, await rsvpsOf(e.id));
+        const v = adminEvent(e, await rsvpsOf(e.id)), sh = await shopOf(s, e.id);
+        v.sale = sh.enabled ? (sh.request ? 'request' : 'tickets') : ''; // how the event takes its guests: tickets, tickets on request, or (empty) its RSVP
         // what the priced tables of a coming event add up to; only for the roles that see money
-        if (seeMoney && e.status !== 'archived' && (!e.date || (e.endDate || e.date) >= istToday())) { const sh = await shopOf(s, e.id); if (sh.tablePrices && Object.keys(sh.tablePrices).length) { const { tableRevenue } = await import('./lib/venue.mjs'); v.tableRevenue = await tableRevenue(s, e, sh).catch(() => null); } }
+        if (seeMoney && e.status !== 'archived' && (!e.date || (e.endDate || e.date) >= istToday())) { if (sh.tablePrices && Object.keys(sh.tablePrices).length) { const { tableRevenue } = await import('./lib/venue.mjs'); v.tableRevenue = await tableRevenue(s, e, sh).catch(() => null); } }
         // tickets the event sold before HQ sold tickets (Weeztix, another platform), entered by hand; money, so the same roles as Kâr/Zarar
         if (seeMoney && !scopedTo(me)) { const p = pastSummary(await pastOf(s, e.id)); if (p) v.pastSales = { tickets: p.tickets, paid: p.paid, free: p.free, revenue: p.revenue, currency: p.currency, source: p.source }; }
         return v;
@@ -577,11 +578,17 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
       return json({ events: out.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt.localeCompare(a.createdAt)) });
     }
     if (!parts[1] && m === 'POST') {
-      const nb = await body(req), r = eventInput(nb, { visibility: 'public' }); if (r.error) return fail(400, r.error);
+      // HQ's new-event flow says first what kind of night it is: a guest list (rsvp), tickets, or tickets sold on request.
+      // A ticketed one has no RSVP form (the place is the ticket) and starts with its ticket types and an open sale.
+      const nb = await body(req), kind = ['rsvp', 'tickets', 'request'].includes(nb.kind) ? nb.kind : '', sale = kind === 'tickets' || kind === 'request';
+      const tv = sale ? saleTypesIn(nb.types, nb.chain === true) : null; if (tv && tv.error) return fail(400, tv.error);
+      if (sale) nb.useRsvp = false; else if (kind === 'rsvp') nb.useRsvp = true;
+      const r = eventInput(nb, { visibility: kind === 'request' ? 'private' : 'public' }); if (r.error) return fail(400, r.error);
       if (r.event.visibility === 'private' && !('waLine' in nb) && (await waSettings(s)).lines.private.channelId) r.event.waLine = 'private'; // private events write from the Inner Circle line once it is set up
       const e = { ...r.event, id: id(), status: 'draft', inviteToken: token(24), createdAt: now(), updatedAt: now(), live: null };
       await saveSlug(s, e, ''); await s.set('events/' + e.id, e); await s.set('invites/' + e.inviteToken, { eventId: e.id });
-      return json({ event: adminEvent(e, []) }, 201);
+      if (sale) await startSale(s, e, { types: tv.types, currency: nb.currency, request: kind === 'request' });
+      return json({ event: adminEvent(e, []), kind, types: tv ? tv.types.length : 0 }, 201);
     }
     const e = await s.get('events/' + parts[1]);
     if (!e) return fail(404, 'Etkinlik bulunamadı.');

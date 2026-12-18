@@ -201,3 +201,10 @@ For private ticketed nights: whoever opens the event's shared link, its public p
 - HQ: `GET /api/hq/tickets/<event>` carries `requests` and `reqSend` (whether the confirmation can go by WhatsApp and e-mail, the link life in hours). `POST …/requests` makes a private link by hand (name, phone and/or e-mail, qty, lang); `POST …/requests/<id>/approve { qty, hours?, send? }`, `…/resend` (same link, time starts again), `…/decline` (also takes a confirmed link back), `…/reopen`.
 - `settings/whatsapp.ticketOk` (and `lines.private.tpl.ticketOk`) — the "Bilet talebi onayı" template. Variables: `name`, `event`, `line`, `until`, `token`; button `morelife.events/invite?t={{token}}`. Without it the confirmation goes by e-mail only. Sends are followed like the others (`kind: ticketOk`, `tq` = request id).
 - KVKK: export lists `ticketRequests`; erasure keeps a request as anonymous numbers and deletes its `treqMail/` key and private link.
+
+## New event: its kind first (no migration needed)
+HQ → Etkinlikler → Yeni etkinlik asks what kind of night it is, then the main details, then the invitation or the tickets, and makes it all with one `POST /api/hq/events`:
+- `kind`: `rsvp` (guest list: `useRsvp` on, `capacity`, `invite.plusOnes`), `tickets` or `request` (no RSVP form: `useRsvp` off; `types[]` `{ name, price, stock }` become ticket types in that order, `currency`, `chain: true` makes each type open after the one before it via `after`; `tshop/<id>` is written enabled, with `request: true` for `request`). A `request` event is private unless `visibility` says otherwise. Without a `kind` the call works as before.
+- Ticket rows are checked before anything is written: no type, a type without a price (0 = free) or a bad price → 400 and no event.
+- `invite.hideVenue` (venue told after approval), `artist`, `support`, `endTime`, `ageLimit`, `imageId` (the poster, uploaded first) are taken like on the Genel form. The event is a draft until published.
+- `GET /api/hq/events` gives each event `sale`: `tickets`, `request` or `''` (its RSVP), shown in the list.

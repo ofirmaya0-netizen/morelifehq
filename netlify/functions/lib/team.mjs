@@ -139,7 +139,7 @@ export async function describe(s, parts, m, b, j) {
   const del = m === 'DELETE', put = m === 'PUT';
   if (a === 'events') {
     const t = (j.event && j.event.title) || await title(p1);
-    if (!p1) return ['Etkinlik oluşturdu', t];
+    if (!p1) return ['Etkinlik oluşturdu', t, ({ rsvp: 'RSVP', tickets: 'Biletli', request: 'Talep ile satış' }[j.kind] || '') + (j.types ? ' · ' + j.types + ' bilet türü' : '')];
     if (!p2) return ['Etkinliği düzenledi', t];
     if (p2 === 'publish') return ['Etkinliği yayınladı', t];
     if (p2 === 'status') return [b.status === 'archived' ? 'Etkinliği arşivledi' : 'Etkinliği taslağa aldı', t];

@@ -152,6 +152,28 @@ async function reserve(s, t, qty, orderId) {
   return made.length === qty ? made : undo();
 }
 
+// HQ's new-event flow: the ticket types a ticketed event starts with, each row read like "Tür ekle", in the order given.
+// A row without a name is skipped; a row with a name needs a price (0 for a free ticket). chain: each opens when the one
+// before it is sold out or over (Early Bird → 1st Phase → …), like "Şu tür bitince açılsın". → { types } or { error }
+export function saleTypesIn(rows, chain) {
+  const out = [];
+  for (const [i, x] of (Array.isArray(rows) ? rows.slice(0, 12) : []).entries()) {
+    if (!x || !str(x.name, 80)) continue;
+    if (x.price === '' || x.price == null) return { error: str(x.name, 80) + ': fiyat girin (ücretsizse 0).' };
+    const r = typeInput({ name: x.name, price: x.price, stock: x.stock === '' || x.stock == null ? 0 : x.stock }, { id: id(), name: '', description: '', price: 0, stock: 0, min: 1, max: 10, admits: 1, order: i, saleStart: '', saleEnd: '', hidden: false, status: 'on', after: '', createdAt: now() });
+    if (r.error) return { error: str(x.name, 80) + ': ' + r.error };
+    if (chain && out.length) r.type.after = out[out.length - 1].id;
+    out.push(r.type);
+  }
+  return out.length ? { types: out } : { error: 'En az bir bilet türü girin: adı ve fiyatı.' };
+}
+// …and the sale itself: open, in the chosen currency, on request when the event sells that way (treq.mjs)
+export async function startSale(s, e, { types, currency, request }) {
+  for (const t of types) await s.set('ttypes/' + e.id + '/' + t.id, { ...t, eventId: e.id });
+  const shop = { ...(await shopOf(s, e.id)), enabled: true, currency: CURRENCIES.includes(currency) ? currency : 'TRY', ...(request ? { request: true } : {}) };
+  await s.set('tshop/' + e.id, shop); return shop;
+}
+
 /* ---------- codes ---------- */
 const normCode = (c) => str(c, 40).toUpperCase().replace(/[^A-Z0-9_-]/g, '');
 function codeInput(b, prev) {
