@@ -4,7 +4,12 @@
   var C = window.ML || {}, qs = new URLSearchParams(location.search), utm = {};
   var ref = (qs.get('ref') || '').slice(0, 20);
   try { if (ref) sessionStorage.setItem('ml-ref-' + C.e, ref); else ref = sessionStorage.getItem('ml-ref-' + C.e) || ''; } catch (e) {}
+  // a promoter's link (?p=CODE) is kept for this visit too, so the request is theirs even after browsing around
+  var promo = (qs.get('p') || '').slice(0, 20);
+  try { if (promo) sessionStorage.setItem('ml-p-' + C.e, promo); else promo = sessionStorage.getItem('ml-p-' + C.e) || ''; } catch (e) {}
   ['source', 'medium', 'campaign', 'content'].forEach(function (k) { var v = qs.get('utm_' + k); if (v) utm[k] = v.slice(0, 80); });
+  // what a friend who comes in through the guest's own link earns them (Getir & kazan), in the event's currency
+  function earnAmount(x) { try { return new Intl.NumberFormat('en-GB', { style: 'currency', currency: x.currency || 'TRY', currencyDisplay: 'narrowSymbol', maximumFractionDigits: x.fixed % 1 ? 2 : 0 }).format(x.fixed); } catch (e) { return x.fixed + ' ' + (x.currency || ''); } }
   try { // keep the campaign for this visit only, so a later RSVP on the same tab is still attributed
     var key = 'ml-utm-' + C.e;
     if (Object.keys(utm).length) sessionStorage.setItem(key, JSON.stringify(utm)); else utm = JSON.parse(sessionStorage.getItem(key) || '{}');
@@ -192,7 +197,7 @@
     if (!el.consent.checked) { msg.className = 'g-msg bad'; msg.textContent = 'Please confirm that you have read the privacy notice.'; }
     if (bad.length) { bad[0].focus(); return; }
     if (!el.consent.checked) { el.consent.focus(); return; }
-    var data = { guestPeople: people, guestNames: gn, guestPhones: gp, t: C.t, slug: C.slug, firstName: first, lastName: last, name: name, birthDate: bd, gender: el.gender.value, email: email, phone: phone, plus: gn.length, note: el.note ? el.note.value : '', website: el.website.value, consent: true, marketing: !!(el.marketing && el.marketing.checked), showName: !!(el.showName && el.showName.checked), ref: ref, utm: utm };
+    var data = { guestPeople: people, guestNames: gn, guestPhones: gp, t: C.t, slug: C.slug, firstName: first, lastName: last, name: name, birthDate: bd, gender: el.gender.value, email: email, phone: phone, plus: gn.length, note: el.note ? el.note.value : '', website: el.website.value, consent: true, marketing: !!(el.marketing && el.marketing.checked), showName: !!(el.showName && el.showName.checked), ref: ref, p: promo, utm: utm };
     btn.disabled = true; btn.textContent = 'Sending…';
     fetch('/api/public/rsvp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, st: r.status, j: j || {} }; }); })
@@ -205,7 +210,7 @@
         form.outerHTML = '<div role="status" class="g-done"><div class="g-tick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></div><h2 class="g-title" style="font-size:clamp(28px,6vw,40px)">Request <span class="serif" style="display:inline">sent.</span></h2>' +
           '<p style="color:var(--mute)">This is not a confirmation yet. The More Life team reviews every request' + (people.length ? '; once you’re confirmed, each pass goes to its own WhatsApp.' : ', and you will get your entry pass once your place is confirmed.') + '</p>' +
           (people.length ? '<div class="g-plist">' + people.map(function (p) { return '<div class="g-prow"><div><b>' + esc(p[0]) + '</b><small>' + p[1] + '</small></div><em><span>Pending</span></em></div>'; }).join('') + '</div>' : '') +
-          (r.j.share ? '<div class="g-share-own"><p style="font-weight:500;margin-bottom:8px">Bringing someone?</p><div class="sh-code"><label class="sr-only" for="g-own">Your personal link</label><input id="g-own" readonly value="' + esc(location.origin + r.j.share) + '" style="text-transform:none" onfocus="this.select()"><button class="btn quiet" type="button" id="g-own-c">Copy</button></div><p class="sh-note" style="margin-top:8px">This is your personal link. Send it to the friends you would like to bring, so their requests arrive under your name. Every request is still reviewed.</p></div>' : '') + '</div>';
+          (r.j.share ? '<div class="g-share-own"><p style="font-weight:500;margin-bottom:8px">Bringing someone?</p><div class="sh-code"><label class="sr-only" for="g-own">Your personal link</label><input id="g-own" readonly value="' + esc(location.origin + r.j.share) + '" style="text-transform:none" onfocus="this.select()"><button class="btn quiet" type="button" id="g-own-c">Copy</button></div><p class="sh-note" style="margin-top:8px">This is your personal link. Send it to the friends you would like to bring, so their requests arrive under your name. Every request is still reviewed.</p>' + (r.j.earn ? '<p class="sh-note" style="margin-top:6px">You earn <b data-i18n="off" style="color:var(--ink)">' + esc(earnAmount(r.j.earn)) + '</b> for every friend who comes in through it.</p>' : '') + '</div>' : '') + '</div>';
         var oc = document.getElementById('g-own-c'); if (oc) oc.onclick = function () { var u = document.getElementById('g-own').value; if (navigator.share) navigator.share({ url: u }).catch(function () {}); else if (navigator.clipboard) navigator.clipboard.writeText(u).then(function () { oc.textContent = 'Copied'; }); };
       })
       .catch(function (e) {

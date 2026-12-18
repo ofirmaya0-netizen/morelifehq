@@ -470,6 +470,10 @@ window.ML_TR = {
   "One more": "Bir ekle"
  },
  "multi": {
+  "You earn for every friend who comes in through it.": [
+   "Linkinden gelip kapıdan giren her arkadaşın için",
+   "kazanırsın."
+  ],
   "Good music. Better together.": [
    "İyi",
    "müzik.",

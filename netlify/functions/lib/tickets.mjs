@@ -16,6 +16,7 @@ import { formConsent } from './kvkk.mjs';
 import { sendOrder, sendRefund, sendWaitlist, sendWaitJoined, sendCart, sendNotice, sendMyTickets, orderMail, emailStatus } from './email.mjs';
 import { invoiceQueue, invoiceRefunded, invoiceLinks, invoicesOf, invSettings } from './invoices.mjs';
 import { orderVat } from './vat.mjs';
+import { earnAdmin, earnOf, context, promoterNumbers, promoterEarn, buyerEarn } from './earn.mjs';
 
 export const CURRENCIES = ['TRY', 'EUR', 'USD', 'GBP'];
 const HOLD_MIN = 12, GRACE_MIN = 8; // a basket is held for 12 minutes; its stock is released 8 minutes after that
@@ -508,8 +509,9 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
   if (parts[0] === 'promoter' && m === 'GET') {
     const r = await s.get('tpromoTok/' + str(url.searchParams.get('t'), 60)), pm = r && await s.get('tpromo/' + r.eventId + '/' + r.code), e = pm && await s.get('events/' + r.eventId);
     if (!pm || !e || pm.token !== url.searchParams.get('t')) return fail(404, 'This link is not valid.');
-    const le = live(e) || e, shop = await shopOf(s, e.id), st = promoStats(pm, await ordersOf(e.id));
-    return json({ name: pm.name, active: pm.active, link: isListed(e) ? '/events/' + le.slug + '?p=' + pm.code : '', currency: shop.currency, tickets: st.tickets, orders: st.orders, revenue: st.revenue, commission: st.commission, terms: [pm.pct ? '%' + pm.pct : '', pm.fixed ? pm.fixed + ' ' + shop.currency + ' / ticket' : ''].filter(Boolean).join(' + '),
+    const le = live(e) || e, shop = await shopOf(s, e.id), os = await ordersOf(e.id), st = promoStats(pm, os), earn = await promoterEarn(s, e, pm, os);
+    // the link works on the public page and, for a private event, on its invitation page: tickets and place requests alike
+    return json({ name: pm.name, active: pm.active, link: earn.link, currency: shop.currency, tickets: st.tickets, orders: st.orders, revenue: st.revenue, commission: earn.earned, earn, rate: { pct: pm.pct || 0, fixed: pm.fixed || 0 }, terms: [pm.pct ? '%' + pm.pct : '', pm.fixed ? pm.fixed + ' ' + shop.currency + ' / person' : ''].filter(Boolean).join(' + '),
       sales: st.list.slice(0, 50).map((o) => ({ at: o.paidAt, who: o.buyer.name.split(' ')[0] + ' ' + (o.buyer.name.split(' ').pop() || '').slice(0, 1) + '.', tickets: o.items.reduce((n, i) => n + i.qty * i.admits, 0) })), event: { title: le.title, date: le.date, venue: le.venue, city: le.city } });
   }
   // "Tell me when I can buy": for a sold-out type (waitlist) or one whose sale has not opened yet
@@ -548,6 +550,11 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
       const pr = provider(o.provider), res = pr.error || !pr.check ? null : await pr.check(o).catch(() => null); if (res && res.paid) await settle(s, e, o, res, url.origin);
     }
     const le = live(e) || e, shop = await shopOf(s, e.id), ts = await ticketsFor(s, o), set = await tixSettings(s), types = await typesOf(e.id), started = !!le.date && le.date < istToday(), inv = await invSettings(s);
+    let friends = null;
+    if (o.refCode && isListed(e) && ['paid', 'partial'].includes(o.status)) {
+      const os = await ordersOf(e.id), earn = await buyerEarn(s, e, o, os);
+      if (!started || earn) friends = { url: started ? '' : '/events/' + le.slug + '?ref=' + o.refCode, bought: os.filter((x) => x.referredBy === o.id && ['paid', 'partial'].includes(x.status) && x.buyer.email !== o.buyer.email).reduce((n, x) => n + x.items.reduce((m, i) => m + i.qty * i.admits, 0), 0), earn };
+    }
     return json({ order: { no: o.no, status: o.status, items: o.items.map((i) => ({ name: i.name, qty: i.qty, unit: i.unit, unitNet: i.unitPay != null ? i.unitPay : i.unitNet })), subtotal: o.subtotal, discount: o.discount, fee: o.fee, due: o.collected ? 0 : o.due || 0, total: o.total, currency: o.currency, refunded: refunded(o), name: o.buyer.name, email: o.buyer.email, paidAt: o.paidAt || '', expiresAt: o.expiresAt, error: (o.payment && o.payment.lastError) || '',
         payUrl: o.status === 'pending' && o.provider === 'test' ? '/pay/test?o=' + o.token : o.status === 'pending' && o.provider === 'tami' ? '/pay/card?o=' + o.token : '',
         vat: o.total > 0 ? orderVat(o, inv) : null, acceptedAt: (o.terms && o.terms.at) || '' },
@@ -556,7 +563,7 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
       lang: o.lang || 'en', tickets: ts.map((t) => ({ id: t.id, type: t.typeName, name: t.name, status: t.status, checkedIn: !!t.checkedInAt, url: t.status === 'valid' ? '/pass?t=' + t.token : '', resold: !!t.resoldTo, listed: !!t.listed,
         canResell: shop.resale === true && !started && !t.table && t.status === 'valid' && !t.checkedInAt && ((types.find((x) => x.id === t.typeId) || {}).admits || 1) === 1, back: t.net != null ? t.net : t.paid || 0 })), transfers: transferOpen(shop, le), thanks: shop.thanks || '',
       ga: /^G-[A-Z0-9]{4,}$/.test(process.env.GA4_MEASUREMENT_ID || '') ? process.env.GA4_MEASUREMENT_ID : '',
-      friends: o.refCode && isListed(e) && ['paid', 'partial'].includes(o.status) && !started ? { url: '/events/' + le.slug + '?ref=' + o.refCode, bought: (await ordersOf(e.id)).filter((x) => x.referredBy === o.id && ['paid', 'partial'].includes(x.status) && x.buyer.email !== o.buyer.email).reduce((n, x) => n + x.items.reduce((m, i) => m + i.qty * i.admits, 0), 0) } : null,
+      friends,
       event: { title: le.title, date: le.date, time: le.time, venue: le.venue, city: le.city, image: le.imageId ? '/api/public/image/' + le.imageId : '', url: isListed(e) ? '/events/' + le.slug : '' }, support: set.supportEmail, invoices: await invoiceLinks(s, o) });
   }
   // the buyer puts a ticket in someone else's name: the old QR stops working and the new holder gets theirs by e-mail
@@ -700,13 +707,15 @@ export async function ticketsAdmin(req, parts, url, s, me, ip) {
   }
   const e = await s.get('events/' + parts[1]); if (!e) return fail(404, 'Etkinlik bulunamadı.');
   const sub = parts[2];
+  if (sub === 'earn' || sub === 'earn.csv') return earnAdmin(req, parts, url, s, me, e); // Getir & kazan (earn.mjs)
   if (!sub && m === 'GET') {
     await sweep(s, e.id);
     const [types, os, ts, shop, set] = await Promise.all([typesView(s, e.id), ordersOf(e.id), ticketsOf(e.id), shopOf(s, e.id), tixSettings(s)]), codes = (await all('tcodes/' + e.id + '/')).sort((a, b) => a.code.localeCompare(b.code));
     for (const c of codes) c.uses = await usesOf(s, c);
     const allWaits = (await all('twait/' + e.id + '/')).sort((x, y) => y.at.localeCompare(x.at)), waits = allWaits.filter((w) => w.status === 'waiting'); for (const t of types) t.waiting = waits.filter((w) => w.typeId === t.id).reduce((n, w) => n + w.qty, 0);
-    const promoters = (await all('tpromo/' + e.id + '/')).sort((a, b) => a.name.localeCompare(b.name, 'tr')).map((pm) => { const x = promoStats(pm, os); return { ...pm, orders: x.orders, tickets: x.tickets, revenue: x.revenue, commission: x.commission, panelUrl: '/promoter?t=' + pm.token }; });
-    return json({ waitlist: allWaits.map((w) => ({ id: w.id, typeId: w.typeId, email: w.email, name: w.name || '', phone: w.phone || '', birthDate: w.birthDate || '', gender: w.gender || '', qty: w.qty, kind: w.kind, status: w.status, at: w.at, notifiedAt: w.notifiedAt || '', confirm: (w.confirm || {}).status || '' })), promoters, map: await mapOf(s, e.id), siteUrl: SITE_URL(), event: { id: e.id, title: e.title, slug: e.live ? e.live.slug : e.slug, inviteToken: e.inviteToken, status: e.status, visibility: e.visibility, inviteUrl: '/invite?t=' + e.inviteToken, listed: isListed(e), externalTickets: !!(e.useTickets && e.ticketUrl) }, shop, types, codes, sales: salesOf(os, ts, types), blocked: blocked(set), provider: set.provider, fee: { mode: set.feeMode, pct: set.feePct, fixed: set.feeFixed }, currencies: CURRENCIES });
+    const ectx = context(await earnOf(s, e.id), os, ts, await all('rsvps/' + e.id + '/'));
+    const promoters = (await all('tpromo/' + e.id + '/')).sort((a, b) => a.name.localeCompare(b.name, 'tr')).map((pm) => { const x = promoterNumbers(pm, ectx); return { ...pm, orders: x.orders, tickets: x.tickets, revenue: x.revenue, commission: x.commission, people: x.people, in: x.in, rsvpPeople: x.rsvpPeople, panelUrl: '/promoter?t=' + pm.token }; });
+    return json({ waitlist: allWaits.map((w) => ({ id: w.id, typeId: w.typeId, email: w.email, name: w.name || '', phone: w.phone || '', birthDate: w.birthDate || '', gender: w.gender || '', qty: w.qty, kind: w.kind, status: w.status, at: w.at, notifiedAt: w.notifiedAt || '', confirm: (w.confirm || {}).status || '' })), promoters, earnBasis: ectx.set.basis, map: await mapOf(s, e.id), siteUrl: SITE_URL(), event: { id: e.id, title: e.title, slug: e.live ? e.live.slug : e.slug, inviteToken: e.inviteToken, status: e.status, visibility: e.visibility, inviteUrl: '/invite?t=' + e.inviteToken, listed: isListed(e), externalTickets: !!(e.useTickets && e.ticketUrl) }, shop, types, codes, sales: salesOf(os, ts, types), blocked: blocked(set), provider: set.provider, fee: { mode: set.feeMode, pct: set.feePct, fixed: set.feeFixed }, currencies: CURRENCIES });
   }
   if (sub === 'shop' && m === 'PUT') {
     const b = await body(req), cur = await shopOf(s, e.id), n = { ...cur };
