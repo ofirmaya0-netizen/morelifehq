@@ -34,6 +34,13 @@
     return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//More Life//Entry pass//EN', 'BEGIN:VEVENT', 'UID:' + st + '-' + x(e.slug || 'event') + '@morelife.events', 'DTSTAMP:' + new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z',
       'DTSTART;TZID=Europe/Istanbul:' + st, 'DTEND;TZID=Europe/Istanbul:' + en, 'SUMMARY:' + x(e.title), 'LOCATION:' + x([e.venue, e.city].filter(Boolean).join(', ')), 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
   }
+  // Getir & kazan: what the guest's own link pays for every friend who comes in, and what it has earned so far
+  function earnBox(x) {
+    if (!x) return '';
+    var m = function (n) { try { return new Intl.NumberFormat('en-GB', { style: 'currency', currency: x.currency || 'TRY', currencyDisplay: 'narrowSymbol', maximumFractionDigits: n % 1 ? 2 : 0 }).format(n); } catch (e) { return n + ' ' + (x.currency || ''); } };
+    return '<div class="sh-sum" style="width:min(420px,100%);margin-top:14px"><div><span>Each friend who comes in</span><b>' + m(x.fixed) + '</b></div><div><span>Friends in</span><b>' + x.in + (x.max && x.in > x.max ? ' <span style="font-weight:400;color:var(--mute)">(' + x.max + ' paid)</span>' : '') + '</b></div>' +
+      (x.earned ? '<div class="tot"><span>Earned</span><b>' + m(x.earned) + '</b></div>' + (x.paid ? '<div><span>Paid to you</span><b>' + m(x.paid) + '</b></div>' : '<p class="sh-note">More Life pays it out after the night.</p>') : '') + '</div>';
+  }
   fetch('/api/public/pass?t=' + encodeURIComponent(t)).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (r) {
     if (!r.ok) { card.innerHTML = '<div class="g-card"><h1 class="g-title">Pass <span class="serif accent">not valid.</span></h1><p style="color:var(--mute)">' + esc(r.j.error || '') + '</p></div>'; return; }
     var p = r.j.pass, e = r.j.event, qr = qrcode(0, 'M'), where = [e.venue, e.city].filter(Boolean).join(', ');
@@ -50,6 +57,7 @@
       '<p class="tk-hint">' + (p.checkedIn ? 'This pass has already been used at the door.' : 'Show this code at the door. It is valid for this event only and can be scanned once.') + '</p></div></div>' +
       '<div class="tk-acts">' + (e.date ? '<a class="btn" id="cal" download="more-life.ics" href="#">Calendar</a>' : '') + (where ? '<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(where) + '">Directions</a>' : '') +
       (p.friendUrl ? '<button class="btn wide hero" type="button" id="friend">Bring a friend</button>' : '') + (p.canCancel ? '<button class="btn wide quiet" type="button" id="cant">Can’t make it</button>' : '') + '</div>' +
+      earnBox(p.earn) +
       '<section id="g-guests" class="g-guests g-panel tk-list" aria-label="Guest list" hidden></section>';
     // The ticket is a two-sided object in space: it spins in, sways when left alone, turns with a sideways drag (and keeps turning a little),
     // comes back to its front by itself, and lies flat for ten seconds when the code is tapped so it scans easily.

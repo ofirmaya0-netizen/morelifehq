@@ -21,6 +21,7 @@ import { reminderMail, offerMail, thanksMail } from './lib/email.mjs';
 import { migrate } from './lib/migrations.mjs';
 import { admin2 } from './lib/admin2.mjs';
 import { inviteRoute, personalOf, markPersonal, personalOpen, shareToken, shareUrl } from './lib/invites.mjs';
+import { guestEarn, guestOffer, normCode } from './lib/earn.mjs';
 import { emailStatus, sendPass, sendTable, passMail, notifyEnquiry } from './lib/email.mjs';
 import { waStatus, waSettings, lineOf, lineName, lineReady, tplFor, sendPassWa, sendTableWa, sendGuestNamesWa, guestNamesParams, guestNamesText, sendGuestsChangedWa, guestsChangedParams, guestsChangedText, passParams, invitePreview, passQrPng, deliveries, reasonTr, seedDeliveries, checkDeliveries, deliveryRun } from './lib/whatsapp.mjs';
 import { waHook, inboxRoute, unreadThreads } from './lib/inbox.mjs';
@@ -207,6 +208,8 @@ async function publicApi(req, ctx, parts, url) {
     // One request per e-mail per event: only the first writer of this key creates a guest.
     if (!(await s.create('rsvpEmail/' + e.id + '/' + hash(r.email), { id: r.id }))) return json({ ok: true, created: false });
     if (b.ref) { const rf = await s.get('refs/' + str(b.ref, 20).replace(/[^A-Za-z0-9_-]/g, '')); if (rf && rf.eventId === e.id) r.referredBy = rf.rsvpId; }
+    // through a promoter's link (`?p=CODE`): the promoter's guest, counted at the door (Getir & kazan). A promoter's link wins over a friend's for who earns.
+    if (b.p) { const pm = await s.get('tpromo/' + e.id + '/' + normCode(b.p)); if (pm && pm.active !== false) r.promoter = pm.code; }
     r.contactId = await upsertContactFromRsvp(s, r);
     // the people a host brings are in the CRM too, with what the host told about them
     for (const p of r.plusPeople || []) p.contactId = await upsertContactFromRsvp(s, { ...p, email: '', plusOfName: r.name });
@@ -224,7 +227,8 @@ async function publicApi(req, ctx, parts, url) {
       }
     }
     await s.set('rsvps/' + e.id + '/' + r.id, r);
-    return json({ ok: true, created: true, ref: hash(r.id).slice(0, 16), share: shareUrl(e0, r) });
+    const share = shareUrl(e0, r);
+    return json({ ok: true, created: true, ref: hash(r.id).slice(0, 16), share, earn: share ? await guestOffer(s, e.id) : null });
   }
   if (parts[0] === 'enquiries' && req.method === 'POST') {
     const b = await body(req);
@@ -332,7 +336,8 @@ async function publicApi(req, ctx, parts, url) {
     if (!r || !e || r.status !== 'approved') return fail(404, 'This pass is not valid.');
     const le = live(e) || e, iv = e.invite || {}, open = !r.checkedInAt && (!e.date || Date.now() < Date.parse(e.date + 'T23:59:00+03:00'));
     // the friend link is offered for public events only: a private event's invite key stays with the host
-    return json({ eventId: e.id, pass: { name: r.name, guests: r.guests, checkedIn: !!r.checkedInAt, canCancel: open && iv.selfCancel !== false, friendUrl: open && iv.referrals !== false && isListed(e) && r.refCode ? '/events/' + le.slug + '?ref=' + r.refCode : open ? shareUrl(e, r) : '' }, event: guestEvent(le) });
+    // `earn`: what the guest's own link brought, when the event pays guests for the friends who come (Getir & kazan)
+    return json({ eventId: e.id, pass: { name: r.name, guests: r.guests, checkedIn: !!r.checkedInAt, canCancel: open && iv.selfCancel !== false, friendUrl: open && iv.referrals !== false && isListed(e) && r.refCode ? '/events/' + le.slug + '?ref=' + r.refCode : open ? shareUrl(e, r) : '', earn: iv.referrals !== false ? await guestEarn(s, e, r) : null }, event: guestEvent(le) });
   }
   if (parts[0] === 'pass' && req.method === 'POST') { // the guest gives the place back
     const b = await body(req), ref = await s.get('passes/' + str(b.t, 60));

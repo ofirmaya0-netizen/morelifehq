@@ -252,6 +252,7 @@ export async function describe(s, parts, m, b, j) {
       return what ? [what, q.name || '', [t, q.grant && parts[4] !== 'decline' ? q.grant.qty + ' bilet' : '', sent].filter(Boolean).join(' · ')] : null;
     }
     if (p2 === 'types') return [del ? 'Bilet türünü sildi' : put ? 'Bilet türünü düzenledi' : 'Bilet türü ekledi', t, j.type ? j.type.name + ' · ' + j.type.price + (j.type.stock ? ' · stok ' + j.type.stock : '') : ''];
+    if (p2 === 'earn') return p3 === 'payouts' ? [del ? 'Getir & kazan ödemesini sildi' : 'Getir & kazan ödemesi girdi', t, j.payout ? j.payout.name + ' · ' + j.payout.amount + ' ' + j.payout.currency : ''] : ['Getir & kazan ayarını düzenledi', t, j.settings ? (j.settings.guest.on ? 'misafir kazancı açık' : 'misafir kazancı kapalı') + ' · hak ediş ' + (j.settings.basis === 'checkin' ? 'girişte' : 'satışta') : ''];
     if (p2 === 'promoters') return [del ? 'Promoteri sildi' : put ? 'Promoteri düzenledi' : 'Promoter ekledi', t, j.promoter ? j.promoter.name + ' · ' + j.promoter.code : ''];
     if (p2 === 'codes') return [del ? 'Kodu sildi' : put ? 'Kodu düzenledi' : 'Kod oluşturdu', t, j.code ? j.code.code : ''];
     if (p2 === 'orders') {

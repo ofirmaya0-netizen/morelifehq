@@ -1,8 +1,8 @@
-/* Etkinlik detayı: Genel Bilgiler · Public Sayfa · Davet Ayarları · Mesajlar · Biletler · Başvurular · Check-in · Görevler · SEO */
+/* Etkinlik detayı: Genel Bilgiler · Public Sayfa · Davet Ayarları · Mesajlar · Biletler · Getir & kazan · Başvurular · Check-in · Görevler · SEO */
 (function () {
   var H = HQ, e = H.esc;
   // Seven sections; the ones with several pages get a second row. The `tab` values in links are unchanged.
-  var GROUPS = [['Özet', ['ozet']], ['Genel', ['genel', 'public', 'seo', 'gorevler']], ['Davet', ['davet', 'mesajlar']], ['Başvurular', ['basvurular']], ['Masalar', ['masalar']], ['Biletler', ['biletler']], ['Check-in', ['checkin']], ['Kâr/Zarar', ['karzarar']]];
+  var GROUPS = [['Özet', ['ozet']], ['Genel', ['genel', 'public', 'seo', 'gorevler']], ['Davet', ['davet', 'mesajlar']], ['Başvurular', ['basvurular']], ['Masalar', ['masalar']], ['Biletler', ['biletler']], ['Getir & kazan', ['kazanc']], ['Check-in', ['checkin']], ['Kâr/Zarar', ['karzarar']]];
   var SUB = { ozet: 'Özet', genel: 'Bilgiler', public: 'Public sayfa', seo: 'SEO', gorevler: 'Görevler', davet: 'Link ve form', mesajlar: 'Gönderim ve takip' };
   H.views.etkinlik = async function (main) {
     var TABS = GROUPS.filter(function (g) { return g[1][0] !== 'karzarar' || H.can('booking'); }); // money is for the owner and managers
@@ -143,6 +143,7 @@
       if (H.can('booking')) { box.innerHTML = '<div id="ps"></div><div id="tk"></div>'; await Promise.all([H.parts.pastSales(box.querySelector('#ps'), id, { past: !!ev.date && (ev.endDate || ev.date) < H.today() }), H.parts.tickets(box.querySelector('#tk'), id)]); }
       else await H.parts.tickets(box, id);
     }
+    else if (tab === 'kazanc') await H.parts.earn(box, id);
     else if (tab === 'karzarar' && H.can('booking')) await H.parts.pnl(box, id);
     else if (tab === 'basvurular') await H.parts.apps(box, id, { f: H.q().get('durum') || (ev.counts.pending ? 'pending' : 'all') });
     else if (tab === 'checkin') {

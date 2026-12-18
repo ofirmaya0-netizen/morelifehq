@@ -42,9 +42,9 @@ async def main():
         await pg.fill('#f-ticketUrl',''); await pg.click('#gf button[type=submit]'); await pg.wait_for_selector('.toast.ok')
         await pg.click('#pub'); await pg.wait_for_selector('.modal'); await shot('04-publish-modal'); ok('publish dialog lists the new URL', '/events/test-night' in await pg.inner_text('.modal'))
         await pg.click('#m-ok'); await pg.wait_for_selector('.pill.published'); ok('event published from UI', True)
-        for t in ['public','davet','seo','gorevler','checkin']:
+        for t in ['public','davet','seo','gorevler','checkin','kazanc']:
             await pg.goto(B+'/hq?view=etkinlik&id='+eid+'&tab='+t); await pg.wait_for_selector('#tab > *'); await pg.wait_for_timeout(250); await shot('05-tab-'+t)
-        ok('event sections render (8), with a second row inside Genel', await pg.locator('.tabs button').count()==8 and await pg.locator('.subtabs button').count()==0)
+        ok('event sections render (9, Getir & kazan among them), with a second row inside Genel', await pg.locator('.tabs button').count()==9 and await pg.locator('.subtabs button').count()==0 and 'Getir & kazan' in await pg.inner_text('.tabs'))
         await pg.goto(B+'/hq?view=etkinlik&id='+eid); await pg.wait_for_selector('#tab .ev-funnel'); await shot('05-tab-ozet')
         ok('an event opens on its Özet: status, what is waiting, latest requests', await pg.inner_text('.tabs button[aria-selected=true]')=='Özet' and 'Sıradaki işler' in await pg.inner_text('#tab') and 'Son başvurular' in await pg.inner_text('#tab'))
         await pg.goto(B+'/hq?view=etkinlik&id='+eid+'&tab=davet'); await pg.wait_for_selector('#vf')

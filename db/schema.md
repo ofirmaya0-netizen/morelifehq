@@ -184,6 +184,18 @@ The workspace has two WhatsApp numbers: the main More Life line and a second one
 - An incoming message belongs to the line whose key signed the request; when the message names a channel, the channel decides.
 - `POST /api/hq/inbox/connect` connects the main line and, when it has a channel, the second; `{ line: 'private' }` connects only the second. `POST /api/hq/inbox/import` and `POST /api/hq/whatsapp/test` take `line`.
 
+## Getir & kazan (no migration needed; new key groups)
+| Key | Content |
+|---|---|
+| `earn/<eventId>` | The event's rules: `basis` (`sale` = a ticket counts once it is paid and not refunded, as promoter commission always worked; `checkin` = only once its holder is through the door) and `guest` = `{ on, pct, fixed, max }`: what a ticket holder or guest earns for each friend, a share of the friend's ticket price and/or a fixed amount per person, for at most `max` people (0 = no limit). Missing = `sale`, guests off |
+| `payouts/<eventId>/<id>` | A payment More Life made to someone who earned: `earner` (`p-<promoter code>`, `o-<order id>`, `r-<rsvp id>`), `kind`, `name`, `amount`, `currency`, `method` (`bank`, `cash`, `other`), `note`, `at`, `by`. No money moves through HQ: the team pays by bank and records it here |
+
+- `rsvps/<event>/<id>.promoter` — the code of the promoter whose link (`?p=CODE` on the event page or the invitation link; `guest.js` keeps it for the visit) the request came through. The promoter earns their fixed amount (`tpromo/….fixed`) for every person of that request who comes in: the host's whole party and the guests with passes of their own (`plusOf`).
+- Nothing about earnings is stored: `lib/earn.mjs` works them out on every read from orders, tickets, requests and check-ins, so a refund, a void ticket or an undone check-in changes the figures at once.
+- Who earns: a promoter, for everything through their link; with `guest.on`, a ticket buyer for orders through their `?ref=` link and a guest for requests through their own link (`referredBy`, or `forwardedBy` for a CRM person's personal link). A promoter's link wins over a friend's; the same person on both ends (same e-mail or phone) earns nothing. Place requests always count at the door and pay only the fixed amount.
+- `GET` / `PUT /api/hq/tickets/<event>/earn`, `POST …/earn/payouts { earner, amount, method, note }` (refused above what is still owed unless `force`), `DELETE …/earn/payouts/<id>`, `GET /api/hq/tickets/<event>/earn.csv`. Same roles and event scope as the other ticket routes; every change is in the record of actions. HQ → event → Getir & kazan.
+- What people see of their own figures: the promoter panel (`/api/public/promoter` → `earn`, `rate`), the order page (`friends.earn`; after the event the block stays when there is something to show), the entry pass (`pass.earn`), and the line under a guest's own link after a request (`earn` = the amount per friend).
+
 ## Tickets sold on request (no migration needed; new key groups)
 For private ticketed nights: whoever opens the event's shared link, its public page or a link somebody passed on picks tickets and sends a request instead of paying. HQ confirms it, and the person gets a private link of their own that opens the same page with the shop unlocked for them. Code: `netlify/functions/lib/treq.mjs`.
 
