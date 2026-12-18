@@ -26,10 +26,13 @@ async def main():
         await pg.wait_for_selector('#nav .navi'); ok('login returns to /hq?view=rsvp', 'view=rsvp' in pg.url and (await pg.inner_text('#nav [aria-current=page]')).startswith('Başvurular'), pg.url)
         ok('menu sections', [x.strip() for x in await pg.locator('#nav .navi span:not(.ico):not(.cnt)').all_inner_texts()]==['Özet','Etkinlikler','Başvurular','Satışlar','Booking','Mekânlar','CRM','Gelen kutusu','Talepler','Üyeler','Website','SEO','Marketing','Görevler','Ekip & kayıt','Yedekler','Ayarlar'] and await pg.locator('#nav .nav-h').all_text_contents()==['Etkinlik','İnsanlar','Site','Yönetim'], await pg.locator('#nav .navi').all_inner_texts())
         await pg.wait_for_selector('.empty'); await shot('01-rsvp-empty')
-        # create event from the drawer
-        await pg.goto(B+'/hq?view=etkinlikler'); await pg.wait_for_selector('#new'); await pg.click('#new'); await pg.wait_for_selector('#nf')
+        # create event: what kind of night first (RSVP), then the main details, then the invitation
+        await pg.goto(B+'/hq?view=etkinlikler'); await pg.wait_for_selector('#new'); await pg.click('#new'); await pg.wait_for_selector('#nf [data-kind=rsvp]')
+        await pg.click('#nf [data-kind=rsvp]'); await pg.wait_for_selector('#f-title:visible')
         await pg.fill('#f-title','Test Night'); await pg.fill('#f-date','2027-06-16'); await pg.fill('#f-time','17:00'); await pg.fill('#f-venue','Test Venue'); await pg.fill('#f-city','Bodrum'); await shot('02-new-event')
-        await pg.click('button[form=nf]'); await pg.wait_for_selector('#gf'); ok('new event opens its detail screen', 'view=etkinlik&id=' in pg.url)
+        await pg.click('#wz-next'); await pg.wait_for_selector('#f-capacity:visible'); await pg.click('#wz-next')
+        await pg.wait_for_selector('.tabs'); ok('new event opens its detail screen', 'view=etkinlik&id=' in pg.url)
+        await pg.goto(pg.url.split('&tab=')[0]+'&tab=genel'); await pg.wait_for_selector('#gf')
         eid=pg.url.split('id=')[1].split('&')[0]
         await pg.fill('#f-artist','Test Artist'); await pg.fill('#f-capacity','3'); await pg.fill('#f-description','A night by the sea.'); await pg.click('#gf button[type=submit]'); await pg.wait_for_selector('.toast.ok'); await pg.wait_for_selector('#gf'); await shot('03-event-general')
         ok('general form saved and kept', await pg.input_value('#f-artist')=='Test Artist')
