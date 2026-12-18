@@ -203,6 +203,30 @@ export function sendWaitJoined(e, w, typeName, url, onsale, lang) {
   const html = shell(head(tr ? 'Talebin alındı' : 'You are on the list', e) + '<p style="margin:0 0 4px;color:#C9C0B5">' + esc(x.when) + '</p><p style="margin:0 0 22px;color:#C9C0B5">' + esc(x.where) + '</p><p style="margin:0 0 22px">' + body + '</p>' + btn(url, tr ? 'Etkinliği gör' : 'View the event') + '<p style="margin:18px 0 0;font-size:13px;color:#8F867D">' + (tr ? 'Bu e-postayı, bu etkinlik için haber verilmesini istediğin için aldın.' : 'You are receiving this because you asked to be told about this event.') + '</p>');
   return send(w.email, (tr ? 'Talebin alındı — ' : 'You are on the list — ') + e.title, html, (tr ? 'Etkinlik: ' : 'Event: ') + url);
 }
+// Tickets sold on request (tshop.request): the note right after somebody asks, and their own link to buy once HQ confirms
+// them. r: the request (treq.mjs); e: the event as the public sees it. A hidden venue stays hidden: it is told on the pass.
+const untilOf = (iso, tr) => { try { return new Date(iso).toLocaleString(tr ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' }); } catch { return ''; } };
+const asked = (r) => r.items.map((i) => i.qty + ' × ' + esc(i.name)).join(', ');
+const dates = (e, tr) => { const x = ww(noVenue(e), tr); return '<p style="margin:0 0 4px;color:#C9C0B5">' + esc(x.when) + '</p><p style="margin:0 0 22px;color:#C9C0B5">' + esc(x.where) + '</p>'; };
+export function treqReceivedMail(e, r) {
+  const tr = r.lang === 'tr';
+  const body = tr ? 'Merhaba ' + first(r) + ', talebini aldık: ' + asked(r) + '. Bu gecenin biletleri talep üzerine satılıyor. Onaylandığında biletlerini alman için sana özel bir link WhatsApp’tan ve e-postayla gelecek.'
+    : 'Hi ' + first(r) + ', we have your request: ' + asked(r) + '. Tickets for this night are sold on request. Once you are confirmed, your own link to buy them arrives on WhatsApp and by email.';
+  const html = shell(head(tr ? 'Talebin alındı' : 'Request received', e) + dates(e, tr) + '<p style="margin:0 0 22px">' + body + '</p><p style="margin:0;font-size:13px;color:#8F867D">' + (tr ? 'Şu an hiçbir ücret alınmadı.' : 'Nothing has been charged.') + '</p>');
+  return { subject: (tr ? 'Talebin alındı — ' : 'Request received — ') + e.title, html, text: (tr ? 'Talebin alındı: ' : 'Request received: ') + e.title + '\n\n' + body.replace(/<[^>]+>/g, '') };
+}
+export function sendTreqReceived(e, r) { const m = treqReceivedMail(e, r); return send(r.email, m.subject, m.html, m.text); }
+// url: the private link (/invite?t=<key>). It opens the event with the shop unlocked for this person, up to r.grant.qty tickets.
+export function treqOkMail(e, r, url) {
+  const tr = r.lang === 'tr', n = r.grant.qty, until = r.grant.expiresAt ? untilOf(r.grant.expiresAt, tr) : '';
+  const body = tr ? 'Merhaba ' + first(r) + ', talebin onaylandı. ' + n + ' bilete kadar alabileceğin, sana özel satın alma linkin aşağıda.' + (until ? ' Link şu saate kadar geçerli: ' + esc(until) + '.' : '')
+    : 'Hi ' + first(r) + ', you are confirmed. Below is your own link to buy up to ' + n + (n === 1 ? ' ticket' : ' tickets') + '.' + (until ? ' It works until ' + esc(until) + ' (Istanbul time).' : '');
+  const html = shell(head(tr ? 'Onaylandın' : 'You are confirmed', e) + dates(e, tr) + '<p style="margin:0 0 22px">' + body + '</p>' + btn(url, tr ? 'Biletlerimi al' : 'Get my tickets') +
+    '<p style="margin:18px 0 0;font-size:13px;color:#8F867D">' + (tr ? 'Bu link yalnızca senin için. Lütfen başkasıyla paylaşma: biletler alındıktan sonra yeniden kullanılamaz.' : 'This link is yours alone. Please do not forward it: once your tickets are bought it cannot be used again.') + '</p>');
+  return { subject: (tr ? 'Onaylandın — ' : 'You are confirmed — ') + e.title, html, text: body.replace(/<[^>]+>/g, '') + '\n\n' + (tr ? 'Biletlerimi al: ' : 'Get my tickets: ') + url };
+}
+export function sendTreqOk(e, r, url) { const m = treqOkMail(e, r, url); return send(r.email, m.subject, m.html, m.text); }
+
 // One note after an unpaid basket ran out. Sent only when the event has this switched on.
 export function sendCart(e, o, url, lang) {
   const tr = lang === 'tr', x = ww(e, tr), list = o.items.map((i) => i.qty + ' × ' + esc(i.name)).join(', ');

@@ -110,13 +110,14 @@ const same = (c) => {
 // Everything kept about one CRM person, found by their id, e-mail and phone.
 async function findPerson(s, c) {
   const mine = same(c), email = normEmail(c.email || ''), phone = normPhone(c.phone || ''), events = await all('events/');
-  const f = { events, rsvps: [], orders: [], tickets: [], waits: [], enquiries: [], threads: [], links: [], audiences: [] };
+  const f = { events, rsvps: [], orders: [], tickets: [], waits: [], treqs: [], enquiries: [], threads: [], links: [], audiences: [] };
   await pool(events, 4, async (e) => {
-    const [rs, os, ts, ws] = await Promise.all([all('rsvps/' + e.id + '/'), all('orders/' + e.id + '/'), email ? all('tickets/' + e.id + '/') : [], email ? all('twait/' + e.id + '/') : []]);
+    const [rs, os, ts, ws, tq] = await Promise.all([all('rsvps/' + e.id + '/'), all('orders/' + e.id + '/'), email ? all('tickets/' + e.id + '/') : [], email ? all('twait/' + e.id + '/') : [], all('treq/' + e.id + '/')]);
     for (const r of rs) if (mine(r)) f.rsvps.push({ e, r });
     for (const o of os) if (o.contactId === c.id || mine(o.buyer)) f.orders.push({ e, o });
     for (const t of ts) if (normEmail(t.email || '') === email) f.tickets.push({ e, t });
     for (const w of ws) if (normEmail(w.email || '') === email) f.waits.push({ e, w });
+    for (const r of tq) if (mine(r)) f.treqs.push({ e, r }); // ticket requests (tickets sold on request)
     const l = await s.get('pinv/' + e.id + '/' + c.id); if (l) f.links.push({ e, l });
   });
   for (const q of await all('enquiries/')) if (mine(q)) f.enquiries.push(q);
@@ -137,6 +138,7 @@ export async function personExport(s, c) {
     orders: f.orders.map(({ e, o }) => ({ event: e.title, date: e.date || '', ...omit(o, ['id', 'token', 'slots', 'tickets', 'eventId', 'contactId', 'answers']) })),
     tickets: f.tickets.map(({ e, t }) => ({ event: e.title, type: t.typeName, name: t.name, status: t.status, checkedInAt: t.checkedInAt || '', orderNo: t.orderNo })),
     ticketWaitlists: f.waits.map(({ e, w }) => ({ event: e.title, name: w.name, qty: w.qty, status: w.status, at: w.at })),
+    ticketRequests: f.treqs.map(({ e, r }) => ({ event: e.title, date: e.date || '', status: r.status, tickets: (r.items || []).map((i) => i.qty + ' × ' + i.name).join(', '), name: r.name, email: r.email || '', phone: r.phone || '', birthDate: r.birthDate || '', gender: r.gender || '', answers: (r.answers || []).map((x) => x.label + ': ' + x.value), requestedAt: r.createdAt, decidedAt: r.decidedAt || '', boughtAt: r.boughtAt || '', via: r.via || '', marketingBox: !!r.marketing })),
     enquiries: f.enquiries.map((q) => omit(q, ['id', 'contactId', 'notify', 'idNo'])),
     whatsapp: f.threads.map((x) => ({ line: x.line, phone: x.t.phone, profileName: x.t.name || '', messages: x.msgs.sort((a, b) => a.at.localeCompare(b.at)).map((m) => ({ dir: m.dir, at: m.at, kind: m.kind, text: m.text })) })),
     invitations: f.links.map(({ e, l }) => ({ event: e.title, personalLinkSince: l.createdAt })),
@@ -145,7 +147,7 @@ export async function personExport(s, c) {
   };
 }
 export async function personErase(s, c, by) {
-  const f = await findPerson(s, c), at = now(), done = { rsvps: 0, enquiries: 0, whatsapp: 0, links: 0, lists: 0, waitlists: 0 }, kept = { orders: f.orders.length, tickets: f.tickets.length, kvkk: 0 };
+  const f = await findPerson(s, c), at = now(), done = { rsvps: 0, enquiries: 0, whatsapp: 0, links: 0, lists: 0, waitlists: 0, ticketRequests: 0 }, kept = { orders: f.orders.length, tickets: f.tickets.length, kvkk: 0 };
   // Event requests stay as anonymous numbers (requests, approvals, entries); the person and their entry pass go.
   const gone = new Set(f.rsvps.map((x) => x.r.id));
   for (const { e, r } of f.rsvps) {
@@ -177,6 +179,14 @@ export async function personErase(s, c, by) {
   await pool(f.events, 4, async (e) => { for (const k of await s.list('sent/' + e.id + '/c-' + c.id + '/')) await s.del(k); });
   for (const a of f.audiences) { const cur = await s.get('audiences/' + a.id); if (cur && Array.isArray(cur.members)) { cur.members = cur.members.filter((x) => x !== c.id); await s.set('audiences/' + a.id, cur); done.lists += 1; } }
   for (const { e, w } of f.waits) { await s.del('twait/' + e.id + '/' + w.id); done.waitlists += 1; }
+  // Ticket requests stay as anonymous numbers (asked, confirmed, bought); the person and their private link go.
+  for (const { e, r } of f.treqs) {
+    if (r.email) await s.del('treqMail/' + e.id + '/' + hash(normEmail(r.email)));
+    if (r.grant && r.grant.token) await s.del('invites/' + r.grant.token);
+    Object.assign(r, { name: GONE, firstName: '', lastName: '', email: '', phone: '', birthDate: '', gender: '', answers: [], utm: {}, contactId: '', grant: r.grant ? { qty: r.grant.qty, sentAt: r.grant.sentAt || '' } : null, orderTok: '', erasedAt: at });
+    await s.set('treq/' + e.id + '/' + r.id, r); done.ticketRequests += 1;
+  }
+  await pool(f.events, 4, async (e) => { for (const r of await all('treq/' + e.id + '/')) if (r.forwardedBy === c.id && r.forwardedByName) { r.forwardedByName = GONE; await s.set('treq/' + e.id + '/' + r.id, r); } });
   await s.del('loyalty/index'); // nights are counted again without them
   // The record of actions keeps what the team did, without the person's name (a full name only: one word could be anybody's).
   const nm = String(c.name || '').trim(); done.audit = 0;

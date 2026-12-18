@@ -245,7 +245,12 @@ export async function describe(s, parts, m, b, j) {
     if (p2 === 'message') return b.dryRun || parseInt(b.from, 10) > 0 ? null : ['Bilet sahiplerine mesaj gönderdi', t, str(b.subject, 100) + ' · ' + j.total + ' kişi'];
     if (p2 === 'map') return ['Masa planını kaydetti', t, (j.map ? j.map.tables.length : 0) + ' masa'];
     if (p1 === 'settings') return ['Bilet satış ayarlarını düzenledi', '', b.provider != null ? 'sağlayıcı: ' + (b.provider || 'yok') : ''];
-    if (p2 === 'shop') return ['enabled' in b ? (b.enabled ? 'Bilet satışını açtı' : 'Bilet satışını kapattı') : 'Bilet satış ayarını düzenledi', t];
+    if (p2 === 'shop') return ['enabled' in b ? (b.enabled ? 'Bilet satışını açtı' : 'Bilet satışını kapattı') : 'request' in b ? (b.request ? 'Talep ile satışı açtı' : 'Talep ile satışı kapattı') : 'Bilet satış ayarını düzenledi', t];
+    if (p2 === 'requests') { // tickets sold on request: confirmed, private link made by hand, sent again, declined, reopened
+      const q = j.request || {}, sent = q.grant ? [q.grant.wa && q.grant.wa.status === 'sent' ? 'WhatsApp' : '', q.grant.mail && q.grant.mail.status === 'sent' ? 'e-posta' : ''].filter(Boolean).join(' + ') : '';
+      const what = !p3 ? 'Özel bilet linki oluşturdu' : parts[4] === 'approve' ? 'Bilet talebini onayladı' : parts[4] === 'resend' ? 'Özel bilet linkini yeniden gönderdi' : parts[4] === 'decline' ? (q.grant ? 'Özel bilet linkini iptal etti' : 'Bilet talebini reddetti') : parts[4] === 'reopen' ? 'Bilet talebini geri aldı' : '';
+      return what ? [what, q.name || '', [t, q.grant && parts[4] !== 'decline' ? q.grant.qty + ' bilet' : '', sent].filter(Boolean).join(' · ')] : null;
+    }
     if (p2 === 'types') return [del ? 'Bilet türünü sildi' : put ? 'Bilet türünü düzenledi' : 'Bilet türü ekledi', t, j.type ? j.type.name + ' · ' + j.type.price + (j.type.stock ? ' · stok ' + j.type.stock : '') : ''];
     if (p2 === 'promoters') return [del ? 'Promoteri sildi' : put ? 'Promoteri düzenledi' : 'Promoter ekledi', t, j.promoter ? j.promoter.name + ' · ' + j.promoter.code : ''];
     if (p2 === 'codes') return [del ? 'Kodu sildi' : put ? 'Kodu düzenledi' : 'Kod oluşturdu', t, j.code ? j.code.code : ''];

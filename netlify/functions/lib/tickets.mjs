@@ -16,6 +16,7 @@ import { formConsent } from './kvkk.mjs';
 import { sendOrder, sendRefund, sendWaitlist, sendWaitJoined, sendCart, sendNotice, sendMyTickets, orderMail, emailStatus } from './email.mjs';
 import { invoiceQueue, invoiceRefunded, invoiceLinks, invoicesOf, invSettings } from './invoices.mjs';
 import { orderVat } from './vat.mjs';
+import { accessOf, accessView, buyGate, markBought, requestPublic, requestsAdmin, requestsView, sendState } from './treq.mjs';
 
 export const CURRENCIES = ['TRY', 'EUR', 'USD', 'GBP'];
 const HOLD_MIN = 12, GRACE_MIN = 8; // a basket is held for 12 minutes; its stock is released 8 minutes after that
@@ -54,7 +55,7 @@ export const tixSettings = async (s) => filled({ ...DEFAULTS, ...((await s.get('
 const mailLegal = async (s, o) => { const set = await tixSettings(s), inv = await invSettings(s); return { seller: set.seller, terms: set.terms, refundPolicy: set.refundPolicy, vat: orderVat(o, inv), acceptedAt: (o.terms && o.terms.at) || '', invoice: inv.mode !== 'off' && (!o.enquiryId || !!inv.tables) }; };
 export const shopOf = async (s, eventId) => ({ enabled: false, currency: 'TRY', transfers: true, waitlist: true, resale: false, remind: false, note: '', ...((await s.get('tshop/' + eventId)) || {}) });
 // What the buyer is asked on the details step, per event; everything is on unless the organiser turns it off.
-const formOf = (shop) => { const f = shop.form || {}; return { phone: ['required', 'optional', 'off'].includes(f.phone) ? f.phone : 'required', names: f.names !== false, adult: f.adult !== false, invoice: f.invoice !== false, marketing: f.marketing !== false }; };
+export const formOf = (shop) => { const f = shop.form || {}; return { phone: ['required', 'optional', 'off'].includes(f.phone) ? f.phone : 'required', names: f.names !== false, adult: f.adult !== false, invoice: f.invoice !== false, marketing: f.marketing !== false }; };
 // An event can set its own service fee; otherwise the general setting applies. 'included' charges like 'absorb' (the price is the price) and says so on the page.
 const feeOf = (set, shop) => (shop.fee ? { ...set, feeMode: shop.fee.mode, feePct: shop.fee.pct, feeFixed: shop.fee.fixed } : set);
 // Name changes can close a set number of hours before the event starts (Istanbul time).
@@ -118,7 +119,7 @@ async function listingsOf(s, typeId) {
   const [all, taken] = await Promise.all([s.list('tresale/' + typeId + '/'), s.list('tresaleTaken/' + typeId + '/')]), gone = new Set(taken.map((k) => k.split('/')[2]));
   return all.map((k) => k.split('/')[2]).filter((tid) => !gone.has(tid));
 }
-async function typesView(s, eventId) {
+export async function typesView(s, eventId) {
   const ts = await typesOf(eventId), map = await mapOf(s, eventId), takenBy = {}, byId = {}, open = {}, busy = {};
   await pool(ts, 8, async (t) => {
     const mine = tablesOf(map, t.id); byId[t.id] = t;
@@ -219,7 +220,7 @@ export async function sweep(s, eventId, opt = {}) {
     o.status = 'expired'; await releaseStock(s, o); await depositMark(s, o, 'expired', origin); freed += 1; touched.add(eid);
     const shop = await shopOf(s, eid);
     if (shop.remind && shop.enabled && o.channel === 'online' && o.buyer.email && !(await ordersOf(eid)).some((x) => x.id !== o.id && x.buyer.email === o.buyer.email && ['paid', 'partial'].includes(x.status))) { // one note, and not to someone who bought after all
-      const le = live(e) || e, m = await sendCart(le, o, origin + (isListed(e) ? '/events/' + le.slug : '/invite?t=' + e.inviteToken), o.lang); if (m.status !== 'off') o.reminded = m;
+      const le = live(e) || e, m = await sendCart(le, o, origin + (o.reqKey ? '/invite?t=' + o.reqKey : isListed(e) ? '/events/' + le.slug : '/invite?t=' + e.inviteToken), o.lang); if (m.status !== 'off') o.reminded = m;
     }
     await s.set(orderKey(o), o);
   }
@@ -252,7 +253,7 @@ export async function notifyAllWaiting(s, origin) {
 }
 // consent: the buyer ticked the optional marketing box. kvkk.mjs keeps it as a dated record (and the `pazarlama-izni` tag) and confirms it by e-mail.
 // tag/source: a ticket buyer by default; the waitlist passes its own
-async function upsertBuyer(s, b, consent, origin, tag = 'bilet', source = 'Bilet satışı') {
+export async function upsertBuyer(s, b, consent, origin, tag = 'bilet', source = 'Bilet satışı') {
   const hit = (await s.get('contactEmail/' + hash(b.email))) || (b.phone && normPhone(b.phone).length >= 7 && await s.get('contactPhone/' + hash(normPhone(b.phone))));
   let cid = hit && hit.id;
   if (hit) { const c = await s.get('contacts/' + hit.id); if (c && !(c.tags || []).includes(tag)) { c.tags = (c.tags || []).concat(tag); c.updatedAt = now(); await s.set('contacts/' + c.id, c); } await fillCard(s, hit.id, b); }
@@ -274,6 +275,7 @@ async function issue(s, e, o, origin, quiet) {
     await s.set('tickets/' + e.id + '/' + t.id, t); await s.set('passes/' + t.token, { eventId: e.id, ticketId: t.id }); o.tickets.push(t.id);
   }
   o.status = 'paid'; o.paidAt = o.paidAt || now(); await s.del('pending/' + e.id + '/' + o.id);
+  if (o.reqId) await markBought(s, o); // bought through a private link: the link has done its job
   if (!o.refCode && o.channel === 'online') { o.refCode = token(6); await s.set('refs/' + o.refCode, { eventId: e.id, orderId: o.id }); } // the buyer's own link for friends
   for (const k of (o.slots || []).filter((x) => x.startsWith('tresaleTaken/'))) await handOver(s, e, o, k, origin); // units that came from another holder
   o.slots = (o.slots || []).filter((x) => !x.startsWith('tresaleTaken/'));
@@ -356,13 +358,13 @@ async function depositMark(s, o, status, origin) {
 }
 
 /* ---------- public: shop, checkout, payment, order page ---------- */
-async function eventFor(s, b) { // by invite key (private events) or slug (public ones)
+export async function eventFor(s, b) { // by invite key (private events) or slug (public ones)
   let e0 = null;
   if (b.t) { const ref = await s.get('invites/' + str(b.t, 60)); e0 = ref && await s.get('events/' + ref.eventId); if (e0 && !(await inviteOk(s, e0, str(b.t, 60)))) e0 = null; }
   else if (b.slug) { const ref = await s.get('slugs/' + str(b.slug, 80)); e0 = ref && await s.get('events/' + ref.id); if (e0 && !isListed(e0)) e0 = null; }
   return e0 && live(e0) ? e0 : null;
 }
-async function shopView(s, e, rawCode) {
+async function shopView(s, e, rawCode, t) {
   const shop = await shopOf(s, e.id), set0 = await tixSettings(s), set = feeOf(set0, shop), why = blocked(set0), le = live(e) || e, lowAt = shop.lowAt == null ? 10 : shop.lowAt, inv = await invSettings(s);
   if (!shop.enabled || le.eventStatus === 'cancelled') return { enabled: false };
   await sweep(s, e.id);
@@ -378,7 +380,8 @@ async function shopView(s, e, rawCode) {
   const plan = map.tables.some((x) => shown.has(x.typeId)) ? { image: map.imageId ? '/api/public/image/' + map.imageId : '', w: map.w, h: map.h, tables: map.tables.filter((x) => shown.has(x.typeId)).map((x) => { const ty = all.find((y) => y.id === x.typeId); return { id: x.id, label: x.label, x: x.x, y: x.y, seats: x.seats, typeId: x.typeId, free: ty.state === 'on' && !(ty.busy && ty.busy.has(String(x.n))) }; }) } : null;
   return { enabled: true, ready: !why, currency: shop.currency, note: shop.note, types, plan, questions: shop.questions || [], code: rawCode ? (c ? { ok: true, code: c.code } : { ok: false, error: full ? 'This code has been used up.' : 'This code is not valid.' }) : null,
     age: ageLimitOf(le, formOf(shop).adult), look: shop.look || {}, seller: set.seller, terms: set.terms, refundPolicy: set.refundPolicy, test: set.provider === 'test', provider: ['iyzico', 'tami'].includes(set.provider) ? set.provider : '', support: set.supportEmail || '', event: { title: le.title, date: le.date, time: le.time, venue: le.venue, city: le.city, image: le.imageId ? '/api/public/image/' + le.imageId : '' }, holdMinutes: holdOf(shop), form: formOf(shop), feeIncluded: set.feeMode === 'included', lang: shop.lang === 'tr' || shop.lang === 'en' ? shop.lang : '', installments: set.provider === 'iyzico' && !!set.installments,
-    vat: { ticket: inv.ticketVat, fee: inv.feeVat } }; // KDV rates of the invoice, so the summary before payment shows the KDV the invoice will show
+    vat: { ticket: inv.ticketVat, fee: inv.feeVat }, // KDV rates of the invoice, so the summary before payment shows the KDV the invoice will show
+    access: accessView(await accessOf(s, e, shop, t)) }; // sold on request (treq.mjs): ask first, or buy with one's own link
 }
 async function settle(s, e, o, res, origin) { // payment result → tickets, or the stock goes back
   if (o.status === 'paid') return o;
@@ -405,8 +408,9 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
   if (parts[0] === 'legal' && m === 'GET') { const set = { ...DEFAULTS, ...((await s.get('settings/tickets')) || {}) }; return json({ seller: set.seller, terms: set.terms, refundPolicy: set.refundPolicy, support: set.supportEmail || '' }, 200, { 'cache-control': 'public, max-age=300' }); }
   if (parts[0] === 'shop' && m === 'GET') {
     const e = await eventFor(s, { slug: url.searchParams.get('slug') || '', t: url.searchParams.get('t') || '' }); if (!e) return fail(404, 'Not found');
-    return json(await shopView(s, e, url.searchParams.get('code') || ''));
+    return json(await shopView(s, e, url.searchParams.get('code') || '', url.searchParams.get('t') || ''));
   }
+  if (parts[0] === 'treq' && m === 'POST') return requestPublic(req, s, url, h); // tickets sold on request: the request itself
   if (parts[0] === 'checkout' && m === 'POST') {
     const b = await body(req), L = langOf(b.lang), say = (en, tr) => tx(L, en, tr);
     if (str(b.website)) return json({ ok: true }); // honeypot
@@ -445,6 +449,9 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
       const mem = await memberOf(s, buyer.email); // members whose level carries early access get in with the invited guests
       if (!(mem && mem.early) && (!au || !(await audienceMembers(au)).some((c) => c.email === buyer.email))) return fail(403, t.name + say(' is in early access for invited guests until ' + t.earlyUntil.replace('T', ' ') + '. Use the email address we invited you on.', ' şu an yalnızca davetli misafirlere açık (' + t.earlyUntil.replace('T', ' ') + ' tarihine kadar). Sizi davet ettiğimiz e-posta adresini kullanın.'));
     }
+    // sold on request: only a confirmed private link (within what was confirmed) or a personal invitation's owner buys
+    const gate = await buyGate(s, e, shop, b, buyer, lines, L); if (gate.error) return fail(gate.status, gate.error, gate.extra);
+    if (gate.req) for (const p of (await ordersOf(e.id)).filter((x) => x.reqId === gate.req.id && x.status === 'pending')) { p.status = 'cancelled'; await releaseStock(s, p); await s.set(orderKey(p), p); } // a new try from the same link lets the unpaid one go
     const pm = b.promo ? await s.get('tpromo/' + e.id + '/' + normCode(b.promo)) : null, rf = b.ref ? await s.get('refs/' + str(b.ref, 20).replace(/[^A-Za-z0-9_-]/g, '')) : null;
     const answers = [];
     for (const q of shop.questions || []) { // the organiser's own questions; answers stay on the order
@@ -467,6 +474,8 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
     for (const k of ['source', 'medium', 'campaign', 'content']) if (u[k]) utm[k] = str(u[k], 80).toLowerCase();
     const o = { id: id(), no: orderNo(), token: token(24), eventId: e.id, status: 'pending', channel: 'online', provider: pr.total > 0 ? set.provider : 'free', currency: shop.currency, ...pr, code: code ? code.code : '', buyer, answers, lang: L, utm, promoter: pm && pm.active ? pm.code : '', referredBy: rf && rf.eventId === e.id && rf.orderId ? rf.orderId : '',
       names, marketing: b.marketing === true ? now() : '', slots: [], tickets: [], refunds: [], terms: { at: now(), hash: hash(set.terms + '|' + set.refundPolicy) }, createdAt: now(), expiresAt: new Date(Date.now() + holdOf(shop) * 60000).toISOString() };
+    if (gate.req) { const q = gate.req; o.reqId = q.id; o.reqKey = str(b.t, 60); if (!o.promoter && q.promoter) o.promoter = q.promoter; if (!o.referredBy && q.referredBy) o.referredBy = q.referredBy; if (!Object.keys(o.utm).length && q.utm) o.utm = q.utm; } // what the request knew of where it came from
+    if (gate.contact) o.inviteOf = gate.contact.id;
     for (const ln of lines) {
       const got = ln.tb ? (await reserveTables(s, ln.base, [ln.tb], o.id)).made : await reserve(s, ln.t, ln.qty, o.id);
       if (!got) { await pool(o.slots, 8, (k) => s.del(k)); return fail(409, ln.tb ? say('Table ' + ln.tb.label + ' was just taken. Please pick another.', ln.tb.label + ' masası az önce alındı. Lütfen başka bir masa seçin.') : ln.t.name + say(' just sold out.', ' az önce tükendi.')); }
@@ -706,12 +715,15 @@ export async function ticketsAdmin(req, parts, url, s, me, ip) {
     for (const c of codes) c.uses = await usesOf(s, c);
     const allWaits = (await all('twait/' + e.id + '/')).sort((x, y) => y.at.localeCompare(x.at)), waits = allWaits.filter((w) => w.status === 'waiting'); for (const t of types) t.waiting = waits.filter((w) => w.typeId === t.id).reduce((n, w) => n + w.qty, 0);
     const promoters = (await all('tpromo/' + e.id + '/')).sort((a, b) => a.name.localeCompare(b.name, 'tr')).map((pm) => { const x = promoStats(pm, os); return { ...pm, orders: x.orders, tickets: x.tickets, revenue: x.revenue, commission: x.commission, panelUrl: '/promoter?t=' + pm.token }; });
-    return json({ waitlist: allWaits.map((w) => ({ id: w.id, typeId: w.typeId, email: w.email, name: w.name || '', phone: w.phone || '', birthDate: w.birthDate || '', gender: w.gender || '', qty: w.qty, kind: w.kind, status: w.status, at: w.at, notifiedAt: w.notifiedAt || '', confirm: (w.confirm || {}).status || '' })), promoters, map: await mapOf(s, e.id), siteUrl: SITE_URL(), event: { id: e.id, title: e.title, slug: e.live ? e.live.slug : e.slug, inviteToken: e.inviteToken, status: e.status, visibility: e.visibility, inviteUrl: '/invite?t=' + e.inviteToken, listed: isListed(e), externalTickets: !!(e.useTickets && e.ticketUrl) }, shop, types, codes, sales: salesOf(os, ts, types), blocked: blocked(set), provider: set.provider, fee: { mode: set.feeMode, pct: set.feePct, fixed: set.feeFixed }, currencies: CURRENCIES });
+    return json({ waitlist: allWaits.map((w) => ({ id: w.id, typeId: w.typeId, email: w.email, name: w.name || '', phone: w.phone || '', birthDate: w.birthDate || '', gender: w.gender || '', qty: w.qty, kind: w.kind, status: w.status, at: w.at, notifiedAt: w.notifiedAt || '', confirm: (w.confirm || {}).status || '' })), promoters, map: await mapOf(s, e.id), siteUrl: SITE_URL(), event: { id: e.id, title: e.title, slug: e.live ? e.live.slug : e.slug, inviteToken: e.inviteToken, status: e.status, visibility: e.visibility, inviteUrl: '/invite?t=' + e.inviteToken, listed: isListed(e), externalTickets: !!(e.useTickets && e.ticketUrl) }, shop, types, codes, sales: salesOf(os, ts, types), blocked: blocked(set), provider: set.provider, fee: { mode: set.feeMode, pct: set.feePct, fixed: set.feeFixed }, currencies: CURRENCIES,
+      requests: await requestsView(s, e), reqSend: await sendState(s, e) }); // tickets sold on request (treq.mjs)
   }
+  if (sub === 'requests') return requestsAdmin(req, parts, url, s, me, e);
   if (sub === 'shop' && m === 'PUT') {
     const b = await body(req), cur = await shopOf(s, e.id), n = { ...cur };
     if ('enabled' in b) n.enabled = !!b.enabled;
-    for (const k of ['transfers', 'waitlist', 'resale', 'remind']) if (k in b) n[k] = !!b[k];
+    for (const k of ['transfers', 'waitlist', 'resale', 'remind', 'request']) if (k in b) n[k] = !!b[k];
+    if ('requestHours' in b) n.requestHours = int(b.requestHours, 0, 720, 48); // how long a private link works; 0 = until the event
     if ('note' in b) n.note = str(b.note, 300);
     if ('tablePay' in b) n.tablePay = b.tablePay === 'full' ? 'full' : 'deposit';
     if ('tablePrices' in b) { // per table of the floor plan, for this event; empty or 0 removes the price

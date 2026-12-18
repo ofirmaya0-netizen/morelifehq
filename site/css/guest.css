@@ -623,3 +623,16 @@ dialog.g-card small{color:var(--mute);font-size:13px}
 .sh-oblig{font-size:12.5px}
 .sh-stub-vat{display:block;margin-top:6px;font-size:11.5px;line-height:1.4;color:var(--mute)}
 .sh-light .sh-review-lines .off,.sh-light .sh-review-lines .off b,.sh-light .sh-stub-lines .off,.sh-light .sh-stub-lines .off b{color:#1E7A45}
+/* Sold on request: how the page sells to this visitor (ask first, or their own link), the folded buyer of a confirmed link,
+   and the card after the request went out */
+.sh-gate{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:18px;border:1px solid var(--ln);background:var(--gl,rgba(243,238,230,.05));box-shadow:var(--shine,none)}
+.sh-gate svg{flex:none;width:20px;height:20px;margin-top:1px;fill:none;stroke:var(--sh-a);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.sh-gate div{display:flex;flex-direction:column;gap:3px;min-width:0}.sh-gate b{font-size:14px;font-weight:600}.sh-gate span{font-size:13.5px;line-height:1.45;color:var(--mute)}
+.sh-gate.ok{border-color:color-mix(in srgb,var(--sh-a) 55%,transparent);background:linear-gradient(180deg,color-mix(in srgb,var(--sh-a) 13%,transparent),rgba(243,238,230,.02))}
+.sh-me{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-radius:16px;border:1px solid var(--ln);background:var(--sf,rgba(243,238,230,.045))}
+.sh-me div{display:flex;flex-direction:column;gap:2px;min-width:0}.sh-me b{font-size:15px;font-weight:600}.sh-me span{font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sh-me .sh-link{align-self:center;flex:none}
+.sh-done{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:22px;border-radius:22px;border:1px solid var(--ln);background:var(--gl,rgba(243,238,230,.05));box-shadow:var(--shine,none),0 18px 40px -22px rgba(0,0,0,.7);animation:sh-up .28s cubic-bezier(.2,.8,.2,1) both}
+.sh-done>i{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:var(--sh-a);color:var(--sh-on,#17110F)}
+.sh-done h3{margin:4px 0 0;font-size:22px;font-weight:500;letter-spacing:-.02em}.sh-done p{margin:0;line-height:1.5;color:var(--mute)}.sh-done p:first-of-type{color:var(--ink)}.sh-done .btn{margin-top:6px}
+.sh-light .sh-gate,.sh-light .sh-done{background:#fff}.sh-light .sh-gate.ok{background:color-mix(in srgb,var(--sh-a) 8%,#fff)}
+@media (prefers-reduced-motion:reduce){.sh-done{animation:none}}
