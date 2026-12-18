@@ -468,6 +468,19 @@ details .ans{text-align:left}
 @media (hover:hover){.stk-next::after{content:" drag"}}
 .stk-eye{display:block;text-align:center}
 .stk-t[data-pos="4"],.stk-t[data-pos="5"]{z-index:0;transform:translateY(-200px) scale(.7);filter:brightness(.2);opacity:0}
+/* the light around the stack: the front ticket's two colours spill out to both sides of the page and drift slowly, the
+   next night's colour glows above the stack; when the next night comes to the front, the light turns to its colours */
+@property --gh1{syntax:'<number>';inherits:true;initial-value:215}
+@property --gh2{syntax:'<number>';inherits:true;initial-value:105}
+@property --gh3{syntax:'<number>';inherits:true;initial-value:330}
+.stk-eye{position:relative;z-index:1}
+.stk-glow{position:absolute;z-index:0;top:-190px;bottom:-150px;left:50%;width:100vw;margin-left:-50vw;overflow:hidden;overflow:clip;pointer-events:none;transition:--gh1 1.4s cubic-bezier(.4,0,.2,1),--gh2 1.4s cubic-bezier(.4,0,.2,1),--gh3 1.4s cubic-bezier(.4,0,.2,1)}
+.stk-glow i{position:absolute;translate:-50% -50%;border-radius:50%;background:radial-gradient(closest-side,hsl(var(--c) / var(--a)),hsl(var(--c) / calc(var(--a) * .62)) 36%,hsl(var(--c) / calc(var(--a) * .27)) 62%,hsl(var(--c) / calc(var(--a) * .08)) 84%,hsl(var(--c) / 0));animation:stk-drift var(--t) ease-in-out var(--w,0s) infinite alternate}
+.stk-glow .g1{--c:var(--gh1) 72% 55%;--a:.34;--t:17s;--dx:30px;--dy:-20px;left:calc(50% - clamp(110px,19vw,290px));top:calc(40% + 54px);width:clamp(380px,62vw,940px);height:680px}
+.stk-glow .g2{--c:var(--gh2) 58% 46%;--a:.3;--t:21s;--w:-7s;--dx:-28px;--dy:18px;left:calc(50% + clamp(110px,19vw,290px));top:calc(62% - 21px);width:clamp(380px,58vw,880px);height:620px}
+.stk-glow .g3{--c:var(--gh3) 66% 52%;--a:.17;--t:25s;--w:-12s;--dx:20px;--dy:10px;left:50%;top:160px;width:clamp(340px,80vw,1100px);height:300px}
+@keyframes stk-drift{from{transform:none;opacity:.8}to{transform:translate(var(--dx),var(--dy)) scale(1.08);opacity:1}}
+@media (prefers-reduced-motion:reduce){.stk-glow{transition:none}.stk-glow i{animation:none}}
 
 /* legal pages, footer legal row and payment logos */
 .legal{display:flex;flex-direction:column;gap:16px;max-width:760px;color:var(--mute);font-size:16px;line-height:1.6}
