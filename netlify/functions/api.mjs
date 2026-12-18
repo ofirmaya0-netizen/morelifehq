@@ -11,7 +11,8 @@ import { backupsRoute } from './lib/backup.mjs';
 import { pnlRoute } from './lib/pnl.mjs';
 import { pastSalesRoute, pastOf, pastSummary } from './lib/pastsales.mjs';
 import { cardStepPage } from './lib/paystep.mjs';
-import { ticketsPublic, ticketsAdmin, testPayPage, eventSales, eventTickets, ticketGuest, findTicket, shopOf, emit, saleInfo, notifyAllWaiting, depositInfo, startDeposit, tablePay } from './lib/tickets.mjs';
+import { ticketsPublic, ticketsAdmin, testPayPage, eventSales, eventTickets, ticketGuest, findTicket, shopOf, emit, saleInfo, notifyAllWaiting, depositInfo, startDeposit, tablePay, saleTypesIn, startSale } from './lib/tickets.mjs';
+import { keyOpened } from './lib/treq.mjs';
 import { json, fail, page, gated, now, str, int, emailOk, normEmail, normPhone, intlPhone, PHONE_HINT, body, ipOf, istToday, csv, isBot, slugify, noVenue } from './lib/util.mjs';
 import { eventInput, snapshot, isDirty, live, isListed, formState, guestEvent, guestList, counts, guestsOf, DEFAULT_SEO_SETTINGS, eventSeo, RSVP_STATUS } from './lib/model.mjs';
 import { renderHome, renderLegal, LEGAL_PAGES, renderEvent, renderShop, notFound, sitemap, robots } from './lib/render.mjs';
@@ -103,8 +104,10 @@ async function publicPage(req, url, parts) {
   }
   if (url.pathname === '/invite') {
     const it = str(url.searchParams.get('t'), 60), ref = await s.get('invites/' + it), e0 = ref && await s.get('events/' + ref.eventId), e = e0 && live(e0);
-    if (!e || !(await inviteOk(s, e0, it)) || (e.invite && e.invite.enabled === false)) return page(notFound('Invitation unavailable.', 'This invitation link is not active.'), 404, { 'x-robots-tag': 'noindex', 'cache-control': 'no-store' });
+    // a confirmed ticket request's private link works even with the invitation link switched off: it was given to one person
+    if (!e || !(await inviteOk(s, e0, it)) || (e.invite && e.invite.enabled === false && !ref.reqId)) return page(notFound('Invitation unavailable.', 'This invitation link is not active.'), 404, { 'x-robots-tag': 'noindex', 'cache-control': 'no-store' });
     if ((ref.contactId || ref.rsvpId) && !isBot(req.headers.get('user-agent'))) await personalOpen(s, e0, ref.contactId || 'r-' + ref.rsvpId); // how often a personal link was opened
+    if (ref.reqId && !isBot(req.headers.get('user-agent'))) await keyOpened(s, e0.id, ref.reqId);
     return page(renderEvent(e, set, { mode: 'invite', token: it, selling: !!(await shopOf(s, e.id)).enabled }), 200, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer' });
   }
   if (parts[0] === 'tickets') { // the shop alone: /tickets/slug for public events, /tickets?t=invite-key for private ones; ?embed=1 inside an iframe
@@ -317,7 +320,7 @@ async function publicApi(req, ctx, parts, url) {
   // The venue's own page: who is coming and who has a table, for the events at that venue only.
   if (parts[0] === 'venue') return venuePublic(req, s, url, () => limited('venue/' + hash(ipOf(req, ctx)), 900, 3600));
   if (parts[0] === 'invoice' && req.method === 'GET') { if (await limited('invoice/' + hash(ipOf(req, ctx)), 60, 3600)) return fail(429, 'Too many attempts. Please try again later.'); return invoicePublic(url, s); } // the buyer's invoice PDF, by the order's private key
-  if (['shop', 'checkout', 'pay', 'order', 'ticket', 'waitlist', 'resale', 'promoter', 'mytickets', 'legal'].includes(parts[0])) return ticketsPublic(req, ctx, parts, url, s, { limited, ip: ipOf(req, ctx) });
+  if (['shop', 'checkout', 'treq', 'pay', 'order', 'ticket', 'waitlist', 'resale', 'promoter', 'mytickets', 'legal'].includes(parts[0])) return ticketsPublic(req, ctx, parts, url, s, { limited, ip: ipOf(req, ctx) });
   if (parts[0] === 'pass' && req.method === 'GET') {
     const ref = await s.get('passes/' + str(url.searchParams.get('t'), 60));
     if (ref && ref.ticketId) { // a bought ticket opens in the same pass page as an approved guest
@@ -524,19 +527,20 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
   if (parts[0] === 'summary') {
     // One read for the Özet screen: what is waiting for a decision today, and how each upcoming event is doing.
     // a member limited to some events sees only those, and none of what spans every event (tasks, requests, messages, payments)
-    const scoped = !!scopedTo(me), evs = (await all('events/')).filter((e) => inScope(me, e.id)), td = istToday(), up = [], waiting = [], full = ['owner', 'manager', 'viewer'].includes(me.role), money = ['owner', 'manager'].includes(me.role) && !scoped;
+    const scoped = !!scopedTo(me), evs = (await all('events/')).filter((e) => inScope(me, e.id)), td = istToday(), up = [], waiting = [], ticketWaiting = [], full = ['owner', 'manager', 'viewer'].includes(me.role), money = ['owner', 'manager'].includes(me.role) && !scoped;
     const day = (n) => new Date(Date.parse(td) + n * 864e5).toISOString().slice(0, 10), w1 = Date.now() - 7 * 864e5, w2 = Date.now() - 14 * 864e5;
     let pending = 0, approved = 0;
     // each published event's requests, page hits and sales are read side by side; the totals are then added up in order
     const per = await pool(evs.filter((e) => e.status === 'published'), 6, async (e) => {
       const rs = await rsvpsOf(e.id), soon = !(e.date && (e.endDate || e.date) < td);
-      return { e, rs, keys: soon && full ? await s.list('hits/' + e.id + '/') : [], sales: soon && full ? await eventSales(s, e.id) : null };
+      return { e, rs, keys: soon && full ? await s.list('hits/' + e.id + '/') : [], sales: soon && full ? await eventSales(s, e.id) : null, treq: soon && full ? (await all('treq/' + e.id + '/')).filter((r) => r.status === 'pending') : [] }; // ticket requests waiting (tickets sold on request)
     });
-    for (const { e, rs, keys, sales } of per) {
+    for (const { e, rs, keys, sales, treq } of per) {
       const c = counts(rs);
       pending += c.pending;
       if (c.pending) waiting.push({ id: e.id, title: e.title, date: e.date, pending: c.pending, oldest: rs.filter((r) => r.status === 'pending').map((r) => r.createdAt).sort()[0] || '' });
       if (e.date && (e.endDate || e.date) < td) continue;
+      if (treq.length) ticketWaiting.push({ id: e.id, title: e.title, date: e.date, pending: treq.length, oldest: treq.map((r) => r.updatedAt || r.createdAt).sort()[0] || '' });
       approved += c.approved;
       const v = adminEvent(e, rs), recent = (k) => k.split('/')[2] >= day(-6);
       v.daysLeft = e.date ? Math.round((Date.parse(e.date) - Date.parse(td)) / 864e5) : null;
@@ -545,7 +549,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
       v.sales = sales; // tickets sold here: count, net revenue and the 7-day pace
       up.push(v);
     }
-    const out = { role: me.role, name: me.name, upcoming: up.sort((a, b) => (a.date || '9').localeCompare(b.date || '9')), waiting: waiting.sort((a, b) => (a.oldest || '').localeCompare(b.oldest || '')), pendingRsvps: pending, approvedGuests: approved,
+    const out = { role: me.role, name: me.name, upcoming: up.sort((a, b) => (a.date || '9').localeCompare(b.date || '9')), waiting: waiting.sort((a, b) => (a.oldest || '').localeCompare(b.oldest || '')), ticketWaiting: ticketWaiting.sort((a, b) => a.oldest.localeCompare(b.oldest)), pendingRsvps: pending, approvedGuests: approved,
       newEnquiries: 0, unreadMessages: 0, openTasks: 0, overdueTasks: 0, drafts: 0, tasks: [], unpublished: [], enquiries: [], payments: null, offers: null, activeBookings: null };
     if (full && !scoped) {
       const open = (await all('tasks/')).filter((x) => x.status !== 'done'), enq = (await all('enquiries/')).filter((x) => x.status === 'new').sort((a, b) => b.createdAt.localeCompare(a.createdAt)), title = new Map(evs.map((e) => [e.id, e.title]));
@@ -563,9 +567,10 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     if (!parts[1] && m === 'GET') {
       const seeMoney = ['owner', 'manager'].includes(me.role);
       const out = await pool((await all('events/')).filter((e) => inScope(me, e.id)), 6, async (e) => {
-        const v = adminEvent(e, await rsvpsOf(e.id));
+        const v = adminEvent(e, await rsvpsOf(e.id)), sh = await shopOf(s, e.id);
+        v.sale = sh.enabled ? (sh.request ? 'request' : 'tickets') : ''; // how the event takes its guests: tickets, tickets on request, or (empty) its RSVP
         // what the priced tables of a coming event add up to; only for the roles that see money
-        if (seeMoney && e.status !== 'archived' && (!e.date || (e.endDate || e.date) >= istToday())) { const sh = await shopOf(s, e.id); if (sh.tablePrices && Object.keys(sh.tablePrices).length) { const { tableRevenue } = await import('./lib/venue.mjs'); v.tableRevenue = await tableRevenue(s, e, sh).catch(() => null); } }
+        if (seeMoney && e.status !== 'archived' && (!e.date || (e.endDate || e.date) >= istToday())) { if (sh.tablePrices && Object.keys(sh.tablePrices).length) { const { tableRevenue } = await import('./lib/venue.mjs'); v.tableRevenue = await tableRevenue(s, e, sh).catch(() => null); } }
         // tickets the event sold before HQ sold tickets (Weeztix, another platform), entered by hand; money, so the same roles as Kâr/Zarar
         if (seeMoney && !scopedTo(me)) { const p = pastSummary(await pastOf(s, e.id)); if (p) v.pastSales = { tickets: p.tickets, paid: p.paid, free: p.free, revenue: p.revenue, currency: p.currency, source: p.source }; }
         return v;
@@ -573,11 +578,17 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
       return json({ events: out.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt.localeCompare(a.createdAt)) });
     }
     if (!parts[1] && m === 'POST') {
-      const nb = await body(req), r = eventInput(nb, { visibility: 'public' }); if (r.error) return fail(400, r.error);
+      // HQ's new-event flow says first what kind of night it is: a guest list (rsvp), tickets, or tickets sold on request.
+      // A ticketed one has no RSVP form (the place is the ticket) and starts with its ticket types and an open sale.
+      const nb = await body(req), kind = ['rsvp', 'tickets', 'request'].includes(nb.kind) ? nb.kind : '', sale = kind === 'tickets' || kind === 'request';
+      const tv = sale ? saleTypesIn(nb.types, nb.chain === true) : null; if (tv && tv.error) return fail(400, tv.error);
+      if (sale) nb.useRsvp = false; else if (kind === 'rsvp') nb.useRsvp = true;
+      const r = eventInput(nb, { visibility: kind === 'request' ? 'private' : 'public' }); if (r.error) return fail(400, r.error);
       if (r.event.visibility === 'private' && !('waLine' in nb) && (await waSettings(s)).lines.private.channelId) r.event.waLine = 'private'; // private events write from the Inner Circle line once it is set up
       const e = { ...r.event, id: id(), status: 'draft', inviteToken: token(24), createdAt: now(), updatedAt: now(), live: null };
       await saveSlug(s, e, ''); await s.set('events/' + e.id, e); await s.set('invites/' + e.inviteToken, { eventId: e.id });
-      return json({ event: adminEvent(e, []) }, 201);
+      if (sale) await startSale(s, e, { types: tv.types, currency: nb.currency, request: kind === 'request' });
+      return json({ event: adminEvent(e, []), kind, types: tv ? tv.types.length : 0 }, 201);
     }
     const e = await s.get('events/' + parts[1]);
     if (!e) return fail(404, 'Etkinlik bulunamadı.');

@@ -26,6 +26,9 @@
     if (canRsvp) s.waiting.forEach(function (w) {
       now.push({ tone: 'warn', icon: 'mail', title: e(w.title) + ': <b class="num-t">' + w.pending + '</b> başvuru onay bekliyor', sub: 'En eskisi ' + ago(w.oldest) + ' geldi' + (w.date ? ' · etkinlik ' + H.fmtDate(w.date) : ''), nav: 'view=rsvp&event=' + w.id + '&durum=pending', go: 'Başvurular' });
     });
+    (s.ticketWaiting || []).forEach(function (w) { // tickets sold on request: confirming sends the person their own link to buy
+      now.push({ tone: 'warn', icon: 'mail', title: e(w.title) + ': <b class="num-t">' + w.pending + '</b> bilet talebi onay bekliyor', sub: 'En eskisi ' + ago(w.oldest) + ' geldi' + (w.date ? ' · etkinlik ' + H.fmtDate(w.date) : ''), nav: 'view=etkinlik&id=' + w.id + '&tab=biletler', go: 'Bilet talepleri' });
+    });
     s.tasks.forEach(function (t) {
       var n = H.daysTo(t.due);
       (n <= 0 ? now : soon).push({ tone: t.late ? 'bad' : n === 0 ? 'warn' : 'info', icon: 'task', title: e(t.title), sub: [t.late ? 'Son tarih ' + H.inDays(n) + ' geçti' : 'Son tarih ' + H.inDays(n), t.event ? e(t.event) : '', t.assignee ? 'Sorumlu: ' + e(t.assignee) : ''].filter(Boolean).join(' · '), nav: t.eventId ? 'view=etkinlik&id=' + t.eventId + '&tab=gorevler' : 'view=gorevler', go: 'Görevi aç' });

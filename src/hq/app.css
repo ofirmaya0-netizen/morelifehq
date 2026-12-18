@@ -461,3 +461,22 @@ input.otp{font-size:22px;letter-spacing:.3em;text-align:center;font-variant-nume
 .ratio-bar i{display:block;height:100%;transition:width .4s ease}.ratio-bar .k{background:var(--acc)}.ratio-bar .e{background:var(--info)}.ratio-bar .d{background:var(--warn)}.ratio-bar .u{background:var(--line2)}
 .wa-sum{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);gap:10px}
 .sel-sm{min-height:38px;width:auto;flex:0 0 auto;padding-right:34px}
+/* Yeni etkinlik: tür → bilgiler → davet ya da biletler */
+.wz-steps{display:flex;gap:6px;margin:0 0 20px;padding:0;list-style:none}
+.wz-steps li{flex:1;min-width:0;padding:8px 10px;border-radius:999px;background:rgba(243,238,230,.05);font-size:12px;font-weight:600;letter-spacing:.04em;color:var(--dim);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wz-steps li.on{background:rgba(243,238,230,.13);color:var(--ink)}.wz-steps li.done{color:var(--ok)}
+.wz-h{margin-bottom:14px}
+.wz-form{padding:0}
+.wz-kinds{display:grid;gap:10px}
+.wz-kind{display:flex;gap:14px;align-items:flex-start;width:100%;padding:16px 18px;border:1px solid var(--line2);border-radius:18px;background:linear-gradient(180deg,rgba(243,238,230,.06),rgba(243,238,230,.02));text-align:left;transition:border-color .15s,background .15s,transform .12s}
+.wz-kind:hover{border-color:rgba(243,238,230,.36)}.wz-kind:active{transform:scale(.99)}
+.wz-kind[aria-pressed=true]{border-color:var(--acc);background:linear-gradient(180deg,rgba(224,112,95,.16),rgba(224,112,95,.04));box-shadow:0 0 0 1px var(--acc)}
+.wz-kind .chip-i{display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:11px;background:rgba(224,112,95,.14);color:var(--acc)}
+.wz-kind b{display:block;font-size:16px;font-weight:600;margin-bottom:3px}.wz-kind small{display:block;font-size:13.5px;line-height:1.45;color:var(--mute)}
+.wz-types{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.wz-trow{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr) minmax(0,1fr) 36px;gap:8px;align-items:center}
+.wz-trow.head span{font-size:12px;font-weight:600;color:var(--dim)}
+@media (max-width:560px){.wz-trow{grid-template-columns:minmax(0,1fr) 78px 78px 36px}}
+@media (prefers-reduced-motion:reduce){.wz-kind{transition:none}}
+.drawer [hidden]{display:none!important} /* a button or field the sheet hides keeps hidden whatever its own display is */
+.wz-trow.head{margin-bottom:-4px}
