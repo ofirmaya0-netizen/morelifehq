@@ -265,10 +265,18 @@ function drawStack(evs) {
 // The stack of tickets itself, wherever it stands: the home page and the Events page.
 function stackInto(box, list) {
   var order = list.map(function (e, i) { return i; });
-  box.innerHTML = list.map(function (e, i) {
+  box.innerHTML = '<div class="stk-glow" aria-hidden="true"><i class="g1"></i><i class="g2"></i><i class="g3"></i></div>' + list.map(function (e, i) {
     return ticketCard(e, i);
   }).join('') + (list.length > 1 ? '<button class="stk-next" type="button">Next night ↑</button>' : '');
-  var place = function () { order.forEach(function (idx, pos) { var el = box.querySelector('[data-i="' + idx + '"]'); el.setAttribute('data-pos', pos); el.setAttribute('aria-hidden', pos ? 'true' : 'false'); $$('a', el).forEach(function (a) { a.tabIndex = pos ? -1 : 0; }); }); };
+  // the light around the stack takes the front ticket's two colours and the next night's one; each colour turns the
+  // short way round the colour wheel, so blue goes to pink through violet, never through green
+  var glow = box.querySelector('.stk-glow'), gh = null;
+  var light = function () {
+    var f = TK_HUES[order[0] % TK_HUES.length], want = [f, (f + 250) % 360, order.length > 1 ? TK_HUES[order[1] % TK_HUES.length] : (f + 250) % 360];
+    gh = want.map(function (h, k) { return gh ? gh[k] + ((h - gh[k]) % 360 + 540) % 360 - 180 : h; });
+    gh.forEach(function (h, k) { glow.style.setProperty('--gh' + (k + 1), h); });
+  };
+  var place = function () { order.forEach(function (idx, pos) { var el = box.querySelector('[data-i="' + idx + '"]'); el.setAttribute('data-pos', pos); el.setAttribute('aria-hidden', pos ? 'true' : 'false'); $$('a', el).forEach(function (a) { a.tabIndex = pos ? -1 : 0; }); }); light(); };
   var turn = function () { order.push(order.shift()); place(); };
   place();
   var front = function () { return box.querySelector('.stk-t[data-pos="0"]'); }, busy = false, many = list.length > 1;

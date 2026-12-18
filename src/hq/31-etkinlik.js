@@ -138,7 +138,11 @@
       saveForm(box.querySelector('#wf'), function (v) { return v; });
     }
     else if (tab === 'masalar') await H.parts.tables(box, id, ev.title);
-    else if (tab === 'biletler') await H.parts.tickets(box, id);
+    else if (tab === 'biletler') {
+      // money is for the owner and managers: they also get the tickets sold before HQ (Geçmiş satış) at the top
+      if (H.can('booking')) { box.innerHTML = '<div id="ps"></div><div id="tk"></div>'; await Promise.all([H.parts.pastSales(box.querySelector('#ps'), id, { past: !!ev.date && (ev.endDate || ev.date) < H.today() }), H.parts.tickets(box.querySelector('#tk'), id)]); }
+      else await H.parts.tickets(box, id);
+    }
     else if (tab === 'kazanc') await H.parts.earn(box, id);
     else if (tab === 'karzarar' && H.can('booking')) await H.parts.pnl(box, id);
     else if (tab === 'basvurular') await H.parts.apps(box, id, { f: H.q().get('durum') || (ev.counts.pending ? 'pending' : 'all') });

@@ -9,6 +9,7 @@ import { bearer, keyUser, keysRoute } from './lib/apikeys.mjs';
 import { bookingsRoute, bookingAlerts } from './lib/bookings.mjs';
 import { backupsRoute } from './lib/backup.mjs';
 import { pnlRoute } from './lib/pnl.mjs';
+import { pastSalesRoute, pastOf, pastSummary } from './lib/pastsales.mjs';
 import { cardStepPage } from './lib/paystep.mjs';
 import { ticketsPublic, ticketsAdmin, testPayPage, eventSales, eventTickets, ticketGuest, findTicket, shopOf, emit, saleInfo, notifyAllWaiting, depositInfo, startDeposit, tablePay } from './lib/tickets.mjs';
 import { json, fail, page, gated, now, str, int, emailOk, normEmail, normPhone, intlPhone, PHONE_HINT, body, ipOf, istToday, csv, isBot, slugify, noVenue } from './lib/util.mjs';
@@ -522,6 +523,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
   if (parts[0] === 'invoices') return invoicesAdmin(req, parts, url, s, me);
   if (parts[0] === 'loyalty') { const { loyaltyAdmin } = await import('./lib/loyalty.mjs'); return loyaltyAdmin(req, parts, s, me); }
   if (parts[0] === 'pnl') return pnlRoute(req, parts, s, me);
+  if (parts[0] === 'pastsales') return pastSalesRoute(req, parts, s, me);
   if (parts[0] === 'inbox') return inboxRoute(req, parts, url, s, me);
 
   if (parts[0] === 'summary') {
@@ -569,6 +571,8 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
         const v = adminEvent(e, await rsvpsOf(e.id));
         // what the priced tables of a coming event add up to; only for the roles that see money
         if (seeMoney && e.status !== 'archived' && (!e.date || (e.endDate || e.date) >= istToday())) { const sh = await shopOf(s, e.id); if (sh.tablePrices && Object.keys(sh.tablePrices).length) { const { tableRevenue } = await import('./lib/venue.mjs'); v.tableRevenue = await tableRevenue(s, e, sh).catch(() => null); } }
+        // tickets the event sold before HQ sold tickets (Weeztix, another platform), entered by hand; money, so the same roles as Kâr/Zarar
+        if (seeMoney && !scopedTo(me)) { const p = pastSummary(await pastOf(s, e.id)); if (p) v.pastSales = { tickets: p.tickets, paid: p.paid, free: p.free, revenue: p.revenue, currency: p.currency, source: p.source }; }
         return v;
       });
       return json({ events: out.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt.localeCompare(a.createdAt)) });
