@@ -415,7 +415,7 @@ function renderStatic() {
     return '<article class="person rise" data-sc="in"><div class="person-top"></div><div class="person-photo">' +
       (p.photo ? '<img src="' + p.photo + '" alt="' + esc(p.name) + '">' : '<span aria-hidden="true">' + esc(ini) + '</span>') + '</div>' +
       '<div class="person-body"><h3 class="h3" style="font-size:26px">' + esc(p.name) + '</h3><span class="eyebrow">' + esc(p.role) + ' · More Life</span><p>' + esc(p.focus) + '</p>' +
-      (p.linkedin ? '<a class="btn btn-ghost" style="height:44px;margin-top:8px" href="' + p.linkedin + '" target="_blank" rel="noopener">LinkedIn ↗</a>' : '<span class="note-sm">[LinkedIn link to be added]</span>') +
+      (p.linkedin ? '<a class="btn btn-ghost" style="height:44px;margin-top:8px" href="' + p.linkedin + '" target="_blank" rel="noopener">LinkedIn ↗</a>' : '') +
       '</div></article>';
   }).join('');
   $('#shop-grid').innerHTML = SHOP.map(function (p, i) {

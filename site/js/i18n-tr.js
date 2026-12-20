@@ -105,7 +105,6 @@ window.ML_TR = {
   "The people": "Ekip",
   "Booking, partnerships, finance.": "Booking, iş birlikleri, finans.",
   "Founder · More Life": "Kurucu · More Life",
-  "[LinkedIn link to be added]": "[LinkedIn bağlantısı eklenecek]",
   "Operations and production.": "Operasyon ve prodüksiyon.",
   "Brand, digital marketing, storytelling.": "Marka, dijital pazarlama, hikâye anlatımı.",
   "Let’s talk.": "Konuşalım.",
