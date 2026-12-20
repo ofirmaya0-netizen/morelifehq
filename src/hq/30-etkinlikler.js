@@ -1,6 +1,33 @@
 /* Etkinlikler: liste + yeni etkinlik */
 (function () {
   var H = HQ, e = H.esc;
+  // The list is a grid of tall cards, laid out like the site's Tickets page: the poster first, in the 4:5 shape HQ asks
+  // for, so the whole flyer shows; the night's details under it, never on top of it; then the numbers HQ works with and
+  // the actions, which line up along the bottom of each row. The poster and the title both open the event.
+  var WD = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
+  function hue(s) { var h = 0, i; s = String(s || ''); for (i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; } // an event without a poster gets its own colours, always the same ones
+  function card(x, past) {
+    var nav = 'view=etkinlik&id=' + x.id, link = 'href="/hq?' + nav + '" data-nav="' + nav + '"', c = x.counts, tr = x.tableRevenue, ps = x.pastSales, h = hue(x.id);
+    var d = past ? null : H.daysTo(x.date), soon = d == null || d < 0 || d > 30 ? '' : d === 0 ? 'Bugün' : d === 1 ? 'Yarın' : d + ' gün kaldı';
+    var st = past && x.status === 'published' ? ['archived', x.listed ? 'Geçmiş · sitede' : 'Geçmiş'] : [x.status, H.STATUS[x.status] || x.status];
+    var day = x.date ? H.fmtDate(x.date).split(' ') : null, pct = function (a, b) { return Math.min(100, Math.round(a / b * 100)); };
+    var row = function (k, v) { return '<div class="evc-row"><span>' + k + '</span><b>' + v + '</b></div>'; };
+    var num = function (n, label, of, hot) { return '<div><b' + (hot ? ' class="hot"' : '') + '>' + n + (of ? '<i> / ' + of + '</i>' : '') + '</b><span>' + label + '</span></div>'; };
+    return '<article class="evc">' +
+      '<a class="evc-poster" ' + link + ' tabindex="-1" aria-hidden="true" style="--h1:' + h + ';--h2:' + (h + 250) % 360 + '">' +
+        (x.imageId ? '<img src="/api/public/image/' + e(x.imageId) + '" alt="" loading="lazy">' : '<span class="evc-day">' + (day ? '<b>' + day[0] + '</b><small>' + day[1] + ' ' + day[2] + '</small>' : '<small>Tarih yok</small>') + '</span>') +
+        '<span class="evc-tag ' + e(st[0]) + '">' + e(st[1]) + '</span>' + (soon ? '<span class="evc-soon' + (d <= 3 ? ' near' : '') + '">' + soon + '</span>' : '') + '</a>' +
+      '<div class="evc-info"><span class="evc-when">' + (x.date ? WD[new Date(x.date + 'T12:00:00Z').getUTCDay()] + ' ' + H.fmtDate(x.date) : 'Tarih yok') + (x.time ? ' · ' + e(x.time) : '') + '</span>' +
+        '<a class="evc-t" ' + link + '>' + e(x.title) + '</a><span class="evc-where">' + e(x.venue || 'Mekân yok') + (x.artist ? ' · ' + e(x.artist) : '') + '</span>' +
+        '<div class="evc-pills">' + H.pill(x.visibility) + (x.sale === 'request' ? H.pill('info', 'Talep ile satış') : x.sale === 'tickets' ? H.pill('info', 'Biletli') : x.useRsvp !== false ? H.pill('plain', 'RSVP') : '') + (x.dirty ? H.pill('warn', 'Yayınlanmamış değişiklik') : '') + '</div></div>' +
+      '<div class="evc-sec"><div class="evc-nums">' + num(c.approved, 'onaylı', x.capacity) + num(c.pending, 'bekleyen', 0, c.pending > 0) + num(c.waitlist, 'bekleme listesi') + num(c.checkedIn, 'giriş') + '</div>' + (x.capacity ? H.meter(c.approved, x.capacity) : '') + '</div>' +
+      // what the priced tables add up to, and tickets sold before HQ sold tickets: only there for the roles that see money
+      (tr ? '<div class="evc-sec"><div class="evc-row"><span class="eye">Masalar</span><b>' + tr.taken + ' / ' + tr.tables + ' dolu</b></div>' + row('Beklenen gelir', H.money(tr.expected, tr.currency)) + row('Tüm masalar dolarsa', H.money(tr.potential, tr.currency)) + (tr.paid ? row('Online tahsil edildi', H.money(tr.paid, tr.currency)) : '') +
+        (tr.potential ? '<div class="meter" role="img" aria-label="Beklenen masa geliri: tüm masaların yüzde ' + pct(tr.expected, tr.potential) + '’i"><i style="width:' + pct(tr.expected, tr.potential) + '%"></i></div>' : '') + '</div>' : '') +
+      (ps ? '<div class="evc-sec"><div class="evc-row"><span class="eye">Geçmiş satış</span>' + (ps.source ? '<span>' + e(ps.source) + '</span>' : '') + '</div>' + row('Bilet', Number(ps.tickets).toLocaleString('tr-TR') + (ps.free ? '<i> · ' + Number(ps.free).toLocaleString('tr-TR') + ' ücretsiz</i>' : '')) + row('Bilet geliri', H.money(ps.revenue, ps.currency)) + '</div>' : '') +
+      '<div class="evc-acts"><button class="btn sm pri" type="button" data-nav="' + nav + '">Yönet</button><button class="btn sm" type="button" data-nav="' + nav + '&tab=basvurular">Başvurular' + (c.pending ? '<i class="evc-n">' + c.pending + '<span class="sr"> bekleyen</span></i>' : '') + '</button>' +
+        (x.status === 'published' ? '<button class="btn sm" type="button" data-nav="view=kapi&event=' + x.id + '">' + H.ico('qr') + 'Check-in</button><button class="btn sm" type="button" data-copy="' + e(x.inviteUrl) + '" data-copied="Davet linki kopyalandı">' + H.ico('copy') + 'Davet linki</button>' : '') + '</div></article>';
+  }
   H.views.etkinlikler = async function (main) {
     // "Yayında" only says the page is live on the site. Whether an event is still ahead is a separate question, so the
     // list is split by date first: past events keep their public page (the site's archive) but leave the working list.
@@ -13,16 +40,7 @@
     var make = !H.me.readOnly && !H.me.scoped; // a member limited to some events works only on the events given to them
     main.innerHTML = H.head({ title: 'Etkinlikler', sub: H.me.scoped ? 'Size açılan etkinlikler: bilgileri, daveti, başvuruları ve check-in’i tek yerde.' : 'Bir etkinliğin bilgileri, daveti, başvuruları, check-in’i ve SEO’su tek yerde.', acts: make ? '<button class="btn pri" type="button" id="new">' + H.ico('plus') + 'Yeni etkinlik</button>' : '' }) +
       '<div class="row" style="margin-bottom:16px">' + H.seg([['upcoming', 'Yaklaşan', cnt.upcoming], ['past', 'Geçmiş', cnt.past], ['draft', 'Taslak', cnt.draft], ['archived', 'Arşiv', cnt.archived]], f, 'data-f') + '</div>' +
-      (rows.length ? rows.map(function (x) {
-        var past = isPast(x);
-        return '<article class="ev">' + H.cover(x) + '<div><div class="row"><a class="t" href="/hq?view=etkinlik&id=' + x.id + '" data-nav="view=etkinlik&id=' + x.id + '">' + e(x.title) + '</a>' + (past && x.status === 'published' ? H.pill('archived', x.listed ? 'Geçmiş · sayfası sitede' : 'Geçmiş') : H.pill(x.status)) + H.pill(x.visibility) + (x.sale === 'request' ? H.pill('info', 'Talep ile satış') : x.sale === 'tickets' ? H.pill('info', 'Biletli') : x.useRsvp !== false ? H.pill('plain', 'RSVP') : '') + (x.dirty ? H.pill('warn', 'Yayınlanmamış değişiklik') : '') + '</div>' +
-          '<p class="mute small">' + H.fmtDate(x.date) + (x.time ? ' · ' + e(x.time) : '') + ' · ' + e(x.venue || 'Mekân yok') + (x.artist ? ' · ' + e(x.artist) : '') + '</p>' +
-          '<div class="stats"><span><b>' + x.counts.pending + '</b> bekleyen</span><span><b>' + x.counts.approved + (x.capacity ? ' / ' + x.capacity : '') + '</b> onaylı</span><span><b>' + x.counts.waitlist + '</b> bekleme listesi</span><span><b>' + x.counts.checkedIn + '</b> giriş</span></div>' + (x.capacity ? '<div style="margin-top:8px;max-width:320px">' + H.meter(x.counts.approved, x.capacity) + '</div>' : '') +
-          (x.pastSales ? '<div class="stats" style="margin-top:10px"><span><b>' + Number(x.pastSales.tickets).toLocaleString('tr-TR') + '</b> bilet' + (x.pastSales.free ? ' (' + Number(x.pastSales.free).toLocaleString('tr-TR') + ' ücretsiz)' : '') + '</span><span><b>' + H.money(x.pastSales.revenue, x.pastSales.currency) + '</b> bilet geliri</span><span class="mute">Geçmiş satış' + (x.pastSales.source ? ' · ' + e(x.pastSales.source) : '') + '</span></div>' : '') +
-          (x.tableRevenue ? (function (r) { var m = function (n) { return H.money ? H.money(n, r.currency) : Number(n).toLocaleString('tr-TR') + ' ' + r.currency; }; return '<div class="stats" style="margin-top:10px"><span><b>' + r.taken + ' / ' + r.tables + '</b> masa dolu</span><span><b>' + m(r.expected) + '</b> beklenen masa geliri</span><span><b>' + m(r.potential) + '</b> tüm masalar dolarsa</span>' + (r.paid ? '<span><b>' + m(r.paid) + '</b> online tahsil edildi</span>' : '') + '</div>' + (r.potential ? '<div class="meter" style="margin-top:8px;max-width:320px" role="img" aria-label="Beklenen masa geliri: tüm masaların yüzde ' + Math.round(r.expected / r.potential * 100) + '’i"><i style="width:' + Math.min(100, Math.round(r.expected / r.potential * 100)) + '%"></i></div>' : ''); })(x.tableRevenue) : '') + '</div>' +
-          '<div class="acts"><button class="btn sm pri" type="button" data-nav="view=etkinlik&id=' + x.id + '">Yönet</button><button class="btn sm" type="button" data-nav="view=etkinlik&id=' + x.id + '&tab=basvurular">Başvurular' + (x.counts.pending ? ' (' + x.counts.pending + ')' : '') + '</button>' +
-          (x.status === 'published' ? '<button class="btn sm" type="button" data-nav="view=kapi&event=' + x.id + '">' + H.ico('qr') + 'Check-in</button><button class="btn sm" type="button" data-copy="' + e(x.inviteUrl) + '" data-copied="Davet linki kopyalandı">' + H.ico('copy') + 'Davet linki</button>' : '') + '</div></article>';
-      }).join('') : H.empty('cal', d.events.length ? (f === 'upcoming' ? 'Yaklaşan etkinlik yok.' : 'Bu filtrede etkinlik yok.') : H.me.scoped ? 'Size açık etkinlik yok.' : 'Henüz etkinlik yok.', d.events.length ? '' : make ? 'Etkinlik taslak olarak açılır; hazır olduğunda yayınlarsınız.' : '', make ? '<button class="btn pri" type="button" id="new2">Yeni etkinlik</button>' : ''));
+      (rows.length ? '<div class="evc-grid">' + rows.map(function (x) { return card(x, isPast(x)); }).join('') + '</div>' : H.empty('cal', d.events.length ? (f === 'upcoming' ? 'Yaklaşan etkinlik yok.' : 'Bu filtrede etkinlik yok.') : H.me.scoped ? 'Size açık etkinlik yok.' : 'Henüz etkinlik yok.', d.events.length ? '' : make ? 'Etkinlik taslak olarak açılır; hazır olduğunda yayınlarsınız.' : '', make ? '<button class="btn pri" type="button" id="new2">Yeni etkinlik</button>' : ''));
     main.onclick = function (ev) { var b = ev.target.closest('[data-f]'); if (b) H.go('view=etkinlikler&durum=' + b.getAttribute('data-f')); if (ev.target.closest('#new,#new2')) create(); };
     if (H.q().get('yeni')) { history.replaceState(null, '', '/hq?view=etkinlikler'); if (make) create(); }
   };

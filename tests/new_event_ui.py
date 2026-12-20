@@ -62,9 +62,9 @@ async def main():
             ok('RSVP: opens on its overview, with capacity and +1', e['useRsvp'] is True and e['capacity']==150 and e['invite']['plusOnes']==1 and not a.req('/api/hq/tickets/'+rid)[1]['shop']['enabled'])
 
             # ---------- the list ----------
-            await pg.goto(B+'/hq?view=etkinlikler&durum=draft'); await pg.wait_for_selector('article.ev')
+            await pg.goto(B+'/hq?view=etkinlikler&durum=draft'); await pg.wait_for_selector('article.evc')
             rows={}
-            for art in await pg.locator('article.ev').all(): rows[(await art.locator('.t').inner_text()).strip()]=await art.inner_text()
+            for art in await pg.locator('article.evc').all(): rows[(await art.locator('.evc-t').inner_text()).strip()]=await art.inner_text()
             ok('the list shows how each one takes its guests', 'Talep ile satış' in rows['Inner Night'] and 'Biletli' in rows['Summer Opening'] and 'RSVP' in rows['Guest List Night'], {k:v[:80] for k,v in rows.items()})
             await shot('ne-05-list')
             ok('no script errors', not errs, errs)
