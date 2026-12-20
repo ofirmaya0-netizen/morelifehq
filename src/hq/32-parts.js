@@ -14,7 +14,7 @@
     else { tone = 'dim'; say = 'gönderildi · ' + H.fmtTime(x.at) + (x.dlv === 'sent' ? ' · WhatsApp’a iletildi' : ''); }
     return '<span class="small" style="color:var(--' + tone + ')">' + label + ' ' + say + '</span>';
   };
-  H.parts.waFailed = function (r) { return ['wa', 'tableWa', 'namesWa', 'guestsWa'].some(function (k) { return r[k] && (r[k].status === 'failed' || r[k].dlv === 'failed'); }); };
+  H.parts.waFailed = function (r) { return ['wa', 'tableWa', 'namesWa', 'guestsWa'].map(function (k) { return r[k]; }).concat(Object.keys(r.notices || {}).map(function (k) { return r.notices[k]; })).some(function (x) { return x && (x.status === 'failed' || x.dlv === 'failed'); }); };
   // the entry pass messages of a list of requests: sent, delivered, read, failed
   H.parts.waCounts = function (rs) {
     var o = { sent: 0, delivered: 0, read: 0, failed: 0 };
@@ -53,7 +53,7 @@
       var canNames = data.whatsapp.connected && data.whatsapp.guestNames, plusN = rs.filter(function (r) { return r.status === 'approved' && r.guests > 1 && r.phone; }).length;
       var canTable = data.email.connected || data.whatsapp.connected, nAppr = rs.filter(function (r) { return r.status === 'approved'; }).length;
       root.innerHTML = '<div class="card" style="margin-bottom:16px"><div class="row between"><div><p class="eye">Onaylanan misafir</p><p style="font-size:26px;font-weight:600" class="num-t">' + ev.counts.approved + (ev.capacity ? '<span class="dim" style="font-size:16px"> / ' + ev.capacity + '</span>' : '') + '</p></div>' +
-        '<div class="row"><a class="btn sm" href="/api/hq/rsvps.csv?event=' + ev.id + (st.f !== 'all' ? '&status=' + st.f : '') + (t ? '&q=' + encodeURIComponent(st.q) : '') + '">' + H.ico('down') + 'CSV (' + rows.length + ')</a><button class="btn sm" type="button" data-nav="view=kapi&event=' + ev.id + '">' + H.ico('qr') + 'Check-in</button>' + (canTable && nAppr ? '<button class="btn sm" type="button" id="ap-table-all">' + H.ico('link') + 'Onaylılara masa linki gönder</button>' : '') + (canNames && plusN ? '<button class="btn sm" type="button" id="ap-names-all">' + H.ico('chat') + 'Misafiri olanlara isim sor (' + plusN + ')</button>' : '') +
+        '<div class="row"><a class="btn sm" href="/api/hq/rsvps.csv?event=' + ev.id + (st.f !== 'all' ? '&status=' + st.f : '') + (t ? '&q=' + encodeURIComponent(st.q) : '') + '">' + H.ico('down') + 'CSV (' + rows.length + ')</a><button class="btn sm" type="button" data-nav="view=kapi&event=' + ev.id + '">' + H.ico('qr') + 'Check-in</button>' + (canTable && nAppr ? '<button class="btn sm" type="button" id="ap-table-all">' + H.ico('link') + 'Onaylılara masa linki gönder</button>' : '') + (data.whatsapp.connected && nAppr && H.me.role !== 'viewer' ? '<button class="btn sm" type="button" id="ap-notice-all">' + H.ico('chat') + 'Onaylılara duyuru gönder</button>' : '') + (canNames && plusN ? '<button class="btn sm" type="button" id="ap-names-all">' + H.ico('chat') + 'Misafiri olanlara isim sor (' + plusN + ')</button>' : '') +
         (ev.status === 'published' && ev.invite.enabled !== false ? '<button class="btn sm" type="button" data-copy="' + e(ev.inviteUrl) + '" data-copied="Davet linki kopyalandı">' + H.ico('copy') + 'Davet linki</button>' : '') + '</div></div>' + (ev.capacity ? '<div style="margin-top:12px">' + H.meter(ev.counts.approved, ev.capacity) + '</div>' : '') +
         (function () { var appr = rs.filter(function (r) { return r.status === 'approved'; }), wc = H.parts.waCounts(appr), out = '';
           if (appr.length) out += '<div style="margin-top:14px">' + H.parts.ratio(H.parts.genders(appr), 'Onaylılarda kapı oranı') + '</div>';
@@ -72,7 +72,7 @@
               if (r.plusOf) o.push('+1 · ' + e(r.plusOfName || '?') + ' ile geliyor · ayrı onaylanır, kendi QR kartını alır'); if (r.plus && r.plus.length) o.push((function () { var ps = data.rsvps.filter(function (x) { return x.plusOf === r.id; }), w = ps.filter(function (x) { return x.status === 'pending'; }).length; return ps.length + ' misafir getiriyor: ' + ps.map(function (x) { return e(x.name); }).join(', ') + (w ? ' · ' + w + ' tanesi onayınızı bekliyor' : ''); })());
               if (by) o.push('Getiren: ' + e(by.name)); if (n) o.push(n + ' kişi getirdi'); if (r.cancelledBy === 'guest') o.push('Misafir kendi iptal etti');
               if (r.offer && r.status === 'waitlist') o.push(r.offer.expired ? 'Yer teklifi süresi doldu' : 'Yer teklif edildi: ' + H.fmtTime(r.offer.at));
-              return o.length ? '<span class="small" style="color:var(--info)">' + o.join(' · ') + '</span>' : ''; })() + (r.note ? '<span class="small">“' + e(r.note) + '”</span>' : '') + (r.mail ? '<span class="small" style="color:var(--' + (r.mail.status === 'sent' ? 'ok' : 'bad') + ')">' + (r.mail.status === 'sent' ? 'Kart e-postası gönderildi: ' + H.fmtTime(r.mail.at) : 'Kart e-postası gönderilemedi: ' + e(r.mail.error || '')) + '</span>' : '') + (H.parts.waLine(r.wa, 'Giriş kartı WhatsApp’ı')) + tl(r.tableMail, 'Masa linki e-postası') + H.parts.waLine(r.tableWa, 'Masa linki WhatsApp’ı') + H.parts.waLine(r.namesWa, 'Misafir isimleri sorusu') + (r.guestNames ? '<span class="small">Misafirleri: ' + e(r.guestNames) + '</span>' : '') + (r.checkedInAt ? '<span class="small" style="color:var(--ok)">Giriş: ' + H.fmtTime(r.checkedInAt) + '</span>' : '') + '</div><div class="acts">' +
+              return o.length ? '<span class="small" style="color:var(--info)">' + o.join(' · ') + '</span>' : ''; })() + (r.note ? '<span class="small">“' + e(r.note) + '”</span>' : '') + (r.mail ? '<span class="small" style="color:var(--' + (r.mail.status === 'sent' ? 'ok' : 'bad') + ')">' + (r.mail.status === 'sent' ? 'Kart e-postası gönderildi: ' + H.fmtTime(r.mail.at) : 'Kart e-postası gönderilemedi: ' + e(r.mail.error || '')) + '</span>' : '') + (H.parts.waLine(r.wa, 'Giriş kartı WhatsApp’ı')) + tl(r.tableMail, 'Masa linki e-postası') + H.parts.waLine(r.tableWa, 'Masa linki WhatsApp’ı') + H.parts.waLine(r.namesWa, 'Misafir isimleri sorusu') + Object.keys(r.notices || {}).map(function (k) { return H.parts.waLine(r.notices[k], 'Duyuru' + (r.notices[k].label ? ' (' + e(r.notices[k].label) + ')' : '') + ' WhatsApp’ı'); }).join('') + (r.guestNames ? '<span class="small">Misafirleri: ' + e(r.guestNames) + '</span>' : '') + (r.checkedInAt ? '<span class="small" style="color:var(--ok)">Giriş: ' + H.fmtTime(r.checkedInAt) + '</span>' : '') + '</div><div class="acts">' +
             (r.status === 'approved' ? '<a class="btn sm" href="/pass?t=' + e(r.passToken) + '" target="_blank" rel="noopener">' + H.ico('qr') + 'QR kartı</a><details class="more"><summary class="btn sm">Diğer işlemler</summary><div class="more-menu"><button class="btn sm" type="button" data-copy="/pass?t=' + e(r.passToken) + '" data-copied="Giriş kartı bağlantısı kopyalandı">' + H.ico('copy') + 'Kart linki</button>' + (data.whatsapp.connected && r.phone ? '<button class="btn sm" type="button" data-wa="' + r.id + '">' + (r.wa && r.wa.status === 'sent' ? 'WhatsApp: yeniden' : 'WhatsApp’tan gönder') + '</button>' : '') + (data.email.connected ? '<button class="btn sm" type="button" data-mail="' + r.id + '">' + (r.mail && r.mail.status === 'sent' ? 'Yeniden gönder' : 'E-postayla gönder') + '</button>' : '') + (canTable ? '<button class="btn sm" type="button" data-table="' + r.id + '">' + H.ico('link') + 'Masa linki gönder</button>' : '') + (canNames && r.guests > 1 && r.phone ? '<button class="btn sm" type="button" data-names="' + r.id + '">' + H.ico('chat') + (r.namesWa && r.namesWa.status === 'sent' ? 'İsimleri yeniden sor' : 'Misafir isimlerini sor') + '</button>' : '') + hideBtn(r) + b('cancelled', 'İptal et', 'ghost') + '</div></details>' : hideBtn(r)) +
             b('approved', 'Onayla', 'ok') + (r.status === 'pending' ? b('waitlist', 'Bekleme listesi', '') : '') + (r.status === 'approved' ? '' : b('rejected', 'Reddet', 'ghost')) + '</div></div>';
         }).join('') + '</div></div>' : H.empty('mail', rs.length ? 'Bu durumda başvuru yok.' : 'Henüz başvuru yok.', rs.length ? '' : 'Davet linkini paylaştığınızda başvurular burada görünür.')) +
@@ -104,6 +104,28 @@
         try { await H.api('rsvps/' + eventId + '/' + todo[i].id + '/send-table', 'POST', { channel: v.ch }); okN++; } catch (err) { bad++; last = err.message; }
       }
       H.toast(bad ? (one ? last : okN + ' gönderildi, ' + bad + ' gönderilemedi') : (one ? 'Masa linki gönderildi' : okN + ' misafire masa linki gönderildi'), bad ? 'bad' : 'ok');
+      await load();
+    }
+    // Duyuru: Bird’de Meta onayı almış herhangi bir şablon, bu etkinliğin onaylı misafirlerine WhatsApp’tan tek tek gönderilir.
+    // Şablon, Bird’deki sürüm sayfasının adresiyle (ya da Project ID ve Version ID ile) seçilir; değişkensiz olmalıdır.
+    async function noticeSend(list) {
+      var nPhone = list.filter(function (r) { return r.phone; }).length, UU = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/ig;
+      var v = await H.modal({ title: list.length + ' onaylı misafire duyuru', ok: 'WhatsApp’tan gönder',
+        body: '<p class="mute" style="margin-bottom:12px">Bird’de Meta onayı almış bir şablon, ' + e(data.whatsapp.lineName || 'More Life') + ' hattından onaylı misafirlere gider (' + nPhone + ' kişi, telefonu olanlar). Her gönderim ücretlidir. Şablonda değişken olmamalıdır.</p>' +
+          '<label class="small" for="m-in" style="display:block;margin-bottom:6px">Şablon: Bird’deki sürüm sayfasının adresi ya da Project ID ve Version ID</label><input id="m-in" type="text" autocomplete="off" placeholder="…/channelTemplate/PROJECT-ID/versions/VERSION-ID" style="width:100%;margin-bottom:12px">' +
+          '<label class="check small"><input type="checkbox" id="m-chk" checked><span>Bu duyuruyu daha önce alanları atla</span></label>' });
+      if (!v) return;
+      var ws = String(v.value || '').replace(/workspaces\/[0-9a-f-]{36}/ig, ''), ids = ws.match(UU) || [];
+      if (ids.length < 2) { H.toast('Şablonun Project ID ve Version ID değerleri gerekli', 'bad'); return; }
+      var pid = ids[0].toLowerCase(), ver = ids[1].toLowerCase(), got = function (r) { return r.notices && r.notices[pid] && r.notices[pid].status === 'sent'; };
+      var todo = list.filter(function (r) { return r.phone && !(v.checked && got(r)); }), okN = 0, bad = 0, last = '';
+      if (!todo.length) { H.toast('Gönderilecek kimse yok', ''); return; }
+      if (!(await H.modal({ title: todo.length + ' kişiye gönderilsin mi?', text: 'Duyuru ' + todo.length + ' onaylı misafire WhatsApp’tan hemen gider; geri alınamaz.', ok: 'Gönder' }))) return;
+      H.toast(todo.length + ' misafire duyuru gönderiliyor…', '');
+      for (var i = 0; i < todo.length; i++) {
+        try { await H.api('rsvps/' + eventId + '/' + todo[i].id + '/send-notice', 'POST', { projectId: pid, version: ver }); okN++; } catch (err) { bad++; last = err.message; }
+      }
+      H.toast(bad ? okN + ' gönderildi, ' + bad + ' gönderilemedi' + (okN ? '' : ': ' + last) : okN + ' misafire duyuru gönderildi', bad ? 'bad' : 'ok');
       await load();
     }
     // Asks guests who bring people for their names, by WhatsApp. The wording shown is what the approved template says.
@@ -146,6 +168,7 @@
       else if (ev.target.closest('[data-plus]')) { var pr = data.rsvps.filter(function (r) { return r.id === ev.target.closest('[data-plus]').getAttribute('data-plus'); })[0]; if (pr) detail(pr, true); }
       else if (ev.target.closest('[data-names]')) { var nr = data.rsvps.filter(function (r) { return r.id === ev.target.closest('[data-names]').getAttribute('data-names'); })[0]; if (nr) await namesSend([nr]); }
       else if (ev.target.closest('#ap-names-all')) await namesSend(data.rsvps.filter(function (r) { return r.status === 'approved' && r.guests > 1 && r.phone; }));
+      else if (ev.target.closest('#ap-notice-all')) await noticeSend(data.rsvps.filter(function (r) { return r.status === 'approved'; }));
       else if (ev.target.closest('#ap-table-all')) await tableSend(data.rsvps.filter(function (r) { return r.status === 'approved'; }));
       else if (o) detail(data.rsvps.filter(function (r) { return r.id === o.getAttribute('data-open'); })[0]);
       else if (ev.target.closest('#ap-bulk')) {

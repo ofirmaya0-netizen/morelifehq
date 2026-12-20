@@ -23,7 +23,7 @@ import { admin2 } from './lib/admin2.mjs';
 import { inviteRoute, personalOf, markPersonal, personalOpen, shareToken, shareUrl } from './lib/invites.mjs';
 import { guestEarn, guestOffer, normCode } from './lib/earn.mjs';
 import { emailStatus, sendPass, sendTable, passMail, notifyEnquiry } from './lib/email.mjs';
-import { waStatus, waSettings, lineOf, lineName, lineReady, tplFor, sendPassWa, sendTableWa, sendGuestNamesWa, guestNamesParams, guestNamesText, sendGuestsChangedWa, guestsChangedParams, guestsChangedText, passParams, invitePreview, passQrPng, deliveries, reasonTr, seedDeliveries, checkDeliveries, deliveryRun } from './lib/whatsapp.mjs';
+import { waSend, waStatus, waSettings, lineOf, lineName, lineReady, tplFor, sendPassWa, sendTableWa, sendGuestNamesWa, guestNamesParams, guestNamesText, sendGuestsChangedWa, guestsChangedParams, guestsChangedText, passParams, invitePreview, passQrPng, deliveries, reasonTr, seedDeliveries, checkDeliveries, deliveryRun } from './lib/whatsapp.mjs';
 import { waHook, inboxRoute, unreadThreads } from './lib/inbox.mjs';
 import { guessGender } from './lib/names.mjs';
 import { personIn, plusIn, fillCard } from './lib/person.mjs';
@@ -664,7 +664,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
       if (me.role === 'door') return json({ event: { id: e.id, title: e.title, date: e.date, venue: e.venue, status: e.status, counts: counts(rs) }, rsvps: rs.filter((r) => r.status === 'approved').map((r) => ({ ...doorGuest(r), status: r.status, email: '', phone: '' })), tickets: (await eventTickets(e.id)).map(ticketGuest), email: { connected: false }, whatsapp: { connected: false } });
       const dl = await deliveries(s, e.id), gen = new Map((await allContacts()).filter((c) => c.gender).map((c) => [c.id, c.gender]));
       const withDlv = (x) => { const v = x && x.id && dl.m[x.id]; return v ? { ...x, dlv: v.s, dlvAt: v.t, ...(v.s === 'failed' ? { dlvWhy: reasonTr(v.e) } : {}) } : x; };
-      const rows = rs.map((r) => ({ ...r, gender: r.gender || gen.get(r.contactId) || '', wa: withDlv(r.wa), tableWa: withDlv(r.tableWa), namesWa: withDlv(r.namesWa), guestsWa: withDlv(r.guestsWa) }));
+      const rows = rs.map((r) => ({ ...r, gender: r.gender || gen.get(r.contactId) || '', wa: withDlv(r.wa), tableWa: withDlv(r.tableWa), namesWa: withDlv(r.namesWa), guestsWa: withDlv(r.guestsWa), ...(r.notices ? { notices: Object.fromEntries(Object.entries(r.notices).map(([k, x]) => [k, withDlv(x)])) } : {}) }));
       return json({ event: adminEvent(e, rs), rsvps: rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)), delivery: { checkedAt: dl.at || '', seeded: !!dl.seeded }, tickets: (await eventTickets(e.id)).map((x) => ({ ...ticketGuest(x), email: x.email })), email: emailStatus(), whatsapp: { ...waStatus(), line: lineOf(e), lineName: lineName(await waSettings(s), lineOf(e)), table: !!tplFor(await waSettings(s), 'table', lineOf(e)).projectId, guestNames: !!tplFor(await waSettings(s), 'guestNames', lineOf(e)).projectId, guestNamesText: guestNamesText(guestNamesParams(e, { name: 'Ada Yılmaz', guests: 3 })), guestsChanged: !!tplFor(await waSettings(s), 'guestsChanged', lineOf(e)).projectId, guestsChangedText: guestsChangedText(guestsChangedParams(e, { name: 'Ada Yılmaz', guests: 4 })) } });
     }
     if (parts[2] === 'wa-status' && m === 'POST') {
@@ -770,6 +770,19 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
       if (!emailStatus().connected) return fail(409, 'E-posta servisi bağlı değil.');
       r.tableMail = await sendTable(live(e) || e, r, url.origin); await s.set('rsvps/' + e.id + '/' + r.id, r);
       return r.tableMail.status === 'sent' ? json({ rsvp: r }) : fail(502, 'E-posta gönderilemedi: ' + (r.tableMail.error || ''), { rsvp: r });
+    }
+    // An announcement to an approved guest, by WhatsApp: any template Meta approved in Bird, named by its project and
+    // version ids. The template has no variables unless vars is set (then: name, event). What happened is kept on the
+    // guest under the template's project id, so the same announcement is not sent to the same guest twice by mistake.
+    if (parts[3] === 'send-notice' && m === 'POST') {
+      const b = await body(req), ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, pid = str(b.projectId, 40).toLowerCase(), ver = str(b.version, 40).toLowerCase();
+      if (r.status !== 'approved') return fail(400, 'Duyuru yalnızca onaylı misafire gönderilir.');
+      if (!waStatus().connected) return fail(409, 'WhatsApp bağlı değil.');
+      if (!ID.test(pid) || !ID.test(ver)) return fail(400, 'Şablonun Project ID ve Version ID değerleri gerekli.');
+      if (!r.phone) return fail(400, 'Bu başvuruda telefon numarası yok.');
+      const le = live(e) || e, x = await waSend(s, r.phone, { projectId: pid, version: ver, locale: 'en' }, b.vars ? { name: r.name.trim().split(/\s+/)[0], event: le.title } : {}, lineOf(e), { ev: e.id, kind: 'notice', rid: r.id });
+      const cur = (await s.get('rsvps/' + e.id + '/' + r.id)) || r; cur.notices = { ...(cur.notices || {}), [pid]: { ...x, version: ver, label: str(b.label, 80) } }; await s.set('rsvps/' + e.id + '/' + cur.id, cur);
+      return x.status === 'sent' ? json({ rsvp: cur }) : fail(502, 'WhatsApp gönderilemedi: ' + (x.error || ''), { rsvp: cur });
     }
     if (parts[3] === 'send-pass' && m === 'POST') {
       if (r.status !== 'approved' || !r.passToken) return fail(400, 'Giriş kartı yalnızca onaylı başvuruya gönderilir.');
