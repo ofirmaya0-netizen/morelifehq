@@ -125,8 +125,8 @@ async def main():
         await shot('23-ga4'); await pg.goto(B+'/hq?view=ayarlar'); await pg.wait_for_selector('table'); await shot('24-settings'); ok('settings never shows secret values', 'test-password-123' not in await pg.content())
         await pg.goto(B+'/hq?view=ozet'); await pg.wait_for_selector('.stat'); await shot('25-ozet'); nums=[x.strip() for x in await pg.locator('.stat .num').all_inner_texts()]; ok('summary counters', nums==['0','0','1','1'], nums)
         await pg.click('.stat >> nth=2'); await pg.wait_for_selector('[data-ts]'); ok('counter opens filtered list', 'durum=overdue' in pg.url and await pg.get_attribute('[data-tf=overdue]','aria-pressed')=='true')
-        await pg.goto(B+'/hq?view=etkinlikler'); await pg.wait_for_selector('.ev'); await shot('26-events')
-        await pg.reload(); await pg.wait_for_selector('.ev'); ok('deep link survives refresh', 'view=etkinlikler' in pg.url)
+        await pg.goto(B+'/hq?view=etkinlikler'); await pg.wait_for_selector('.evc'); await shot('26-events')
+        await pg.reload(); await pg.wait_for_selector('.evc'); ok('deep link survives refresh', 'view=etkinlikler' in pg.url)
         await pg.click('#logout'); await pg.wait_for_selector('#email'); ok('logout returns to login', True)
         # signing in again: password, then the code; six digits send themselves
         await pg.goto(B+'/hq?view=etkinlikler'); await pg.fill('#email','admin@example.com'); await pg.fill('#password','test-password-123'); await pg.click('#go'); await pg.wait_for_selector('#cf:not([hidden])')

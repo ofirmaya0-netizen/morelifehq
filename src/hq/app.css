@@ -480,3 +480,32 @@ input.otp{font-size:22px;letter-spacing:.3em;text-align:center;font-variant-nume
 @media (prefers-reduced-motion:reduce){.wz-kind{transition:none}}
 .drawer [hidden]{display:none!important} /* a button or field the sheet hides keeps hidden whatever its own display is */
 .wz-trow.head{margin-bottom:-4px}
+
+/* Etkinlikler: one tall card per event, laid out like the site's Tickets page. The poster comes first (4:5, the whole
+   flyer), the night under it, then the numbers and the actions; the buttons line up along the bottom of each row. */
+.evc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr));gap:18px}
+.evc{display:flex;flex-direction:column;gap:14px;min-width:0;padding:10px;border-radius:26px;border:1px solid var(--ln);background:var(--gl);box-shadow:var(--shine),0 18px 44px -30px rgba(0,0,0,.7);transition:border-color .2s,background .2s}
+.evc:hover{border-color:rgba(255,255,255,.24);background:var(--gl2)}
+.evc-poster{position:relative;display:block;aspect-ratio:4/5;overflow:hidden;border-radius:17px;color:var(--ink);text-decoration:none;background:radial-gradient(120% 90% at 20% 10%,hsl(var(--h1) 55% 30%),transparent 60%),radial-gradient(120% 90% at 90% 90%,hsl(var(--h2) 50% 24%),transparent 62%),#1B1512;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.evc-poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .5s cubic-bezier(.2,.7,.2,1)}
+.evc:hover .evc-poster img{transform:scale(1.03)}
+.evc-day{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}.evc-day b{font-size:76px;font-weight:600;line-height:.9;letter-spacing:-.05em}.evc-day small{font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.evc-tag,.evc-soon{position:absolute;top:10px;display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;background:rgba(14,11,10,.7);-webkit-backdrop-filter:blur(12px) saturate(1.4);backdrop-filter:blur(12px) saturate(1.4);box-shadow:inset 0 1px 0 rgba(255,255,255,.14);font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ink);white-space:nowrap}
+.evc-tag{left:10px}.evc-tag::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--dim)}
+.evc-tag.published::before{background:var(--ok);box-shadow:0 0 8px var(--ok)}.evc-tag.draft::before{background:var(--warn)}
+.evc-soon{right:10px}.evc-soon.near{background:var(--ink);color:#17110F;box-shadow:none}
+.evc-info{display:flex;flex-direction:column;gap:5px;padding:2px 6px 0}
+.evc-when{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}
+.evc-t{font-size:19px;font-weight:600;line-height:1.18;letter-spacing:-.02em;text-decoration:none}.evc-t:hover{text-decoration:underline;text-underline-offset:3px}
+.evc-where{font-size:13.5px;color:var(--mute)}
+.evc-pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.evc-sec{display:flex;flex-direction:column;gap:8px;margin:0 6px;padding-top:13px;border-top:1px solid var(--line)}
+.evc-nums{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}.evc-nums div{display:flex;flex-direction:column;min-width:0}
+.evc-nums b{font-size:22px;font-weight:600;line-height:1.15;letter-spacing:-.03em;font-variant-numeric:tabular-nums}.evc-nums b i{font-style:normal;font-size:14px;font-weight:500;letter-spacing:0;color:var(--dim)}.evc-nums b.hot{color:var(--warn)}
+.evc-nums span{font-size:12px;color:var(--mute)}
+.evc-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:13px;color:var(--mute)}.evc-row b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}.evc-row b i{font-style:normal;font-weight:500;color:var(--dim)}.evc-row .eye{font-size:10.5px}
+.evc-acts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:auto}
+.evc-acts .btn.sm{min-width:0;min-height:36px;padding:0 8px;gap:6px}
+.evc-n{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:99px;background:var(--warn);color:#17110F;font-size:11px;font-style:normal;font-weight:700}
+@media (pointer:coarse){.evc-acts .btn.sm{min-height:42px}}
+@media (prefers-reduced-motion:reduce){.evc-poster img{transition:none}.evc:hover .evc-poster img{transform:none}}
