@@ -186,7 +186,7 @@ export async function seedDeliveries(s, e, again) {
   const d = await deliveries(s, e.id); if (d.seeded && !again) return 0;
   const line = lineOf(e), have = new Set(await s.list('wapend/')), out = [];
   const add = (x, kind, ref) => { if (x && x.status === 'sent' && x.id && !(d.m[x.id] && FINAL(d.m[x.id].s)) && !have.has('wapend/' + x.id) && !out.some((o) => o.id === x.id)) out.push({ id: String(x.id), line, at: x.at || now(), ev: e.id, kind, ...ref }); };
-  for (const r of await all('rsvps/' + e.id + '/')) { add(r.wa, 'pass', { rid: r.id }); add(r.tableWa, 'table', { rid: r.id }); add(r.namesWa, 'names', { rid: r.id }); add(r.guestsWa, 'guests', { rid: r.id }); }
+  for (const r of await all('rsvps/' + e.id + '/')) { add(r.wa, 'pass', { rid: r.id }); add(r.tableWa, 'table', { rid: r.id }); add(r.namesWa, 'names', { rid: r.id }); add(r.guestsWa, 'guests', { rid: r.id }); for (const x of Object.values(r.notices || {})) add(x, 'notice', { rid: r.id }); }
   const inv = (await s.list('sent/' + e.id + '/c-')).filter((k) => k.endsWith('/invite-wa')), marks = await pool(inv, 16, (k) => s.get(k));
   marks.forEach((x, i) => { if (x && x.id) add({ status: 'sent', id: x.id, at: x.at }, 'invite', { cid: inv[i].split('/')[2].slice(2) }); });
   for (const q of (await all('enquiries/')).filter((q) => q.eventId === e.id && q.table && q.table.wa)) add(q.table.wa, 'tableOk', { qid: q.id });
