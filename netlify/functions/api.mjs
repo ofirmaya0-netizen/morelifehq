@@ -23,7 +23,7 @@ import { admin2 } from './lib/admin2.mjs';
 import { inviteRoute, personalOf, markPersonal, personalOpen, shareToken, shareUrl } from './lib/invites.mjs';
 import { guestEarn, guestOffer, normCode } from './lib/earn.mjs';
 import { emailStatus, sendPass, sendTable, passMail, notifyEnquiry } from './lib/email.mjs';
-import { waSend, waStatus, waSettings, lineOf, lineName, lineReady, tplFor, sendPassWa, sendTableWa, sendGuestNamesWa, guestNamesParams, guestNamesText, sendGuestsChangedWa, guestsChangedParams, guestsChangedText, passParams, invitePreview, passQrPng, deliveries, reasonTr, seedDeliveries, checkDeliveries, deliveryRun } from './lib/whatsapp.mjs';
+import { waSend, sendWelcomeWa, waStatus, waSettings, lineOf, lineName, lineReady, tplFor, sendPassWa, sendTableWa, sendGuestNamesWa, guestNamesParams, guestNamesText, sendGuestsChangedWa, guestsChangedParams, guestsChangedText, passParams, invitePreview, passQrPng, deliveries, reasonTr, seedDeliveries, checkDeliveries, deliveryRun } from './lib/whatsapp.mjs';
 import { waHook, inboxRoute, unreadThreads } from './lib/inbox.mjs';
 import { guessGender } from './lib/names.mjs';
 import { personIn, plusIn, fillCard } from './lib/person.mjs';
@@ -32,7 +32,7 @@ import { APP_HTML, LOGIN_HTML, DOOR_HTML } from './lib/hq-html.mjs';
 import { LEGACY_EVENTS } from './lib/legacy-events.mjs';
 import { venuePublic, venueAdmin, inviteOk, venueOfInvite, pickState } from './lib/venue.mjs';
 import { bottlesPublic, bottlesAdmin } from './lib/bottles.mjs';
-import { formConsent, optoutRoute, NOTICE_VERSION } from './lib/kvkk.mjs';
+import { formConsent, optoutRoute, NOTICE_VERSION, covers } from './lib/kvkk.mjs';
 import { invoicesAdmin, invoicePublic } from './lib/invoices.mjs';
 
 export const config = { path: ['/', '/hakkimizda', '/gizlilik', '/kvkk', '/acik-riza', '/cerez-politikasi', '/kvkk-basvuru', '/teslimat-iade', '/mesafeli-satis', '/on-bilgilendirme', '/urun-ve-hizmetler', '/events/*', '/invite', '/sitemap.xml', '/robots.txt', '/door', '/pay/*', '/tickets', '/tickets/*', '/hq', '/hq/*', '/api/hq/*', '/api/public/*', '/api/door/*'] };
@@ -294,7 +294,14 @@ async function publicApi(req, ctx, parts, url) {
       if (normPhone(c.phone).length >= 7 && !(await s.get('contactPhone/' + hash(normPhone(c.phone))))) await s.set('contactPhone/' + hash(normPhone(c.phone)), { id: c.id });
     }
     // The community list is advertising by nature, so joining it is the permission; a table request has an optional box for it.
-    if (kind === 'community' || (table && b.marketing === true)) { q.marketing = true; await formConsent(s, q.contactId, kind === 'community' ? (bio ? 'Link sayfası (Instagram bio)' : 'Community kaydı') : 'Masa talebi formu' + (q.eventTitle ? ' · ' + q.eventTitle : ''), url.origin, bio || table ? q.phone : ''); }
+    // The box says "by email and WhatsApp", and every guest form asks for a phone, so the number given goes with the permission.
+    if (kind === 'community' || (table && b.marketing === true)) {
+      q.marketing = true;
+      const cc = await formConsent(s, q.contactId, kind === 'community' ? (bio ? 'Link sayfası (Instagram bio)' : 'Community kaydı') : 'Masa talebi formu' + (q.eventTitle ? ' · ' + q.eventTitle : ''), url.origin, q.phone || '');
+      // Joining the community list: a welcome on WhatsApp, once per person, when the permission covers WhatsApp. A problem
+      // with the message never fails the sign-up.
+      if (kind === 'community' && cc && covers(cc, 'wa')) { try { await sendWelcomeWa(s, cc); } catch (err) { console.error('wa welcome', err); } }
+    }
     // A deposit is asked for this event's tables: the request waits until it is paid, and the guest goes to the payment page.
     const de = table && q.eventId ? await s.get('events/' + q.eventId) : null, dep = tablePay(de ? await depositInfo(s, de) : null, q.pick);
     if (dep) {
