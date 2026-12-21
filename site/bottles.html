@@ -33,7 +33,7 @@
   .meter-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
   .meter-n { font-size: 22px; font-weight: 500; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
   .meter-n small { font-size: 14px; color: var(--muted); font-weight: 400; letter-spacing: 0; }
-  .meter-s { font-size: 13px; color: var(--muted); text-align: right; }
+  .meter-s { font-size: 13px; color: var(--muted); text-align: right; white-space: nowrap; }
   .meter.ok .meter-s { color: var(--amber); }
   .track { display: flex; gap: 5px; }
   .track i { flex: 1; height: 5px; border-radius: 3px; background: rgba(243, 238, 230, 0.14); transition: background .2s ease; }
@@ -137,7 +137,7 @@
     var seg = '', k; if (sp) seg = '<i style="background:linear-gradient(90deg,' + (ok ? 'var(--amber)' : 'var(--cream)') + ' ' + Math.min(100, d.min ? n / d.min * 100 : 100) + '%,rgba(243,238,230,.14) 0)"></i>'; else for (k = 0; k < Math.max(d.min, 1); k++) seg += '<i' + (k < n ? ' class="on"' : '') + '></i>';
     var tot = total();
     app.innerHTML = head(d.event.title, 'What are you drinking?', 'Hi ' + esc(d.table.name) + '. Choose your bottles for <b>' + esc(where()) + '</b> and they will be on your table when you arrive.' + (hasExtra() ? (sp ? ' Spirits count towards your table’s minimum spend; champagne and liqueurs come on top.' : ' Spirits count towards your table’s minimum; champagne and liqueurs come on top.') : '')) +
-      '<div class="meter' + (ok ? ' ok' : '') + '" role="status"><div class="meter-top"><span class="meter-n">' + (sp ? money(n) : n) + ' <small>of ' + (sp ? money(d.min) + ' minimum' : d.min + (d.min === 1 ? ' bottle' : ' bottles')) + '</small></span><span class="meter-s">' + (ok ? (!sp && n > d.min ? 'Minimum covered, ' + (n - d.min) + ' extra' : 'Minimum covered') : more) + '</span></div><div class="track">' + seg + '</div></div>' +
+      '<div class="meter' + (ok ? ' ok' : '') + '" role="status"><div class="meter-top"><span class="meter-n">' + (sp ? money(n) : n) + ' <small>of ' + (sp ? money(d.min) : d.min + (d.min === 1 ? ' bottle' : ' bottles')) + '</small></span><span class="meter-s">' + (ok ? (!sp && n > d.min ? 'Minimum covered, ' + (n - d.min) + ' extra' : 'Minimum covered') : more) + '</span></div><div class="track">' + seg + '</div></div>' +
       (cs.length > 1 ? '<div class="cats" role="group" aria-label="Categories">' + cs.map(function (c) { return '<button class="cat" type="button" data-c="' + esc(c) + '" aria-pressed="' + (c === cat) + '">' + esc(c) + (per[c] ? '<b>' + per[c] + '</b>' : '') + '</button>'; }).join('') + '</div>' : '') +
       '<div class="list">' + d.items.filter(function (i) { return i.cat === cat; }).map(function (i) { return row(i); }).join('') + '</div>' +
       (ex.length ? '<section><h2>No longer on the menu, still yours</h2><div class="list">' + ex.map(function (i) { return row(i, 1); }).join('') + '</div></section>' : '') +
