@@ -8,7 +8,7 @@
 //             birdfail/<contact id> until they are added or the note is dismissed; Özet shows a warning while any exist.
 //
 // The only request this file ever makes to Bird is "create or update a contact by identifier":
-//   PATCH /workspaces/<workspace>/contacts/identifiers/phonenumber/<+E.164>
+//   PATCH /workspaces/<workspace>/contacts/identifiers/phonenumber/+<E.164 digits>
 // which creates the contact when the number is new (201) and updates the existing one when it is not (200). It sends
 // no message, puts nobody on a list (lists start Bird's journeys) and never deletes: there is no DELETE in this file.
 // Nothing that names a person is kept here: records hold the CRM id, and names and numbers are read from the card when shown.
@@ -34,9 +34,11 @@ function nameAttrs(c) {
   if (!w.length) return {};
   return w.length > 1 ? { firstName: w.slice(0, -1).join(' '), lastName: w[w.length - 1] } : { firstName: w[0] };
 }
-async function patch(phone, payload) {
+// plain: the number goes into the address as it is (+90…), the way Bird's own examples write it. Bird reads a
+// percent-encoded plus (%2B) as part of the number and refuses it ("identifier failed validation").
+async function patch(phone, payload, plain = true) {
   try {
-    const r = await fetch(API() + '/workspaces/' + process.env.BIRD_WORKSPACE_ID + '/contacts/identifiers/phonenumber/' + encodeURIComponent(phone), { method: 'PATCH', headers: { authorization: 'AccessKey ' + process.env.BIRD_ACCESS_KEY, 'content-type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(8000) });
+    const r = await fetch(API() + '/workspaces/' + process.env.BIRD_WORKSPACE_ID + '/contacts/identifiers/phonenumber/' + (plain ? phone : encodeURIComponent(phone)), { method: 'PATCH', headers: { authorization: 'AccessKey ' + process.env.BIRD_ACCESS_KEY, 'content-type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(8000) });
     return { status: r.status, j: await r.json().catch(() => ({})) };
   } catch (e) { return { status: 0, j: { message: /abort|timeout/i.test(String(e && e.name) + String(e && e.message)) ? 'Bird yanıt vermedi (zaman aşımı).' : 'Bird’e ulaşılamadı: ' + String((e && e.message) || e) } }; }
 }
@@ -44,6 +46,7 @@ async function patch(phone, payload) {
 async function upsert(c, phone) {
   const attributes = nameAttrs(c), body = (mail) => ({ ...(Object.keys(attributes).length ? { attributes } : {}), ...(mail ? { addIdentifiers: [{ key: 'emailaddress', value: c.email }] } : {}) });
   let r = await patch(phone, body(!!c.email));
+  if (r.status === 422 && /identifier/i.test(JSON.stringify(r.j)) && !c.email) { const enc = await patch(phone, body(false), false); if (enc.status === 200 || enc.status === 201) r = enc; }
   // the e-mail already belongs to another contact in Bird, or Bird does not take it: the person is still added by phone
   if (c.email && [409, 422].includes(r.status)) { const again = await patch(phone, body(false)); if (again.status === 200 || again.status === 201) r = again; }
   if (r.status === 201 || r.status === 200) return { st: r.status === 201 ? 'created' : 'updated', birdId: str(r.j && r.j.id, 80) };

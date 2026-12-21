@@ -16,7 +16,8 @@ class Mock(http.server.BaseHTTPRequestHandler):
         b=self._any(); pre='/workspaces/ws1/contacts/identifiers/phonenumber/'
         if not self.path.startswith(pre): return self._out(404,{'message':'not found'})
         if MODE['down']: return self._out(503,{'message':'service unavailable'})
-        ph=urllib.parse.unquote(self.path[len(pre):])
+        ph=self.path[len(pre):]
+        if not ph.startswith('+'): return self._out(422,{'message':'One or more fields provided in the request body are malformed: identifier failed validation'})  # as Bird answers a percent-encoded plus
         mails=[x['value'] for x in b.get('addIdentifiers',[]) if x['key']=='emailaddress']
         if any(m in [c.get('email') for p,c in BIRD.items() if p!=ph] for m in mails): return self._out(409,{'code':'duplicate_identifier','message':'identifier already in use'})
         new=ph not in BIRD; c=BIRD.setdefault(ph,{'id':'bc-'+str(len(BIRD)+1)}); c.update(b.get('attributes',{}));
@@ -46,7 +47,7 @@ try:
     health=lambda: [p['code'] for p in a.req('/api/hq/summary')[1].get('health',[])]
     # --- at once: added by hand
     st,j,_=a.req('/api/hq/contacts','POST',{'name':'Ayşe Nur Kaya','email':'ayse@example.com','phone':'0532 111 22 33'}); c1=j['contact']
-    p=patches(); ok('a person added by hand goes to Bird at once, by phone in E.164', st==201 and len(p)==1 and p[0][1]=='/workspaces/ws1/contacts/identifiers/phonenumber/%2B905321112233' and p[0][2]=='AccessKey bk_test', p)
+    p=patches(); ok('a person added by hand goes to Bird at once, by phone in E.164', st==201 and len(p)==1 and p[0][1]=='/workspaces/ws1/contacts/identifiers/phonenumber/+905321112233' and p[0][2]=='AccessKey bk_test', p)
     ok('with first and last name and the e-mail, and no list', p[0][3].get('attributes')=={'firstName':'Ayşe Nur','lastName':'Kaya'} and p[0][3].get('addIdentifiers')==[{'key':'emailaddress','value':'ayse@example.com'}] and not any(k in p[0][3] for k in ('addToLists','listIds')), p[0][3])
     ok('Bird now holds the person', '+905321112233' in BIRD and len(BIRD)==1, BIRD)
     L=log(); ok('the log shows the addition', L['on'] and L['recent'] and L['recent'][0]['name']=='Ayşe Nur Kaya' and L['recent'][0]['how']=='created' and not L['failures'], L)
