@@ -4,7 +4,7 @@
   var FIELDS = [['name', 'Ad soyad', 'text'], ['email', 'E-posta', 'email'], ['phone', 'Telefon', 'tel'], ['city', 'Şehir', 'text'], ['gender', 'Cinsiyet', 'gender'], ['birthDate', 'Doğum tarihi', 'date'], ['instagram', 'Instagram', 'text'], ['company', 'Şirket / mekân', 'text'], ['source', 'Kaynak', 'text'], ['tags', 'Etiketler', 'text']];
   var GENDER = [['', '—'], ['kadin', 'Kadın'], ['erkek', 'Erkek'], ['diger', 'Diğer']], GLABEL = { kadin: 'Kadın', erkek: 'Erkek', diger: 'Diğer' };
   var GUESS = { city: ['city', 'şehir', 'sehir', 'il', 'location', 'konum', 'yaşadığı şehir'], gender: ['gender', 'cinsiyet', 'sex', 'cins'], birthDate: ['doğum tarihi', 'dogum tarihi', 'doğum', 'dogum', 'birth date', 'birthday', 'date of birth', 'dob', 'birthdate'], name: ['name', 'isim', 'ad', 'ad soyad', 'full name', 'adsoyad', 'ad-soyad'], email: ['email', 'e-posta', 'eposta', 'e-mail', 'mail'], phone: ['phone', 'telefon', 'tel', 'gsm', 'cep'], instagram: ['instagram', 'ig'], company: ['company', 'şirket', 'sirket', 'mekan', 'mekân', 'firma'], source: ['source', 'kaynak'], tags: ['tags', 'etiket', 'etiketler'], notes: ['notes', 'not', 'notlar'] };
-  H.crmTabs = function (cur) { return '<div class="tabs" role="tablist">' + [['kisiler', 'Kişiler', 'view=crm'], ['kitleler', 'Kitleler', 'view=crm&tab=kitleler']].map(function (t) { return '<button type="button" role="tab" aria-selected="' + (t[0] === cur) + '" data-nav="' + t[2] + '">' + t[1] + '</button>'; }).join('') + '</div>'; };
+  H.crmTabs = function (cur) { return '<div class="tabs" role="tablist">' + [['kisiler', 'Kişiler', 'view=crm'], ['kitleler', 'Kitleler', 'view=crm&tab=kitleler'], ['bird', 'Bird senkronu', 'view=crm&tab=bird']].map(function (t) { return '<button type="button" role="tab" aria-selected="' + (t[0] === cur) + '" data-nav="' + t[2] + '">' + t[1] + '</button>'; }).join('') + '</div>'; };
   // Excel on a Mac or on Windows saves CSV in an old code page, not UTF-8; read as UTF-8 a “kız” comes out as “k�z”.
   // A file is read as UTF-8 when it is that, otherwise in the old encoding that gives Turkish letters, not stray symbols.
   async function readText(file) {
@@ -35,6 +35,7 @@
 }
   H.views.crm = async function (main) {
     if (H.q().get('tab') === 'kitleler') return H.audiences(main);
+    if (H.q().get('tab') === 'bird') return H.bird(main);
     // The list comes one page at a time; search and the tag filter run on the server, so the screen stays quick however large the CRM gets.
     var PAGE = 100, st = { q: H.q().get('ara') || '', tags: (H.q().get('etiket') || '').split(',').filter(Boolean), open: false, tq: '', miss: H.q().get('eksik') === 'telefon' ? 'telefon' : '', city: H.q().get('sehir') || '', gender: H.q().get('cinsiyet') || '' }, d = { contacts: [], matched: 0, total: 0, next: null, tags: [] }, seq = 0;
     function tagQs() { return st.tags.map(function (x) { return '&tag=' + encodeURIComponent(x); }).join('') + (st.miss ? '&eksik=' + st.miss : '') + (st.city ? '&sehir=' + encodeURIComponent(st.city) : '') + (st.gender ? '&cinsiyet=' + st.gender : ''); } // tags, “no phone”, city, gender

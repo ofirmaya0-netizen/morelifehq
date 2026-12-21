@@ -237,3 +237,22 @@ Whoever holds a table tells More Life what they will drink before the night, so 
 - HQ: `GET` / `PUT /api/hq/bottles/<event>` (settings and menu), `POST …/preset` (the menu that comes with HQ for the venue, `lib/bottle-menus.mjs`: Alice), `PUT …/tables/<key> { min }`, `PUT` / `DELETE …/orders/<key>` (the team writes or clears a choice; no lock, and under the minimum is kept and flagged `under`), `POST …/send { keys | all: 'new' | 'remind', dryRun }`, `GET …/prep.csv`. Owner and managers; a viewer reads; rsvp and door roles cannot. Every change is in the record of actions.
 - `settings/whatsapp.bottles` (and `lines.private.tpl.bottles`) — the "Şişe ön siparişi" template. Variables: `name`, `event`, `min`, `token`; button `morelife.events/bottles?t={{token}}`. `all: 'new'` never sends the first message twice; `remind` goes only to tables that got it and have not chosen.
 - Venue portal: a table carries `bottles` `[{ name, qty }]` and `mixers`, and the event `prep` (all tables added up). The guest's own note, prices and link keys never reach the venue.
+
+## CRM → Bird contacts (no migration needed; new key groups)
+Everyone added to the CRM is also a contact in Bird, matched by phone number in E.164. Code: `netlify/functions/lib/birdsync.mjs`; scheduled function `netlify/functions/bird-sync.mjs` (every five minutes, live site only); HQ → CRM → Bird senkronu.
+
+| Key | Content |
+|---|---|
+| `birdsync/meta` | `since`: when the link was switched on. Only people added to the CRM after it are handed over at once |
+| `birdsync/c/<contactId>` | The person is in Bird: `p` (hash of the number that was handed over), `birdId`, `how` (`created` / `updated`), `at` |
+| `birdsync/recent` | The last 30 people handed over at once: `rows[]` `{ id, how, at }` |
+| `birdq/<contactId>` | Waiting: the remainder of a big import, or a call Bird did not answer (`tries`, at most 6) |
+| `birdfail/<contactId>` | Could not be added: `code` (`invalid` number / `api` error), `reason`, `at`. Özet warns while any exist (`bird-sync`) |
+| `birdruns/<startedAt>` | One nightly (`night`) or hand-started (`manual`) check: window `from`–`to`, `total`, `checked`, `existed`, `added[]` ids, `failed[]` `{ id, code, reason }`, `nophone`, `pending[]`, `finishedAt` |
+| `birdnight/<YYYY-MM-DD>` | That night's run was started (one a day) |
+
+- The only call made to Bird: `PATCH /workspaces/<ws>/contacts/identifiers/phonenumber/<+E.164>` with `attributes` `{ firstName, lastName }` and, when the card has one, `addIdentifiers` `[{ emailaddress }]`. 201 = added, 200 = was there and updated. No message, no list, no delete.
+- At once: every write of `contacts/<id>` is noticed by the store (`takeTouched`); as the request ends, cards made after `since` and not yet handed over with their current number go to Bird (20 per request, the rest queued). Off on preview deploys.
+- Nightly: the first tick after 00:00 Europe/Istanbul (made up for until 06:00) takes everyone with `createdAt` in the 24 hours before midnight and puts each to Bird again.
+- Records hold CRM ids only; names and numbers are read from the card when the log is shown. A KVKK erasure removes the person's `birdsync/c`, `birdq` and `birdfail` records; the contact in Bird is removed by hand in Bird.
+- HQ: `GET /api/hq/contacts/bird` (log), `POST …/run`, `POST …/retry`, `POST …/dismiss { id }`.

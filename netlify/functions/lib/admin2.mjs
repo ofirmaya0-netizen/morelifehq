@@ -821,6 +821,7 @@ async function settings(s, storeNameNow) {
 
 export async function admin2(req, ctx, parts, url, s, h) {
   const { storeName } = await import('./store.mjs');
+  if (parts[0] === 'contacts' && parts[1] === 'bird') { const { birdRoute } = await import('./birdsync.mjs'); return birdRoute(req, parts, s, h.me); }
   if (parts[0] === 'contacts' || parts[0] === 'contacts.csv') return contacts(req, parts, url, s, h.me);
   if (parts[0] === 'audiences') return audiences(req, parts, s);
   if (parts[0] === 'whatsapp') return whatsapp(req, parts, s, url, h.me);

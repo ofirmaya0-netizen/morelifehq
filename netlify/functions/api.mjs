@@ -34,6 +34,7 @@ import { venuePublic, venueAdmin, inviteOk, venueOfInvite, pickState } from './l
 import { bottlesPublic, bottlesAdmin } from './lib/bottles.mjs';
 import { formConsent, optoutRoute, NOTICE_VERSION } from './lib/kvkk.mjs';
 import { invoicesAdmin, invoicePublic } from './lib/invoices.mjs';
+import { afterRequest } from './lib/birdsync.mjs';
 
 export const config = { path: ['/', '/hakkimizda', '/gizlilik', '/kvkk', '/acik-riza', '/cerez-politikasi', '/kvkk-basvuru', '/teslimat-iade', '/mesafeli-satis', '/on-bilgilendirme', '/urun-ve-hizmetler', '/events/*', '/invite', '/sitemap.xml', '/robots.txt', '/door', '/pay/*', '/tickets', '/tickets/*', '/hq', '/hq/*', '/api/hq/*', '/api/public/*', '/api/door/*'] };
 
@@ -832,7 +833,11 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
 /* ---------- router ---------- */
 export default async function handler(req, ctx) {
   try { return await route(req, ctx); }
-  finally { try { await flushDirty(); } catch (err) { console.error('stamp', err); } } // contact snapshot learns about this request's writes
+  finally {
+    try { await flushDirty(); } catch (err) { console.error('stamp', err); } // contact snapshot learns about this request's writes
+    // people this request added to the CRM go to Bird's contacts; on Netlify after the answer has left, so nobody waits for Bird
+    try { const job = afterRequest(await store()); if (job) { if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(job); else await job; } } catch (err) { console.error('bird', err); }
+  }
 }
 async function route(req, ctx) {
   const url = new URL(req.url), parts = url.pathname.split('/').filter(Boolean);

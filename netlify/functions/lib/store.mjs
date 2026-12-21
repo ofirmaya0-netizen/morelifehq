@@ -51,9 +51,13 @@ export function storeName() { return deployContext === 'production' ? 'morelife-
 
 // Every write to a CRM contact is noticed here, so the contact snapshot (see allContacts) knows when it is out of date.
 let contactsDirty = false;
+// The people written during a request (id → when the card was made), so the ones just added can be handed to Bird as
+// the request ends (birdsync.mjs). Every way a person enters the CRM writes contacts/<id>, so none of them is missed.
+const touched = new Map();
+export const takeTouched = () => { const t = [...touched]; touched.clear(); return t; };
 function tracked(s) {
-  const mark = (k) => { if (k.startsWith('contacts/')) contactsDirty = true; };
-  return { ...s, set: (k, v) => { mark(k); return s.set(k, v); }, del: (k) => { mark(k); return s.del(k); }, create: (k, v) => { mark(k); return s.create(k, v); } };
+  const mark = (k, v) => { if (k.startsWith('contacts/')) { contactsDirty = true; if (v && v.id && v.createdAt && touched.size < 20000) touched.set(v.id, v.createdAt); } };
+  return { ...s, set: (k, v) => { mark(k, v); return s.set(k, v); }, del: (k) => { mark(k); return s.del(k); }, create: (k, v) => { mark(k, v); return s.create(k, v); } };
 }
 
 let cached;

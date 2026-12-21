@@ -4,6 +4,7 @@
 //   cron        the scheduled run stopped, or one of its steps failed (live site only)
 //   mail / wa   e-mail or WhatsApp is not connected; wa-hook: incoming WhatsApp messages do not reach HQ
 //   wa-failed   WhatsApp messages of a coming event that never reached the phone (see whatsapp.mjs, deliveries)
+//   bird-sync   people added to the CRM who could not be added to Bird's contacts; bird-night: the nightly check stopped
 import { all, scheduledHere } from './store.mjs';
 import { now, istToday } from './util.mjs';
 import { waStatus, deliveries } from './whatsapp.mjs';
@@ -12,7 +13,7 @@ import { hookStatus } from './inbox.mjs';
 import { lastAuto } from './backup.mjs';
 
 const HR = 3600 * 1000;
-const STEP = { automation: 'hatırlatmalar ve teşekkürler', baskets: 'bilet sepetleri', waitlist: 'bekleme listesi', rate: 'sayaç temizliği', deliveries: 'WhatsApp teslim kontrolü', backup: 'gece yedeği', mail: 'haftalık yedek e-postası', alerts: 'uyarı e-postası' };
+const STEP = { automation: 'hatırlatmalar ve teşekkürler', baskets: 'bilet sepetleri', waitlist: 'bekleme listesi', rate: 'sayaç temizliği', deliveries: 'WhatsApp teslim kontrolü', backup: 'gece yedeği', mail: 'haftalık yedek e-postası', alerts: 'uyarı e-postası', bird: 'Bird kişi senkronu' };
 const trTime = (iso) => new Date(iso).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' });
 
 // What the scheduled run did last: when, and which steps failed. Written at the end of every run.
@@ -44,6 +45,7 @@ export async function problems(s, { events, rsvps } = {}) {
       if (inv) out.push({ code: 'wa-invite-' + e.id, tone: 'info', icon: 'chat', title: e.title + ': ' + inv + ' WhatsApp daveti ulaşmadı', sub: 'Davet takibinde kim olduğunu görebilir, e-postayla ya da elle iletebilirsiniz.', nav: 'view=etkinlik&id=' + e.id + '&tab=mesajlar', go: 'Davet takibi' });
     }
   }
+  try { const { birdProblems } = await import('./birdsync.mjs'); out.push(...(await birdProblems(s))); } catch (err) { console.error('bird health', err); }
   try { const { invoiceProblems } = await import('./invoices.mjs'); out.push(...(await invoiceProblems(s))); } catch (err) { console.error('invoice health', err); }
   return out;
 }
