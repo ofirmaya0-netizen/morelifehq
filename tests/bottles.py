@@ -31,7 +31,10 @@ try:
     # ---------- settings and menu ----------
     ok('anon cannot read bottles', anon.req(B)[0]==401)
     st,j,_=a.req(B); rows={r['key']:r for r in j['tables']}
-    ok('defaults: off, backstage 5, other tables 2, 24 hours', st==200 and j['settings']['on'] is False and j['settings']['min']=={'backstage':5,'standard':2} and j['settings']['lockHours']==24 and j['settings']['items']==[], j['settings'])
+    ok('defaults: off, a minimum spend of 100,000 backstage and 50,000 elsewhere, 24 hours', st==200 and j['settings']['on'] is False and j['settings']['unit']=='spend' and j['settings']['min']=={'backstage':100000,'standard':50000} and j['settings']['lockHours']==24 and j['settings']['items']==[], j['settings'])
+    ok('each table gets its area’s spend', rows[kb]['min']==100000 and rows[kb]['minText']=='₺100,000' and rows[kd]['min']==50000, rows[kb])
+    st,j,_=a.req(B,'PUT',{'unit':'bottles'}); rows={r['key']:r for r in j['tables']}
+    ok('counting bottles instead: every minimum starts over at that unit’s defaults', st==200 and j['settings']['unit']=='bottles' and j['settings']['min']=={'backstage':5,'standard':2} and j['settings']['planMins']=={'sedir-son':4,'sedir-1':4,'konsol':3}, j['settings'])
     ok('each table gets its area’s minimum; no links while off', rows[kb]['min']==5 and rows[kb]['zone']=='backstage' and rows[kd]['min']==2 and rows[kd]['zone']=='standard' and rows[kn]['min']==2 and all(r['url']=='' for r in j['tables']), rows)
     ok('phones are read in international form; a table without one has none', rows[kb]['phone']=='+905321112233' and rows[kd]['phone']=='+905334445566' and rows[kn]['phone']=='', rows)
     ok('the venue’s ready-made menu is offered', j['preset'] and j['preset']['count']==72 and 'Alice' in j['preset']['name'], j['preset'])
@@ -125,6 +128,20 @@ try:
     ok('and no message goes out', a.req(B2+'/send','POST',{'all':'new'})[0]==409)
     st,j,_=a.req(B2+'/orders/'+k2,'PUT',{'items':[{'id':i2,'qty':3}]}); ok('HQ can still write it', st==200 and j['tables'][0]['order']['bottles']==3 and anon.req(P+'?t='+t2)[1]['order']['bottles']==3)
     a.req('/api/hq/venue-links/notes','DELETE',{'event':e2['id'],'key':k2}); ok('a removed table’s link stops', anon.req(P+'?t='+t2)[0]==404)
+
+    # ---------- the minimum as a spend ----------
+    e3=event('Spend Night','Alice','2027-06-18'); B3='/api/hq/bottles/'+e3['id']; sb=table(e3,'Bora Akın','backstage','+90 533 000 00 02'); sd=table(e3,'Su Er','standard','+90 533 000 00 03')
+    j=a.req(B3+'/preset','POST',{})[1]; ok('the venue’s spend minimums come with its menu: Konsol 70,000, Sedir Son and Sedir 1 85,000', j['settings']['unit']=='spend' and j['settings']['planMins']=={'sedir-son':85000,'sedir-1':85000,'konsol':70000}, j['settings']['planMins'])
+    j=a.req(B3,'PUT',{'on':True,'showPrices':False})[1]; u={r['key']:r['url'].split('t=')[1] for r in j['tables']}; g=anon.req(P+'?t='+u[sb])[1]; i3={i['name']:i['id'] for i in g['items']}
+    ok('guest: minimum spend, and prices shown even if switched off (the spend cannot be met blind)', g['unit']=='spend' and g['min']==100000 and g['minText']=='₺100,000' and g['items'][0]['price']>0, (g['unit'],g['min']))
+    st,j,_=anon.req(P,'POST',{'t':u[sb],'items':[{'id':i3['Belvedere'],'qty':4}]}); ok('under the spend: refused, says how much more', st==400 and '₺100,000' in j['error'] and '₺12,000 more' in j['error'], j)
+    st,j,_=anon.req(P,'POST',{'t':u[sb],'items':[{'id':i3['Belvedere'],'qty':4},{'id':i3['Dom Pérignon'],'qty':1}]}); ok('champagne does not count towards the spend', st==400 and '₺12,000 more' in j['error'] and 'champagne' in j['error'], j)
+    st,j,_=anon.req(P,'POST',{'t':u[sb],'items':[{'id':i3['Belvedere'],'qty':2},{'id':i3['Don Julio 1942'],'qty':1},{'id':i3['Moët & Chandon'],'qty':1}]}); ok('three bottles are enough when they reach the spend', st==200 and j['order']['spend']==120000 and j['order']['bottles']==4 and j['order']['total']==134750, j.get('order'))
+    st,j,_=a.req(B3+'/orders/'+sd,'PUT',{'items':[{'id':i3['Belvedere'],'qty':2}]}); r=[x for x in j['tables'] if x['key']==sd][0]; ok('HQ: a choice under the spend is flagged, one over it is not', r['under'] is True and r['order']['spend']==44000 and 'under' not in [x for x in j['tables'] if x['key']==sb][0], r)
+    a.req(B3+'/orders/'+sd,'DELETE',{}); n0=len(WA); st,j,_=a.req(B3+'/send','POST',{'keys':[sd]}); ok('the message carries the spend', st==200 and j['sent']==1 and {x['key']:x['value'] for x in WA[-1]['template']['parameters']}['min']=='₺50,000', (st,j.get('sent')))
+    a.req('/api/hq/venue-links/plan','PUT',{'event':e3['id'],'table':'konsol','add':{'type':'table','id':sd}}); ok('seated at Konsol: 70,000', [x for x in a.req(B3)[1]['tables'] if x['key']==sd][0]['min']==70000)
+    st,j,_=a.req(B3,'PUT',{'min':{'backstage':120000,'standard':40000},'planMins':{'konsol':''}}); ok('spends are edited in HQ', j['settings']['min']=={'backstage':120000,'standard':40000} and [x for x in j['tables'] if x['key']==sd][0]['min']==40000, j['settings']['min'])
+    st,c,_=a.req(B3+'/tables.csv',raw=True); ok('the table list names the spend', 'Minimum harcama' in c and '120000 TRY' in c, c[:200])
 
     # ---------- roles and the record ----------
     st,j,_=a.req('/api/hq/team','POST',{'name':'Kapı Görevlisi','email':'kapi@example.com','role':'door'}); d0=C()
