@@ -25,6 +25,9 @@ try:
         return a.req('/api/hq/venue-links/notes','POST',d)[1]['table']['key']
     kb=table(ev,'Deniz Arslan','backstage','0532 111 22 33','B1'); kd=table(ev,'Ece Kaya','standard','+90 533 444 55 66','T4'); kn=table(ev,'Telefonsuz Masa','standard')
 
+    st,j,_=a.req('/api/hq/venue-links/notes','PUT',{'event':ev['id'],'key':kn,'phone':'0535 000 11 22'}); t0=[t for t in a.req('/api/hq/venue-links/notes?event='+ev['id'])[1]['tables'] if t['key']==kn][0]
+    ok('a number alone can be set on a hand-added table; nothing else changes', st==200 and t0['phone']=='0535 000 11 22' and t0['name']=='Telefonsuz Masa' and t0['people']==6 and t0['area']=='standard', t0)
+    a.req('/api/hq/venue-links/notes','PUT',{'event':ev['id'],'key':kn,'phone':''}); ok('and cleared again', 'phone' not in [t for t in a.req('/api/hq/venue-links/notes?event='+ev['id'])[1]['tables'] if t['key']==kn][0])
     # ---------- settings and menu ----------
     ok('anon cannot read bottles', anon.req(B)[0]==401)
     st,j,_=a.req(B); rows={r['key']:r for r in j['tables']}

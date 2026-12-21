@@ -232,6 +232,14 @@ export async function venueAdmin(req, s, url, me, sub) {
       await s.del('vtables/' + e0.id + '/' + t.id); await s.del('vnotes/' + e0.id + '/' + k);
       return json({ ok: true, table: { name: t.name, label: t.label }, eventTitle: e0.title, removed: true });
     }
+    // PUT notes { event, key: m-…, phone } alone sets only the number a hand-added table's holder is reached at (everything else stays)
+    if (m === 'PUT' && 'phone' in b && !('name' in b)) {
+      const k = str(b.key, 60), t = /^m-[A-Za-z0-9_-]+$/.test(k) ? await s.get('vtables/' + e0.id + '/' + k.slice(2)) : null;
+      if (!t) return fail(404, 'Elle eklenmiş böyle bir masa yok.');
+      const n = { ...t, updatedAt: now() }; if (str(b.phone, 40)) n.phone = str(b.phone, 40); else delete n.phone;
+      await s.set('vtables/' + e0.id + '/' + t.id, n);
+      return json({ table: { key: k, label: t.label, area: t.area, name: t.name, people: t.people, in: null, manual: true }, eventTitle: e0.title, edited: true });
+    }
     // PUT notes { event, key: m-…, name, people, area, label } changes a table that was added by hand (its note is saved like any note)
     if (m === 'PUT' && 'name' in b) {
       const k = str(b.key, 60), t = /^m-[A-Za-z0-9_-]+$/.test(k) ? await s.get('vtables/' + e0.id + '/' + k.slice(2)) : null;
