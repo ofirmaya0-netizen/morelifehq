@@ -19,10 +19,10 @@ try:
     st,j,_=a.req(P+'?event='+other['id']); ok('a venue without a plan has none', st==200 and j['plan'] is None, j)
     st,j,_=a.req(P+'?event='+e1['id']); ts=[s for s in j['plan']['shapes'] if s['k']=='table']
     ok('Alice has its plan whatever the spelling of the venue', st==200 and j['plan']['name']=='Alice Club' and a.req(P+'?event='+e2['id'])[1]['plan']['name']=='Alice Club')
-    ok('the tables: Table 1–8, Sol, Sağ, Back 1–5, Sedir 1–6 and Son, Paris, Kabin', sorted(s['label'] for s in ts)==sorted(['Kabin','Table 1','Table 2','Table 3','Table 4','Table 5','Table 6','Table 7','Table 8','Table Sol','Table Sağ','Back 1','Back 2','Back 3','Back 4','Back 5','Sedir 1','Sedir 2','Sedir 3','Sedir 4','Sedir 5','Sedir 6','Sedir Son','Paris']) and len({s['id'] for s in ts})==24, [s['label'] for s in ts])
-    ok('Kabin, in front of the DJ, is a table too; the bar and the DJ booth are scenery', {s['label'] for s in j['plan']['shapes'] if s['k']=='seat'}==set() and {s['label'] for s in j['plan']['shapes'] if s['k']=='fix' and s['label']}>={'BAR','DJ','Konsol'})
+    ok('the tables: Table 1–8, Sol, Sağ, Back 1–5, Sedir 1–6 and Son, Paris 1–2, Kabin, Konsol, K1–K4', sorted(s['label'] for s in ts)==sorted(['Kabin','Table 1','Table 2','Table 3','Table 4','Table 5','Table 6','Table 7','Table 8','Table Sol','Table Sağ','Back 1','Back 2','Back 3','Back 4','Back 5','Sedir 1','Sedir 2','Sedir 3','Sedir 4','Sedir 5','Sedir 6','Sedir Son','Paris 1','Paris 2','Konsol','K1','K2','K3','K4']) and len({s['id'] for s in ts})==30, [s['label'] for s in ts])
+    ok('Kabin, Konsol and the K spots are tables too, and Paris keeps its id as Paris 1; the bar and the DJ booth are scenery', {s['label'] for s in j['plan']['shapes'] if s['k']=='seat'}==set() and {s['label'] for s in j['plan']['shapes'] if s['k']=='fix' and s['label']}>={'BAR','DJ'} and {s['id'] for s in ts}>={'paris','paris-2','konsol','k1','k2','k3','k4'} and all(s['s']=='e' for s in ts if s['id'] in ('paris','paris-2')))
     ok('every shape lies inside the drawing', all(0<=s['x'] and 0<=s['y'] and s['x']+s['w']<=j['plan']['w']+1 and s['y']+s['h']<=j['plan']['h']+1 for s in j['plan']['shapes']))
-    ok('nobody is seated, nobody to seat yet', all(v==[] for v in j['assign'].values()) and len(j['assign'])==24 and j['options']==[])
+    ok('nobody is seated, nobody to seat yet', all(v==[] for v in j['assign'].values()) and len(j['assign'])==30 and j['options']==[])
 
     # ---------- Indochine: the interior from Oney's drawing set (sheet ZP-01), drawn with outlines for the round booths ----------
     i1=event('Plus One, Minus Resolutions','INDOCHINE'); i2=event('Another Indochine Night','Indochine Istanbul')
@@ -62,7 +62,7 @@ try:
     tb={t['name']:t for t in a.req(N+'?event='+e1['id'])[1]['tables']}; ok('the table list carries the plan table instead of the hand-typed number', tb['Kerem Öztürk']['label']=='Sedir 3' and tb['Kerem Öztürk']['placed'] is True and tb['Kerem Öztürk']['note']=='Doğum günü' and tb['Bora Kaya']['label']=='Table 3' and tb['Selin Talep']['label']=='Back 2', tb)
     key2=a.req('/api/hq/venue-links','POST',{'venue':'ALICE Club'})[1]['link']['url'].split('k=')[1]; pj=anon.req('/api/public/venue?k='+key2)[1]
     ok('the venue sees the plan table on each reservation; guests carry no table', sorted(t['label'] for t in pj['event']['tables'])==['Back 2','Sedir 3','Table 3'] and all('table' not in g for g in pj['event']['guests']), pj['event'])
-    ov={v['venue']:v for v in a.req('/api/hq/venue-links/overview')[1]['venues']}; ok('Mekânlar shows which venues have a plan', ov['ALICE Club']['plan']=={'name':'Alice Club','tables':24} and ov['INDOCHINE']['plan']=={'name':'Indochine','tables':15} and ov['Some Rooftop']['plan'] is None, ov['ALICE Club'].get('plan'))
+    ov={v['venue']:v for v in a.req('/api/hq/venue-links/overview')[1]['venues']}; ok('Mekânlar shows which venues have a plan', ov['ALICE Club']['plan']=={'name':'Alice Club','tables':30} and ov['INDOCHINE']['plan']=={'name':'Indochine','tables':15} and ov['Some Rooftop']['plan'] is None, ov['ALICE Club'].get('plan'))
 
     # ---------- removing ----------
     st,j,_=put(remove=T(bk)); ok('removed from the table', st==200 and j['assign']['table-3']==[])

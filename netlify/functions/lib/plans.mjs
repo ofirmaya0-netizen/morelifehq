@@ -1,6 +1,6 @@
 // Floor plans that come with HQ. A venue whose name matches gets the plan without any set-up; a plan saved for the venue
 // in HQ (`vplan/<hash of venue key>`) takes its place. Coordinates are points of the venue's own drawing.
-// k: table (can be given to a party: at Alice the Table, Back, Sedir and Paris spots, and Kabin in front of the DJ; at
+// k: table (can be given to a party: at Alice the Table, Back, Sedir and Paris spots, Kabin in front of the DJ, Konsol and K1–K4; at
 // Indochine the four booths, Table 1–7, Stand 1–3 and the lounge) · seat (drawn but not given out) · fix (walls, bar, sofas) · text.
 // s: e ellipse · b box · r rounded box · p path (d: the outline in plan units, sd: the seams of a curved sofa; x, y, w, h stay
 // its bounding box). c: colour role of a fixture (room, carpet, sofa, dark, bar, wood, door, bistro, stairs).
@@ -18,19 +18,19 @@ export const PLANS = [
     {"x": 195.6, "y": 19.4, "w": 321.8, "h": 24.5, "s": "b", "k": "fix", "label": "", "c": "dark"},
     {"x": 188.4, "y": 56.1, "w": 336.2, "h": 50.4, "s": "r", "k": "fix", "label": "BAR", "c": "bar"},
     {"x": 145.2, "y": 139.6, "w": 55.4, "h": 121.0, "s": "b", "k": "fix", "label": "DJ", "c": "bar"},
-    {"x": 154.6, "y": 101.4, "w": 33.8, "h": 33.8, "s": "e", "k": "fix", "label": "K1", "c": "dark"},
-    {"x": 154.6, "y": 271.4, "w": 33.8, "h": 33.8, "s": "e", "k": "fix", "label": "K2", "c": "dark"},
-    {"x": 289.2, "y": 334.0, "w": 124.6, "h": 27.4, "s": "b", "k": "fix", "label": "Konsol", "c": "dark"},
+    {"x": 154.6, "y": 101.4, "w": 33.8, "h": 33.8, "s": "e", "k": "table", "label": "K1", "id": "k1"},
+    {"x": 154.6, "y": 271.4, "w": 33.8, "h": 33.8, "s": "e", "k": "table", "label": "K2", "id": "k2"},
+    {"x": 289.2, "y": 334.0, "w": 124.6, "h": 27.4, "s": "b", "k": "table", "label": "Konsol", "id": "konsol"},
     {"x": 340.2, "y": 375.4, "w": 111.6, "h": 15.8, "s": "b", "k": "fix", "label": "Perde (giriş)", "c": "door"},
     {"x": 192.4, "y": 373.2, "w": 92.2, "h": 15.8, "s": "b", "k": "fix", "label": "Lavabo geçişi", "c": "door"},
     {"x": 21.4, "y": 349.1, "w": 90.0, "h": 33.1, "s": "b", "k": "fix", "label": "VİTRİN", "c": "wood"},
     {"x": 21.4, "y": 294.4, "w": 19.4, "h": 54.0, "s": "b", "k": "fix", "label": "", "c": "wood"},
     {"x": 8.4, "y": 373.6, "w": 10.1, "h": 35.3, "s": "b", "k": "fix", "label": "", "c": "door"},
-    {"x": 523.2, "y": 101.4, "w": 25.9, "h": 25.9, "s": "e", "k": "fix", "label": "K", "c": "dark"},
-    {"x": 523.2, "y": 271.4, "w": 25.9, "h": 25.9, "s": "e", "k": "fix", "label": "K", "c": "dark"},
+    {"x": 522.0, "y": 103.0, "w": 32.0, "h": 32.0, "s": "e", "k": "table", "label": "K3", "id": "k3"},
+    {"x": 520.0, "y": 268.0, "w": 32.0, "h": 32.0, "s": "e", "k": "table", "label": "K4", "id": "k4"},
     {"x": 141.7, "y": 105.5, "w": 12.9, "h": 25.7, "s": "e", "k": "fix", "label": "", "c": "bistro"},
     {"x": 141.7, "y": 275.4, "w": 12.9, "h": 25.7, "s": "e", "k": "fix", "label": "", "c": "bistro"},
-    {"x": 549.1, "y": 104.6, "w": 9.8, "h": 19.7, "s": "e", "k": "fix", "label": "", "c": "bistro"},
+    {"x": 554.5, "y": 104.6, "w": 9.8, "h": 19.7, "s": "e", "k": "fix", "label": "", "c": "bistro"},
     {"x": 158.6, "y": 315.0, "w": 12.2, "h": 23.4, "s": "e", "k": "fix", "label": "", "c": "bistro"},
     {"x": 47.3, "y": 217.4, "w": 47.5, "h": 38.2, "s": "e", "k": "table", "label": "Back 1", "id": "back-1"},
     {"x": 47.3, "y": 171.3, "w": 47.5, "h": 38.2, "s": "e", "k": "table", "label": "Back 2", "id": "back-2"},
@@ -39,7 +39,8 @@ export const PLANS = [
     {"x": 47.3, "y": 38.8, "w": 47.5, "h": 38.2, "s": "e", "k": "table", "label": "Back 5", "id": "back-5"},
     {"x": 572.1, "y": 46.1, "w": 72.0, "h": 72.0, "s": "e", "k": "table", "label": "Sedir Son", "id": "sedir-son"},
     {"x": 588.7, "y": 279.2, "w": 72.0, "h": 72.0, "s": "e", "k": "table", "label": "Sedir 1", "id": "sedir-1"},
-    {"x": 73.2, "y": 295.1, "w": 47.5, "h": 47.5, "s": "e", "k": "table", "label": "Paris", "id": "paris"},
+    {"x": 44.5, "y": 297.0, "w": 44.0, "h": 44.0, "s": "e", "k": "table", "label": "Paris 1", "id": "paris"},
+    {"x": 93.0, "y": 297.0, "w": 44.0, "h": 44.0, "s": "e", "k": "table", "label": "Paris 2", "id": "paris-2"},
     {"x": 203.4, "y": 200.8, "w": 38.2, "h": 38.2, "s": "e", "k": "table", "label": "Kabin", "id": "kabin"},
     {"x": 598.8, "y": 131.7, "w": 71.3, "h": 25.6, "s": "b", "k": "table", "label": "Sedir 6", "id": "sedir-6"},
     {"x": 598.8, "y": 160.3, "w": 71.3, "h": 25.6, "s": "b", "k": "table", "label": "Sedir 5", "id": "sedir-5"},
