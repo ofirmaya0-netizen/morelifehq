@@ -32,6 +32,13 @@
     Cache-Control = "no-store"
 
 [[headers]]
+  for = "/bottles"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+    Referrer-Policy = "no-referrer"
+    Cache-Control = "no-store"
+
+[[headers]]
   for = "/promoter"
   [headers.values]
     X-Robots-Tag = "noindex"

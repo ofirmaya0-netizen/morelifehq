@@ -94,6 +94,7 @@ export async function scopeGate(req, parts, url, s, me) {
     return ev(p1);
   }
   if (a === 'venue-links' && (p1 === 'plan' || p1 === 'notes')) return ev(m === 'GET' ? url.searchParams.get('event') : (await peek(req)).event);
+  if (a === 'bottles') return ev(p1); // bottles ahead belong to one event
   if (a === 'enquiries') {
     if (!p1) return m === 'GET' ? null : CLOSED;
     const q = await s.get('enquiries/' + str(p1, 40)); return q ? ev(q.eventId) : null; // a missing one gets the route's own 404
@@ -213,6 +214,14 @@ export async function describe(s, parts, m, b, j) {
     if (del) return ['Ekip üyesini sildi', (j.deleted && j.deleted.name) || ''];
     if ('events' in b && !('role' in b) && !('active' in b) && j.member) return ['Etkinlik erişimini değiştirdi', t, await scopeText(s, j.member.events)];
     return ['Ekip üyesini düzenledi', t, j.member ? ROLES[j.member.role].label + ('events' in b ? ' · ' + await scopeText(s, j.member.events) : '') + (j.member.active ? '' : ' · erişim kapalı') : ''];
+  }
+  if (a === 'bottles') {
+    const tb = j.table ? j.table.name + (j.table.label ? ' · ' + j.table.label : '') : '';
+    if (p2 === 'send') return b.dryRun ? null : ['Şişe seçimi mesajı gönderdi', j.eventTitle || '', j.sent + ' masa' + (j.failed ? ' · ' + j.failed + ' gönderilemedi' : '')];
+    if (p2 === 'preset') return ['Hazır şişe menüsünü yükledi', j.eventTitle || '', j.preset ? j.preset.name : ''];
+    if (p2 === 'tables') return ['Masanın şişe minimumunu değiştirdi', j.eventTitle || '', tb + (j.min != null ? ' → ' + j.min : ' → alanın minimumu')];
+    if (p2 === 'orders') return [del ? 'Masanın şişe seçimini sildi' : 'Masanın şişe seçimini yazdı', j.eventTitle || '', tb + (j.bottles ? ' · ' + j.bottles + ' şişe' : '')];
+    return ['Şişe ön siparişi ayarlarını kaydetti', j.eventTitle || '', j.settings ? (j.settings.on ? 'Açık' : 'Kapalı') + ' · ' + j.settings.items.length + ' şişe · backstage ' + j.settings.min.backstage + ', dancefloor ' + j.settings.min.standard : ''];
   }
   if (a === 'venue-links' && p1 === 'plan') return [j.did === 'add' ? 'Masaya oturttu' : j.did === 'clear' ? 'Masayı boşalttı' : 'Masadan kaldırdı', j.eventTitle || '', [j.who, j.tableLabel].filter(Boolean).join(' → ')];
   if (a === 'venue-links' && p1 === 'notes' && (j.added || j.removed || j.edited)) return [j.added ? 'Elle masa ekledi' : j.edited ? 'Elle eklenen masayı düzenledi' : 'Elle eklenen masayı sildi', j.eventTitle || '', j.table ? j.table.name + (j.table.label ? ' · ' + j.table.label : '') + (j.table.people ? ' · ' + j.table.people + ' kişi' : '') : ''];

@@ -31,6 +31,7 @@ import { problems } from './lib/health.mjs';
 import { APP_HTML, LOGIN_HTML, DOOR_HTML } from './lib/hq-html.mjs';
 import { LEGACY_EVENTS } from './lib/legacy-events.mjs';
 import { venuePublic, venueAdmin, inviteOk, venueOfInvite, pickState } from './lib/venue.mjs';
+import { bottlesPublic, bottlesAdmin } from './lib/bottles.mjs';
 import { formConsent, optoutRoute, NOTICE_VERSION } from './lib/kvkk.mjs';
 import { invoicesAdmin, invoicePublic } from './lib/invoices.mjs';
 
@@ -323,6 +324,8 @@ async function publicApi(req, ctx, parts, url) {
   }
   // The venue's own page: who is coming and who has a table, for the events at that venue only.
   if (parts[0] === 'venue') return venuePublic(req, s, url, () => limited('venue/' + hash(ipOf(req, ctx)), 900, 3600));
+  // A table's own link to choose its bottles ahead of the night (lib/bottles.mjs).
+  if (parts[0] === 'bottles') return bottlesPublic(req, s, url, () => limited('bottles/' + hash(ipOf(req, ctx)), 400, 3600));
   if (parts[0] === 'invoice' && req.method === 'GET') { if (await limited('invoice/' + hash(ipOf(req, ctx)), 60, 3600)) return fail(429, 'Too many attempts. Please try again later.'); return invoicePublic(url, s); } // the buyer's invoice PDF, by the order's private key
   if (['shop', 'checkout', 'treq', 'pay', 'order', 'ticket', 'waitlist', 'resale', 'promoter', 'mytickets', 'legal'].includes(parts[0])) return ticketsPublic(req, ctx, parts, url, s, { limited, ip: ipOf(req, ctx) });
   if (parts[0] === 'pass' && req.method === 'GET') {
@@ -821,6 +824,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
   }
 
   if (parts[0] === 'venue-links' && !parts[2]) return venueAdmin(req, s, url, me, parts[1] || '');
+  if (parts[0] === 'bottles' && parts[1]) return bottlesAdmin(req, s, url, me, parts);
 
   return admin2(req, ctx, parts, url, s, { seoSettings, adminEvent, rsvpsOf, me });
 }

@@ -220,3 +220,19 @@ HQ → Etkinlikler → Yeni etkinlik asks what kind of night it is, then the mai
 - Ticket rows are checked before anything is written: no type, a type without a price (0 = free) or a bad price → 400 and no event.
 - `invite.hideVenue` (venue told after approval), `artist`, `support`, `endTime`, `ageLimit`, `imageId` (the poster, uploaded first) are taken like on the Genel form. The event is a draft until published.
 - `GET /api/hq/events` gives each event `sale`: `tickets`, `request` or `''` (its RSVP), shown in the list.
+
+## Bottles ahead (no migration needed; new key groups)
+Whoever holds a table tells More Life what they will drink before the night, so the bottles are on the table when they arrive. Code: `netlify/functions/lib/bottles.mjs`; HQ → event → Masalar → Şişe ön siparişi.
+
+| Key | Content |
+|---|---|
+| `bset/<eventId>` | The event's settings: `on`, `min` `{ backstage, standard }` (bottles a table starts at; 4 and 2 unless changed; `standard` is every table that is not backstage, shown to guests as Dancefloor), `lockHours` (the choice closes this long before the event starts; 24), `currency`, `showPrices`, `items[]` `{ id, name, cat, price, off? }`, `mixers[]`, `mins` `{ <table key>: n }` (one table's own minimum) |
+| `border/<eventId>/<table key>` | One table's link and choice: `token`, `items[]` `{ id, name, cat, price, qty }` (name and price as they were when chosen), `bottles`, `total`, `mixers[]`, `note`, `at`, `updatedAt`, `by` (`guest` or the team member who wrote it), `wa` (result of the last WhatsApp send, `n` = how many went out), `openedAt` |
+| `btok/<token>` | Link key → `{ eventId, key }` |
+
+- The table key is the one the venue portal uses: `t-…` a bought table, `q-<enquiry id>` a confirmed table request, `m-<id>` a table added by hand. A table that is cancelled or removed drops out; its link answers 404.
+- Where the message goes: the order's buyer, the request's phone, or `vtables/<eventId>/<id>.phone` (new, optional, typed with a hand-added table; never shown to the venue). A table without a number is skipped and its link is copied by hand.
+- `/bottles?t=<token>` reads `GET /api/public/bottles`: event title and date, the holder's first name, area and table name, the minimum, the menu (prices only with `showPrices`), the choice so far, `locked` / `until`. `POST { t, items: [{ id, qty }], mixers, note }` saves; refused below the minimum, after the lock, or while `on` is false. A bottle switched `off` leaves the menu but stays in a choice that already has it. Nothing is paid: the bottles go on the bill at the venue.
+- HQ: `GET` / `PUT /api/hq/bottles/<event>` (settings and menu), `POST …/preset` (the menu that comes with HQ for the venue, `lib/bottle-menus.mjs`: Alice), `PUT …/tables/<key> { min }`, `PUT` / `DELETE …/orders/<key>` (the team writes or clears a choice; no lock, and under the minimum is kept and flagged `under`), `POST …/send { keys | all: 'new' | 'remind', dryRun }`, `GET …/prep.csv`. Owner and managers; a viewer reads; rsvp and door roles cannot. Every change is in the record of actions.
+- `settings/whatsapp.bottles` (and `lines.private.tpl.bottles`) — the "Şişe ön siparişi" template. Variables: `name`, `event`, `zone` (Backstage / Dancefloor), `min`, `token`; button `morelife.events/bottles?t={{token}}`. `all: 'new'` never sends the first message twice; `remind` goes only to tables that got it and have not chosen.
+- Venue portal: a table carries `bottles` `[{ name, qty }]` and `mixers`, and the event `prep` (all tables added up). The guest's own note, prices and link keys never reach the venue.

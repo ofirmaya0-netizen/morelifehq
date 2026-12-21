@@ -2,8 +2,8 @@
 (function () {
   var H = HQ, e = H.esc;
   // Seven sections; the ones with several pages get a second row. The `tab` values in links are unchanged.
-  var GROUPS = [['Özet', ['ozet']], ['Genel', ['genel', 'public', 'seo', 'gorevler']], ['Davet', ['davet', 'mesajlar']], ['Başvurular', ['basvurular']], ['Masalar', ['masalar']], ['Biletler', ['biletler']], ['Getir & kazan', ['kazanc']], ['Check-in', ['checkin']], ['Kâr/Zarar', ['karzarar']]];
-  var SUB = { ozet: 'Özet', genel: 'Bilgiler', public: 'Public sayfa', seo: 'SEO', gorevler: 'Görevler', davet: 'Link ve form', mesajlar: 'Gönderim ve takip' };
+  var GROUPS = [['Özet', ['ozet']], ['Genel', ['genel', 'public', 'seo', 'gorevler']], ['Davet', ['davet', 'mesajlar']], ['Başvurular', ['basvurular']], ['Masalar', ['masalar', 'siseler']], ['Biletler', ['biletler']], ['Getir & kazan', ['kazanc']], ['Check-in', ['checkin']], ['Kâr/Zarar', ['karzarar']]];
+  var SUB = { ozet: 'Özet', genel: 'Bilgiler', public: 'Public sayfa', seo: 'SEO', gorevler: 'Görevler', davet: 'Link ve form', mesajlar: 'Gönderim ve takip', masalar: 'Masalar', siseler: 'Şişe ön siparişi' };
   H.views.etkinlik = async function (main) {
     var TABS = GROUPS.filter(function (g) { return g[1][0] !== 'karzarar' || H.can('booking'); }); // money is for the owner and managers
     var id = H.q().get('id'), tab = H.q().get('tab') || 'ozet', d = await H.api('events/' + id), ev = d.event, changes = d.changes, clean = null;
@@ -138,6 +138,7 @@
       saveForm(box.querySelector('#wf'), function (v) { return v; });
     }
     else if (tab === 'masalar') await H.parts.tables(box, id, ev.title);
+    else if (tab === 'siseler') await H.parts.bottles(box, id);
     else if (tab === 'biletler') {
       // money is for the owner and managers: they also get the tickets sold before HQ (Geçmiş satış) at the top
       if (H.can('booking')) { box.innerHTML = '<div id="ps"></div><div id="tk"></div>'; await Promise.all([H.parts.pastSales(box.querySelector('#ps'), id, { past: !!ev.date && (ev.endDate || ev.date) < H.today() }), H.parts.tickets(box.querySelector('#tk'), id)]); }
