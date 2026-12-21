@@ -49,9 +49,9 @@ export async function planFor(s, venue) {
 // Only table reservations are seated (bought tables, confirmed table requests, tables added by hand), never single guests;
 // an older record may still hold `rsvp` entries, which are ignored. `at` gives the plan table's name for a reservation.
 async function seatingOf(s, e0) {
-  const plan = await planFor(s, (e0.live || e0).venue), rec = (await s.get('vassign/' + e0.id)) || { tables: {} }, at = new Map();
-  if (plan) { const lab = new Map(plan.shapes.filter((x) => x.k === 'table').map((x) => [x.id, x.label])); for (const [tid, items] of Object.entries(rec.tables || {})) if (lab.has(tid)) for (const it of items || []) if (it.type === 'table') at.set(it.type + ':' + it.id, lab.get(tid)); }
-  return { plan, rec, at };
+  const plan = await planFor(s, (e0.live || e0).venue), rec = (await s.get('vassign/' + e0.id)) || { tables: {} }, at = new Map(), atId = new Map();
+  if (plan) { const lab = new Map(plan.shapes.filter((x) => x.k === 'table').map((x) => [x.id, x.label])); for (const [tid, items] of Object.entries(rec.tables || {})) if (lab.has(tid)) for (const it of items || []) if (it.type === 'table') { at.set(it.type + ':' + it.id, lab.get(tid)); atId.set(it.type + ':' + it.id, tid); } }
+  return { plan, rec, at, atId };
 }
 // A table a guest picked on the table page (/tables?e=…) is on hold from the moment it is asked for until HQ confirms the
 // request (it is then seated there) or closes it (the table is free again): `enquiries/<id>.pick` = plan table id.
@@ -96,6 +96,9 @@ async function detail(e0, enquiries, hq) {
   // A bought table is one unit of stock: its tickets share an order and a slot. A unit that admits several people
   // (a table sold by number, without a plan) is a table too; everything else is one person with one ticket.
   const notes = new Map((await all('vnotes/' + e0.id + '/')).map((n) => [n.key, n.note]));
+  // bottles a table chose ahead (lib/bottles.mjs): what to set up, never the guest's own note or a price
+  const drinks = new Map((await all('border/' + e0.id + '/')).filter((o) => o.items && o.items.length).map((o) => [o.key, o]));
+  const drinkOf = (key) => { const o = drinks.get(key); return o ? { bottles: o.items.map((i) => ({ name: i.name, qty: i.qty })), ...(o.mixers && o.mixers.length ? { mixers: o.mixers } : {}) } : {}; };
   const groups = new Map(), single = [];
   for (const t of ts.filter((x) => !x.addon)) { if (!t.slot && !t.table) { single.push(t); continue; } const k = t.orderId + '|' + (t.slot || t.table); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); }
   const tables = [];
@@ -116,9 +119,12 @@ async function detail(e0, enquiries, hq) {
   const guests = rs.map((r) => ({ name: r.name, people: r.guests || 1, in: r.checkedInAt ? r.guests || 1 : 0, list: true, ...(r.via === 'venue' ? { yours: true } : {}), ...(seat.at.get('rsvp:' + r.id) ? { table: seat.at.get('rsvp:' + r.id) } : {}) })).concat([...rows.values()])
     .sort((a, b) => a.name.localeCompare(b.name, 'tr'));
   // a table More Life adds by hand in HQ (sold by phone, a friend of the house): `vtables/<event>/<id>`, held under a name
-  const manual = (await all('vtables/' + e0.id + '/')).map((t) => ({ key: 'm-' + t.id, label: t.label || '', area: t.area === 'backstage' ? 'backstage' : 'standard', name: t.name, people: t.people || 1, in: null, manual: true }))
+  const manual = (await all('vtables/' + e0.id + '/')).map((t) => ({ key: 'm-' + t.id, label: t.label || '', area: t.area === 'backstage' ? 'backstage' : 'standard', name: t.name, people: t.people || 1, in: null, manual: true, ...(hq && t.phone ? { phone: t.phone } : {}) }))
     .sort((a, b) => byLabel(a, b) || a.name.localeCompare(b.name, 'tr'));
-  const sum = (xs, f) => xs.reduce((n, x) => n + f(x), 0), all2 = tables.concat(held, manual).map(({ key, ...x }) => ({ ...(hq ? { key } : {}), ...x, ...(seat.at.get('table:' + key) ? { label: seat.at.get('table:' + key), placed: true } : {}), ...(notes.get(key) ? { note: notes.get(key) } : hq ? { note: '' } : {}) }));
+  const sum = (xs, f) => xs.reduce((n, x) => n + f(x), 0), all2 = tables.concat(held, manual).map(({ key, ...x }) => ({ ...(hq ? { key } : {}), ...x, ...(seat.at.get('table:' + key) ? { label: seat.at.get('table:' + key), placed: true, ...(hq ? { planId: seat.atId.get('table:' + key) } : {}) } : {}), ...(notes.get(key) ? { note: notes.get(key) } : hq ? { note: '' } : {}), ...drinkOf(key) }));
+  // everything the tables chose, added up: what the venue puts on ice
+  const prepMap = new Map(); for (const t of all2) for (const b of t.bottles || []) prepMap.set(b.name, (prepMap.get(b.name) || 0) + b.qty);
+  const prep = [...prepMap].map(([name, qty]) => ({ name, qty })).sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name, 'tr'));
   const counts = {
     tables: all2.length, tablePeople: sum(all2, (x) => x.people),
     list: sum(guests.filter((g) => g.list), (g) => g.people), tickets: sum(guests.filter((g) => !g.list), (g) => g.people),
@@ -130,8 +136,10 @@ async function detail(e0, enquiries, hq) {
   // capacity is the event's own (HQ → Genel Bilgiler); `level` is what the venue and HQ are warned with
   const cap = e0.capacity > 0 ? e0.capacity : 0;
   if (cap) { counts.capacity = cap; counts.level = counts.in >= cap ? 'full' : counts.in >= cap * CAP_NEAR ? 'near' : ''; }
-  return { tables: all2, guests, counts };
+  return { tables: all2, guests, counts, prep };
 }
+// The event's table reservations as HQ lists them (with their keys), and the table requests they were read from.
+export async function hqTables(e0) { const enquiries = await all('enquiries/'); return { tables: (await detail(e0, enquiries, true)).tables, enquiries }; }
 // numbered tables first (B2 before B10), then the ones without a number
 function byLabel(a, b) { return (a.label ? 0 : 1) - (b.label ? 0 : 1) || (a.label || '').localeCompare(b.label || '', 'tr', { numeric: true }); }
 const head = (e0) => { const e = live(e0); return { id: e0.id, title: e.title, artist: e.artist || '', date: e.date || '', time: e.time || '', doors: e.doors || '', city: e.city || '' }; };
@@ -162,7 +170,7 @@ export async function venuePublic(req, s, url, limitedNow) {
   const evs = await eventsAt(l.key), enquiries = evs.length ? await all('enquiries/') : [], out = [];
   for (const e0 of evs) out.push({ ...head(e0), d: await detail(e0, enquiries) });
   const want = str(url.searchParams.get('e'), 40), pick = out.find((x) => x.id === want) || out.find((x) => !x.date || x.date >= istToday()) || out[out.length - 1] || null;
-  return json({ venue: l.venue, scan: l.scan !== false, invite: l.invite !== false, at: now(), events: out.map(({ d, ...x }) => ({ ...x, counts: d.counts })), event: pick ? { id: pick.id, tables: pick.d.tables, guests: pick.d.guests } : null });
+  return json({ venue: l.venue, scan: l.scan !== false, invite: l.invite !== false, at: now(), events: out.map(({ d, ...x }) => ({ ...x, counts: d.counts })), event: pick ? { id: pick.id, tables: pick.d.tables, guests: pick.d.guests, ...(pick.d.prep.length ? { prep: pick.d.prep } : {}) } : null });
 }
 
 /* ---------- HQ: /api/hq/venue-links ---------- */
@@ -211,7 +219,7 @@ export async function venueAdmin(req, s, url, me, sub) {
     if (!e0) return fail(404, 'Etkinlik bulunamadı.');
     // POST notes { event, name, people, area, label, note } adds a table by hand
     if (m === 'POST') {
-      const t = { id: id(), name: str(b.name, 120), people: int(b.people, 1, 200, 0), area: b.area === 'backstage' ? 'backstage' : 'standard', label: str(b.label, 20), createdAt: now(), by: (me && me.name) || '' }, note = str(b.note, 200);
+      const t = { id: id(), name: str(b.name, 120), people: int(b.people, 1, 200, 0), area: b.area === 'backstage' ? 'backstage' : 'standard', label: str(b.label, 20), ...(str(b.phone, 40) ? { phone: str(b.phone, 40) } : {}), createdAt: now(), by: (me && me.name) || '' }, note = str(b.note, 200);
       if (!t.name) return fail(400, 'Masanın kimin adına olduğunu yazın.');
       if (!t.people) return fail(400, 'Kişi sayısını yazın.');
       await s.set('vtables/' + e0.id + '/' + t.id, t); if (note) await s.set('vnotes/' + e0.id + '/m-' + t.id, { key: 'm-' + t.id, note, at: now(), by: t.by });
@@ -224,11 +232,19 @@ export async function venueAdmin(req, s, url, me, sub) {
       await s.del('vtables/' + e0.id + '/' + t.id); await s.del('vnotes/' + e0.id + '/' + k);
       return json({ ok: true, table: { name: t.name, label: t.label }, eventTitle: e0.title, removed: true });
     }
+    // PUT notes { event, key: m-…, phone } alone sets only the number a hand-added table's holder is reached at (everything else stays)
+    if (m === 'PUT' && 'phone' in b && !('name' in b)) {
+      const k = str(b.key, 60), t = /^m-[A-Za-z0-9_-]+$/.test(k) ? await s.get('vtables/' + e0.id + '/' + k.slice(2)) : null;
+      if (!t) return fail(404, 'Elle eklenmiş böyle bir masa yok.');
+      const n = { ...t, updatedAt: now() }; if (str(b.phone, 40)) n.phone = str(b.phone, 40); else delete n.phone;
+      await s.set('vtables/' + e0.id + '/' + t.id, n);
+      return json({ table: { key: k, label: t.label, area: t.area, name: t.name, people: t.people, in: null, manual: true }, eventTitle: e0.title, edited: true });
+    }
     // PUT notes { event, key: m-…, name, people, area, label } changes a table that was added by hand (its note is saved like any note)
     if (m === 'PUT' && 'name' in b) {
       const k = str(b.key, 60), t = /^m-[A-Za-z0-9_-]+$/.test(k) ? await s.get('vtables/' + e0.id + '/' + k.slice(2)) : null;
       if (!t) return fail(404, 'Elle eklenmiş böyle bir masa yok.');
-      const n = { ...t, name: str(b.name, 120), people: int(b.people, 1, 200, 0), area: b.area === 'backstage' ? 'backstage' : 'standard', label: str(b.label, 20), updatedAt: now() }, note = str(b.note, 200);
+      const n = { ...t, name: str(b.name, 120), people: int(b.people, 1, 200, 0), area: b.area === 'backstage' ? 'backstage' : 'standard', label: str(b.label, 20), ...('phone' in b ? { phone: str(b.phone, 40) } : {}), updatedAt: now() }, note = str(b.note, 200);
       if (!n.name) return fail(400, 'Masanın kimin adına olduğunu yazın.');
       if (!n.people) return fail(400, 'Kişi sayısını yazın.');
       await s.set('vtables/' + e0.id + '/' + t.id, n);
