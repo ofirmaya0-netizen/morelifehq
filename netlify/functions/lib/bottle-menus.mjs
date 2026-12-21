@@ -4,6 +4,7 @@
 // POS numbers, so loading the list again keeps what tables already chose. Wine is left out: it has no new price there.
 // Only hard liquor counts towards a table's minimum: champagne and liqueurs can be ordered ahead too, as extras.
 // planMins: tables of the Alice plan (plans.mjs) that start higher than their area: Sedir Son and Sedir 1 at 4, Konsol at 3.
+// planBack: tables of the plan that are backstage whatever the reservation says: Back 1–5 and the two Paris tables.
 const row = (cat, list, extra) => list.map(([n, name, price]) => ({ id: 'p' + n, name, cat, price, ...(extra ? { extra: true } : {}) }));
 const ALICE = [
   ...row('Vodka', [[7029008, 'Belvedere', 22000], [7029007, 'Belvedere Lake Bartężek', 22000], [7029005, 'Belvedere 10', 66000], [7029013, 'Grey Goose', 22000], [7029014, 'Grey Goose Altius', 34000], [7029003, 'Beluga', 22000], [7029004, 'Beluga Transatlantic', 31000], [7029001, 'Beluga Allure', 35000], [7029002, 'Beluga Gold Line', 55000], [7029012, 'Tito’s', 23000], [7029009, 'Haku', 23000], [7029010, 'Kaufmann', 30000], [7029011, 'Ketel One', 19000]]),
@@ -16,5 +17,5 @@ const ALICE = [
   ...row('Liqueur', [[7009001, 'Jägermeister', 19000], [7009004, 'Skinos Mastiha', 19000], [7009002, 'St-Germain', 16500], [7009003, 'Limoncello', 16500], [7009005, 'Sambuca', 16500]], true)
 ];
 export const MENUS = [
-  { match: /alice/, name: 'Alice · 25.10 zamlı fiyat listesi', currency: 'TRY', items: ALICE, planMins: { 'sedir-son': 4, 'sedir-1': 4, konsol: 3 }, mixers: ['Tonic', 'Soda', 'Grapefruit juice', 'Orange juice', 'Lime juice', 'Passion mix', 'Kuzu mix'] }
+  { match: /alice/, name: 'Alice · 25.10 zamlı fiyat listesi', currency: 'TRY', items: ALICE, planMins: { 'sedir-son': 4, 'sedir-1': 4, konsol: 3 }, planBack: ['back-1', 'back-2', 'back-3', 'back-4', 'back-5', 'paris', 'paris-2'], mixers: ['Tonic', 'Soda', 'Grapefruit juice', 'Orange juice', 'Lime juice', 'Passion mix', 'Kuzu mix'] }
 ];

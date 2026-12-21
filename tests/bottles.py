@@ -95,6 +95,10 @@ try:
     a.req('/api/hq/venue-links/plan','PUT',{'event':ev['id'],'table':'konsol','add':{'type':'table','id':kd}}); ok('moved to Konsol: 3', [x for x in a.req(B)[1]['tables'] if x['key']==kd][0]['min']==3)
     a.req('/api/hq/venue-links/plan','PUT',{'event':ev['id'],'table':'sedir-3','add':{'type':'table','id':kd}}); ok('another sedir keeps the area’s 2', [x for x in a.req(B)[1]['tables'] if x['key']==kd][0]['min']==2)
     st,j,_=a.req(B,'PUT',{'planMins':{'sedir-3':6,'sedir-1':'','nope':9}}); ok('plan minimums are edited in HQ; empty goes back to the area, unknown tables are dropped', j['settings']['planMins']=={'sedir-3':6} and [x for x in j['tables'] if x['key']==kd][0]['min']==6, j['settings']['planMins'])
+    a.req('/api/hq/venue-links/plan','PUT',{'event':ev['id'],'table':'paris-2','add':{'type':'table','id':kd}}); r=[x for x in a.req(B)[1]['tables'] if x['key']==kd][0]; pt={t['id']:t for t in a.req(B)[1]['planTables']}
+    ok('Paris and Back tables are backstage: a normal reservation seated there starts at 5', r['zone']=='backstage' and r['min']==5 and anon.req(P+'?t='+td)[1]['table']['zone']=='backstage' and pt['paris'].get('back') and pt['back-3'].get('back') and not pt['paris-yan'].get('back') and not pt['sedir-1'].get('back'), r)
+    st,j,_=a.req(B,'PUT',{'planBack':['back-1','nope']}); ok('which plan tables are backstage is edited in HQ', j['settings']['planBack']==['back-1'] and [x for x in j['tables'] if x['key']==kd][0]['zone']=='standard', j['settings'].get('planBack'))
+    a.req(B,'PUT',{'planBack':['back-1','back-2','back-3','back-4','back-5','paris','paris-2']}); a.req('/api/hq/venue-links/plan','PUT',{'event':ev['id'],'table':'sedir-3','add':{'type':'table','id':kd}})
     st,j,_=a.req(B+'/tables/'+kd,'PUT',{'min':1}); ok('a reservation’s own minimum wins over the plan table’s', [x for x in j['tables'] if x['key']==kd][0]['min']==1); a.req(B+'/tables/'+kd,'PUT',{'min':''})
     a.req('/api/hq/venue-links/plan','PUT',{'event':ev['id'],'table':'sedir-3','remove':{'type':'table','id':kd}}); a.req(B,'PUT',{'planMins':{'sedir-son':4,'sedir-1':4,'konsol':3}})
 

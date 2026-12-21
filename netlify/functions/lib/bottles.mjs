@@ -6,7 +6,7 @@
 // changed). Nothing is paid here: the bottles go on the bill at the venue. The venue portal shows each table's bottles and
 // the whole night added up.
 //
-// bset/<eventId>            settings: on, min { backstage, standard }, planMins { <plan table id>: n }, lockHours, currency, showPrices, items[] (extra: does not count), mixers[], mins { <table key>: n }
+// bset/<eventId>            settings: on, min { backstage, standard }, planMins { <plan table id>: n }, planBack [plan table ids that are backstage], lockHours, currency, showPrices, items[] (extra: does not count), mixers[], mins { <table key>: n }
 // border/<eventId>/<key>    one table's link and choice: token, items[] { id, name, cat, price, qty, extra? }, bottles, counted, total, mixers[], note, at, updatedAt, by, wa
 // btok/<token>              link key → { eventId, key }
 import { all, pool } from './store.mjs';
@@ -28,6 +28,8 @@ const zoneOf = (area) => (/backstage/i.test(area || '') ? 'backstage' : 'standar
 const ZONE_TR = { backstage: 'Backstage', standard: 'Normal masa' };
 const money = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const chosen = (o) => !!(o && o.items && o.items.length);
+// Plan tables that are backstage: what HQ saved for the event, else what comes with the venue's menu.
+const planBackOf = (e0, set) => (Array.isArray(set.planBack) ? set.planBack : (presetFor(e0) || {}).planBack || []);
 const presetFor = (e0) => { const k = venueKey((e0.live || e0).venue); return (k && MENUS.find((m) => m.match.test(k))) || null; };
 // The choice closes `lockHours` before the event starts (Istanbul time). An event without a date never closes.
 function lockOf(e, set) {
@@ -56,14 +58,14 @@ const cleanMixers = (list) => [...new Set((Array.isArray(list) ? list : String(l
 async function tablesOf(s, e0, set) {
   const { tables, enquiries } = await hqTables(e0), enq = new Map(enquiries.map((q) => [q.id, q]));
   const orderOf = new Map(); for (const t of await eventTickets(e0.id)) if (!t.addon && (t.slot || t.table)) orderOf.set('t-' + hash(t.orderId + '|' + (t.slot || t.table)).slice(0, 20), t.orderId);
-  const out = [];
+  const out = [], back = new Set(planBackOf(e0, set));
   for (const t of tables) {
     let phone = '';
     if (t.key.startsWith('q-')) phone = (enq.get(t.key.slice(2)) || {}).phone || '';
     else if (t.key.startsWith('m-')) phone = t.phone || '';
     else { const o = orderOf.get(t.key) && await s.get('orders/' + e0.id + '/' + orderOf.get(t.key)); phone = (o && o.buyer && o.buyer.phone) || ''; }
     // the minimum: this reservation's own, else the plan table it sits at, else its area's
-    const zone = zoneOf(t.area), own = set.mins[t.key], atPlan = t.planId != null ? set.planMins[t.planId] : null;
+    const zone = t.planId != null && back.has(t.planId) ? 'backstage' : zoneOf(t.area), own = set.mins[t.key], atPlan = t.planId != null ? set.planMins[t.planId] : null;
     out.push({ key: t.key, label: t.label || '', area: t.area || '', zone, name: t.name, people: t.people, src: t.manual ? 'manual' : t.request ? 'request' : 'bought', min: own != null ? own : atPlan != null ? atPlan : set.min[zone], ...(own != null ? { minOwn: true } : atPlan != null ? { minPlan: true } : {}), phone: intlPhone(phone) });
   }
   return out;
@@ -144,7 +146,7 @@ async function overview(s, e0, set) {
     totals: { tables: rows.length, chosen: rows.filter((r) => r.order).length, waiting: rows.filter((r) => !r.order).length, bottles, total: money(total), prep: [...prep.values()].sort((a, b) => a.cat.localeCompare(b.cat, 'tr') || a.name.localeCompare(b.name, 'tr')), mixers: [...mix].map(([name, n]) => ({ name, tables: n })).sort((a, b) => b.tables - a.tables) },
     wa: { ready: !waWhy, why: waWhy, line: lineName(wset, line), sample: bottlesText({ name: 'Deniz', event: e.title, min: String(set.min.backstage) }) },
     // the tables of the venue's floor plan, for the ones that start higher (or lower) than their area
-    planTables: plan ? plan.shapes.filter((x) => x.k === 'table').map((x) => ({ id: x.id, label: x.label, min: set.planMins[x.id] != null ? set.planMins[x.id] : null })) : [],
+    planTables: plan ? plan.shapes.filter((x) => x.k === 'table').map((x) => ({ id: x.id, label: x.label, ...(planBackOf(e0, set).includes(x.id) ? { back: true } : {}), min: set.planMins[x.id] != null ? set.planMins[x.id] : null })) : [],
     preset: pre ? { name: pre.name, count: pre.items.length } : null
   };
 }
@@ -162,6 +164,7 @@ export async function bottlesAdmin(req, s, url, me, parts) {
       const plan = await planFor(s, (live(e0) || e0).venue), ok = new Set(plan ? plan.shapes.filter((x) => x.k === 'table').map((x) => x.id) : []); n.planMins = {};
       for (const [k, v] of Object.entries(b.planMins)) if (ok.has(k) && v !== '' && v != null && Number.isFinite(parseInt(v, 10))) n.planMins[k] = int(v, 0, 40, 0);
     }
+    if (Array.isArray(b.planBack)) { const plan = await planFor(s, (live(e0) || e0).venue), ok = new Set(plan ? plan.shapes.filter((x) => x.k === 'table').map((x) => x.id) : []); n.planBack = [...new Set(b.planBack.map(String).filter((k) => ok.has(k)))]; }
     if ('lockHours' in b) n.lockHours = int(b.lockHours, 0, 240, set.lockHours);
     if ('currency' in b) n.currency = /^[A-Z]{3}$/.test(String(b.currency)) ? b.currency : set.currency;
     if ('showPrices' in b) n.showPrices = b.showPrices !== false;
