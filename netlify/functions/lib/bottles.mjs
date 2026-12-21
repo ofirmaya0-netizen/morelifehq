@@ -186,6 +186,16 @@ export async function bottlesAdmin(req, s, url, me, parts) {
     rows.push([]); rows.push(['Toplam', '', '', '', '', o.totals.bottles]); for (const p of o.totals.prep) rows.push(['', '', '', '', p.name, p.qty]);
     return csv('sise-on-siparisi.csv', rows);
   }
+  // GET tables.csv → the event's whole table list as a file: who, where, how many, the number they are reached at, the
+  // minimum, the note for the venue and what they chose. For the team only; the venue has its own portal.
+  if (sub === 'tables.csv' && m === 'GET') {
+    const o = await overview(s, e0, set), more = new Map((await hqTables(e0)).tables.map((t) => [t.key, t])), SRC = { manual: 'Elle eklendi', request: 'Onaylı masa talebi', bought: 'Satın alındı' };
+    const rows = [['Masa', 'İsim', 'Kişi', 'Alan', 'Minimum şişe', 'Telefon', 'Kaynak', 'Mekâna not', 'İçeride', 'Şişe seçimi', 'Mikser', 'Misafir notu']];
+    const sorted = o.tables.slice().sort((a, b) => (a.label ? 0 : 1) - (b.label ? 0 : 1) || a.label.localeCompare(b.label, 'tr', { numeric: true }) || a.name.localeCompare(b.name, 'tr'));
+    for (const r of sorted) { const x = more.get(r.key) || {}; rows.push([r.label, r.name, r.people, ZONE_TR[r.zone], r.min, r.phone, SRC[r.src], x.note || '', x.in == null ? '' : x.in + ' / ' + r.people, r.order ? r.order.items.map((i) => i.qty + '× ' + i.name).join(', ') : '', r.order ? r.order.mixers.join(', ') : '', r.order ? r.order.note : '']); }
+    rows.push([]); rows.push(['Toplam', o.tables.length + ' masa', o.tables.reduce((n, r) => n + r.people, 0)]);
+    return csv('masalar-' + (e0.slug || e0.id) + '.csv', rows);
+  }
   if (!['tables', 'orders', 'send'].includes(sub)) return fail(404, 'Bulunamadı.');
   const tabs = await tablesOf(s, e0, set);
   if (sub === 'send' && m === 'POST') {

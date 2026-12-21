@@ -90,6 +90,8 @@ try:
     st,j,_=a.req(B+'/orders/'+kn,'PUT',{'items':[{'id':ids['Jameson'],'qty':1}],'note':'phoned in'}); r=[x for x in j['tables'] if x['key']==kn][0]
     ok('HQ writes a choice; below the minimum it is kept and flagged', st==200 and r['order']['bottles']==1 and r['order']['note']=='phoned in' and r.get('under') is True and r['order']['by']!='guest', (st,r))
     st,j,_=a.req(B+'/orders/'+kn,'DELETE',{}); ok('HQ clears it', st==200 and [x for x in j['tables'] if x['key']==kn][0]['order'] is None and a.req(B+'/orders/'+kn,'DELETE',{})[0]==404)
+    st,c,hd=a.req(B+'/tables.csv',raw=True); ok('the whole table list downloads: table, name, people, area, minimum, phone, choice', st==200 and 'text/csv' in hd.get('content-type','') and 'attachment' in hd.get('content-disposition','') and 'Masa,İsim,Kişi,Alan,Minimum şişe,Telefon' in c and "B1,Deniz Arslan,6,Backstage,5,'+905321112233" in c and 'Telefonsuz Masa' in c and 'Belvedere' in c and '3 masa' in c, c[:400])
+    ok('anon cannot download it', anon.req(B+'/tables.csv')[0]==401)
     st,c,hd=a.req(B+'/prep.csv',raw=True); ok('the list downloads', st==200 and 'Belvedere' in c and 'Deniz Arslan' in c and 'Seçim yok' in c and 'text/csv' in hd.get('content-type',''), st)
 
     # ---------- a table of the plan with its own minimum ----------
