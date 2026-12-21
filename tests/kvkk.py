@@ -65,7 +65,7 @@ try:
 
     # ---------- the other forms ----------
     anon.req('/api/public/enquiries','POST',{'kind':'community','name':'Cem Su','email':'cem@x.com','city':'all','consent':True}); c=contact('cem@x.com')
-    ok('community list: joining is the permission, e-mail only (no phone given)', c['consent']['marketing'] and c['consent']['channels']==['email'] and c['consent']['source']=='Community kaydı' and len(mails('cem@x.com'))==1, c.get('consent'))
+    ok('community list: joining is the permission, for e-mail and for WhatsApp on the number given', c['consent']['marketing'] and c['consent']['channels']==['email','whatsapp'] and c['consent']['source']=='Community kaydı' and len(mails('cem@x.com'))==1, c.get('consent'))
     anon.req('/api/public/enquiries','POST',{'kind':'community','name':'Deniz Ay','email':'deniz@x.com','phone':'+905321110004','instagram':'deniz','city':'all','consent':True,'analyticsPath':'/links'}); d=contact('deniz@x.com')
     ok('link page with a phone: e-mail and WhatsApp', d['consent']['channels']==['email','whatsapp'] and d['consent']['source']=='Link sayfası (Instagram bio)', d.get('consent'))
     anon.req('/api/public/enquiries','POST',{'kind':'table','name':'Ece Tan','email':'ece@x.com','phone':'+905321110005','party':4,'area':'standard','eventId':E1['id'],'marketing':True})

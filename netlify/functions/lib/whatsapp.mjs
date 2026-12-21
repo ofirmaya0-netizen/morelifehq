@@ -16,13 +16,13 @@ export const lineName = (set, line) => (line === 'private' ? set.lines.private.n
 export const lineReady = (set, line) => line !== 'private' || !!set.lines.private.channelId;
 export const tplFor = (set, key, line) => { const o = line === 'private' ? set.lines.private.tpl[key] : null; return tplOk(o) ? o : set[key]; };
 export const LINE_OFF = 'Bu etkinlik Inner Circle hattından gönderiyor, ama hattın kanalı Ayarlar → WhatsApp’ta seçili değil.';
-const DEFAULTS = { channelId: '', pass: { projectId: '', version: '', locale: 'en', qr: false }, invite: { projectId: '', version: '', locale: 'en' }, table: { projectId: '', version: '', locale: 'en' }, tableOk: { projectId: '', version: '', locale: 'en' }, guestNames: { projectId: '', version: '', locale: 'en' }, guestsChanged: { projectId: '', version: '', locale: 'en' }, ticketOk: { projectId: '', version: '', locale: 'en' }, bottles: { projectId: '', version: '', locale: 'en' } };
+const DEFAULTS = { channelId: '', pass: { projectId: '', version: '', locale: 'en', qr: false }, invite: { projectId: '', version: '', locale: 'en' }, table: { projectId: '', version: '', locale: 'en' }, tableOk: { projectId: '', version: '', locale: 'en' }, guestNames: { projectId: '', version: '', locale: 'en' }, guestsChanged: { projectId: '', version: '', locale: 'en' }, ticketOk: { projectId: '', version: '', locale: 'en' }, bottles: { projectId: '', version: '', locale: 'en' }, welcome: { projectId: '', version: '', locale: 'en' } };
 export const waSettings = async (s) => {
   const v = (await s.get('settings/whatsapp')) || {}, pl = (v.lines && v.lines.private) || {}, pt = pl.tpl || {}, tpl = {};
   for (const k of TPL_KEYS) tpl[k] = { ...T0, ...(k === 'pass' ? { qr: false } : {}), ...(pt[k] || {}) };
   return { ...base(v), lines: { private: { channelId: pl.channelId || '', name: pl.name || 'More Life Inner Circle', tpl } } };
 };
-const base = (v) => { return { ...DEFAULTS, ...v, pass: { ...DEFAULTS.pass, ...(v.pass || {}) }, invite: { ...DEFAULTS.invite, ...(v.invite || {}) }, table: { ...DEFAULTS.table, ...(v.table || {}) }, tableOk: { ...DEFAULTS.tableOk, ...(v.tableOk || {}) }, guestNames: { ...DEFAULTS.guestNames, ...(v.guestNames || {}) }, guestsChanged: { ...DEFAULTS.guestsChanged, ...(v.guestsChanged || {}) }, ticketOk: { ...DEFAULTS.ticketOk, ...(v.ticketOk || {}) }, bottles: { ...DEFAULTS.bottles, ...(v.bottles || {}) } }; };
+const base = (v) => { return { ...DEFAULTS, ...v, pass: { ...DEFAULTS.pass, ...(v.pass || {}) }, invite: { ...DEFAULTS.invite, ...(v.invite || {}) }, table: { ...DEFAULTS.table, ...(v.table || {}) }, tableOk: { ...DEFAULTS.tableOk, ...(v.tableOk || {}) }, guestNames: { ...DEFAULTS.guestNames, ...(v.guestNames || {}) }, guestsChanged: { ...DEFAULTS.guestsChanged, ...(v.guestsChanged || {}) }, ticketOk: { ...DEFAULTS.ticketOk, ...(v.ticketOk || {}) }, bottles: { ...DEFAULTS.bottles, ...(v.bottles || {}) }, welcome: { ...DEFAULTS.welcome, ...(v.welcome || {}) } }; };
 
 export async function waCall(path, method, body) {
   const r = await fetch(API() + '/workspaces/' + WS() + path, { method, headers: { authorization: 'AccessKey ' + process.env.BIRD_ACCESS_KEY, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
@@ -101,9 +101,25 @@ export const confirmParams = (q, e, c) => ({ name: q.name.trim().split(/\s+/)[0]
 // The message as the guest reads it. The WhatsApp wording mirrors the template submitted to Meta.
 export const confirmText = (p) => 'Hi ' + p.name + ', your table is confirmed.\n\n' + (p.event ? p.event + '\n' + (p.line ? p.line + '\n' : '') + '\n' : '') + p.table + ', under ' + p.under + '.\nGive your name at the door.';
 
+// Welcome to the community list: goes once to a person who joins it on the site or the link page, from the main line.
+// It is not an event's message, so it has no line of its own and no delivery tracking. Template variable: name (first name).
+export const welcomeParams = (c) => ({ name: greetName(c) || 'there' });
+// The message as the person reads it; the WhatsApp wording mirrors the template submitted to Meta.
+export const welcomeText = (p) => 'Hi ' + p.name + ', welcome to More Life.\n\nHere\'s how this works: we don\'t text often. When we do, it\'s a date, a name and a link, usually before anyone else has it. See you on the dance floor.';
+// c: the CRM person, whose permission already covers WhatsApp (the caller checks). Sent once per person: the card keeps
+// what happened (welcomeWa), and only a message Bird accepted counts as sent. Nothing goes while the template is not set.
+export async function sendWelcomeWa(s, c) {
+  if (!c || !c.id || !c.phone || !waStatus().connected || (c.welcomeWa && c.welcomeWa.status === 'sent')) return null;
+  const tpl = (await waSettings(s)).welcome; if (!tplOk(tpl)) return null;
+  const r = await waSend(s, c.phone, tpl, welcomeParams(c), 'main');
+  c.welcomeWa = { status: r.status, at: r.at || now(), ...(r.id ? { id: r.id } : {}), ...(r.error ? { error: str(r.error, 240) } : {}) };
+  await s.set('contacts/' + c.id, c);
+  return r;
+}
+
 // What a sent template says, in one line, for the conversation in HQ → Mesajlar. The full wording lives in Bird / Meta.
 export function tplText(set, tpl, params) {
-  const p = params || {}, is = (k) => [set[k], set.lines.private.tpl[k]].some((x) => !!(x && x.projectId && tpl && x.projectId === tpl.projectId)), label = is('invite') ? 'Davet' : is('pass') ? 'Giriş kartı' : is('table') ? 'Masa linki' : is('tableOk') ? 'Masa onayı' : is('guestNames') ? 'Misafir isimleri soruldu' : is('guestsChanged') ? 'Misafir sayısı değişikliği bildirildi' : is('ticketOk') ? 'Bilet talebi onayı' : is('bottles') ? 'Şişe seçimi soruldu' : 'Şablon mesajı';
+  const p = params || {}, is = (k) => [set[k], set.lines.private.tpl[k]].some((x) => !!(x && x.projectId && tpl && x.projectId === tpl.projectId)), label = is('invite') ? 'Davet' : is('pass') ? 'Giriş kartı' : is('table') ? 'Masa linki' : is('tableOk') ? 'Masa onayı' : is('guestNames') ? 'Misafir isimleri soruldu' : is('guestsChanged') ? 'Misafir sayısı değişikliği bildirildi' : is('ticketOk') ? 'Bilet talebi onayı' : is('bottles') ? 'Şişe seçimi soruldu' : is('welcome') ? 'Community karşılama mesajı' : 'Şablon mesajı';
   const main = [p.title || p.event, p.line || p.date, p.venue, p.table, p.min ? 'min ' + p.min : ''].filter(Boolean);
   const rest = main.length ? main : Object.entries(p).filter(([k, v]) => !['token', 'image', 'name', 'eventId'].includes(k) && v && !/^https?:/.test(String(v))).map(([, v]) => String(v));
   return (label + (rest.length ? ': ' + rest.join(' · ') : '')).slice(0, 600);

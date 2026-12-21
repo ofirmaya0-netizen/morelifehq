@@ -237,3 +237,9 @@ Whoever holds a table tells More Life what they will drink before the night, so 
 - HQ: `GET` / `PUT /api/hq/bottles/<event>` (settings and menu), `POST …/preset` (the menu that comes with HQ for the venue, `lib/bottle-menus.mjs`: Alice), `PUT …/tables/<key> { min }`, `PUT` / `DELETE …/orders/<key>` (the team writes or clears a choice; no lock, and under the minimum is kept and flagged `under`), `POST …/send { keys | all: 'new' | 'remind', dryRun }`, `GET …/prep.csv`. Owner and managers; a viewer reads; rsvp and door roles cannot. Every change is in the record of actions.
 - `settings/whatsapp.bottles` (and `lines.private.tpl.bottles`) — the "Şişe ön siparişi" template. Variables: `name`, `event`, `min`, `token`; button `morelife.events/bottles?t={{token}}`. `all: 'new'` never sends the first message twice; `remind` goes only to tables that got it and have not chosen.
 - Venue portal: a table carries `bottles` `[{ name, qty }]` and `mixers`, and the event `prep` (all tables added up). The guest's own note, prices and link keys never reach the venue.
+
+## Community welcome on WhatsApp (no migration needed)
+- `settings/whatsapp.welcome` `{ projectId, version, locale }` — the "Community karşılama" template (Bird: `hq_community_welcome`). Variable: `name` (first name). Main line only; empty = no welcome goes.
+- `POST /api/public/enquiries` with `kind: community` (the site form and `/links`): after the permission is recorded, a person whose permission covers WhatsApp gets the welcome once. `contacts/<id>.welcomeWa` `{ status, at, id?, error? }` keeps what happened; only `status: sent` stops a second one. A failed send never fails the sign-up.
+- The community form's box says "by email and WhatsApp" and the form asks for a phone, so the number given there now goes into the permission (`consent.channels` gets `whatsapp` when the card's number is the one given), as it already did on `/links` and the table form.
+
