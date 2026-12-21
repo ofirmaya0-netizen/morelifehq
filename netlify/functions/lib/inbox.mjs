@@ -5,8 +5,8 @@
 import crypto from 'node:crypto';
 import { json, fail, now, str, normPhone, body } from './util.mjs';
 import { hash, id } from './auth.mjs';
-import { all } from './store.mjs';
-import { waStatus, waCall, channelId, waSettings, tplText, waRecordOut, waThreadKey, lineName } from './whatsapp.mjs';
+import { all, pool } from './store.mjs';
+import { waStatus, waCall, waChannels, channelId, waSettings, tplText, waRecordOut, waThreadKey, lineName, dlvOf, reasonOf, reasonTr } from './whatsapp.mjs';
 import { consentOf, applyConsent } from './kvkk.mjs';
 
 const CFG = (line) => 'config/waHook' + (line === 'private' ? '-private' : ''), LINE = (v) => (v === 'private' ? 'private' : 'main'), WINDOW = 24 * 3600 * 1000, MAX_BODY = 256 * 1024;
@@ -118,8 +118,45 @@ export async function connect(s, origin, me, line) {
 // Removes a line's subscription at Bird and its key here. Messages already stored stay.
 export async function disconnect(s, line) { const c = (await s.get(CFG(line))) || {}; if (c.id) await waCall('/webhook-subscriptions/' + c.id, 'DELETE'); await s.del(CFG(line)); }
 
+/* ---------- Gidenler: every message a line sent, as Bird lists it, with where it stands ---------- */
+// Read straight from Bird, so it holds what HQ sent and also what left from Bird itself (Flows, campaigns, Bird's Inbox).
+// WhatsApp's read receipt is not in the list: it is an interaction on the message, asked for once per message and kept
+// (wastate/<message>), within a few seconds per page; a message not asked about yet shows as delivered until the next look.
+const READ_BUDGET = 6000, READ_AGE = 14 * 24 * 3600 * 1000;
+async function sentPage(s, line, pageToken) {
+  const set = await waSettings(s);
+  if (line === 'private' && !set.lines.private.channelId) return { line, off: true, rows: [], nextPageToken: '' };
+  const ch = await channelId(s, line), t0 = Date.now();
+  const j = await waCall('/channels/' + ch + '/messages?direction=outgoing&limit=50' + (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : ''), 'GET');
+  const list = (Array.isArray(j.results) ? j.results : []).filter((p) => (p.direction || 'outgoing') === 'outgoing' && p.id);
+  const rows = await pool(list, 12, async (p) => {
+    const m = parseOutbound(p, set), ok = /^\+\d{8,15}$/.test(m.phone), hit = ok && await s.get('contactPhone/' + hash(m.phone)), c = hit && await s.get('contacts/' + hit.id), th = !c && ok && await s.get('wathreads/' + waThreadKey(m.phone, line));
+    let st = dlvOf(p.status) || 'accepted';
+    if (st === 'sent' || st === 'delivered') { const k = await s.get('wastate/' + hash(m.birdId)); if (k && k.s === 'read') st = 'read'; }
+    return { id: m.birdId, line, at: m.at, phone: m.phone || str((((p.receiver || {}).contacts || [])[0] || {}).identifierValue, 40), name: c ? c.name : (th && th.name) || '', contactId: c ? c.id : '', kind: m.kind, text: m.text, st, raw: str(p.status, 30), ...(st === 'failed' ? { why: reasonTr(reasonOf(p)) } : {}) };
+  });
+  const ask = rows.filter((r) => (r.st === 'sent' || r.st === 'delivered') && t0 - Date.parse(r.at) < READ_AGE);
+  await pool(ask, 8, async (r) => {
+    if (Date.now() - t0 > READ_BUDGET) return;
+    try { const it = await waCall('/channels/' + ch + '/messages/' + encodeURIComponent(r.id) + '/interactions', 'GET'); if ((it.results || []).some((x) => /^(read|opened)$/i.test(String(x.type || '')))) { r.st = 'read'; await s.set('wastate/' + hash(r.id), { s: 'read', at: now() }); } } catch {}
+  });
+  return { line, rows, nextPageToken: str(j.nextPageToken, 600) };
+}
+// The two lines by name and number, for the screen's heading and filter.
+async function sentLines(s) {
+  const set = await waSettings(s), main = await channelId(s, 'main'), other = set.lines.private.channelId; let chs = [];
+  try { chs = await waChannels(); } catch {}
+  const num = (id) => (chs.find((c) => c.id === id) || {}).identifier || '';
+  return { main: { name: lineName(set, 'main'), number: num(main) }, private: { name: lineName(set, 'private'), number: other ? num(other) : '', set: !!other } };
+}
+
 export async function inboxRoute(req, parts, url, s, me) {
   const m = req.method;
+  if (parts[1] === 'sent' && m === 'GET') {
+    if (!waStatus().connected) return json({ whatsapp: waStatus(), rows: [], nextPageToken: '' });
+    const line = LINE(url.searchParams.get('line')), tok = str(url.searchParams.get('pageToken'), 600);
+    try { return json({ whatsapp: waStatus(), ...(await sentPage(s, line, tok)), ...(tok ? {} : { lines: await sentLines(s) }) }); } catch (e) { return fail(502, 'Bird mesaj listesini vermedi: ' + String(e.message || e)); }
+  }
   if (!parts[1] && m === 'GET') {
     const names = new Map(); const ts = (await all('wathreads/')).sort((a, b) => (b.lastAt || '').localeCompare(a.lastAt || ''));
     for (const t of ts) if (t.contactId && !names.has(t.contactId)) { const c = await s.get('contacts/' + t.contactId); names.set(t.contactId, c ? c.name : ''); }

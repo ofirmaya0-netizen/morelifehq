@@ -131,7 +131,7 @@ const DLV = { accepted: 'accepted', pending: 'accepted', processing: 'accepted',
   sending_failed: 'failed', delivery_failed: 'failed', failed: 'failed', rejected: 'failed', undeliverable: 'failed', skipped: 'failed', deleted: 'failed', expired: 'failed' };
 const RANK = { accepted: 0, sent: 1, delivered: 2, read: 3, failed: 4 };
 export const dlvOf = (status) => DLV[String(status || '').toLowerCase()] || '';
-const reasonOf = (p) => str((p && (p.reason || (p.failure && (p.failure.description || p.failure.message || p.failure.code)) || (p.error && (p.error.description || p.error.message || p.error.code)) || p.statusReason)) || '', 200);
+export const reasonOf = (p) => str((p && (p.reason || (p.failure && (p.failure.description || p.failure.message || p.failure.code)) || (p.error && (p.error.description || p.error.message || p.error.code)) || p.statusReason)) || '', 200);
 // WhatsApp's reasons, in words HQ can act on; anything else is shown as Bird gave it.
 export function reasonTr(t) {
   const x = String(t || '');
