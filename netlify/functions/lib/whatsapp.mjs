@@ -94,7 +94,7 @@ export const ticketOkText = (p) => 'Hi ' + p.name + ', you are confirmed for ' +
 // t: the table as lib/bottles.mjs lists it ({ name, min }), o: its order record (holds the link's key).
 export const bottlesParams = (e, t, o) => ({ name: String(t.name || '').trim().split(/\s+/)[0], event: e.title, min: String(t.min), token: o.token });
 // The message as the guest reads it; the WhatsApp wording mirrors the template submitted to Meta.
-export const bottlesText = (p) => 'Hi ' + p.name + ', your table for ' + p.event + ' is set.\n\nTell us what you are drinking and your bottles will be waiting when you arrive.\nYour table starts at ' + p.min + (p.min === '1' ? ' bottle.' : ' bottles.');
+export const bottlesText = (p) => 'Hi ' + p.name + ', “we tried to get a table” is what everyone else will be saying about ' + p.event + '.\n\nYou got one. Pick your bottles, minimum ' + p.min + ', and they will be on ice when you walk in.';
 // Table confirmation: the variables of the "table confirmed" template in Bird, and the same words for the e-mail.
 // q: the table request, e: the event as the public sees it (or null), c: what was confirmed, { area, party }.
 export const confirmParams = (q, e, c) => ({ name: q.name.trim().split(/\s+/)[0], event: e ? e.title : '', line: e ? [dateEn(e.date), e.time, [e.venue, e.city].filter(Boolean).join(', ')].filter(Boolean).join(' · ') : '', table: (c.area === 'backstage' ? 'Backstage table' : 'Table') + ' for ' + c.party, under: q.name.trim() });
