@@ -221,7 +221,7 @@ export async function describe(s, parts, m, b, j) {
     if (p2 === 'preset') return ['Hazır şişe menüsünü yükledi', j.eventTitle || '', j.preset ? j.preset.name : ''];
     if (p2 === 'tables') return ['Masanın şişe minimumunu değiştirdi', j.eventTitle || '', tb + (j.min != null ? ' → ' + j.min : ' → alanın minimumu')];
     if (p2 === 'orders') return [del ? 'Masanın şişe seçimini sildi' : 'Masanın şişe seçimini yazdı', j.eventTitle || '', tb + (j.bottles ? ' · ' + j.bottles + ' şişe' : '')];
-    return ['Şişe ön siparişi ayarlarını kaydetti', j.eventTitle || '', j.settings ? (j.settings.on ? 'Açık' : 'Kapalı') + ' · ' + j.settings.items.length + ' şişe · backstage ' + j.settings.min.backstage + ', dancefloor ' + j.settings.min.standard : ''];
+    return ['Şişe ön siparişi ayarlarını kaydetti', j.eventTitle || '', j.settings ? (j.settings.on ? 'Açık' : 'Kapalı') + ' · ' + j.settings.items.length + ' şişe · backstage ' + j.settings.min.backstage + ', normal ' + j.settings.min.standard : ''];
   }
   if (a === 'venue-links' && p1 === 'plan') return [j.did === 'add' ? 'Masaya oturttu' : j.did === 'clear' ? 'Masayı boşalttı' : 'Masadan kaldırdı', j.eventTitle || '', [j.who, j.tableLabel].filter(Boolean).join(' → ')];
   if (a === 'venue-links' && p1 === 'notes' && (j.added || j.removed || j.edited)) return [j.added ? 'Elle masa ekledi' : j.edited ? 'Elle eklenen masayı düzenledi' : 'Elle eklenen masayı sildi', j.eventTitle || '', j.table ? j.table.name + (j.table.label ? ' · ' + j.table.label : '') + (j.table.people ? ' · ' + j.table.people + ' kişi' : '') : ''];

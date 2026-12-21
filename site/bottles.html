@@ -68,7 +68,7 @@
   .fine { margin: 0; font-size: 13px; color: var(--muted); }
   .msg { margin: 0; min-height: 1.3em; font-size: 14px; color: #f0a48f; }
   /* the bar that confirms */
-  .bar { position: fixed; z-index: 6; left: 0; right: 0; bottom: 0; padding: 12px 20px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(180deg, rgba(14, 11, 10, 0), rgba(14, 11, 10, 0.94) 34%); }
+  .bar { position: fixed; z-index: 6; left: 0; right: 0; bottom: 0; padding: 30px 20px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(180deg, rgba(14, 11, 10, 0), rgba(14, 11, 10, 0.97) 24px); }
   .bar-in { max-width: 400px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; }
   .sum { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .act { display: flex; align-items: center; justify-content: center; width: 100%; height: 54px; border-radius: 14px; border: 1px solid var(--cream); background: var(--cream); color: var(--night); font: 600 16px var(--font); cursor: pointer; }
@@ -97,12 +97,16 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function money(n) { try { return new Intl.NumberFormat('en-GB', { style: 'currency', currency: d.currency || 'TRY', currencyDisplay: 'narrowSymbol', maximumFractionDigits: n % 1 ? 2 : 0 }).format(n); } catch (x) { return n + ' ' + (d.currency || ''); } }
   function plural(n) { return n + (n === 1 ? ' bottle' : ' bottles'); }
+  function all() { return d.items.concat(extras()); }
   function count() { var n = 0; for (var k in qty) n += qty[k]; return n; }
+  // what fills the table's minimum: spirits; champagne and liqueurs are chosen on top
+  function counted() { var n = 0; all().forEach(function (i) { if (!i.extra) n += qty[i.id] || 0; }); return n; }
+  function hasExtra() { return d.items.some(function (i) { return i.extra; }); }
   function total() { var n = 0; d.items.forEach(function (i) { n += (qty[i.id] || 0) * (i.price || 0); }); extras().forEach(function (i) { n += (qty[i.id] || 0) * (i.price || 0); }); return n; }
   // bottles of an earlier choice that have left the menu since: still theirs, shown with the rest
   function extras() { var on = {}; d.items.forEach(function (i) { on[i.id] = 1; }); return d.order ? d.order.items.filter(function (i) { return !on[i.id]; }) : []; }
   function cats() { var seen = {}, out = []; d.items.forEach(function (i) { if (!seen[i.cat]) { seen[i.cat] = 1; out.push(i.cat); } }); return out; }
-  function where() { return (d.table.zone === 'backstage' ? 'Backstage' : 'Dancefloor') + (d.table.label ? ' · ' + d.table.label : ''); }
+  function where() { return d.table.zone === 'backstage' ? 'Backstage' + (d.table.label ? ' · ' + d.table.label : '') : d.table.label || 'your table'; }
   function head(k, h, lead) { return HOME + '<header><p class="k">' + esc(k) + '</p><h1>' + h + '</h1>' + (lead ? '<p class="lead">' + lead + '</p>' : '') + '</header>'; }
   function fromOrder() { qty = {}; mix = {}; note = ''; if (d.order) { d.order.items.forEach(function (i) { qty[i.id] = i.qty; }); d.order.mixers.forEach(function (m) { mix[m] = 1; }); note = d.order.note || ''; } }
 
@@ -119,17 +123,17 @@
 
   function row(i, gone) {
     var n = qty[i.id] || 0;
-    return '<div class="row' + (n ? ' has' : '') + '"><div class="nm"><b>' + esc(i.name) + '</b>' + (i.price ? '<span>' + money(i.price) + '</span>' : '') + '</div>' +
+    return '<div class="row' + (n ? ' has' : '') + '"><div class="nm"><b>' + esc(i.name) + '</b>' + (i.price || i.extra ? '<span>' + [i.price ? money(i.price) : '', i.extra ? 'on top of your minimum' : ''].filter(Boolean).join(' · ') + '</span>' : '') + '</div>' +
       (n ? '<div class="step" role="group" aria-label="' + esc(i.name) + '"><button type="button" data-d="-1" data-i="' + esc(i.id) + '" aria-label="One fewer">&minus;</button><output aria-live="polite">' + n + '</output><button type="button" data-d="1" data-i="' + esc(i.id) + '" aria-label="One more"' + (gone || n >= 30 ? ' disabled' : '') + '>+</button></div>'
         : '<button class="add" type="button" data-d="1" data-i="' + esc(i.id) + '" aria-label="Add ' + esc(i.name) + '">Add</button>') + '</div>';
   }
   function picker() {
-    var cs = cats(), n = count(), left = Math.max(0, d.min - n), ok = n >= d.min && n > 0, ex = extras().filter(function (i) { return qty[i.id]; });
+    var cs = cats(), n = counted(), nAll = count(), left = Math.max(0, d.min - n), ok = n >= d.min && nAll > 0, ex = extras().filter(function (i) { return qty[i.id]; });
     if (cs.indexOf(cat) < 0) cat = cs[0] || '';
     var per = {}; d.items.forEach(function (i) { if (qty[i.id]) per[i.cat] = (per[i.cat] || 0) + qty[i.id]; });
     var seg = '', k; for (k = 0; k < Math.max(d.min, 1); k++) seg += '<i' + (k < n ? ' class="on"' : '') + '></i>';
     var tot = total();
-    app.innerHTML = head(d.event.title, 'What are you drinking?', 'Hi ' + esc(d.table.name) + '. Choose your bottles for <b>' + esc(where()) + '</b> and they will be on your table when you arrive.') +
+    app.innerHTML = head(d.event.title, 'What are you drinking?', 'Hi ' + esc(d.table.name) + '. Choose your bottles for <b>' + esc(where()) + '</b> and they will be on your table when you arrive.' + (hasExtra() ? ' Spirits count towards your table’s minimum; champagne and liqueurs come on top.' : '')) +
       '<div class="meter' + (ok ? ' ok' : '') + '" role="status"><div class="meter-top"><span class="meter-n">' + n + ' <small>of ' + d.min + (d.min === 1 ? ' bottle' : ' bottles') + '</small></span><span class="meter-s">' + (ok ? (n > d.min ? 'Minimum covered, ' + (n - d.min) + ' extra' : 'Minimum covered') : left + ' more to go') + '</span></div><div class="track">' + seg + '</div></div>' +
       (cs.length > 1 ? '<div class="cats" role="group" aria-label="Categories">' + cs.map(function (c) { return '<button class="cat" type="button" data-c="' + esc(c) + '" aria-pressed="' + (c === cat) + '">' + esc(c) + (per[c] ? '<b>' + per[c] + '</b>' : '') + '</button>'; }).join('') + '</div>' : '') +
       '<div class="list">' + d.items.filter(function (i) { return i.cat === cat; }).map(function (i) { return row(i); }).join('') + '</div>' +
@@ -137,8 +141,8 @@
       (d.mixers.length ? '<section><h2>Mixers you would like with them</h2><div class="chips">' + d.mixers.map(function (m) { return '<button class="chip" type="button" data-m="' + esc(m) + '" aria-pressed="' + !!mix[m] + '">' + esc(m) + '</button>'; }).join('') + '</div></section>' : '') +
       '<section><h2><label for="note">Anything we should know (optional)</label></h2><textarea id="note" rows="2" maxlength="300" placeholder="A birthday, a bottle on ice, a late arrival">' + esc(note) + '</textarea></section>' +
       '<p class="fine">Nothing to pay now. Your bottles are added to your bill at the venue.' + (d.until ? ' You can change your choice until ' + esc(d.until) + '.' : '') + '</p>' +
-      '<div class="bar"><div class="bar-in"><p class="msg" role="alert"' + (err ? '' : ' hidden') + '>' + esc(err) + '</p>' + (n ? '<div class="sum"><span>' + plural(n) + '</span>' + (tot ? '<span>' + money(tot) + '</span>' : '') + '</div>' : '') +
-      '<button class="act" type="button" id="go"' + (ok && !busy ? '' : ' disabled') + '>' + (busy ? 'Saving…' : ok ? 'Confirm ' + plural(n) : left + ' more to go') + '</button>' + (editing ? '<button class="quiet" type="button" id="back">Keep my earlier choice</button>' : '') + '</div></div>';
+      '<div class="bar"><div class="bar-in"><p class="msg" role="alert"' + (err ? '' : ' hidden') + '>' + esc(err) + '</p>' + (nAll ? '<div class="sum"><span>' + plural(nAll) + '</span>' + (tot ? '<span>' + money(tot) + '</span>' : '') + '</div>' : '') +
+      '<button class="act" type="button" id="go"' + (ok && !busy ? '' : ' disabled') + '>' + (busy ? 'Saving…' : ok ? 'Confirm ' + plural(nAll) : left + ' more to go') + '</button>' + (editing ? '<button class="quiet" type="button" id="back">Keep my earlier choice</button>' : '') + '</div></div>';
     document.getElementById('note').oninput = function () { note = this.value; };
     document.getElementById('go').onclick = send;
     var b = document.getElementById('back'); if (b) b.onclick = function () { editing = false; err = ''; draw(); window.scrollTo(0, 0); };

@@ -90,11 +90,11 @@ export const ticketOkParams = (e, r, until) => ({ name: r.name.trim().split(/\s+
 // The message as the guest reads it; the WhatsApp wording mirrors the template submitted to Meta.
 export const ticketOkText = (p) => 'Hi ' + p.name + ', you are confirmed for ' + p.event + '.\n' + (p.line ? p.line + '\n' : '') + '\nBuy your tickets with your private link below. It is yours alone and works until ' + p.until + ', Istanbul time.';
 // Bottles ahead: asks whoever holds a table what they will drink, with their own link to choose (/bottles?t={{token}}).
-// Template variables: name, event, zone (Backstage / Dancefloor), min (bottles the table starts at), token.
-// t: the table as lib/bottles.mjs lists it ({ name, zone, min }), o: its order record (holds the link's key).
-export const bottlesParams = (e, t, o) => ({ name: String(t.name || '').trim().split(/\s+/)[0], event: e.title, zone: t.zone === 'backstage' ? 'Backstage' : 'Dancefloor', min: String(t.min), token: o.token });
+// Template variables: name, event, min (bottles the table starts at), token.
+// t: the table as lib/bottles.mjs lists it ({ name, min }), o: its order record (holds the link's key).
+export const bottlesParams = (e, t, o) => ({ name: String(t.name || '').trim().split(/\s+/)[0], event: e.title, min: String(t.min), token: o.token });
 // The message as the guest reads it; the WhatsApp wording mirrors the template submitted to Meta.
-export const bottlesText = (p) => 'Hi ' + p.name + ', your table for ' + p.event + ' is set.\n\nTell us what you are drinking and your bottles will be waiting when you arrive.\n' + p.zone + ' tables start at ' + p.min + ' bottles.';
+export const bottlesText = (p) => 'Hi ' + p.name + ', your table for ' + p.event + ' is set.\n\nTell us what you are drinking and your bottles will be waiting when you arrive.\nYour table starts at ' + p.min + (p.min === '1' ? ' bottle.' : ' bottles.');
 // Table confirmation: the variables of the "table confirmed" template in Bird, and the same words for the e-mail.
 // q: the table request, e: the event as the public sees it (or null), c: what was confirmed, { area, party }.
 export const confirmParams = (q, e, c) => ({ name: q.name.trim().split(/\s+/)[0], event: e ? e.title : '', line: e ? [dateEn(e.date), e.time, [e.venue, e.city].filter(Boolean).join(', ')].filter(Boolean).join(' · ') : '', table: (c.area === 'backstage' ? 'Backstage table' : 'Table') + ' for ' + c.party, under: q.name.trim() });
@@ -104,7 +104,7 @@ export const confirmText = (p) => 'Hi ' + p.name + ', your table is confirmed.\n
 // What a sent template says, in one line, for the conversation in HQ → Mesajlar. The full wording lives in Bird / Meta.
 export function tplText(set, tpl, params) {
   const p = params || {}, is = (k) => [set[k], set.lines.private.tpl[k]].some((x) => !!(x && x.projectId && tpl && x.projectId === tpl.projectId)), label = is('invite') ? 'Davet' : is('pass') ? 'Giriş kartı' : is('table') ? 'Masa linki' : is('tableOk') ? 'Masa onayı' : is('guestNames') ? 'Misafir isimleri soruldu' : is('guestsChanged') ? 'Misafir sayısı değişikliği bildirildi' : is('ticketOk') ? 'Bilet talebi onayı' : is('bottles') ? 'Şişe seçimi soruldu' : 'Şablon mesajı';
-  const main = [p.title || p.event, p.line || p.date, p.venue, p.table, p.zone && p.min ? p.zone + ' · min ' + p.min : ''].filter(Boolean);
+  const main = [p.title || p.event, p.line || p.date, p.venue, p.table, p.min ? 'min ' + p.min : ''].filter(Boolean);
   const rest = main.length ? main : Object.entries(p).filter(([k, v]) => !['token', 'image', 'name', 'eventId'].includes(k) && v && !/^https?:/.test(String(v))).map(([, v]) => String(v));
   return (label + (rest.length ? ': ' + rest.join(' · ') : '')).slice(0, 600);
 }

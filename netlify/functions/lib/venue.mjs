@@ -49,9 +49,9 @@ export async function planFor(s, venue) {
 // Only table reservations are seated (bought tables, confirmed table requests, tables added by hand), never single guests;
 // an older record may still hold `rsvp` entries, which are ignored. `at` gives the plan table's name for a reservation.
 async function seatingOf(s, e0) {
-  const plan = await planFor(s, (e0.live || e0).venue), rec = (await s.get('vassign/' + e0.id)) || { tables: {} }, at = new Map();
-  if (plan) { const lab = new Map(plan.shapes.filter((x) => x.k === 'table').map((x) => [x.id, x.label])); for (const [tid, items] of Object.entries(rec.tables || {})) if (lab.has(tid)) for (const it of items || []) if (it.type === 'table') at.set(it.type + ':' + it.id, lab.get(tid)); }
-  return { plan, rec, at };
+  const plan = await planFor(s, (e0.live || e0).venue), rec = (await s.get('vassign/' + e0.id)) || { tables: {} }, at = new Map(), atId = new Map();
+  if (plan) { const lab = new Map(plan.shapes.filter((x) => x.k === 'table').map((x) => [x.id, x.label])); for (const [tid, items] of Object.entries(rec.tables || {})) if (lab.has(tid)) for (const it of items || []) if (it.type === 'table') { at.set(it.type + ':' + it.id, lab.get(tid)); atId.set(it.type + ':' + it.id, tid); } }
+  return { plan, rec, at, atId };
 }
 // A table a guest picked on the table page (/tables?e=…) is on hold from the moment it is asked for until HQ confirms the
 // request (it is then seated there) or closes it (the table is free again): `enquiries/<id>.pick` = plan table id.
@@ -121,7 +121,7 @@ async function detail(e0, enquiries, hq) {
   // a table More Life adds by hand in HQ (sold by phone, a friend of the house): `vtables/<event>/<id>`, held under a name
   const manual = (await all('vtables/' + e0.id + '/')).map((t) => ({ key: 'm-' + t.id, label: t.label || '', area: t.area === 'backstage' ? 'backstage' : 'standard', name: t.name, people: t.people || 1, in: null, manual: true, ...(hq && t.phone ? { phone: t.phone } : {}) }))
     .sort((a, b) => byLabel(a, b) || a.name.localeCompare(b.name, 'tr'));
-  const sum = (xs, f) => xs.reduce((n, x) => n + f(x), 0), all2 = tables.concat(held, manual).map(({ key, ...x }) => ({ ...(hq ? { key } : {}), ...x, ...(seat.at.get('table:' + key) ? { label: seat.at.get('table:' + key), placed: true } : {}), ...(notes.get(key) ? { note: notes.get(key) } : hq ? { note: '' } : {}), ...drinkOf(key) }));
+  const sum = (xs, f) => xs.reduce((n, x) => n + f(x), 0), all2 = tables.concat(held, manual).map(({ key, ...x }) => ({ ...(hq ? { key } : {}), ...x, ...(seat.at.get('table:' + key) ? { label: seat.at.get('table:' + key), placed: true, ...(hq ? { planId: seat.atId.get('table:' + key) } : {}) } : {}), ...(notes.get(key) ? { note: notes.get(key) } : hq ? { note: '' } : {}), ...drinkOf(key) }));
   // everything the tables chose, added up: what the venue puts on ice
   const prepMap = new Map(); for (const t of all2) for (const b of t.bottles || []) prepMap.set(b.name, (prepMap.get(b.name) || 0) + b.qty);
   const prep = [...prepMap].map(([name, qty]) => ({ name, qty })).sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name, 'tr'));
