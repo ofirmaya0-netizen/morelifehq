@@ -198,6 +198,7 @@ export async function personErase(s, c, by) {
   if (c.email) await s.del('contactEmail/' + hash(normEmail(c.email)));
   if (normPhone(c.phone || '').length >= 7) await s.del('contactPhone/' + hash(normPhone(c.phone)));
   await s.del('contacts/' + c.id);
+  for (const k of ['birdsync/c/', 'birdq/', 'birdfail/']) await s.del(k + c.id); // HQ's notes about this person's Bird contact; the contact in Bird itself is removed by hand in Bird
   // A marker without the person's details: a backup restored later is cleaned again (see reapplyErasures).
   await s.set('kvkkErased/' + c.id, { at, by: by || '', e: c.email ? hash('e:' + normEmail(c.email)) : '', p: normPhone(c.phone || '').length >= 7 ? hash('p:' + normPhone(c.phone)) : '' });
   return { at, done, kept };

@@ -171,6 +171,7 @@ export async function describe(s, parts, m, b, j) {
   if (a === 'checkin') return b.undo && j.rsvp ? ['Girişi geri aldı', j.rsvp.name, await title(j.rsvp.eventId)] : null; // each entry is kept on the guest's own record
   if (a === 'contacts') {
     if (p1 === 'duplicates') return null;
+    if (p1 === 'bird') return p2 === 'run' ? ['Bird kişi kontrolünü elle çalıştırdı', '', (j.total || 0) + ' kişi kontrol edildi · ' + (j.added || 0) + ' eklendi' + (j.failed ? ' · ' + j.failed + ' eklenemedi' : '')] : p2 === 'retry' ? ['Bird’e eklenemeyenleri yeniden denedi', '', (j.added || 0) + ' / ' + (j.tried || 0) + ' eklendi'] : p2 === 'dismiss' ? ['Bird ekleme uyarısını kapattı', ''] : null;
     if (p1 === 'retag') return b.dryRun ? null : ['Şehir ve cinsiyet etiketlerini alanlara taşıdı', '', (j.done || 0) + ' kişi' + (j.plan ? ' · ' + j.plan.city + ' şehir, ' + j.plan.gender + ' cinsiyet' : '')];
     if (p1 === 'merge') return ['Kopya kişileri birleştirdi', (j.names || []).slice(0, 3).join(', ') + ((j.groups || 0) > 3 ? ' ve ' + (j.groups - 3) + ' kişi daha' : ''), (j.removed || 0) + ' kopya kart silindi'];
     if (p1 === 'delete') return ['Kişileri CRM’den sildi', '', (j.deleted || 0) + ' kişi' + (j.kept ? ' · izin kaydı olan ' + j.kept + ' kişi tutuldu' : '')];

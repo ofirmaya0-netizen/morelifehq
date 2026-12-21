@@ -23,6 +23,7 @@ export default async (req, ctx) => {
   await step('rate', () => sweepRate(s));
   await step('deliveries', () => deliveryRun(s, new Date(Date.parse(istToday()) - 864e5).toISOString().slice(0, 10)));
   await flushDirty();
+  await step('bird', async () => { const { afterRequest } = await import('./lib/birdsync.mjs'); return (await afterRequest(s)) || {}; }); // a person this run itself added to the CRM
   await step('backup', () => dailyBackup()); // a failed backup never stops the guest messages
   await step('mail', () => mailBackup(s, SITE_URL()));
   await cronBeat(s, errors, Date.now() - t0);
