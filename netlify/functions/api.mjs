@@ -36,6 +36,7 @@ import { bottlesPublic, bottlesAdmin } from './lib/bottles.mjs';
 import { formConsent, optoutRoute, NOTICE_VERSION } from './lib/kvkk.mjs';
 import { invoicesAdmin, invoicePublic } from './lib/invoices.mjs';
 import { afterRequest } from './lib/birdsync.mjs';
+import { pushRoute, flushPush, pushRsvp, pushRsvpCancel, pushRsvpOffer, pushEnquiry, pushTeam } from './lib/push.mjs';
 
 export const config = { path: ['/', '/hakkimizda', '/gizlilik', '/kvkk', '/acik-riza', '/cerez-politikasi', '/kvkk-basvuru', '/teslimat-iade', '/mesafeli-satis', '/on-bilgilendirme', '/urun-ve-hizmetler', '/events/*', '/invite', '/sitemap.xml', '/robots.txt', '/door', '/pay/*', '/tickets', '/tickets/*', '/hq', '/hq/*', '/api/hq/*', '/api/public/*', '/api/door/*'] };
 
@@ -85,6 +86,7 @@ async function kvkkApplication(s, b, q, url) {
   const hit = await s.get('contactEmail/' + hash(q.email)); if (hit) q.contactId = hit.id;
   await s.set('enquiries/' + q.id, q);
   q.notify = await notifyEnquiry(q, url.origin); if (q.notify.status !== 'off') await s.set('enquiries/' + q.id, q);
+  pushEnquiry(q);
   return json({ ok: true, dueAt: q.dueAt });
 }
 
@@ -230,6 +232,7 @@ async function publicApi(req, ctx, parts, url) {
       }
     }
     await s.set('rsvps/' + e.id + '/' + r.id, r);
+    pushRsvp(e, r, plusList.length ? 1 + plusList.length : r.guests); // HQ's phones hear about it as the request ends
     const share = shareUrl(e0, r);
     return json({ ok: true, created: true, ref: hash(r.id).slice(0, 16), share, earn: share ? await guestOffer(s, e.id) : null });
   }
@@ -312,6 +315,7 @@ async function publicApi(req, ctx, parts, url) {
     // two people picking the same table at the same moment: the first one keeps it
     if (q.pick && (await all('enquiries/')).some((o) => o.id !== q.id && o.kind === 'table' && o.eventId === q.eventId && o.pick === q.pick && !o.table && o.status !== 'done' && (o.createdAt < q.createdAt || (o.createdAt === q.createdAt && o.id < q.id)))) { await s.del('enquiries/' + q.id); return fail(409, 'That table has just been taken. Please choose another one.', { taken: true }); }
     q.notify = await notifyEnquiry(q, url.origin); if (q.notify.status !== 'off') await s.set('enquiries/' + q.id, q);
+    pushEnquiry(q);
     return json({ ok: true });
   }
   if (parts[0] === 'guests' && req.method === 'GET') {
@@ -351,7 +355,7 @@ async function publicApi(req, ctx, parts, url) {
     if (!r || !e || r.status !== 'approved' || b.action !== 'cancel') return fail(404, 'This pass is not valid.');
     if (r.checkedInAt) return fail(409, 'This pass has already been used.');
     if ((e.invite || {}).selfCancel === false) return fail(403, 'Please contact More Life to cancel.');
-    await cancelByGuest(s, e, r, url.origin);
+    await cancelByGuest(s, e, r, url.origin); pushRsvpCancel(e, r);
     return json({ ok: true });
   }
   if (parts[0] === 'offer') { // a waitlisted guest takes a freed place
@@ -361,7 +365,7 @@ async function publicApi(req, ctx, parts, url) {
     if (r.offer.expired || Date.parse(r.offer.expiresAt) < Date.now()) return fail(410, 'This offer has expired. The place went to the next person on the waitlist.');
     if (req.method === 'GET') return json({ name: r.name.split(' ')[0], expiresAt: r.offer.expiresAt, event: guestEvent(noVenue(live(e) || e)) });
     if (req.method !== 'POST' || !(await s.create('offerTaken/' + t, { at: now() }))) return fail(409, 'This offer has already been used.');
-    await approve(s, e, r, url.origin); await s.del('offers/' + t);
+    await approve(s, e, r, url.origin); await s.del('offers/' + t); pushRsvpOffer(e, r);
     return json({ ok: true, pass: '/pass?t=' + r.passToken });
   }
   if (parts[0] === 'optout' && (req.method === 'GET' || req.method === 'POST')) return optoutRoute(req, s, url);
@@ -529,7 +533,7 @@ async function adminApi(req, ctx, parts, url) {
   // Every change is written to the record of actions with the person who made it.
   const copy = m === 'GET' ? null : req.clone(), res = await adminRoutes(req, ctx, parts, url, s, me);
   if (copy && res.status < 400 && (res.headers.get('content-type') || '').includes('json')) {
-    try { const line = await describe(s, parts, m, await body(copy), await res.clone().json()); if (line) await logAudit(s, me, line[0], line[1], line[2]); } catch (err) { console.error('audit', err); }
+    try { const line = await describe(s, parts, m, await body(copy), await res.clone().json()); if (line) { await logAudit(s, me, line[0], line[1], line[2]); pushTeam(me, line); } } catch (err) { console.error('audit', err); }
   }
   return res;
 }
@@ -537,6 +541,7 @@ async function adminApi(req, ctx, parts, url) {
 async function adminRoutes(req, ctx, parts, url, s, me) {
   const m = req.method;
   if (parts[0] === 'session') return json({ email: me.email, name: me.name, role: me.role, roleLabel: ROLES[me.role].label, screens: screens(me.role, !!scopedTo(me)), readOnly: me.role === 'viewer', scoped: !!scopedTo(me), events: scopedTo(me), store: storeName() });
+  if (parts[0] === 'me' && parts[1] === 'push') return pushRoute(req, parts, s, me, storeName()); // this person's phones and what they hear about (push.mjs)
   if (parts[0] === 'me') return meRoute(req, parts, s, me);
   if (parts[0] === 'team') return teamRoute(req, parts, s);
   if (parts[0] === 'keys') return keysRoute(req, parts, s);
@@ -854,6 +859,8 @@ export default async function handler(req, ctx) {
     try { await flushDirty(); } catch (err) { console.error('stamp', err); } // contact snapshot learns about this request's writes
     // people this request added to the CRM go to Bird's contacts; on Netlify after the answer has left, so nobody waits for Bird
     try { const job = afterRequest(await store()); if (job) { if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(job); else await job; } } catch (err) { console.error('bird', err); }
+    // what this request queued for HQ's phones (push.mjs), sent the same way: after the answer has left
+    try { const job = flushPush(await store(), storeName()); if (job) { if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(job); else await job; } } catch (err) { console.error('push', err); }
   }
 }
 async function route(req, ctx) {

@@ -355,6 +355,7 @@ export async function teamRoute(req, parts, s) {
   if (!parts[2] && m === 'DELETE') {
     if (u.setup && u.setup.token) await s.del('setup/' + u.setup.token);
     await s.del('userEmail/' + hash(u.email)); await s.del('users/' + u.id); await mfaRemove(s, u.id);
+    for (const k of await s.list('push/' + u.id + '/')) await s.del(k); await s.del('pushPrefs/' + u.id); // their phones stop hearing from HQ (push.mjs)
     return json({ ok: true, deleted: { name: u.name } });
   }
   return fail(404, 'Bulunamadı.');

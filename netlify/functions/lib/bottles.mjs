@@ -133,8 +133,10 @@ export async function bottlesPublic(req, s, url, limitedNow) {
   if (set.unit === 'spend' && r.spend < tbl.min) return fail(400, 'Your table has a minimum spend of ' + tbl.minText + (r.total > r.spend ? ' on spirits; champagne and liqueurs come on top' : '') + '. Please add ' + minText(set, tbl.min - r.spend) + ' more.');
   if (set.unit !== 'spend' && r.counted < tbl.min) return fail(400, 'Your table starts at ' + tbl.min + (tbl.min === 1 ? ' bottle' : ' bottles') + (r.bottles > r.counted ? ' of spirits; champagne and liqueurs come on top' : '') + '. Please add ' + (tbl.min - r.counted) + ' more.');
   if (r.bottles > MAX_BOTTLES) return fail(400, 'That is a lot of bottles. For more than ' + MAX_BOTTLES + ', please message us.');
+  const firstChoice = !chosen(o);
   Object.assign(o, r, { mixers: (Array.isArray(b.mixers) ? b.mixers : []).map((x) => str(x, 40)).filter((x) => set.mixers.includes(x)), note: str(b.note, 300), at: o.at || now(), updatedAt: now(), by: 'guest' });
   await s.set(recKey(e0.id, tbl.key), o);
+  (await import('./push.mjs')).pushBottles({ id: e0.id, title: e.title }, tbl, o, firstChoice);
   return view(o, { saved: true });
 }
 

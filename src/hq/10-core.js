@@ -14,6 +14,7 @@ var HQ = (function () {
     task: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.500l3 3 5-6"/>', link: '<path d="M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/>', down: '<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>', eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21M8.500 21h7"/>', finger: '<path d="M8.500 20c.900-2.200 1.300-4.800 1.300-8a2.200 2.200 0 0 1 4.400 0c0 3.400-.400 6.200-1.200 8.500M12 12v1.500M5.200 16.500c.400-1.400.600-2.900.600-4.500a6.200 6.200 0 0 1 9.300-5.400M17.600 9.200c.400.900.600 1.800.600 2.800 0 2.300-.200 4.300-.600 6"/>', shield: '<path d="M12 3l8 3v6c0 4.500-3.200 7.800-8 9-4.800-1.200-8-4.500-8-9V6z"/><path d="M9 12l2.200 2.200L15 10.400"/>', db: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.700 3.600 3 8 3s8-1.300 8-3V6M4 12v6c0 1.700 3.600 3 8 3s8-1.300 8-3v-6"/>',
     refresh: '<path d="M20 12a8 8 0 1 1-2.340-5.660"/><path d="M20 4v4.500h-4.500"/>',
+    bell: '<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15z"/><path d="M10 21h4"/>', phone: '<rect x="7" y="2.500" width="10" height="19" rx="2.500"/><path d="M11 18.500h2"/>',
     coin: '<circle cx="12" cy="12" r="9"/><path d="M15 9.200c-.600-1-1.700-1.700-3-1.700-1.800 0-3.200 1-3.200 2.300 0 3 6.400 1.400 6.400 4.400 0 1.300-1.400 2.300-3.200 2.300-1.300 0-2.400-.700-3-1.700M12 5.500v2M12 16.500v2"/>', file: '<path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z"/><path d="M14 3v4h4M9 13h6M9 17h4"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', up: '<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>', chat: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>', key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>'
   };
   function ico(n) { return '<span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24">' + (IC[n] || '') + '</svg></span>'; }
@@ -120,7 +121,7 @@ var HQ = (function () {
     var n = e.target.closest('[data-nav]'); if (n && !e.target.closest('a[target]')) { e.preventDefault(); closeLayer(); go(n.getAttribute('data-nav')); }
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { var x = layer.querySelector('[data-x]'); if (x) x.click(); } });
-  document.getElementById('logout').addEventListener('click', async function () { try { await api('logout', 'POST', {}); } catch (e) {} try { sessionStorage.setItem('hq_out', '1'); } catch (e) {} location.href = '/hq'; });
+  document.getElementById('logout').addEventListener('click', async function () { try { if (HQ.pushOff) await HQ.pushOff(); } catch (e) {} try { await api('logout', 'POST', {}); } catch (e) {} try { sessionStorage.setItem('hq_out', '1'); } catch (e) {} location.href = '/hq'; });
   window.addEventListener('popstate', function () { closeLayer(); render(); });
 
   var views = {};
@@ -146,8 +147,10 @@ var HQ = (function () {
       me = s; HQ.me = s;
       document.getElementById('who').textContent = (s.role === 'owner' ? s.email : s.name + ' · ' + s.roleLabel + (s.scoped ? ' · ' + s.events.length + ' etkinlik' : '')) + (s.store === 'morelife-hq' ? '' : ' · preview verisi');
       var pw = document.getElementById('ownpw'); if (pw && s.role !== 'owner') { pw.hidden = false; pw.onclick = ownPassword; }
+      var ab = document.getElementById('appbtn'); if (ab) ab.onclick = function () { document.body.classList.remove('menu'); HQ.phone(); }; // the app on the phone and its notifications (94-bildirim.js)
       var sec = document.getElementById('sec'); if (sec) sec.onclick = function () { HQ.security(); }; // two-step sign-in and sessions (93-guvenlik.js)
       render();
+      if (HQ.phoneStart) HQ.phoneStart();
     }).catch(function (err) { main.innerHTML = empty('warn', 'HQ açılamadı', err.message, '<button class="btn" type="button" onclick="location.reload()">Tekrar dene</button>'); });
   }
   return { age: age, views: views, me: me, can: can, money: money, sums: sums, daysTo: daysTo, inDays: inDays, readFile: readFile, api: api, go: go, q: q, esc: esc, ico: ico, pill: pill, STATUS: STATUS, fmtDate: fmtDate, fmtTime: fmtTime, today: today, toast: toast, modal: modal, drawer: drawer, closeLayer: closeLayer, field: field, vals: vals, counters: counters, empty: empty, note: note, meter: meter, seg: seg, head: head, cover: cover, busy: busy, upload: upload, initials: initials, copy: copy, render: render, boot: boot, refreshBadge: refreshBadge };

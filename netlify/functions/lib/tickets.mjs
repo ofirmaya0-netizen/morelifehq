@@ -305,6 +305,7 @@ async function issue(s, e, o, origin, quiet) {
   if (!quiet && o.buyer.email) { const m = await sendOrder(live(e) || e, o, await ticketsFor(s, o), origin, false, await mailLegal(s, o)); if (m.status !== 'off') o.mail = m; }
   await s.set(orderKey(o), o); await depositMark(s, o, 'paid', origin);
   await invoiceQueue(s, e, o); // e-Arşiv / e-Fatura: queued for Paraşüt or the accountant (invoices.mjs); never holds up the sale
+  if (o.channel === 'online' && !o.enquiryId) { const { pushOrder } = await import('./push.mjs'); pushOrder(e, o); } // a sale made in HQ itself is not news to HQ; a table deposit is told as the table
   await emit(s, 'order.paid', { order: hookOrder(o), tickets: (await ticketsFor(s, o)).map((x) => ({ id: x.id, type: x.typeName, name: x.name, email: x.email, table: x.table || '' })) });
 }
 // A resold ticket: the old one stops working and its holder gets the ticket price back (the service fee is not returned).
@@ -377,6 +378,7 @@ async function depositMark(s, o, status, origin) {
   if (status === 'expired') { p.expired = true; await s.set('enqPending/' + o.enquiryId, p); return; }
   const q = p.q; q.deposit = { status: 'paid', amount: o.total, currency: o.currency, kind: (q.deposit && q.deposit.kind) || 'deposit', orderNo: o.no, orderId: o.id, at: now() }; q.createdAt = now(); q.updatedAt = now();
   const { notifyEnquiry } = await import('./email.mjs'); q.notify = await notifyEnquiry(q, origin);
+  { const { pushEnquiry } = await import('./push.mjs'); pushEnquiry(q); }
   await s.set('enquiries/' + q.id, q); await s.del('enqPending/' + o.enquiryId);
 }
 
@@ -563,6 +565,7 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
     if (was && was.status === 'waiting' && was.confirm && was.confirm.status === 'sent') w.confirm = was.confirm;
     else w.confirm = await sendWaitJoined(le, w, t.name, url.origin + (isListed(e) ? '/events/' + le.slug : '/invite?t=' + e.inviteToken), w.kind === 'onsale', L);
     await s.set('twait/' + e.id + '/' + w.id, w);
+    if (!was || was.status !== 'waiting') { const { pushWaitlist } = await import('./push.mjs'); pushWaitlist(le, w, t.name); } // asking again for the same place is not news
     return json({ ok: true });
   }
   // order by its private link

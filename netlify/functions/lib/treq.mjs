@@ -135,7 +135,7 @@ export async function requestPublic(req, s, url, h) {
       if (old.status === 'declined') return json({ ok: true }); // nothing changes: HQ decides again only if it reopens the request
       if (old.grant) { await s.del('invites/' + old.grant.token); old.grant = null; } // the run-out link is gone for good
       Object.assign(old, { ...me.p, items, qty, answers, lang: L, status: 'pending', updatedAt: now(), again: (old.again || 0) + 1 });
-      await s.set(key(e0.id, old.id), old); return json({ ok: true, again: true });
+      await s.set(key(e0.id, old.id), old); (await import('./push.mjs')).pushTicketRequest({ id: e0.id, title: le.title }, old); return json({ ok: true, again: true });
     }
     await s.set(mk, { id: r.id }); // an old key with no request behind it
   }
@@ -143,6 +143,7 @@ export async function requestPublic(req, s, url, h) {
   if (r.marketing) await formConsent(s, r.contactId, 'Bilet talebi formu · ' + le.title, url.origin, r.phone);
   r.received = await sendTreqReceived(le, r); // "we have your request"; nothing is charged
   await s.set(key(e0.id, r.id), r);
+  (await import('./push.mjs')).pushTicketRequest({ id: e0.id, title: le.title }, r);
   return json({ ok: true });
 }
 

@@ -63,3 +63,15 @@ export async function alertProblems(s, origin) {
   const r = await sendHealthMail(to, fresh, origin);
   return { sent: fresh.length, status: r.status };
 }
+
+// From the scheduled run: the same problems to the owner's phone (push.mjs), each once a day, whether or not e-mail is
+// connected. Kept apart from the e-mail's own marks, so neither hides a problem from the other.
+export async function pushProblems(s) {
+  if (!scheduledHere()) return { pushed: 0 };
+  const day = istToday(), week = new Date(Date.parse(day) - 7 * 864e5).toISOString().slice(0, 10);
+  for (const k of await s.list('health/pushed/')) if (k.split('/')[2] < week) await s.del(k);
+  const fresh = [];
+  for (const p of await problems(s)) if (p.tone !== 'info' && await s.create('health/pushed/' + day + '/' + p.code, { at: now() })) fresh.push(p);
+  if (fresh.length) { const { pushSystem } = await import('./push.mjs'); pushSystem(fresh); }
+  return { pushed: fresh.length };
+}
