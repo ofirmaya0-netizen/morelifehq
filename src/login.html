@@ -24,6 +24,13 @@ button{height:54px;border:0;border-radius:14px;background:#F3EEE6;color:#0E0B0A;
 button.ghost{height:auto;padding:4px 0;background:none;color:#C9C0B5;font-weight:500;font-size:14px;text-decoration:underline;text-underline-offset:3px;align-self:flex-start}
 button.sm{height:40px;padding:0 16px;border-radius:12px;background:rgba(243,238,230,.1);color:#F3EEE6;border:1px solid rgba(243,238,230,.25);font-size:14px}
 button[disabled]{opacity:.5;cursor:default}
+button.pk{display:flex;align-items:center;justify-content:center;gap:10px}
+button.pk svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+button.pk.alt{background:rgba(243,238,230,.08);color:#F3EEE6;border:1px solid rgba(243,238,230,.28)}
+#pkb{display:flex;flex-direction:column;gap:14px}
+#pkb.first{order:-1}
+.or{display:flex;align-items:center;gap:12px;margin:0;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#8F867B}
+.or:before,.or:after{content:"";flex:1;height:1px;background:rgba(243,238,230,.16)}
 .msg{min-height:20px;margin:0;font-size:14px;color:#F0A79B}
 .lead,#lead{margin:0;font-size:15px;line-height:1.5;color:#C9C0B5}
 form[hidden],section[hidden],[hidden]{display:none!important}
@@ -55,6 +62,12 @@ ol.codes{margin:0;padding:14px 16px;list-style:none;display:grid;grid-template-c
 <label>Şifre<input id="password" type="password" autocomplete="current-password" required></label>
 <p id="msg" class="msg" role="alert"></p>
 <button id="go" type="submit">Giriş yap</button>
+<!-- a device added under Güvenlik signs in with its fingerprint reader: no password, no code -->
+<div id="pkb" hidden>
+<p class="or" id="pk-or">ya da</p>
+<button id="pk" class="pk alt" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 20c.900-2.200 1.300-4.800 1.300-8a2.200 2.200 0 0 1 4.400 0c0 3.400-.400 6.200-1.200 8.500M12 12v1.500M5.200 16.500c.400-1.400.600-2.900.600-4.500a6.200 6.200 0 0 1 9.300-5.400M17.600 9.200c.400.900.600 1.800.600 2.800 0 2.300-.200 4.300-.600 6"/></svg><span>Parmak iziyle gir</span></button>
+<p id="pk-msg" class="msg" role="alert" hidden></p>
+</div>
 </form>
 
 <!-- step 2: the code from the authenticator app (or a recovery code) -->
@@ -141,6 +154,32 @@ f.addEventListener('submit', async function (e) {
   } catch (err) { msg.textContent = 'Bağlantı hatası.'; }
   go.disabled = false;
 });
+// Sign-in with a passkey: the device checks the fingerprint (Touch ID, Face ID, Windows Hello) and that is the whole sign-in.
+var pkb = $('pkb'), pk = $('pk'), pkMsg = $('pk-msg'), pkBusy = false;
+function b64(buf) { var s = '', a = new Uint8Array(buf); for (var i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function bytes(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); var r = atob(s), a = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) a[i] = r.charCodeAt(i); return a.buffer; }
+function stored(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) {} return null; }
+function pkSay(t) { pkMsg.textContent = t || ''; pkMsg.hidden = !t; }
+async function pkLogin(quiet) { // quiet: asked by the page itself on opening, so a cancelled prompt says nothing
+  if (pkBusy) return; pkBusy = true; pk.disabled = true; pkSay('');
+  try {
+    var o = await post('passkey/options', {}); if (!o.ok) throw new Error(o.j.error || 'Giriş yapılamadı.');
+    var q = o.j.publicKey; q.challenge = bytes(q.challenge);
+    var c; try { c = await navigator.credentials.get({ publicKey: q }); } catch (err) { if (!quiet) pkSay('Parmak izi alınmadı ya da iptal edildi.'); return; }
+    var r = await post('passkey/login', { id: c.id, clientDataJSON: b64(c.response.clientDataJSON), authenticatorData: b64(c.response.authenticatorData), signature: b64(c.response.signature), userHandle: c.response.userHandle ? b64(c.response.userHandle) : '' });
+    if (r.ok) { stored('hq_pk', '1'); enter(); return; }
+    pkSay(r.j.error || 'Giriş yapılamadı.');
+  } catch (err) { pkSay(err.message === 'Failed to fetch' ? 'Bağlantı hatası.' : err.message || 'Bağlantı hatası.'); }
+  finally { pkBusy = false; pk.disabled = false; }
+}
+if (!key && window.PublicKeyCredential && navigator.credentials && navigator.credentials.get) {
+  pkb.hidden = false; pk.addEventListener('click', function () { pkLogin(false); });
+  if (stored('hq_pk')) { // this browser has signed in with its fingerprint before: that comes first
+    pkb.className = 'first'; pk.className = 'pk'; pkb.appendChild($('pk-or')); $('pk-or').textContent = 'ya da şifreyle'; go.className = 'pk alt';
+    var out = false; try { out = sessionStorage.getItem('hq_out') === '1'; sessionStorage.removeItem('hq_out'); } catch (e) {}
+    if (!out) pkLogin(true); // not right after "Çıkış": signing out on purpose should not ask to sign back in
+  }
+}
 // the code step: sends itself once six digits are typed
 async function sendCode(input, out, btn, done) {
   btn.disabled = true; out.textContent = '';

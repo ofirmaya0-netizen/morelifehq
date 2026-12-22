@@ -256,3 +256,10 @@ Everyone added to the CRM is also a contact in Bird, matched by phone number in 
 - Nightly: the first tick after 00:00 Europe/Istanbul (made up for until 06:00) takes everyone with `createdAt` in the 24 hours before midnight and puts each to Bird again.
 - Records hold CRM ids only; names and numbers are read from the card when the log is shown. A KVKK erasure removes the person's `birdsync/c`, `birdq` and `birdfail` records; the contact in Bird is removed by hand in Bird.
 - HQ: `GET /api/hq/contacts/bird` (log), `POST …/run`, `POST …/retry`, `POST …/dismiss { id }`.
+
+## Sign-in with a fingerprint: passkeys (no migration needed; new key groups)
+
+- `passkey/<uid>`: `{ keys: [{ pid, id, jwk, counter, synced, name, createdAt, lastAt }] }`. A person's passkeys (`uid` is `owner` or a member id). `id` is the credential id the device made, `jwk` its public key (the private half never leaves the device), `pid` the short id the Güvenlik screen uses. At most 8 per person.
+- `pkId/<hash of credential id>`: `{ uid, at }`. Whose a credential is, so sign-in needs no e-mail first.
+- `pkChal/<challenge>`: `{ kind: 'reg' | 'auth', uid?, at, exp }`. One challenge, good for five minutes and one answer.
+- None of the three is written to backups. Resetting a person's authenticator, or deleting the member, removes their passkeys.

@@ -4,7 +4,8 @@
 import { session, sessionCookie, hashPassword, token, id, hash } from './auth.mjs';
 import { json, fail, now, str, emailOk, normEmail, body } from './util.mjs';
 import { all } from './store.mjs';
-import { secondStep, mfaOf, mfaView, mfaRemove, renewRecovery, startMove, finishMove } from './mfa.mjs';
+import { secondStep, mfaOf, mfaView, mfaRemove, renewRecovery, startMove, finishMove, confirmCode } from './mfa.mjs';
+import { passkeysOf, registerOptions, registerFinish, passkeyRemove } from './passkey.mjs';
 
 export const ROLES = {
   owner: { label: 'Sahip', text: 'Her şey: ekip, yedekler ve tüm kayıtlar.' },
@@ -283,6 +284,7 @@ export async function describe(s, parts, m, b, j) {
     if (j.line) return ['Geçmiş satış satırını düzenledi', j.eventTitle || await title(p1), ln(j.line)];
     return ['Geçmiş satış bilgisini düzenledi', j.eventTitle || await title(p1), j.sales ? [j.sales.source, j.sales.currency, j.sales.fee != null ? 'kesinti ' + j.sales.fee : ''].filter(Boolean).join(' · ') : ''];
   }
+  if (a === 'me' && p1 === 'passkey') return p2 === 'options' ? null : del ? ['Parmak iziyle girişten bir cihazı kaldırdı', j.name || ''] : ['Parmak iziyle giriş için cihaz ekledi', (j.passkey && j.passkey.name) || ''];
   if (a === 'me') return p1 === 'recovery' ? ['Kurtarma kodlarını yeniledi', ''] : p1 === 'authenticator' && p2 === 'confirm' ? ['Doğrulayıcıyı yeni telefona taşıdı', ''] : p1 === 'signout-others' ? ['Diğer cihazlardaki oturumları kapattı', ''] : null;
   if (a === 'images') return null;
   return [m + ' ' + parts.join('/'), ''];
@@ -382,8 +384,15 @@ export async function meRoute(req, parts, s, me) {
   // two-step sign-in: state, new recovery codes, moving to a new phone
   if (p1 === 'security' && m === 'GET') {
     const v = mfaView(await mfaOf(s, me.id));
-    return json({ mfa: v, owner: me.id === 'owner', resetVar: me.id === 'owner' ? 'HQ_2FA_RESET' : '' });
+    return json({ mfa: v, passkeys: await passkeysOf(s, me.id), owner: me.id === 'owner', resetVar: me.id === 'owner' ? 'HQ_2FA_RESET' : '' });
   }
+  // sign-in with a fingerprint (passkey): adding a device asks for a current authenticator code, removing one does not
+  if (p1 === 'passkey' && p2 === 'options' && m === 'POST') {
+    const c = await confirmCode(s, me.id, (await body(req)).code); if (c.error) return fail(400, c.error);
+    const r = await registerOptions(s, req, me); return r.error ? fail(400, r.error) : json(r);
+  }
+  if (p1 === 'passkey' && !p2 && m === 'POST') { const r = await registerFinish(s, req, me, await body(req)); return r.error ? fail(400, r.error) : json(r, 201); }
+  if (p1 === 'passkey' && p2 && m === 'DELETE') { const r = await passkeyRemove(s, me.id, str(p2, 20)); return r.error ? fail(404, r.error) : json(r); }
   if (p1 === 'recovery' && m === 'POST') { const r = await renewRecovery(s, me.id, (await body(req)).code); return r.error ? fail(400, r.error) : json(r); }
   if (p1 === 'authenticator' && !p2 && m === 'POST') { const r = await startMove(s, me, (await body(req)).code); return r.error ? fail(400, r.error) : json(r); }
   if (p1 === 'authenticator' && p2 === 'confirm' && m === 'POST') { const b = await body(req), r = await finishMove(s, me, b.ticket, b.code); return r.error ? fail(r.restart ? 409 : 400, r.error, { restart: !!r.restart }) : json(r); }

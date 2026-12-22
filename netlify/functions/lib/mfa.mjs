@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import { token, hash } from './auth.mjs';
 import { now, str } from './util.mjs';
 import { storeName } from './store.mjs';
+import { passkeysRemove } from './passkey.mjs';
 
 export const ISSUER = 'More Life HQ';
 const STEP = 30, DIGITS = 6, WINDOW = 1; // a code is good for its own 30 seconds and one step either side (a phone clock a little off)
@@ -79,7 +80,8 @@ async function unseal(s, blob) {
 /* ---------- records ---------- */
 export const mfaOf = (s, uid) => s.get('mfa/' + uid);
 export const mfaView = (rec) => (rec && rec.secret ? { on: true, since: rec.enabledAt, recoveryLeft: (rec.recovery || []).length, lastAt: rec.lastAt || '', movedAt: rec.movedAt || '' } : { on: false });
-export async function mfaRemove(s, uid) { await s.del('mfa/' + uid); }
+// Resetting someone's authenticator (a lost phone, the owner's HQ_2FA_RESET) also removes their passkeys: the lost device may hold one.
+export async function mfaRemove(s, uid) { await s.del('mfa/' + uid); await passkeysRemove(s, uid); }
 
 // What a new authenticator needs: the otpauth link, its QR (a PNG data URL) and the key in groups of four for typing in.
 async function setupInfo(secret, email) {
@@ -149,6 +151,8 @@ async function currentCode(s, uid, code) {
   if (st < 0) return { error: 'Kod tutmadı. Doğrulayıcı uygulamadaki güncel kodu yazın.' };
   rec.lastStep = st; return { rec };
 }
+// For a change that only asks "is it really you": the code is checked and used up.
+export async function confirmCode(s, uid, code) { const r = await currentCode(s, uid, code); if (r.error) return r; await s.set('mfa/' + uid, r.rec); return { ok: true }; }
 export async function renewRecovery(s, uid, code) {
   const r = await currentCode(s, uid, code); if (r.error) return r;
   const codes = newRecovery(); r.rec.recovery = codes.map(rcHash); r.rec.recoveryAt = now(); await s.set('mfa/' + uid, r.rec);

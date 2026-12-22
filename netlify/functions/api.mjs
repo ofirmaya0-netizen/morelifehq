@@ -5,6 +5,7 @@ import { store, all, pool, setDeployContext, storeName, flushDirty, allContacts 
 import { missingConfig, initSecret, checkLogin, verifyPassword, sessionCookie, clearCookie, sameOrigin, token, id, hash } from './lib/auth.mjs';
 import { currentUser, ownerUser, ownerAccount, findMember, allowed, screens, scopedTo, inScope, scopeGate, ROLES, logAudit, describe, auditRoute, teamRoute, setupRoute, meRoute } from './lib/team.mjs';
 import { secondStep, readTicket, checkTicket, ownerBreakGlass } from './lib/mfa.mjs';
+import { loginOptions, loginFinish } from './lib/passkey.mjs';
 import { bearer, keyUser, keysRoute } from './lib/apikeys.mjs';
 import { bookingsRoute, bookingAlerts } from './lib/bookings.mjs';
 import { backupsRoute } from './lib/backup.mjs';
@@ -490,6 +491,22 @@ async function adminApi(req, ctx, parts, url) {
     } else { const u = await findMember(s, b.email); if (verifyPassword(b.password, u && u.active ? u.pass : null)) who = u; }
     if (!who) { await limited(acct, 10, 900); return fail(401, 'E-posta veya şifre hatalı.'); }
     return json(await secondStep(s, who)); // nothing is signed in until the code
+  }
+  // Sign-in with a passkey (Touch ID, Face ID, Windows Hello): the device checks the fingerprint and signs our challenge,
+  // which is both steps at once, so the cookie is issued here. See passkey.mjs.
+  if (parts[0] === 'passkey' && m === 'POST' && (parts[1] === 'options' || parts[1] === 'login')) {
+    if (!sameOrigin(req)) return fail(403, 'İstek reddedildi.');
+    if (await limited('pk/' + hash(ipOf(req, ctx)), 40, 900)) return fail(429, 'Çok fazla deneme. 15 dakika sonra tekrar deneyin.');
+    if (parts[1] === 'options') return json(await loginOptions(s, req));
+    const r = await loginFinish(s, req, await body(req));
+    const who = r.uid ? (r.uid === 'owner' ? await ownerAccount(s) : await s.get('users/' + r.uid)) : null;
+    const actor = who && { id: who.id, name: who.name, email: who.email, role: who.role };
+    if (r.cloned && actor) await logAudit(s, actor, 'Parmak iziyle giriş reddedildi', r.name, 'Cihazın sayacı geriye gitti: anahtar kopyalanmış olabilir. Güvenlik ekranından bu cihazı kaldırıp yeniden ekleyin.');
+    if (r.error) return fail(401, r.error);
+    if (!who || (who.id !== 'owner' && (!who.active || !who.pass))) return fail(401, 'Bu hesapla giriş yapılamıyor.');
+    if (who.id !== 'owner') { who.lastLoginAt = now(); await s.set('users/' + who.id, who); }
+    await logAudit(s, actor, 'Giriş yaptı', '', 'Parmak iziyle · ' + r.name);
+    return json({ ok: true }, 200, { 'set-cookie': sessionCookie(req, who) });
   }
   if (parts[0] === 'logout' && m === 'POST') return json({ ok: true }, 200, { 'set-cookie': clearCookie() });
   if (parts[0] === 'setup') { // one-time link of a team member; the key in the link is the credential
