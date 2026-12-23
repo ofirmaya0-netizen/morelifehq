@@ -86,6 +86,7 @@ async function storeInbound(s, m, history, line) {
   if (history && Date.now() - Date.parse(at) > WINDOW && at > (t.readAt || '')) t.readAt = at;
   if (stop && at > (t.optOut || '')) t.optOut = at;
   await s.set('wathreads/' + k, t);
+  if (!history) (await import('./push.mjs')).pushMessage(t, preview(m)); // a message that has just arrived; ones read back from Bird's history are not news
   // "Reply STOP to opt out" is the promise in the invitation's footer: the permission is withdrawn (kept in the consent record)
   // and the contact is never sent an invitation again.
   if (stop && c && consentOf(c).state !== 'no') { applyConsent(c, { granted: false, source: 'WhatsApp STOP yanıtı' }); await s.set('contacts/' + c.id, c); }

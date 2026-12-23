@@ -9,7 +9,8 @@ import { runSchedule } from './lib/guestflow.mjs';
 import { SITE_URL } from './lib/model.mjs';
 import { sweepRate } from './lib/kvkk.mjs';
 import { deliveryRun } from './lib/whatsapp.mjs';
-import { cronBeat, alertProblems } from './lib/health.mjs';
+import { cronBeat, alertProblems, pushProblems } from './lib/health.mjs';
+import { flushPush } from './lib/push.mjs';
 import { istToday } from './lib/util.mjs';
 
 export default async (req, ctx) => {
@@ -28,6 +29,7 @@ export default async (req, ctx) => {
   await step('mail', () => mailBackup(s, SITE_URL()));
   await cronBeat(s, errors, Date.now() - t0);
   await step('alerts', () => alertProblems(s, SITE_URL()));
+  await step('push', async () => { await pushProblems(s); return (await flushPush(s, storeName())) || {}; }); // to HQ's phones: problems, and whatever this run queued (a paid basket found by the sweep…)
   return new Response('ok');
 };
 export const config = { schedule: '*/15 * * * *' };

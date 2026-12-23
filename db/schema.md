@@ -263,3 +263,13 @@ Everyone added to the CRM is also a contact in Bird, matched by phone number in 
 - `pkId/<hash of credential id>`: `{ uid, at }`. Whose a credential is, so sign-in needs no e-mail first.
 - `pkChal/<challenge>`: `{ kind: 'reg' | 'auth', uid?, at, exp }`. One challenge, good for five minutes and one answer.
 - None of the three is written to backups. Resetting a person's authenticator, or deleting the member, removes their passkeys.
+
+## HQ on the phone: installable app and notifications (no migration needed; new key groups)
+
+- HQ is installable from `/hq` (`site/hq.webmanifest`); `site/hq-sw.js` shows the notifications and opens the screen a tapped one points to. It caches nothing.
+- `config/pushKeys`: `{ jwk, at }`. The key pair that signs every push (VAPID). Made by the server on first use, per store (live and preview each have their own); the private half is never returned by any route and, like the rest of `config/`, is left out of backups.
+- `push/<uid>/<id>`: `{ id, uid, endpoint, keys: { p256dh, auth }, name, createdAt, updatedAt }`. One device of one person (`uid` is `owner` or a member id; `id` is a hash of the push address). The address must belong to a browser push service (Google, Apple, Mozilla, Microsoft); anything else is refused. One phone belongs to one person: whoever switches notifications on takes it over. Removed when the push service says the device is gone, on "Çıkış", by the person, or with the member. Not written to backups.
+- `pushPrefs/<uid>`: `{ off: [kind…], updatedAt }`. The kinds a person switched off (`rsvp`, `ticket`, `request`, `table`, `enquiry`, `message`, `team`, `system`).
+- `health/pushed/<day>/<code>`: a health problem already sent to the owner's phone that day (the e-mail keeps its own marks under `health/alerted/`).
+- Who hears what follows the role (`kindsFor` in push.mjs uses the menu's `screens()`); a member limited to some events hears only about those, and nobody is told about their own action. Messages are queued during a request (`pushQueue`) and sent as it ends (`flushPush`), encrypted for the device (RFC 8291) with Node's crypto: no outside service, no environment variable.
+- HQ: `GET /api/hq/me/push` (key, own devices, kinds), `POST` (add this device), `PUT …/prefs { off }`, `POST …/test`, `DELETE …/<id>`.

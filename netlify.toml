@@ -62,6 +62,20 @@
     X-Robots-Tag = "noindex"
     Referrer-Policy = "no-referrer"
 
+# HQ as an app on the phone: the manifest that makes it installable and the worker that shows its notifications.
+# The worker is never cached, so a new version reaches every phone at once.
+[[headers]]
+  for = "/hq.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json; charset=utf-8"
+    X-Robots-Tag = "noindex"
+
+[[headers]]
+  for = "/hq-sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+    X-Robots-Tag = "noindex"
+
 # Every page is served over HTTPS only (Netlify issues and renews the SSL certificate); browsers are told to keep it that way.
 [[headers]]
   for = "/*"
