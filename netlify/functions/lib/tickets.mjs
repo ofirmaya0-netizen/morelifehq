@@ -47,7 +47,7 @@ export async function emit(s, type, data) {
 export const HOOK_EVENTS = [['order.paid', 'Sipariş ödendi (bilet üretildi)'], ['order.refunded', 'İade yapıldı'], ['ticket.transferred', 'Bilet başkasına devredildi'], ['ticket.checked_in', 'Kapıda giriş yapıldı']];
 
 /* ---------- settings ---------- */
-const DEFAULTS = { provider: '', feeMode: 'buyer', feePct: 0, feeFixed: 0, installments: false, seller: '', terms: '', refundPolicy: '', supportEmail: '' };
+const DEFAULTS = { provider: '', feeMode: 'buyer', feePct: 0, feeFixed: 0, installments: false, payPage: 'iyzico', seller: '', terms: '', refundPolicy: '', supportEmail: '' };
 // An empty sale text falls back to the standard one, so the buyer always has something to read and accept.
 const filled = (set) => { for (const k of ['seller', 'refundPolicy', 'terms']) if (!String(set[k] || '').trim()) set[k] = LEGAL_DEFAULTS[k]; return set; };
 export const tixSettings = async (s) => filled({ ...DEFAULTS, ...((await s.get('settings/tickets')) || {}) });
@@ -223,7 +223,14 @@ const orderKey = (o) => 'orders/' + o.eventId + '/' + o.id;
 const ordersOf = (eventId) => all('orders/' + eventId + '/');
 const ticketsOf = (eventId) => all('tickets/' + eventId + '/');
 export const ticketGuest = (t) => ({ id: 'tk-' + t.id, name: t.name, guests: t.addon ? 0 : 1, checkedInAt: t.checkedInAt || '', scanCount: t.scanCount || 0, eventId: t.eventId, ticket: t.typeName, h: hash(t.token).slice(0, 20), ...(t.due ? { due: t.due, currency: t.currency } : {}), ...(t.addon ? { addon: true } : {}) });
-async function releaseStock(s, o) { await pool(o.slots || [], 8, (k) => s.del(k)); o.slots = []; if (o.code) await s.del('tcodeUse/' + o.eventId + '/' + o.code + '/' + o.id); await s.del('pending/' + o.eventId + '/' + o.id); }
+// A payment session was opened: what the provider's answers will be matched with, and the card form our own payment step shows
+// (kept only while the order is waiting: gone once it is paid, expired or cancelled).
+async function opened(s, o, prov, st) {
+  o.payment = { provider: prov, session: st.session || '' }; await s.set(orderKey(o), o);
+  if (st.session) await s.set('paySession/' + hash(st.session), { eventId: o.eventId, id: o.id });
+  if (st.form) await s.set('payForm/' + o.id, { form: st.form, pageUrl: st.pageUrl || '' });
+}
+async function releaseStock(s, o) { await s.del('payForm/' + o.id); await pool(o.slots || [], 8, (k) => s.del(k)); o.slots = []; if (o.code) await s.del('tcodeUse/' + o.eventId + '/' + o.code + '/' + o.id); await s.del('pending/' + o.eventId + '/' + o.id); }
 // Baskets that were never paid give their stock back. Called before stock is shown or taken, and by the scheduled run.
 // opt.reconcile (scheduled run only): first ask the provider about baskets that may have been paid without the buyer coming
 // back to the site, so a closed browser tab never costs anyone a ticket they paid for.
@@ -377,7 +384,7 @@ async function payTable(s, e, q, p, h) {
     enquiryId: q.id, ...(idx ? { split: { key: q.split.key, idx } } : {}), names: [], marketing: '', slots: [], tickets: [], refunds: [], terms: { at: now(), hash: hash(set.terms + '|' + set.refundPolicy) }, createdAt: now(), expiresAt: new Date(Date.now() + holdOf(shop) * 60000).toISOString() };
   o.slots = await reserve(s, t, 1, o.id) || [];
   await s.set(orderKey(o), o); await s.set('orderTok/' + o.token, { eventId: e.id, id: o.id }); await s.set('pending/' + e.id + '/' + o.id, { exp: o.expiresAt });
-  try { const pv = provider(set.provider), st = await pv.start(o, { origin: h.origin, ip: h.ip, installments: false, identity: h.identity }); o.payment = { provider: set.provider, session: st.session || '' }; await s.set(orderKey(o), o); if (st.session) await s.set('paySession/' + hash(st.session), { eventId: o.eventId, id: o.id }); return { url: st.url, order: { id: o.id, no: o.no, amount: o.total } }; }
+  try { const pv = provider(set.provider), st = await pv.start(o, { origin: h.origin, ip: h.ip, installments: false, identity: h.identity, own: set.payPage === 'own' }); await opened(s, o, set.provider, st); return { url: st.url, order: { id: o.id, no: o.no, amount: o.total } }; }
   catch (err) { o.status = 'cancelled'; await releaseStock(s, o); await freeShares(s, o); o.payment = { lastError: String(err.message || err) }; await s.set(orderKey(o), o); await s.del('pending/' + e.id + '/' + o.id); console.error('deposit start', err); return { error: 'pay' }; }
 }
 
@@ -537,7 +544,7 @@ async function settleNow(s, e, o, res, origin) { // payment result → tickets, 
       await s.set(orderKey(o), o); return o;
     }
   }
-  await issue(s, e, o, origin); return o;
+  await issue(s, e, o, origin); await s.del('payForm/' + o.id); return o;
 }
 const payPage = (o, e) => '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Test payment — More Life</title><link rel="stylesheet" href="/css/fonts.css"><link rel="stylesheet" href="/css/site.css"><link rel="stylesheet" href="/css/guest.css"></head><body><div class="g-wrap"><a class="g-logo" href="/"><img src="/img/logo.svg" alt="">more life</a><main class="g-card"><span class="g-pill hot">Test payment · no money moves</span><h1 class="g-title">' + o.total.toFixed(2) + ' <span class="serif accent">' + o.currency + '</span></h1><p style="color:var(--mute)">' + String(e.title).replace(/[&<>"]/g, '') + ' · order ' + o.no + '. This page stands in for the card page of the payment provider on preview data.</p><form method="post" action="/api/public/pay/test?o=' + o.token + '" style="display:flex;flex-direction:column;gap:10px"><button class="btn" name="result" value="ok" id="pay-ok" type="submit">Approve payment</button><button class="btn quiet" name="result" value="fail" id="pay-fail" type="submit">Decline</button></form></main></div></body></html>';
 
@@ -638,7 +645,7 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
     o.contactId = await upsertBuyer(s, buyer, !!o.marketing, url.origin);
     await s.set(orderKey(o), o); await s.set('orderTok/' + o.token, { eventId: e.id, id: o.id }); await s.set('pending/' + e.id + '/' + o.id, { exp: o.expiresAt });
     if (o.total === 0) { await issue(s, e, o, url.origin); return json({ ok: true, url: '/order?t=' + o.token }); }
-    try { const p = provider(set.provider), st = await p.start(o, { origin: url.origin, ip: h.ip, installments: !!set.installments, identity }); o.payment = { provider: set.provider, session: st.session || '' }; await s.set(orderKey(o), o); if (st.session) await s.set('paySession/' + hash(st.session), { eventId: o.eventId, id: o.id }); return json({ ok: true, url: st.url, expiresAt: o.expiresAt }); }
+    try { const p = provider(set.provider), st = await p.start(o, { origin: url.origin, ip: h.ip, installments: !!set.installments, identity, own: set.payPage === 'own' }); await opened(s, o, set.provider, st); return json({ ok: true, url: st.url, expiresAt: o.expiresAt }); }
     catch (err) { o.status = 'cancelled'; await releaseStock(s, o); o.payment = { lastError: String(err.message || err) }; await s.set(orderKey(o), o); console.error('pay start', err); return fail(502, say('The payment page could not be opened. Please try again.', 'Ödeme sayfası açılamadı. Lütfen tekrar deneyin.')); }
   }
   // "My tickets": the buyer types their e-mail and gets the links to their orders by mail. The answer on screen is the same
@@ -840,6 +847,7 @@ export async function ticketsAdmin(req, parts, url, s, me, ip) {
       const b = await body(req), n = { ...cur };
       if ('provider' in b) n.provider = ['test', 'iyzico', 'tami'].includes(b.provider) ? b.provider : '';
       if ('feeMode' in b) n.feeMode = ['absorb', 'included'].includes(b.feeMode) ? b.feeMode : 'buyer';
+      if ('payPage' in b) n.payPage = b.payPage === 'own' ? 'own' : 'iyzico';
       if ('installments' in b) n.installments = !!b.installments;
       if ('feePct' in b) { n.feePct = money(b.feePct); if (n.feePct == null || n.feePct > 30) return fail(400, 'Hizmet bedeli yüzdesi 0–30 arasında olmalı.'); }
       if ('feeFixed' in b) { n.feeFixed = money(b.feeFixed); if (n.feeFixed == null) return fail(400, 'Sabit hizmet bedeli geçersiz.'); }
