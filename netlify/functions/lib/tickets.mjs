@@ -328,7 +328,7 @@ async function handOver(s, e, o, claimKey, origin) {
 }
 const ticketsFor = async (s, o) => (await pool(o.tickets || [], 8, (tid) => s.get('tickets/' + o.eventId + '/' + tid))).filter(Boolean);
 const refunded = (o) => r2((o.refunds || []).reduce((n, r) => n + r.amount, 0));
-const orderView = (o) => ({ ...o, slots: undefined, payment: o.payment ? { ref: o.payment.ref, provider: o.payment.provider } : null, refunded: refunded(o), orderUrl: '/order?t=' + o.token });
+const orderView = (o) => ({ ...o, slots: undefined, payment: o.payment ? { ref: o.payment.ref, provider: o.payment.provider, detail: o.payment.detail || '' } : null, refunded: refunded(o), orderUrl: '/order?t=' + o.token });
 
 // One line about an event's ticket sale for listings (the Tickets page, the home page): open or not, the lowest price, what is left.
 export async function saleInfo(s, e) {
