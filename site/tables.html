@@ -78,7 +78,7 @@
      Frosted glass: translucent tables on a glass card, the chosen one in cream with an amber glow. */
   .plan { display: flex; flex-direction: column; gap: 14px; }
   .plan-card { margin: 0 -8px; }
-  @media (min-width: 800px) { .plan-card { margin: 0 -170px; } }
+  @media (min-width: 800px) and (max-width: 959px) { .plan-card { margin: 0 -170px; } }
   .plan svg { display: block; width: 100%; height: auto; }
   .plan text { font-family: var(--font); pointer-events: none; }
   .plan .zone { fill: rgba(243, 238, 230, 0.42); font-size: 6.5px; font-weight: 500; letter-spacing: 0.28em; }
@@ -115,6 +115,20 @@
   .keys i.sel { border-color: var(--cream); background: var(--cream); }
   .picked { margin: 0; font-size: 15px; text-align: center; color: var(--muted); }
   .picked b { color: var(--cream); font-weight: 600; }
+  /* computer: the plan on the left, everything to fill in on the right */
+  .fcol { display: contents; } #ev-wrap, #party-w { order: -2; } .plan { order: -1; }
+  @media (min-width: 960px) {
+    main { max-width: 1160px; padding: 36px 40px 72px; gap: 32px; }
+    header { margin-top: 12px; gap: 14px; }
+    h1 { font-size: 64px; }
+    .lead { max-width: 60ch; font-size: 17px; }
+    form { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 48px; align-items: start; }
+    .plan { order: 0; position: sticky; top: 32px; } .plan-card { margin: 0; }
+    .fcol { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 14px; padding: 28px; border-radius: 24px; border: 1px solid var(--line); background: rgba(243, 238, 230, 0.04); }
+    .fcol > *, .fcol > div > * { grid-column: 1 / -1; } .fcol > div > .half { grid-column: auto; }
+    main:has(#plan[hidden]) form { grid-template-columns: minmax(0, 720px); }
+    .act:not([disabled]):hover { background: #fff; } .done { max-width: 720px; padding: 32px; } .done .act { width: auto; align-self: flex-start; padding: 0 28px; }
+  }
   @media (prefers-reduced-motion: reduce) { .opt span, .plan .tb .top, .plan .tb .ring { transition: none; } }
 </style>
 </head>
@@ -129,14 +143,15 @@
   </header>
 
   <form id="tf" novalidate>
-    <div class="field" id="ev-wrap" hidden><label for="t-event">Event</label><select id="t-event" name="eventId" autocomplete="off"><option value="">Choose an event</option></select></div>
-    <div class="field"><label id="party-l">Guests</label><div class="step" role="group" aria-labelledby="party-l"><button type="button" id="minus" aria-label="One guest fewer">&minus;</button><output id="party" aria-live="polite">6</output><button type="button" id="plus" aria-label="One guest more">+</button></div></div>
     <div class="plan" id="plan" hidden>
       <label id="plan-l" style="font-size:13px;color:var(--muted)">Choose your table</label>
       <div class="plan-card"><div id="plan-svg"></div></div>
       <div class="keys"><span><i></i>Available</span><span><i class="off"></i>Taken</span><span><i class="sel"></i>Your choice</span></div>
       <p class="picked" id="picked" aria-live="polite"></p>
     </div>
+    <div class="fcol">
+    <div class="field" id="ev-wrap" hidden><label for="t-event">Event</label><select id="t-event" name="eventId" autocomplete="off"><option value="">Choose an event</option></select></div>
+    <div class="field" id="party-w"><label id="party-l">Guests</label><div class="step" role="group" aria-labelledby="party-l"><button type="button" id="minus" aria-label="One guest fewer">&minus;</button><output id="party" aria-live="polite">6</output><button type="button" id="plus" aria-label="One guest more">+</button></div></div>
     <fieldset id="where">
       <legend>Where</legend>
       <div class="opts">
@@ -161,6 +176,7 @@
     <p class="msg" id="msg" role="alert"></p>
     <button class="act" type="submit" id="send">Request my table</button>
     <p class="fine">A request is not a reservation. Your details are used to handle it and are shared only as our <a href="/kvkk" target="_blank" rel="noopener">privacy notice</a> (KVKK Aydınlatma Metni) explains: with the venue, for your table.</p>
+    </div>
   </form>
 
   <div class="done" id="done" hidden tabindex="-1">
@@ -291,7 +307,7 @@
   }).catch(function () {});
   // first and last name, date of birth and gender, like every guest form (with e-mail and phone below)
   var P = window.MLPerson;
-  if (P) { document.getElementById('t-who').innerHTML = P.nameFields({ L: 'en', pre: 't' }); document.getElementById('t-more').innerHTML = P.moreFields({ L: 'en', pre: 't' }); }
+  if (P) { document.getElementById('t-who').innerHTML = P.nameFields({ L: 'en', pre: 't' }); document.getElementById('t-more').innerHTML = P.moreFields({ L: 'en', pre: 't' }); ['firstName', 'lastName'].forEach(function (n) { var i = f.elements[n], w = i && i.closest('.field'); if (w) w.classList.add('half'); }); }
   f.addEventListener('submit', function (ev) {
     ev.preventDefault(); msg.textContent = '';
     var v = f.elements, me = P ? P.read(f, { L: 'en' }) : { error: 'Please reload the page and try again.' };

@@ -54,6 +54,8 @@
 .vp-cap b{font-weight:600}
 .vp-empty{padding:18px 16px;color:var(--mute);font-size:14px}
 .vp-note{font-size:13px;color:var(--mute)}
+@media (min-width:960px){.g-card.vp{width:min(1200px,100%);padding:44px 48px}.vp-lists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px;align-items:start}.vp-stat{padding:20px 22px}}
+@media (max-width:959px){.vp-lists{display:flex;flex-direction:column;gap:22px}}
 @media (max-width:560px){.vp-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media print{
   body{background:#fff;color:#000}.g-wrap{background:none;padding:0}.g-wrap::before,.vp-tools,#vp-msg,#vp-invbox,#vp-yours,.vp-evs,.vp-live,.vp-note{display:none!important}
@@ -102,8 +104,8 @@
       card.innerHTML = '<div class="vp-top"><span class="g-pill">' + esc(data.venue) + '</span><span class="vp-live" id="vp-live"><i></i><span></span></span></div><div class="vp-evs" id="vp-evs"></div><div id="vp-head"></div><div class="vp-stats" id="vp-stats"></div><div id="vp-cap" role="status"></div>' +
         '<div class="vp-tools"><label class="sr-only" for="vp-q">' + S('Search', 'Ara') + '</label><input id="vp-q" type="search" autocomplete="off" placeholder="' + S('Search a name or table', 'İsim ya da masa ara') + '"><button class="btn quiet" type="button" id="vp-inv" hidden>' + S('Invite link', 'Davet linki') + '</button><button class="btn" type="button" id="vp-scan" hidden>' + S('QR reader', 'QR okuyucu') + '</button><button class="btn quiet" type="button" id="vp-print">' + S('Print', 'Yazdır') + '</button></div>' +
         '<p class="g-msg bad" id="vp-msg" role="alert" style="min-height:0"></p><div id="vp-invbox" hidden></div>' +
-        '<section id="vp-prep" hidden></section><section><div class="vp-h"><h2>' + S('Tables', 'Masalar') + '</h2><span id="vp-tn"></span></div><div class="vp-list" id="vp-t"></div></section>' +
-        '<section><div class="vp-h"><h2>' + S('Guest list & tickets', 'Misafir listesi ve biletler') + '</h2><span id="vp-gn"></span></div><p class="vp-note" id="vp-yours" style="margin:-4px 0 10px"></p><div class="vp-list" id="vp-g"></div></section>' +
+        '<section id="vp-prep" hidden></section><div class="vp-lists"><section><div class="vp-h"><h2>' + S('Tables', 'Masalar') + '</h2><span id="vp-tn"></span></div><div class="vp-list" id="vp-t"></div></section>' +
+        '<section><div class="vp-h"><h2>' + S('Guest list & tickets', 'Misafir listesi ve biletler') + '</h2><span id="vp-gn"></span></div><p class="vp-note" id="vp-yours" style="margin:-4px 0 10px"></p><div class="vp-list" id="vp-g"></div></section></div>' +
         '<p class="vp-note">' + S('This page updates by itself. “QR reader” opens the door screen for the selected event. It is for the venue team only; please do not forward the link.', 'Bu sayfa kendiliğinden güncellenir. “QR okuyucu” seçili etkinliğin kapı ekranını açar. Yalnızca mekân ekibi içindir; lütfen linki başkasıyla paylaşmayın.') + '</p>';
       document.getElementById('vp-q').oninput = function () { q = this.value; rows(); };
       document.getElementById('vp-print').onclick = function () { window.print(); };

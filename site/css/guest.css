@@ -276,7 +276,7 @@ dialog.g-card small{color:var(--mute);font-size:13px}
 /* ---- shop, quiet: flat surfaces, hairlines, one accent, tighter type ---- */
 #g-shop,.g-card{--sf:rgba(243,238,230,.045);--ln:rgba(243,238,230,.14)}
 .sh-light #g-shop,.sh-light .g-card{--sf:#fff;--ln:rgba(23,17,15,.14)}
-.g-card>.g-pill{align-self:flex-start}
+:is(.g-card,.g-col)>.g-pill{align-self:flex-start}
 .sh-steps{gap:0;border-bottom:1px solid var(--ln);font-size:11.5px;letter-spacing:.1em;text-transform:uppercase}
 .sh-steps li{flex:1;justify-content:flex-start;gap:7px;padding:0 0 12px;margin-bottom:-1px;border-radius:0;background:none;border-bottom:2px solid transparent}
 .sh-steps i{width:auto;height:auto;background:none;font-size:inherit;color:inherit;opacity:.7}
@@ -448,14 +448,14 @@ dialog.g-card small{color:var(--mute);font-size:13px}
 #g-shop .g-form .field.fl:has(>input:placeholder-shown:not(:focus))>label{top:20px;font-size:16px;letter-spacing:0;text-transform:none;color:var(--mute)}
 #g-shop .g-form .field.fl:has(>input:valid:not(:placeholder-shown):not([aria-invalid]))::after{content:"";position:absolute;right:16px;top:22px;width:16px;height:9px;border-left:2px solid #7FD1A0;border-bottom:2px solid #7FD1A0;transform:rotate(-45deg)}
 /* order page: each ticket arrives like a printed stub; the wait for payment is a ring */
-.g-card>.sh-list{gap:10px;border:0;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;overflow:visible}
-.g-card>.sh-list .sh-row,.g-card>.sh-list .sh-row:first-child{border:1px solid var(--ln);border-radius:20px;background:var(--gl);box-shadow:var(--shine);animation:sh-print .5s cubic-bezier(.2,.8,.2,1) both}
-.g-card>.sh-list .sh-row:nth-child(2){animation-delay:.12s}.g-card>.sh-list .sh-row:nth-child(3){animation-delay:.24s}.g-card>.sh-list .sh-row:nth-child(n+4){animation-delay:.36s}
+:is(.g-card,.g-col)>.sh-list{gap:10px;border:0;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;overflow:visible}
+:is(.g-card,.g-col)>.sh-list .sh-row,:is(.g-card,.g-col)>.sh-list .sh-row:first-child{border:1px solid var(--ln);border-radius:20px;background:var(--gl);box-shadow:var(--shine);animation:sh-print .5s cubic-bezier(.2,.8,.2,1) both}
+:is(.g-card,.g-col)>.sh-list .sh-row:nth-child(2){animation-delay:.12s}:is(.g-card,.g-col)>.sh-list .sh-row:nth-child(3){animation-delay:.24s}:is(.g-card,.g-col)>.sh-list .sh-row:nth-child(n+4){animation-delay:.36s}
 @keyframes sh-print{from{opacity:0;transform:translateY(-18px) scaleY(.92);clip-path:inset(0 0 100% 0)}to{opacity:1;transform:none;clip-path:inset(0)}}
 .od-wait{display:flex;align-items:center;gap:14px}
 .od-ring{flex:none;display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:conic-gradient(var(--ink) calc(var(--p,1)*360deg),rgba(243,238,230,.14) 0);font:600 14px/1 var(--sans);font-variant-numeric:tabular-nums}
 .od-ring span{display:grid;place-items:center;width:54px;height:54px;border-radius:50%;background:#1b1513}
-@media (prefers-reduced-motion:reduce){.sh-stub::after,.g-card>.sh-list .sh-row,.sh-qty output.pop{animation:none}.sh-stub::after{display:none}}
+@media (prefers-reduced-motion:reduce){.sh-stub::after,:is(.g-card,.g-col)>.sh-list .sh-row,.sh-qty output.pop{animation:none}.sh-stub::after{display:none}}
 
 /* ---- shop, calmer: one thing at a time; the rest opens when asked for ---- */
 .sh-steps li{font-size:0;padding:0}.sh-steps i{display:none}
@@ -636,3 +636,15 @@ dialog.g-card small{color:var(--mute);font-size:13px}
 .sh-done h3{margin:4px 0 0;font-size:22px;font-weight:500;letter-spacing:-.02em}.sh-done p{margin:0;line-height:1.5;color:var(--mute)}.sh-done p:first-of-type{color:var(--ink)}.sh-done .btn{margin-top:6px}
 .sh-light .sh-gate,.sh-light .sh-done{background:#fff}.sh-light .sh-gate.ok{background:color-mix(in srgb,var(--sh-a) 8%,#fff)}
 @media (prefers-reduced-motion:reduce){.sh-done{animation:none}}
+
+/* Pages with a lot to read (order, promoter, venue) use the width of a computer screen; on a phone the columns are one. */
+.g-cols,.g-col{display:flex;flex-direction:column;gap:20px;min-width:0}
+.g-card .btn{justify-content:center;text-align:center}
+@media(min-width:960px){
+  .g-wrap{padding-top:36px}
+  .g-card.wide{width:min(1080px,100%);padding:48px}
+  .g-card.wide .g-cols{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:64px;align-items:start}
+  .g-card.wide .g-col.stick{position:sticky;top:32px}
+  .g-mid{justify-content:center;padding-bottom:16vh}
+}
+.g-col>.sh-terms summary{font-size:16px;letter-spacing:-.01em}
