@@ -18,7 +18,7 @@ class I(http.server.BaseHTTPRequestHandler):
         if not good or MODE['down']: r={'status':'failure','errorMessage':'imza hatasi'}
         elif 'initialize' in s.path:
             tk='tok-%d'%len(CALLS); SESS[tk]={'b':b,'st':'FAILURE','fraud':1}
-            r.update(token=tk,conversationId=b['conversationId'],paymentPageUrl='https://pay.example/'+tk,signature=sig([b['conversationId'],tk]))
+            r.update(token=tk,conversationId=b['conversationId'],paymentPageUrl='https://pay.example/'+tk,checkoutFormContent=(lambda x: base64.b64encode(x.encode()).decode() if len(CALLS)%2 else x)('<script type="text/javascript">window.IYZ="'+tk+'";</script>'),signature=sig([b['conversationId'],tk]))
         elif 'detail' in s.path:
             x=SESS[b['token']]; q=x['b']; p=float(q['paidPrice'])+x.get('extra',0)
             r.update(paymentStatus=x['st'],paymentId='77',currency=q['currency'],basketId=q['basketId'],conversationId=q['conversationId'],paidPrice=p,price=float(q['price']),token=b['token'],fraudStatus=x['fraud'],
@@ -82,6 +82,16 @@ try:
     a.req(T+'/shop','PUT',{'tableDeposit':1000}); tb={'kind':'table','name':'Can Ak','email':'t@x.com','party':4,'eventId':eid,'depositOk':True,'analyticsPath':'/tables'}
     ok('table payment asks for it too', anon.req('/api/public/enquiries','POST',tb)[0]==400)
     st,j,_=anon.req('/api/public/enquiries','POST',{**tb,'tckn':'10000000146'}); ok('and sends it on', st==200 and SESS[j['url'].split('/')[-1]]['b']['buyer']['identityNumber']=='10000000146', (st,j))
+    # iyzico's card form inside our own page
+    ok('own page is off until HQ turns it on', a.req('/api/hq/tickets/settings')[1]['settings']['payPage']=='iyzico')
+    a.req('/api/hq/tickets/settings','PUT',{'payPage':'own'})
+    for m in ('p1@x.com','p2@x.com'): # the form comes plain or in base64
+        st,j,_=anon.req('/api/public/checkout','POST',{'slug':slug,'items':[{'typeId':ga,'qty':2}],'name':'Ada Yılmaz','email':m,'terms':True,'lang':'tr','tckn':'10000000146'}); o=j['url'].split('o=')[-1]; st,h,_=anon.req('/pay/card?o='+o,raw=True); tk='tok-'+h.split('window.IYZ="tok-')[1].split('"')[0]
+        ok('own payment page: our order, iyzico’s form', '/pay/card?o=' in j['url'] and 'id="iyzipay-checkout-form" class="responsive"' in h and 'Tami' not in h and 'ps iyz' in h, __import__('re').findall('₺[0-9.,]+',h))
+        ok('with the amount iyzico was given', '{:,.2f}'.format(float(SESS[tk]['b']['paidPrice'])).translate(str.maketrans(',.','.,')) in h, (SESS[tk]['b']['paidPrice'], __import__('re').findall('₺[0-9.,]+',h)))
+        ok('the identity number is not in the page', '10000000146' not in h)
+    SESS[tk]['st']='SUCCESS'; back(o,tk); ok('paid from our page: tickets, and the form is thrown away', len(order(o)['tickets'])==2 and '/order' in urllib.request.build_opener(urllib.request.ProxyHandler({})).open(B+'/pay/card?o='+o).url and len(glob.glob(ROOT+'/.data/payForm%2F*'))>=1 and not [f for f in glob.glob(ROOT+'/.data/payForm%2F*') if tk in open(f).read()])
+    a.req('/api/hq/tickets/settings','PUT',{'payPage':'iyzico'})
     # which API the keys belong to, and live keys on a preview
     def status(env, ctx):
         e=dict(os.environ); e.pop('IYZICO_BASE_URL'); e.update(env)

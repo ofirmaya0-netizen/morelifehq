@@ -67,7 +67,7 @@ const PROVIDERS = {
   // iyzico Checkout Form: HQ opens a payment session, the buyer pays on iyzico's page, iyzico posts a token back,
   // and HQ asks iyzico what happened to that token. The amount is never taken from the browser.
   iyzico: {
-    async start(order, { origin, ip, installments, identity }) {
+    async start(order, { origin, ip, installments, identity, own }) {
       const [first, ...rest] = order.buyer.name.trim().split(/\s+/), lines = [];
       // iyzico wants the basket to add up to the price before fees and the paid price to be the total
       for (const it of order.items) for (let n = 0; n < it.qty; n++) { const pay = it.unitPay != null ? it.unitPay : it.unitNet; if (pay > 0) lines.push({ id: it.typeId + '-' + lines.length, name: it.name.slice(0, 100), category1: 'Etkinlik bileti', itemType: 'VIRTUAL', price: money(pay) }); } // with a deposit, only the deposit is charged
@@ -78,6 +78,10 @@ const PROVIDERS = {
         buyer: { id: order.contactId || order.id, name: first, surname: rest.join(' ') || first, email: order.buyer.email, gsmNumber: order.buyer.phone || undefined, identityNumber: identity || FOREIGN_ID, registrationAddress: addr.address, city: addr.city, country: addr.country, ip },
         billingAddress: addr, shippingAddress: addr, basketItems: lines });
       if (!signed(j.signature, [j.conversationId, j.token])) throw new Error('iyzico yanıtının imzası doğrulanamadı.');
+      // iyzico's card form inside our own payment step (/pay/card), when HQ chose it; otherwise iyzico's own page. The form is
+      // iyzico's script: the card goes from the buyer's browser to iyzico and never reaches this server.
+      const raw = String(j.checkoutFormContent || ''), form = !raw || raw.trim().startsWith('<') ? raw : Buffer.from(raw, 'base64').toString('utf8');
+      if (own && /<script/i.test(form)) return { url: origin + '/pay/card?o=' + order.token, session: j.token, form, pageUrl: j.paymentPageUrl };
       return { url: j.paymentPageUrl, session: j.token };
     },
     async confirm(order, input) {
