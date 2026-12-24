@@ -178,7 +178,7 @@ a.card:hover{transform:translateY(-6px);border-color:rgba(243,238,230,.4)}
 
 /* forms */
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:26px 24px}
-.field{display:flex;flex-direction:column;gap:2px}
+.field{display:flex;flex-direction:column;gap:2px}.field[hidden]{display:none}
 .field.full{grid-column:1/-1}
 .field textarea{height:120px;padding:14px 0;resize:vertical}
 .check{grid-column:1/-1;display:flex;align-items:flex-start;gap:12px;font-size:14px;color:var(--mute)}

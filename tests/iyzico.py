@@ -38,7 +38,7 @@ try:
     ok('connection check is for HQ only', anon.req('/api/hq/tickets/settings/iyzico-check','POST',{})[0]==401)
     MODE['down']=True; j=a.req('/api/hq/tickets/settings/iyzico-check','POST',{})[1]; ok('and says what iyzico answered when they are refused', not j['ok'] and j['error']=='imza hatasi', j); MODE['down']=False
     def buy(n=1, lang='tr', mail='ada@x.com'):
-        st,j,_=anon.req('/api/public/checkout','POST',{'slug':slug,'items':[{'typeId':ga,'qty':n}],'name':'Ada Yılmaz','email':mail,'terms':True,'lang':lang}); assert st==200,(st,j)
+        st,j,_=anon.req('/api/public/checkout','POST',{'slug':slug,'items':[{'typeId':ga,'qty':n}],'name':'Ada Yılmaz','email':mail,'terms':True,'lang':lang,'tckn':'10000000146'}); assert st==200,(st,j)
         tk=j['url'].split('/')[-1]; return tk, SESS[tk]['b']['callbackUrl'].split('o=')[1], j['url']
     def order(o): return anon.req('/api/public/order?t='+o)[1]
     def back(o,tk):
@@ -52,6 +52,11 @@ try:
 
     tk,o,u=buy(2); q=SESS[tk]['b']
     ok('buyer goes to iyzico’s page, in their language', u.startswith('https://pay.example/') and q['locale']=='tr', u)
+    ok('T.C. kimlik no reaches iyzico', q['buyer']['identityNumber']=='10000000146')
+    def tc(**k): return anon.req('/api/public/checkout','POST',{'slug':slug,'items':[{'typeId':ga,'qty':1}],'name':'Hans Meier','email':'h@x.com','terms':True,'lang':'tr',**k})
+    ok('no number, a wrong one or a mistyped one stops the payment', [tc(**k)[0] for k in ({},{'tckn':'11111111111'},{'tckn':'10000000145'},{'tckn':'123'})]==[400]*4)
+    st,j,_=tc(foreign=True); ok('a foreign buyer goes on without one', st==200 and SESS[j['url'].split('/')[-1]]['b']['buyer']['identityNumber']=='11111111111', j)
+    ok('the number is kept nowhere', subprocess.run(['grep','-rl','10000000146',ROOT+'/.data'],capture_output=True,text=True).stdout=='')
     ok('basket lines add up to the price', abs(sum(float(i['price']) for i in q['basketItems'])-float(q['price']))<.001 and q['price']==q['paidPrice'], q)
     ok('unpaid return: order stays pending, no tickets', back(o,tk)==(303,'/order?t='+o) and order(o)['order']['status']=='pending' and order(o)['tickets']==[])
     ok('a notice saying SUCCESS is not believed', notice(tk)==200 and order(o)['order']['status']=='pending')
@@ -74,6 +79,9 @@ try:
     ok('unknown notice is ignored', notice('nope')==200)
     x=[y for y in a.req(T+'/orders')[1]['orders'] if y['buyer']['email']=='b@x.com'][0]; n=len(CALLS)
     st,j,_=a.req(T+'/orders/'+x['id']+'/refund','POST',{'ticketIds':[],'reason':'test'}); ok('refund goes to iyzico', st==200 and any('refund' in c[0] for c in CALLS[n:]), (st,j))
+    a.req(T+'/shop','PUT',{'tableDeposit':1000}); tb={'kind':'table','name':'Can Ak','email':'t@x.com','party':4,'eventId':eid,'depositOk':True,'analyticsPath':'/tables'}
+    ok('table payment asks for it too', anon.req('/api/public/enquiries','POST',tb)[0]==400)
+    st,j,_=anon.req('/api/public/enquiries','POST',{**tb,'tckn':'10000000146'}); ok('and sends it on', st==200 and SESS[j['url'].split('/')[-1]]['b']['buyer']['identityNumber']=='10000000146', (st,j))
     # which API the keys belong to, and live keys on a preview
     def status(env, ctx):
         e=dict(os.environ); e.pop('IYZICO_BASE_URL'); e.update(env)

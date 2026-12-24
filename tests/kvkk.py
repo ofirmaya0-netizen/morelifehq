@@ -42,7 +42,7 @@ try:
     st,j,_=anon.req('/api/public/rsvp','POST',{'slug':s1,'name':'Ada Yılmaz','email':'ada@x.com','consent':False}); ok('without the notice box: refused, saying why', st==400 and 'privacy notice' in j['error'], (st,j))
     n=len(SENT); st,j,_=anon.req('/api/public/rsvp','POST',{'slug':s1,'name':'Ada Yılmaz','email':'ada@x.com','phone':'+905321110001','consent':True}); ok('notice box only: request taken', st==200 and j['created'], j)
     c=contact('ada@x.com'); ok('no advertising box: no permission, no tag, no confirmation mail', c and not c.get('consent') and 'pazarlama-izni' not in c['tags'] and not mails('ada@x.com'), c)
-    r=[x for x in a.req('/api/hq/rsvps/'+E1['id'])[1]['rsvps'] if x['email']=='ada@x.com'][0]; ok('request keeps which notice was shown and the box answer', r.get('notice')=='2026-12-17' and r.get('marketing') is False, r)
+    r=[x for x in a.req('/api/hq/rsvps/'+E1['id'])[1]['rsvps'] if x['email']=='ada@x.com'][0]; ok('request keeps which notice was shown and the box answer', r.get('notice')=='2026-12-24' and r.get('marketing') is False, r)
     st,j,_=anon.req('/api/public/rsvp','POST',{'slug':s1,'name':'Bora Kaya','email':'bora@x.com','phone':'+905321110002','consent':True,'marketing':True})
     b=contact('bora@x.com'); k=b.get('consent') or {}
     ok('advertising box: permission kept with channels, source, text version, tag', st==200 and k.get('marketing') is True and k.get('channels')==['email','whatsapp'] and k.get('source','').startswith('RSVP formu · İzin Gecesi') and k.get('version')=='2026-12-16' and 'pazarlama-izni' in b['tags'], b)

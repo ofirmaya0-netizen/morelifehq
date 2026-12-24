@@ -172,7 +172,7 @@ try:
     ok('contract: KDV shown, e-Arşiv invoice, payment obligation, iyzico or Tami, how it is kept', 'içindeki KDV' in ms and 'e-Arşiv fatura' in ms and 'ödeme yükümlülüğü' in ms and 'iyzico ya da Tami' in ms and 'Sözleşme metni ve sipariş kayıtları' in ms and 'iyzico’nun' not in ms)
     ok('pre-information: steps to order, correcting mistakes, language and keeping the contract', 'Siparişin verilmesi, düzeltilmesi ve sözleşmenin saklanması' in ob and 'Biletleri değiştir' in ob and 'Türkçe düzenlenir' in ob and 'arabulucuya' in ob and '10. Kişisel veriler' in ob)
     ok('pre-information: KDV inside the total, no extra charge', 'KDV dâhil tüm vergiler dâhil' in ob and 'bunun dışında ek bir bedel alınmaz' in ob)
-    ok('privacy notice: both payment institutions by their legal names', 'İyzi Ödeme ve Elektronik Para Hizmetleri A.Ş.' in kv and 'Garanti Ödeme ve Elektronik Para Hizmetleri A.Ş.' in kv and '17 Aralık 2026' in kv)
+    ok('privacy notice: both payment institutions by their legal names', 'İyzi Ödeme ve Elektronik Para Hizmetleri A.Ş.' in kv and 'Garanti Ödeme ve Elektronik Para Hizmetleri A.Ş.' in kv and '24 Aralık 2026' in kv)
     ok('legal pages carry the new date', '17 Aralık 2026' in ms and '17 Aralık 2026' in ob)
 
     # ---------- in a browser ----------

@@ -40,6 +40,13 @@ export async function iyzicoCheck() {
   try { await iyziCall('/payment/iyzipos/installment', { locale: 'tr', conversationId: 'hq-check', price: '1.00' }); return { ok: true, sandbox: st.sandbox }; }
   catch (e) { return { ok: false, sandbox: st.sandbox, error: String(e.message || e) }; }
 }
+// A T.C. kimlik no: 11 digits, the last two are check digits of the ones before.
+export const tcOk = (v) => { const s = String(v || ''); if (!/^[1-9]\d{10}$/.test(s)) return false; const d = [...s].map(Number), odd = d[0] + d[2] + d[4] + d[6] + d[8], even = d[1] + d[3] + d[5] + d[7];
+  return (((odd * 7 - even) % 10) + 10) % 10 === d[9] && d.slice(0, 10).reduce((n, x) => n + x, 0) % 10 === d[10]; };
+// What iyzico is told about the buyer: their T.C. kimlik no, or the stand-in for a buyer without one. It travels in the
+// payment request only: it is never written to the order, the CRM or a log. '' = missing or mistyped.
+export const FOREIGN_ID = '11111111111';
+export const identityOf = (b) => (b.foreign === true ? FOREIGN_ID : tcOk(String(b.tckn || '').replace(/\s/g, '')) ? String(b.tckn).replace(/\s/g, '') : '');
 const money = (n) => (Math.round(n * 100) / 100).toFixed(2);
 
 const PROVIDERS = {
@@ -60,7 +67,7 @@ const PROVIDERS = {
   // iyzico Checkout Form: HQ opens a payment session, the buyer pays on iyzico's page, iyzico posts a token back,
   // and HQ asks iyzico what happened to that token. The amount is never taken from the browser.
   iyzico: {
-    async start(order, { origin, ip, installments }) {
+    async start(order, { origin, ip, installments, identity }) {
       const [first, ...rest] = order.buyer.name.trim().split(/\s+/), lines = [];
       // iyzico wants the basket to add up to the price before fees and the paid price to be the total
       for (const it of order.items) for (let n = 0; n < it.qty; n++) { const pay = it.unitPay != null ? it.unitPay : it.unitNet; if (pay > 0) lines.push({ id: it.typeId + '-' + lines.length, name: it.name.slice(0, 100), category1: 'Etkinlik bileti', itemType: 'VIRTUAL', price: money(pay) }); } // with a deposit, only the deposit is charged
@@ -68,9 +75,7 @@ const PROVIDERS = {
       const addr = { contactName: order.buyer.name, city: order.buyer.city || 'Istanbul', country: order.buyer.country || 'Turkey', address: order.buyer.city || 'Istanbul' };
       const j = await iyziCall('/payment/iyzipos/checkoutform/initialize/auth/ecom', { locale: order.lang === 'tr' ? 'tr' : 'en', conversationId: order.id, price: money(order.total), paidPrice: money(order.total), currency: order.currency, basketId: order.no, paymentGroup: 'PRODUCT',
         callbackUrl: origin + '/api/public/pay/iyzico?o=' + order.token, enabledInstallments: installments ? [1, 2, 3, 6, 9] : [1],
-        // iyzico requires an identity number on every buyer and ticket buyers are not asked for one, so a placeholder is sent.
-        // Confirm this with iyzico for the merchant account before taking live payments.
-        buyer: { id: order.contactId || order.id, name: first, surname: rest.join(' ') || first, email: order.buyer.email, gsmNumber: order.buyer.phone || undefined, identityNumber: '11111111111', registrationAddress: addr.address, city: addr.city, country: addr.country, ip },
+        buyer: { id: order.contactId || order.id, name: first, surname: rest.join(' ') || first, email: order.buyer.email, gsmNumber: order.buyer.phone || undefined, identityNumber: identity || FOREIGN_ID, registrationAddress: addr.address, city: addr.city, country: addr.country, ip },
         billingAddress: addr, shippingAddress: addr, basketItems: lines });
       if (!signed(j.signature, [j.conversationId, j.token])) throw new Error('iyzico yanıtının imzası doğrulanamadı.');
       return { url: j.paymentPageUrl, session: j.token };
