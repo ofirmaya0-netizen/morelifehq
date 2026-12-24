@@ -12,7 +12,7 @@ import { SITE_HTML } from './site-html.mjs';
 import { emailStatus, confirmMail, sendConfirm } from './email.mjs';
 import { waStatus, waSettings, waChannels, waSend, confirmParams, confirmText, channelId, lineOf, lineName, lineReady, tplFor, TPL_KEYS, LINE_OFF } from './whatsapp.mjs';
 import { connect as hookConnect, disconnect as hookDisconnect, hookStatus } from './inbox.mjs';
-import { eventSales } from './tickets.mjs';
+import { eventSales, splitExtend } from './tickets.mjs';
 import { seatPick, unseatRequest, planFor } from './venue.mjs';
 import { inScope, scopedTo, logAudit } from './team.mjs';
 import { consentOf, applyConsent, syncTags, personExport, personErase, iysCsv, GONE, CONSENT_TAG, OPT_OUT, LOG_MAX } from './kvkk.mjs';
@@ -515,6 +515,11 @@ async function enquiries(req, parts, url, s, me) {
     delete q.cancelled; q.table = { status: 'confirmed', ...c, at: now(), by: (me && me.name) || '', mail, wa }; q.status = 'done'; q.updatedAt = now(); await s.set('enquiries/' + q.id, q);
     if (first && q.pick && ev && await seatPick(s, ev, q, (me && me.name) || '')) q.table.seated = q.pickLabel || q.pick; // the table the guest picked on the plan
     return json({ enquiry: q, confirmed: true });
+  }
+  // A split payment whose time ran out: the friends get another day.
+  if (parts[2] === 'split-extend' && m === 'POST') {
+    if (!q.split || !q.deposit || q.deposit.status !== 'partial') return fail(409, 'Bu masada bekleyen bir pay yok.');
+    return json({ enquiry: await splitExtend(s, q.id, q.split.key), extended: true });
   }
   // Cancels a table: a confirmed one is no longer a reservation (it leaves the table list, the plan and the venue's page),
   // one still waiting gives its picked table back. The request stays in Talepler, closed and marked cancelled, and can be

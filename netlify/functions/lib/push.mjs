@@ -177,11 +177,15 @@ export const pushTicketRequest = (e, r) => pushQueue({ kind: 'request', eventId:
 export const pushWaitlist = (e, w, type) => pushQueue({ kind: 'request', eventId: e.id, title: (w.kind === 'onsale' ? 'Satış açılınca haber ver' : 'Bekleme listesi') + ' · ' + e.title, body: w.name + ' · ' + (w.qty > 1 ? w.qty + ' × ' : '') + type, url: '/hq?view=etkinlik&id=' + e.id });
 export function pushEnquiry(q) {
   if (q.kind === 'table') {
-    const paid = q.deposit && q.deposit.status === 'paid';
-    return pushQueue({ kind: 'table', eventId: q.eventId || '', title: (paid ? 'Masa · ödeme alındı' : 'Masa talebi') + (q.eventTitle ? ' · ' + q.eventTitle : ''), body: q.name + ' · ' + q.party + ' kişi' + (q.pickLabel ? ' · ' + q.pickLabel : '') + (paid ? ' · ' + cash(q.deposit.amount, q.deposit.currency) : ''), url: '/hq?view=talepler' });
+    const paid = q.deposit && ['paid', 'partial'].includes(q.deposit.status);
+    return pushQueue({ kind: 'table', eventId: q.eventId || '', title: (paid ? 'Masa · ödeme alındı' : 'Masa talebi') + (q.eventTitle ? ' · ' + q.eventTitle : ''), body: q.name + ' · ' + q.party + ' kişi' + (q.pickLabel ? ' · ' + q.pickLabel : '') + (paid ? ' · ' + cash(q.deposit.amount, q.deposit.currency) + (q.split ? ' (' + q.split.paid + '/' + q.split.n + ' pay)' : '') : ''), url: '/hq?view=talepler' });
   }
   pushQueue({ kind: 'enquiry', title: 'Yeni talep · ' + (q.kindLabel || 'Site'), body: q.name + (q.company ? ' · ' + q.company : '') + (q.requestLabel ? ' · ' + q.requestLabel : ''), url: '/hq?view=talepler' });
 }
+const splitPush = (q, title, body) => pushQueue({ kind: 'table', eventId: q.eventId || '', title: title + (q.eventTitle ? ' · ' + q.eventTitle : ''), body, url: '/hq?view=talepler' });
+const splitWho = (q) => (q.pickLabel ? q.pickLabel + ' · ' : '') + q.name + ' · ' + q.split.paid + '/' + q.split.n + ' pay · ' + cash(q.deposit.amount, q.deposit.currency) + ' / ' + cash(q.split.total, q.deposit.currency);
+export const pushShare = (q, who) => splitPush(q, q.deposit.status === 'paid' ? 'Masa · ödeme tamamlandı' : 'Masa payı ödendi', who + ' ödedi · ' + splitWho(q));
+export const pushSplitLate = (q) => splitPush(q, 'Masa ödemesi tamamlanmadı', splitWho(q) + ' · süre doldu');
 export const pushBottles = (e, tbl, o, first) => pushQueue({ kind: 'table', eventId: e.id, title: (first ? 'Şişe seçimi' : 'Şişe seçimi değişti') + ' · ' + e.title, body: (tbl.name || tbl.label || 'Masa') + ' · ' + o.bottles + ' şişe', url: '/hq?view=etkinlik&id=' + e.id });
 export const pushMessage = (t, text) => pushQueue({ kind: 'message', title: t.name || t.phone, body: text, url: '/hq?view=mesajlar' });
 export const pushTeam = (who, line) => pushQueue({ kind: 'team', by: who.id || '', title: (who.name || 'Ekip') + ' · ' + line[0], body: [line[1], line[2]].filter(Boolean).join(' · '), url: '/hq?view=ekip' });

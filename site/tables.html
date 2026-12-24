@@ -154,6 +154,7 @@
       <label class="dep-ok" for="t-fr"><input id="t-fr" name="foreign" type="checkbox"><span>I am not a Turkish citizen</span></label>
       <p class="tc-why">Required by the payment provider, iyzico. Sent to them with your payment; More Life does not store it.</p></div>
     <div class="dep" id="dep" hidden><p><b id="dep-amt"></b> <span id="dep-txt"></span> It is deducted from your bill on the night. Cancel at least 48 hours before the event and it is refunded in full; after that it is not refundable.</p>
+      <div class="field" id="sp-w" style="margin-bottom:12px" hidden><label for="t-split">Who pays</label><select id="t-split" name="split"></select><p id="sp-txt" style="margin:8px 0 0" hidden></p></div>
       <label class="dep-ok" for="t-dep"><input id="t-dep" name="depositOk" type="checkbox"><span id="dep-ok-txt">I accept the deposit terms.</span></label></div>
     <div class="hp" aria-hidden="true"><label for="t-web">Website</label><input id="t-web" name="website" type="text" tabindex="-1" autocomplete="off"></div>
     <label class="mk" for="t-mk"><input id="t-mk" name="marketing" type="checkbox"><span>Optional: send me More Life event announcements and invitations by email and WhatsApp (<a href="/acik-riza" target="_blank" rel="noopener">consent text</a>). I can unsubscribe at any time.</span></label>
@@ -245,7 +246,7 @@
       if (j && j.gone) { if (fixed) unlock(); drawPlan(); return; }
       if (fixed && j && j.event) document.getElementById('kick').textContent = 'Tables · ' + j.event.title;
       var tp = j && j.event && j.event.tablePrices; prices = (tp && tp.prices) || {}; priceCur = (tp && tp.currency) || 'TRY';
-      idNo = !!(j && j.event && j.event.idNo); setDep(j && j.event && j.event.deposit);
+      idNo = !!(j && j.event && j.event.idNo); splitMax = (j && j.event && j.event.split) || 0; setDep(j && j.event && j.event.deposit);
       if (j && j.plan) { plan = j.plan; (j.taken || []).forEach(function (t) { taken[t] = 1; }); plan.shapes.forEach(function (s) { if (s.k === 'table') label[s.id] = s.label; }); }
       drawPlan();
     }).catch(function () { drawPlan(); });
@@ -255,9 +256,22 @@
   var idNo = false; document.getElementById('t-fr').onchange = function () { document.getElementById('t-tcw').hidden = this.checked; if (this.checked) document.getElementById('t-tc').value = ''; };
   var dep = null, prices = {}, priceCur = 'TRY';
   function due() { return pick && prices[pick] ? { amount: prices[pick], currency: priceCur, kind: 'full' } : dep ? { amount: dep.amount, currency: dep.currency, kind: 'deposit' } : null; }
-  function showDue() { var d = due(), box2 = document.getElementById('dep'); box2.hidden = !d; document.getElementById('t-idw').hidden = !(d && idNo); if (d) { document.getElementById('dep-amt').textContent = (d.kind === 'full' ? '' : 'A ') + money(d); document.getElementById('dep-txt').textContent = d.kind === 'full' ? 'is the price of this table, paid now to reserve it.' : 'deposit holds your table.'; document.getElementById('dep-ok-txt').textContent = d.kind === 'full' ? 'I accept the payment and cancellation terms.' : 'I accept the deposit terms.'; } if (!send.disabled) send.textContent = sendLabel(); }
-  function money(d) { var n = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 }).format(d.amount); return (d.currency || 'TRY') === 'TRY' ? '₺' + n : d.currency + ' ' + n; }
-  function sendLabel() { var what = pick && label[pick] ? 'Request ' + label[pick] : 'Request my table'; var d = due(); return d ? (d.kind === 'full' ? what.replace('Request', 'Reserve') + ' · pay ' + money(d) : what + ' · pay ' + money(d) + ' deposit') : what; }
+  function showDue() { var d = due(), box2 = document.getElementById('dep'); box2.hidden = !d; document.getElementById('t-idw').hidden = !(d && idNo); drawSplit(d); if (d) { document.getElementById('dep-amt').textContent = (d.kind === 'full' ? '' : 'A ') + money(d); document.getElementById('dep-txt').textContent = d.kind === 'full' ? 'is the price of this table, paid now to reserve it.' : 'deposit holds your table.'; document.getElementById('dep-ok-txt').textContent = d.kind === 'full' ? 'I accept the payment and cancellation terms.' : 'I accept the deposit terms.'; } if (!send.disabled) send.textContent = sendLabel(); }
+  // friends can share the payment: the first share is paid now, the rest through a link
+  var splitMax = 0, sp = document.getElementById('t-split'), TRL = function () { return !!window.MLI18N && MLI18N.lang === 'tr'; };
+  function parts() { return sp.value ? +sp.value : 1; }
+  function firstShare(d) { var c = Math.round(d.amount * 100), k = parts(); return { amount: (c - Math.floor(c / k) * (k - 1)) / 100, currency: d.currency }; }
+  function drawSplit(d) {
+    var on = !!d && splitMax > 1 && d.amount >= 2, was = sp.value, txt = document.getElementById('sp-txt'), h = '<option value="1">' + (TRL() ? 'Tamamını ben ödüyorum' : 'I pay all of it') + '</option>';
+    document.getElementById('sp-w').hidden = !on;
+    for (var k = 2; on && k <= splitMax && k <= d.amount; k++) h += '<option value="' + k + '">' + (TRL() ? k + ' kişi bölüşüyoruz' : 'Split between ' + k + ' people') + '</option>';
+    sp.innerHTML = h; sp.value = on && was && +was <= splitMax ? was : '1'; if (!sp.value) sp.value = '1';
+    txt.hidden = !(on && parts() > 1); if (!txt.hidden) txt.textContent = TRL() ? 'Şimdi kendi payınızı ödersiniz: ' + money(firstShare(d)) + '. Ardından arkadaşlarınıza göndereceğiniz bir link alırsınız; herkes 24 saat içinde öder.' : 'You pay your share now: ' + money(firstShare(d)) + '. Then you get a link to send to your friends; everyone pays within 24 hours.';
+  }
+  sp.onchange = function () { showDue(); };
+  new MutationObserver(function () { showDue(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-ui-lang'] });
+  function money(d) { var n = new Intl.NumberFormat('en-GB', { maximumFractionDigits: d.amount % 1 ? 2 : 0 }).format(d.amount); return (d.currency || 'TRY') === 'TRY' ? '₺' + n : d.currency + ' ' + n; }
+  function sendLabel() { var what = pick && label[pick] ? 'Request ' + label[pick] : 'Request my table'; var d = due(); if (d && parts() > 1) return (TRL() ? 'Payımı öde · ' : 'Pay my share · ') + money(firstShare(d)); return d ? (d.kind === 'full' ? what.replace('Request', 'Reserve') + ' · pay ' + money(d) : what + ' · pay ' + money(d) + ' deposit') : what; }
   function setDep(d) { dep = d || null; showDue(); }
   sel.addEventListener('change', function () { pick = ''; msg.textContent = ''; loadPlan(); });
   narrow.addEventListener('change', function () { if (plan) drawPlan(); });
@@ -291,7 +305,7 @@
     if (due() && idNo && !v.foreign.checked && !/^[1-9]\d{10}$/.test(v.tckn.value.replace(/\s/g, ''))) { msg.textContent = 'Please enter your 11 digit T.C. identity number.'; v.tckn.focus(); return; }
     var mine = !box.hidden ? pick : '', mineLabel = mine ? label[mine] : '';
     send.disabled = true; send.textContent = 'Sending…';
-    fetch('/api/public/enquiries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'table', firstName: me.data.firstName, lastName: me.data.lastName, birthDate: me.data.birthDate, gender: me.data.gender, email: v.email.value, phone: phone, party: n, area: mine ? 'either' : v.area.value, tableId: mine, eventId: cur(), message: v.message.value, website: v.website.value, analyticsPath: '/tables', t: inv, tckn: due() && idNo && !v.foreign.checked ? v.tckn.value : '', foreign: !!(idNo && v.foreign.checked), depositOk: !!(due() && v.depositOk.checked), marketing: !!(v.marketing && v.marketing.checked) }) })
+    fetch('/api/public/enquiries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'table', firstName: me.data.firstName, lastName: me.data.lastName, birthDate: me.data.birthDate, gender: me.data.gender, email: v.email.value, phone: phone, party: n, area: mine ? 'either' : v.area.value, tableId: mine, eventId: cur(), message: v.message.value, website: v.website.value, analyticsPath: '/tables', t: inv, tckn: due() && idNo && !v.foreign.checked ? v.tckn.value : '', foreign: !!(idNo && v.foreign.checked), lang: TRL() ? 'tr' : 'en', split: due() && parts() > 1 ? parts() : 0, depositOk: !!(due() && v.depositOk.checked), marketing: !!(v.marketing && v.marketing.checked) }) })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (r) {
         if (!r.ok) { var er = new Error(r.j.error || 'Something went wrong. Please try again.'); er.taken = !!r.j.taken; throw er; }

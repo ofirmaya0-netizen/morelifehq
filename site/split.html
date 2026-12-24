@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>More Life — Pay your share</title>
+<meta name="description" content="Pay your share of a table at a More Life event.">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta property="og:title" content="More Life — Your table">
+<meta property="og:description" content="Pay your share of the table.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/fonts.css">
+<style>
+  :root { color-scheme: dark; --night: #0e0b0a; --cream: #f3eee6; --amber: #e9954a; --muted: rgba(243,238,230,.62); --line: rgba(243,238,230,.13); --font: "Inter Tight", "Inter", system-ui, sans-serif; }
+  * { box-sizing: border-box; } [hidden] { display: none !important; }
+  body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse 120% 420px at 50% -60px, rgba(206,112,24,.62), transparent 70%) no-repeat, var(--night); color: var(--cream); font: 16px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
+  main { max-width: 440px; margin: 0 auto; padding: 28px 20px 48px; display: flex; flex-direction: column; gap: 22px; }
+  a { color: inherit; } p { margin: 0; }
+  .top { display: flex; justify-content: space-between; align-items: center; } .home { text-decoration: none; font-weight: 500; font-size: 17px; letter-spacing: -.03em; }
+  .lang { display: flex; gap: 2px; padding: 3px; border-radius: 99px; background: rgba(243,238,230,.1); } .lang button { border: 0; background: none; color: var(--muted); font: 600 12px var(--font); min-height: 32px; padding: 0 12px; border-radius: 99px; cursor: pointer; } .lang [aria-pressed=true] { background: var(--cream); color: var(--night); }
+  h1 { margin: 18px 0 8px; font-weight: 500; font-size: clamp(34px, 10vw, 46px); line-height: 1.02; letter-spacing: -.045em; text-wrap: balance; }
+  .mute { color: var(--muted); } .small { font-size: 13px; }
+  .glass { padding: 18px; border-radius: 22px; border: 1px solid rgba(255,255,255,.16); background: linear-gradient(135deg, rgba(255,255,255,.1), rgba(255,255,255,.03)); box-shadow: inset 0 1px 0 rgba(255,255,255,.22); display: flex; flex-direction: column; gap: 14px; }
+  .sum { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; } .sum b { font-size: 24px; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .shares { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; } .shares li { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; } .shares .paid span:first-child::before { content: "✓"; color: var(--amber); margin-right: 8px; } .shares li:not(.on) { color: var(--muted); }
+  form { display: flex; flex-direction: column; gap: 16px; } .field { display: flex; flex-direction: column; min-width: 0; } .field label { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  input:not([type=checkbox]), select { width: 100%; min-width: 0; height: 50px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(243,238,230,.05); color: var(--cream); font: 16px var(--font); } select option { color: #0e0b0a; }
+  :focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; }
+  .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; cursor: pointer; } .check input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: #E0705F; }
+  .act { height: 54px; border-radius: 14px; border: 1px solid var(--cream); background: var(--cream); color: var(--night); font: 600 16px var(--font); cursor: pointer; } .act[disabled] { opacity: .6; } .act.quiet { background: none; color: var(--cream); border-color: rgba(255,255,255,.25); }
+  .msg { min-height: 1.3em; font-size: 14px; color: #f0a48f; } .hp { position: absolute; left: -9999px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><a class="home" href="/">more life</a><div class="lang" role="group" aria-label="Language"><button type="button" data-l="tr">TR</button><button type="button" data-l="en">EN</button></div></div>
+  <div id="app"><p class="mute">…</p></div>
+</main>
+<script src="/js/person.js"></script>
+<script>
+(function () {
+  var t = new URLSearchParams(location.search).get('t') || '', app = document.getElementById('app'), d = null, L = 'en', busy = false;
+  try { L = localStorage.getItem('ml-lang') || ((navigator.language || '').toLowerCase().indexOf('tr') === 0 ? 'tr' : 'en'); } catch (e) {}
+  if (L !== 'tr') L = 'en';
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }, S = function (en, tr) { return L === 'tr' ? tr : en; };
+  var money = function (n) { return new Intl.NumberFormat(S('en-GB', 'tr-TR'), { style: 'currency', currency: d.currency || 'TRY', currencyDisplay: 'narrowSymbol', minimumFractionDigits: n % 1 ? 2 : 0 }).format(n); };
+  var free = function () { return d.shares.filter(function (x) { return x.state === 'free'; }); };
+  // the server gives the first free shares, in order
+  var cost = function (k) { return free().slice(0, k).reduce(function (n, x) { return n + Math.round(x.amount * 100); }, 0) / 100; };
+  function tcOk(s) { if (!/^[1-9]\d{10}$/.test(s)) return false; var n = s.split('').map(Number), o = n[0] + n[2] + n[4] + n[6] + n[8], e = n[1] + n[3] + n[5] + n[7]; return (((o * 7 - e) % 10) + 10) % 10 === n[9] && n.slice(0, 10).reduce(function (a, b) { return a + b; }, 0) % 10 === n[10]; }
+  function load() { return fetch('/api/public/split?t=' + encodeURIComponent(t), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { d = j; draw(); }); }
+  function draw() {
+    document.documentElement.lang = L; [].forEach.call(document.querySelectorAll('[data-l]'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-l') === L)); });
+    if (!d) { app.innerHTML = '<h1>' + S('This link is not valid.', 'Bu link geçerli değil.') + '</h1>'; return; }
+    var ev = d.event, p = (ev.date || '').split('-'), when = ev.date ? new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString(S('en-GB', 'tr-TR'), { weekday: 'long', day: 'numeric', month: 'long' }) : '', n = free().length, P = window.MLPerson, opts = '';
+    for (var k = 1; k <= n; k++) opts += '<option value="' + k + '">' + (k === 1 ? S('My share', 'Kendi payım') : k + S(' shares', ' pay')) + ' · ' + esc(money(cost(k))) + '</option>';
+    app.innerHTML = '<h1>' + esc(S(d.host + '’s table', d.host + ' ile aynı masa')) + '</h1><p class="mute">' + esc([ev.title, d.table].filter(Boolean).join(' · ')) + '<br>' + esc([when, ev.time, ev.venue].filter(Boolean).join(' · ')) + '</p>' +
+      '<section class="glass" style="margin-top:22px"><div class="sum"><span class="mute">' + (d.kind === 'full' ? S('Table price', 'Masa fiyatı') : S('Table deposit', 'Masa depozitosu')) + '</span><b>' + esc(money(d.total)) + '</b></div><ul class="shares">' +
+      d.shares.map(function (x, i) { return '<li class="' + (x.state === 'free' ? 'on' : x.state) + '"><span>' + (x.state === 'paid' ? '' : (i + 1) + '. ') + esc(x.state === 'paid' ? x.who : x.state === 'busy' ? S('being paid now', 'şu an ödeniyor') : S('waiting', 'bekliyor')) + '</span><span>' + esc(money(x.amount)) + '</span></li>'; }).join('') + '</ul>' +
+      (d.state === 'open' ? '<p class="small mute">' + S('Everyone needs to pay by ', 'Herkesin ödemesi gereken son zaman: ') + esc(new Date(d.until).toLocaleString(S('en-GB', 'tr-TR'), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })) + '</p><button class="act quiet" type="button" id="share">' + S('Send this link', 'Bu linki gönder') + '</button>' : '') + '</section>' +
+      (d.state === 'paid' ? '<p style="margin-top:22px">' + S('This table is paid in full. See you there.', 'Bu masanın ödemesi tamamlandı. Görüşmek üzere.') + '</p>' : d.state !== 'open' ? '<p style="margin-top:22px">' + S('Payment for this table is closed. Write to ', 'Bu masanın ödemesi kapandı. Bize yazın: ') + '<a href="mailto:info@morelife.events">info@morelife.events</a></p>' : !n ? '<p style="margin-top:22px" class="mute">' + S('Every share is being paid right now. If one falls free, it shows here.', 'Bütün paylar şu an ödeniyor. Biri boşalırsa burada görünür.') + '</p>' :
+      '<form id="f" novalidate style="margin-top:26px"><div class="field"><label for="k">' + S('What I pay', 'Ödediğim') + '</label><select id="k" name="shares">' + opts + '</select></div>' + P.nameFields({ L: L, pre: 's' }) +
+      '<div class="field"><label for="em">' + S('Email', 'E-posta') + '</label><input id="em" name="email" type="email" autocomplete="email" inputmode="email" maxlength="200"></div><div class="field"><label for="ph">' + S('Phone / WhatsApp, with country code', 'Telefon / WhatsApp, ülke koduyla') + '</label><input id="ph" name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="40" value="+90 "></div>' + P.moreFields({ L: L, pre: 's' }) +
+      (d.idNo ? '<div class="field" id="tcw"><label for="tc">' + S('T.C. identity number', 'T.C. kimlik no') + '</label><input id="tc" name="tckn" type="text" inputmode="numeric" autocomplete="off" maxlength="11"></div><label class="check"><input type="checkbox" name="foreign" id="fr"><span>' + S('I am not a Turkish citizen', 'T.C. vatandaşı değilim') + '</span></label><p class="small mute">' + S('Required by the payment provider, iyzico. Sent to them with your payment; More Life does not store it.', 'Ödeme kuruluşu iyzico istiyor. Ödemenizle birlikte iyzico’ya iletilir, More Life saklamaz.') + '</p>' : '') +
+      '<div class="hp" aria-hidden="true"><input name="website" type="text" tabindex="-1" autocomplete="off"></div>' +
+      '<label class="check"><input type="checkbox" name="terms"><span>' + (L === 'tr' ? '<a href="/on-bilgilendirme" target="_blank" rel="noopener">Ön Bilgilendirme Formu</a>’nu ve <a href="/mesafeli-satis" target="_blank" rel="noopener">Mesafeli Satış Sözleşmesi</a>’ni okudum, onaylıyorum. Etkinliğe 48 saat kalana kadar iptalde ödemem tam iade edilir; sonrasında iade edilmez.' : 'I have read and accept the <a href="/on-bilgilendirme" target="_blank" rel="noopener">pre-information form</a> and the <a href="/mesafeli-satis" target="_blank" rel="noopener">distance sales agreement</a>. Cancelled at least 48 hours before the event, my payment is refunded in full; after that it is not.') + '</span></label>' +
+      '<p class="msg" id="msg" role="alert"></p><button class="act" type="submit" id="go"></button><p class="small mute">' + S('You pay by card on the payment provider’s secure page. ', 'Ödeme, ödeme kuruluşunun güvenli sayfasında kartla yapılır. ') + '<a href="/kvkk" target="_blank" rel="noopener">' + S('Privacy notice', 'Aydınlatma metni') + '</a></p></form>');
+    var f = document.getElementById('f'), go = document.getElementById('go'), lab = function () { go.textContent = S('Pay ', 'Öde · ') + money(cost(+f.elements.shares.value)); }; if (f) { lab(); f.elements.shares.onchange = lab; f.onsubmit = send; }
+    var fr = document.getElementById('fr'); if (fr) fr.onchange = function () { document.getElementById('tcw').hidden = fr.checked; if (fr.checked) document.getElementById('tc').value = ''; };
+    var sh = document.getElementById('share'); if (sh) sh.onclick = function () { var u = location.origin + '/split?t=' + t; if (navigator.share) navigator.share({ url: u }).catch(function () {}); else if (navigator.clipboard) navigator.clipboard.writeText(u).then(function () { sh.textContent = S('Link copied', 'Link kopyalandı'); }); };
+  }
+  function send(ev) {
+    ev.preventDefault(); if (busy) return; var f = ev.target, v = f.elements, msg = document.getElementById('msg'), go = document.getElementById('go'), bad = function (m, el) { msg.textContent = m; if (el) el.focus(); };
+    msg.textContent = ''; var me = window.MLPerson.read(f, { L: L, limit: d.age, onDay: d.event.date }); if (me.error) return bad(me.error, me.el);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.email.value.trim())) return bad(S('Please enter a valid email.', 'Lütfen geçerli bir e-posta girin.'), v.email);
+    var ph = v.phone.value.replace(/[^0-9+]/g, '').replace(/^\+900/, '+90').replace(/^00/, '+').replace(/^0/, '+90'); if (!/^\+[1-9]\d{7,14}$/.test(ph)) return bad(S('Please enter your phone number with its country code.', 'Telefon numaranızı ülke koduyla girin.'), v.phone);
+    if (d.idNo && !v.foreign.checked && !tcOk(v.tckn.value.replace(/\s/g, ''))) return bad(S('Please enter your 11 digit T.C. identity number.', '11 haneli T.C. kimlik numaranızı girin.'), v.tckn);
+    if (!v.terms.checked) return bad(S('Please accept the terms to continue.', 'Devam etmek için koşulları kabul edin.'), v.terms);
+    busy = true; go.disabled = true;
+    fetch('/api/public/split', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t: t, lang: L, shares: +v.shares.value, firstName: me.data.firstName, lastName: me.data.lastName, birthDate: me.data.birthDate, gender: me.data.gender, email: v.email.value.trim(), phone: ph, tckn: d.idNo && !v.foreign.checked ? v.tckn.value : '', foreign: !!(d.idNo && v.foreign.checked), terms: true, website: v.website.value }) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw Object.assign(new Error(j.error), { taken: j.taken }); return j; }); })
+      .then(function (j) { if (j.url) location.href = j.url; }).catch(function (e) { busy = false; go.disabled = false; if (e.taken) load().then(function () { var m = document.getElementById('msg'); if (m) m.textContent = e.message; }); else bad(e.message || S('Something went wrong. Please try again.', 'Bir şeyler ters gitti. Lütfen tekrar deneyin.')); });
+  }
+  document.querySelector('.lang').onclick = function (e) { var b = e.target.closest('[data-l]'); if (!b) return; L = b.getAttribute('data-l'); try { localStorage.setItem('ml-lang', L); } catch (x) {} draw(); };
+  load().catch(function () { app.innerHTML = '<p>' + S('Could not load. Please refresh.', 'Yüklenemedi. Lütfen yenileyin.') + '</p>'; });
+})();
+</script>
+</body>
+</html>
