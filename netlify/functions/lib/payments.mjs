@@ -27,7 +27,7 @@ async function iyziCall(path, payload) {
   const auth = 'IYZWSv2 ' + Buffer.from('apiKey:' + i.key + '&randomKey:' + rnd + '&signature:' + sig).toString('base64');
   const r = await fetch(i.base + path, { method: 'POST', headers: { authorization: auth, 'x-iyzi-rnd': rnd, 'content-type': 'application/json', accept: 'application/json' }, body });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.status !== 'success') throw new Error(String(j.errorMessage || 'iyzico isteği başarısız (HTTP ' + r.status + ').').slice(0, 200));
+  if (!r.ok || j.status !== 'success') throw Object.assign(new Error(String(j.errorMessage || 'iyzico isteği başarısız (HTTP ' + r.status + ').').slice(0, 200)), { code: Number(j.errorCode) || 0 });
   return j;
 }
 // iyzico signs its answers: HMAC-SHA256 of the listed values joined with ":", prices without trailing zeros.
@@ -82,7 +82,11 @@ const PROVIDERS = {
     },
     async confirm(order, input) {
       if (!input.token) return { paid: false, error: 'Missing payment token.' };
-      let j; try { j = await iyziCall('/payment/iyzipos/checkoutform/auth/ecom/detail', { locale: 'en', conversationId: order.id, token: input.token }); } catch (e) { return { paid: false, unknown: true, error: String(e.message || e) }; }
+      let j; try { j = await iyziCall('/payment/iyzipos/checkoutform/auth/ecom/detail', { locale: 'en', conversationId: order.id, token: input.token }); } catch (e) {
+        // iyzico's codes from 10000 up are the bank's answer to the card: the payment is over. The buyer reads a plain sentence, HQ keeps the bank's own.
+        const said = String(e.message || e), declined = e.code >= 10000; console.error('iyzico', order.no, e.code || '', said);
+        return { paid: false, unknown: !declined, error: 'The payment did not go through.', detail: (e.code ? e.code + ' · ' : '') + said };
+      }
       if (!signed(j.signature, [j.paymentStatus, j.paymentId, j.currency, j.basketId, j.conversationId, plain(j.paidPrice), plain(j.price), j.token])) { console.error('iyzico signature mismatch', order.no); return { paid: false, unknown: true, error: 'Payment could not be verified.' }; }
       if (j.paymentStatus !== 'SUCCESS' || j.basketId !== order.no) return { paid: false, error: 'Payment was not completed.' };
       if (j.currency && j.currency !== order.currency) return { paid: false, error: 'Paid currency does not match the order.' };

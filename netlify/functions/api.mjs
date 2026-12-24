@@ -13,7 +13,7 @@ import { pnlRoute } from './lib/pnl.mjs';
 import { pastSalesRoute, pastOf, pastSummary } from './lib/pastsales.mjs';
 import { cardStepPage } from './lib/paystep.mjs';
 import { identityOf } from './lib/payments.mjs';
-import { ticketsPublic, ticketsAdmin, testPayPage, eventSales, eventTickets, ticketGuest, findTicket, shopOf, emit, saleInfo, notifyAllWaiting, depositInfo, startDeposit, tablePay, saleTypesIn, startSale } from './lib/tickets.mjs';
+import { ticketsPublic, ticketsAdmin, testPayPage, eventSales, eventTickets, ticketGuest, findTicket, shopOf, emit, saleInfo, notifyAllWaiting, depositInfo, startDeposit, newSplit, tablePay, saleTypesIn, startSale } from './lib/tickets.mjs';
 import { keyOpened } from './lib/treq.mjs';
 import { json, fail, page, gated, now, str, int, emailOk, normEmail, normPhone, intlPhone, PHONE_HINT, body, ipOf, istToday, csv, isBot, slugify, noVenue } from './lib/util.mjs';
 import { eventInput, snapshot, isDirty, live, isListed, formState, guestEvent, guestList, counts, guestsOf, DEFAULT_SEO_SETTINGS, eventSeo, RSVP_STATUS } from './lib/model.mjs';
@@ -158,7 +158,7 @@ async function publicApi(req, ctx, parts, url) {
     if (!e0 || e0.status !== 'published' || !e0.live || (e0.live.date && (e0.live.endDate || e0.live.date) < istToday())) return fail(404, 'Not found');
     const st = await pickState(s, e0);
     // the event's own name comes along, so a link made for one event never depends on the list of events to know which it is
-    const ev = { id: e0.id, title: e0.live.title, date: e0.live.date || '' }, dp = await depositInfo(s, e0); if (dp && dp.amount > 0) ev.deposit = { amount: dp.amount, currency: dp.currency }; if (dp && dp.idNo) ev.idNo = true;
+    const ev = { id: e0.id, title: e0.live.title, date: e0.live.date || '' }, dp = await depositInfo(s, e0); if (dp && dp.amount > 0) ev.deposit = { amount: dp.amount, currency: dp.currency }; if (dp && dp.idNo) ev.idNo = true; if (dp && dp.split) ev.split = dp.split;
     // each table's own price, when HQ asks for the full amount online: only tables that are on this plan
     if (dp && dp.mode === 'full' && st) { const pr = {}; for (const sh of st.plan.shapes) if (sh.k === 'table' && dp.prices[sh.id] > 0) pr[sh.id] = dp.prices[sh.id]; if (Object.keys(pr).length) ev.tablePrices = { currency: dp.currency, prices: pr }; }
     return json(st ? { event: ev, plan: { name: st.plan.name, w: st.plan.w, h: st.plan.h, shapes: st.plan.shapes }, taken: [...st.taken] } : { event: ev, plan: null }, 200, { 'cache-control': 'no-store' });
@@ -308,9 +308,11 @@ async function publicApi(req, ctx, parts, url) {
       const idNo = (await depositInfo(s, de)).idNo, identity = idNo ? identityOf(b) : '';
       if (idNo && !identity) return fail(400, 'Please enter a valid T.C. identity number, or tick that you do not have one.');
       q.deposit = { status: 'pending', amount: dep.amount, currency: (await shopOf(s, de.id)).currency, kind: dep.kind };
+      const people = int(b.split, 0, 99, 0); // friends share the payment: this person pays the first share now
+      if (people > 1) { if (people > (await depositInfo(s, de)).split) return fail(400, 'This payment cannot be split between that many people.'); if (dep.amount < people) return fail(400, 'This amount is too small to split.'); q.split = newSplit(people, dep.amount); }
       await s.set('enqPending/' + q.id, { q, eventId: q.eventId, at: now() });
       if (q.pick && (await all('enqPending/')).some((p) => p.q && p.q.id !== q.id && !p.expired && p.q.eventId === q.eventId && p.q.pick === q.pick && (p.at < q.createdAt || (p.at === q.createdAt && p.q.id < q.id)))) { await s.del('enqPending/' + q.id); return fail(409, 'That table has just been taken. Please choose another one.', { taken: true }); }
-      const pay = await startDeposit(s, de, q, { origin: url.origin, ip: ipOf(req, ctx), identity });
+      const pay = await startDeposit(s, de, q, { origin: url.origin, ip: ipOf(req, ctx), identity, lang: b.lang });
       if (pay.error) { await s.del('enqPending/' + q.id); return fail(502, 'The payment page could not be opened. Please try again.'); }
       return json({ ok: true, url: pay.url });
     }
@@ -336,7 +338,7 @@ async function publicApi(req, ctx, parts, url) {
   // A table's own link to choose its bottles ahead of the night (lib/bottles.mjs).
   if (parts[0] === 'bottles') return bottlesPublic(req, s, url, () => limited('bottles/' + hash(ipOf(req, ctx)), 400, 3600));
   if (parts[0] === 'invoice' && req.method === 'GET') { if (await limited('invoice/' + hash(ipOf(req, ctx)), 60, 3600)) return fail(429, 'Too many attempts. Please try again later.'); return invoicePublic(url, s); } // the buyer's invoice PDF, by the order's private key
-  if (['shop', 'checkout', 'treq', 'pay', 'order', 'ticket', 'waitlist', 'resale', 'promoter', 'mytickets', 'legal'].includes(parts[0])) return ticketsPublic(req, ctx, parts, url, s, { limited, ip: ipOf(req, ctx) });
+  if (['shop', 'checkout', 'treq', 'pay', 'order', 'ticket', 'waitlist', 'resale', 'promoter', 'mytickets', 'legal', 'split'].includes(parts[0])) return ticketsPublic(req, ctx, parts, url, s, { limited, ip: ipOf(req, ctx) });
   if (parts[0] === 'pass' && req.method === 'GET') {
     const ref = await s.get('passes/' + str(url.searchParams.get('t'), 60));
     if (ref && ref.ticketId) { // a bought ticket opens in the same pass page as an approved guest

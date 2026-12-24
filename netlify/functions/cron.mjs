@@ -3,7 +3,7 @@
 // is written down (health/cron) and shown in Özet; the owner gets an e-mail about it (health.mjs).
 import { store, setDeployContext, storeName, flushDirty } from './lib/store.mjs';
 import { dailyBackup, mailBackup } from './lib/backup.mjs';
-import { sweep, notifyAllWaiting } from './lib/tickets.mjs';
+import { sweep, notifyAllWaiting, splitLapse } from './lib/tickets.mjs';
 import { migrate } from './lib/migrations.mjs';
 import { runSchedule } from './lib/guestflow.mjs';
 import { SITE_URL } from './lib/model.mjs';
@@ -20,6 +20,7 @@ export default async (req, ctx) => {
   const step = async (name, fn) => { try { console.log(name, JSON.stringify(await fn())); } catch (err) { console.error(name, err); errors.push({ step: name, msg: String((err && err.message) || err).slice(0, 200) }); } };
   await step('automation', () => runSchedule(s, SITE_URL()));
   await step('baskets', () => sweep(s, '', { reconcile: true }));
+  await step('splits', () => splitLapse(s));
   await step('waitlist', () => notifyAllWaiting(s, SITE_URL()));
   await step('rate', () => sweepRate(s));
   await step('deliveries', () => deliveryRun(s, new Date(Date.parse(istToday()) - 864e5).toISOString().slice(0, 10)));

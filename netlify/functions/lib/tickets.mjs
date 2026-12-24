@@ -6,7 +6,7 @@ import { inviteOk } from './venue.mjs';
 import crypto from 'node:crypto';
 import { all, pool } from './store.mjs';
 import { id, token, hash } from './auth.mjs';
-import { json, fail, now, str, int, emailOk, normEmail, normPhone, body, istNow, istToday, csv } from './util.mjs';
+import { json, fail, now, str, int, emailOk, normEmail, normPhone, body, istNow, istToday, isoIst, csv } from './util.mjs';
 import { live, isListed, SITE_URL } from './model.mjs';
 import { provider, providerStatus, iyzicoCheck, identityOf } from './payments.mjs';
 import { LEGAL_DEFAULTS } from './legal-defaults.mjs';
@@ -344,12 +344,15 @@ export async function saleInfo(s, e) {
 // The deposit is an order like any other (payment, mail, refund, reports), for one hidden system item kept per event.
 // No service fee is added to it. The request reaches HQ once the deposit is paid; unpaid, it lets go of its table.
 const DEPOSIT = 'table-deposit';
+// How many people may share a table's payment at this event: 2–5, or 0 when HQ turned it off.
+export const SPLIT_MAX = 5, SPLIT_HOURS = 24;
+const splitMaxOf = (shop) => { const n = shop.tableSplit == null ? SPLIT_MAX : int(shop.tableSplit, 0, SPLIT_MAX, 0); return n >= 2 ? n : 0; };
 // What a table costs online for this event. HQ picks the mode per event: 'deposit' takes the same deposit for every table,
 // 'full' takes each table's own price (a table without a price falls back to the deposit, or to a plain request).
 export async function depositInfo(s, e) {
   const shop = await shopOf(s, e.id), set = await tixSettings(s), d = shop.tableDeposit || 0, mode = shop.tablePay === 'full' ? 'full' : 'deposit', prices = shop.tablePrices || {};
   if (blocked(set) || !(d > 0 || (mode === 'full' && Object.values(prices).some((v) => v > 0)))) return null;
-  return { amount: d, currency: shop.currency, test: set.provider === 'test', idNo: set.provider === 'iyzico', mode, prices };
+  return { amount: d, currency: shop.currency, split: splitMaxOf(shop), test: set.provider === 'test', idNo: set.provider === 'iyzico', mode, prices };
 }
 // The amount one table (or a request without a picked table) pays now, and what it is: { amount, kind: 'full' | 'deposit' } or null.
 export const tablePay = (info, tableId) => { if (!info) return null; const p = info.mode === 'full' && tableId ? info.prices[tableId] || 0 : 0; return p > 0 ? { amount: p, kind: 'full' } : info.amount > 0 ? { amount: info.amount, kind: 'deposit' } : null; };
@@ -361,19 +364,119 @@ async function depositType(s, e, amount) {
 }
 export async function startDeposit(s, e, q, h) { // → { url } to the payment page, or { error }
   const info = await depositInfo(s, e), pay = tablePay(info, q.pick); if (!pay) return { error: 'off' };
-  const set = await tixSettings(s), shop = await shopOf(s, e.id), t = await depositType(s, e, pay.amount);
-  const line = { ...t, price: pay.amount, name: (pay.kind === 'full' ? 'Table' : 'Table deposit') + (q.pickLabel ? ' · ' + q.pickLabel : '') }, pr = price([{ t: line, qty: 1 }], null, { ...set, feeMode: 'absorb' });
-  const o = { id: id(), no: orderNo(), token: token(24), eventId: e.id, status: 'pending', channel: 'online', provider: set.provider, currency: shop.currency, ...pr, code: '', buyer: { name: q.name, email: q.email, phone: q.phone || '', city: '', country: '' }, answers: [{ id: 'table-request', label: 'Masa talebi', value: (q.pickLabel || 'Masa') + ' · ' + q.party + ' kişi' }], lang: 'en', utm: {}, promoter: '', referredBy: '',
-    enquiryId: q.id, names: [], marketing: '', slots: [], tickets: [], refunds: [], terms: { at: now(), hash: hash(set.terms + '|' + set.refundPolicy) }, createdAt: now(), expiresAt: new Date(Date.now() + holdOf(shop) * 60000).toISOString() };
+  const what = (pay.kind === 'full' ? 'Table' : 'Table deposit') + (q.pickLabel ? ' · ' + q.pickLabel : '');
+  if (q.split) await s.set('splitKey/' + q.split.key, { enquiryId: q.id, eventId: e.id });
+  return payTable(s, e, q, { amount: pay.amount, name: what, buyer: q, take: q.split ? 1 : 0, lang: langOf(h.lang) }, h);
+}
+// One payment for a table: all of it, or `take` shares of a payment that friends split.
+async function payTable(s, e, q, p, h) {
+  const oid = id(), idx = p.take ? await claimShares(s, q.split, p.take, oid) : null; if (p.take && !idx) return { error: 'taken' };
+  const amount = idx ? r2(idx.reduce((n, i) => n + q.split.shares[i], 0)) : p.amount, name = idx ? p.name + ' · ' + (idx.length > 1 ? idx.length + ' shares of ' : 'share ' + (idx[0] + 1) + '/') + q.split.n : p.name;
+  const set = await tixSettings(s), shop = await shopOf(s, e.id), t = await depositType(s, e, amount), pr = price([{ t: { ...t, price: amount, name }, qty: 1 }], null, { ...set, feeMode: 'absorb' });
+  const o = { id: oid, no: orderNo(), token: token(24), eventId: e.id, status: 'pending', channel: 'online', provider: set.provider, currency: shop.currency, ...pr, code: '', buyer: { name: p.buyer.name, email: p.buyer.email, phone: p.buyer.phone || '', city: '', country: '' }, answers: [{ id: 'table-request', label: 'Masa talebi', value: (q.pickLabel || 'Masa') + ' · ' + q.party + ' kişi' + (idx ? ' · ' + q.name + ' masası' : '') }], lang: p.lang, utm: {}, promoter: '', referredBy: '',
+    enquiryId: q.id, ...(idx ? { split: { key: q.split.key, idx } } : {}), names: [], marketing: '', slots: [], tickets: [], refunds: [], terms: { at: now(), hash: hash(set.terms + '|' + set.refundPolicy) }, createdAt: now(), expiresAt: new Date(Date.now() + holdOf(shop) * 60000).toISOString() };
   o.slots = await reserve(s, t, 1, o.id) || [];
   await s.set(orderKey(o), o); await s.set('orderTok/' + o.token, { eventId: e.id, id: o.id }); await s.set('pending/' + e.id + '/' + o.id, { exp: o.expiresAt });
-  try { const p = provider(set.provider), st = await p.start(o, { origin: h.origin, ip: h.ip, installments: false, identity: h.identity }); o.payment = { provider: set.provider, session: st.session || '' }; await s.set(orderKey(o), o); if (st.session) await s.set('paySession/' + hash(st.session), { eventId: o.eventId, id: o.id }); return { url: st.url, order: { id: o.id, no: o.no, amount: o.total } }; }
-  catch (err) { o.status = 'cancelled'; await releaseStock(s, o); o.payment = { lastError: String(err.message || err) }; await s.set(orderKey(o), o); await s.del('pending/' + e.id + '/' + o.id); console.error('deposit start', err); return { error: 'pay' }; }
+  try { const pv = provider(set.provider), st = await pv.start(o, { origin: h.origin, ip: h.ip, installments: false, identity: h.identity }); o.payment = { provider: set.provider, session: st.session || '' }; await s.set(orderKey(o), o); if (st.session) await s.set('paySession/' + hash(st.session), { eventId: o.eventId, id: o.id }); return { url: st.url, order: { id: o.id, no: o.no, amount: o.total } }; }
+  catch (err) { o.status = 'cancelled'; await releaseStock(s, o); await freeShares(s, o); o.payment = { lastError: String(err.message || err) }; await s.set(orderKey(o), o); await s.del('pending/' + e.id + '/' + o.id); console.error('deposit start', err); return { error: 'pay' }; }
 }
+
+/* ---------- a table payment split between friends ---------- */
+// The one who asks for the table chooses how many people pay (2–5), pays their own share at once and gets a link for the
+// others (/split?t=<key>). `enquiries/<id>.split` = { key, n, shares: [amount…], total, until }. Who has which share is one
+// record each, `split/<key>/<i>` = { orderId, paid }, made atomically, so no share is ever sold twice. HQ sees the request
+// from the first share on, with what has been paid so far; what to do when the time runs out is HQ's decision.
+export function newSplit(n, total) { // the odd kuruş go to the first share
+  const c = Math.round(total * 100), each = Math.floor(c / n);
+  return { key: token(18), n, total, shares: Array.from({ length: n }, (_, i) => (i ? each : c - each * (n - 1)) / 100), until: '' };
+}
+const shareKey = (key, i) => 'split/' + key + '/' + i;
+async function claimShares(s, sp, k, orderId) {
+  const got = [];
+  for (let i = 0; i < sp.n && got.length < k; i++) if (await s.create(shareKey(sp.key, i), { orderId, paid: false })) got.push(i);
+  if (got.length === k) return got;
+  for (const i of got) await s.del(shareKey(sp.key, i));
+  return null;
+}
+async function freeShares(s, o) { if (o.split) for (const i of o.split.idx) { const r = await s.get(shareKey(o.split.key, i)); if (r && r.orderId === o.id) await s.del(shareKey(o.split.key, i)); } }
+const tableReq = async (s, qid) => { const q = await s.get('enquiries/' + qid); if (q) return { q, waiting: false }; const p = await s.get('enqPending/' + qid); return p ? { q: p.q, waiting: true } : null; };
+const splitClosed = (q) => !!q.cancelled || (q.status === 'done' && !q.table);
+// Paid after its hold ran out: the same number of shares of the same size, if they are still free and the table still stands.
+async function claimAgain(s, o) {
+  const r = await tableReq(s, o.enquiryId); if (!r || splitClosed(r.q)) return false;
+  const sp = r.q.split, want = Math.round(o.total * 100), got = await claimShares(s, sp, o.split.idx.length, o.id); if (!got) return false;
+  if (Math.abs(got.reduce((n, i) => n + Math.round(sp.shares[i] * 100), 0) - want) > sp.n) { for (const i of got) await s.del(shareKey(sp.key, i)); return false; }
+  o.split.idx = got; return true;
+}
+async function splitLock(s, key, fn) {
+  const k = 'splitLock/' + key;
+  for (let n = 0; n < 60; n++) {
+    if (await s.create(k, { at: Date.now() })) { try { return await fn(); } finally { await s.del(k); } }
+    const was = await s.get(k); if (was && Date.now() - was.at > 30000) await s.del(k); else await new Promise((r) => setTimeout(r, 100 + Math.random() * 150));
+  }
+  throw new Error('split lock');
+}
+const sharesOf = async (s, sp) => { const out = []; for (let i = 0; i < sp.n; i++) { const r = await s.get(shareKey(sp.key, i)); if (r) out.push({ i, ...r }); } return out; };
+// What the split has collected so far, written on the request.
+async function splitCount(s, q) { const paid = (await sharesOf(s, q.split)).filter((r) => r.paid), n = paid.length; q.split.paid = n; q.deposit = { ...q.deposit, amount: r2(paid.reduce((x, r) => x + q.split.shares[r.i], 0)), total: q.split.total, at: now(), status: n >= q.split.n ? 'paid' : n ? 'partial' : 'refunded' }; }
+async function splitMark(s, o, status, origin) {
+  if (status === 'expired') { await freeShares(s, o); const p = await s.get('enqPending/' + o.enquiryId); if (p) { p.expired = true; await s.set('enqPending/' + o.enquiryId, p); } return; }
+  if (status === 'refunded') await freeShares(s, o); else for (const i of o.split.idx) await s.set(shareKey(o.split.key, i), { orderId: o.id, paid: true });
+  await splitLock(s, o.split.key, async () => {
+    const r = await tableReq(s, o.enquiryId); if (!r) return; const q = r.q; if (r.waiting && status !== 'paid') return;
+    await splitCount(s, q); q.updatedAt = now();
+    if (r.waiting) { // the first share: the request reaches HQ, and the others have a day to pay (never past the start)
+      const e = live(await s.get('events/' + q.eventId)) || {}, start = e.date ? Date.parse(isoIst(e.date, e.time || '23:59')) : Infinity;
+      q.createdAt = now(); q.split.until = new Date(Math.min(Date.now() + SPLIT_HOURS * 36e5, start)).toISOString(); q.deposit.orderNo = o.no; q.deposit.orderId = o.id;
+      const { notifyEnquiry } = await import('./email.mjs'); q.notify = await notifyEnquiry(q, origin);
+    }
+    await s.set('enquiries/' + q.id, q); if (r.waiting) await s.del('enqPending/' + q.id);
+    const { pushEnquiry, pushShare } = await import('./push.mjs'); if (status === 'paid') { if (r.waiting) pushEnquiry(q); else pushShare(q, o.buyer.name); }
+  });
+}
+// What the people with the link see: the table, the shares and who has paid (first name and an initial).
+async function splitView(s, key) {
+  const ref = await s.get('splitKey/' + str(key, 60)), q = ref && await s.get('enquiries/' + ref.enquiryId), e = q && q.split && q.split.key === key && await s.get('events/' + ref.eventId); if (!e) return null;
+  const le = live(e) || e, rs = await sharesOf(s, q.split), info = await depositInfo(s, e), set = await tixSettings(s);
+  const shares = await Promise.all(q.split.shares.map(async (amount, i) => { const r = rs.find((x) => x.i === i), o = r && r.paid ? await s.get('orders/' + e.id + '/' + r.orderId) : null, w = o ? o.buyer.name.split(' ') : []; return { amount, state: !r ? 'free' : r.paid ? 'paid' : 'busy', who: o ? w[0] + (w.length > 1 ? ' ' + w[w.length - 1].slice(0, 1) + '.' : '') : '' }; }));
+  const full = q.split.n === rs.filter((r) => r.paid).length, over = splitClosed(q) || !info || le.eventStatus === 'cancelled';
+  return { q, e, view: { event: { title: le.title, date: le.date, time: le.time, venue: le.venue }, table: q.pickLabel || '', host: q.name.split(' ')[0], kind: q.deposit.kind, currency: q.deposit.currency, total: q.split.total, paid: q.deposit.amount, shares, until: q.split.until, state: full ? 'paid' : over ? 'closed' : Date.parse(q.split.until) <= Date.now() ? 'late' : 'open', idNo: !!info && info.idNo, age: ageLimitOf(le, false), seller: set.seller } };
+}
+async function splitPublic(req, s, url, h) {
+  if (req.method === 'GET') { const v = await splitView(s, url.searchParams.get('t')); return v ? json(v.view) : fail(404, 'This link is not valid.'); }
+  if (req.method !== 'POST') return fail(405, 'Not allowed');
+  const b = await body(req), L = langOf(b.lang), say = (en, tr) => tx(L, en, tr); if (str(b.website)) return json({ ok: true });
+  if (await h.limited('split/' + hash(h.ip), 20, 3600)) return fail(429, say('Too many attempts. Please try again later.', 'Çok fazla deneme. Lütfen biraz sonra tekrar deneyin.'));
+  const v = await splitView(s, str(b.t, 60)); if (!v) return fail(404, say('This link is not valid.', 'Bu link geçerli değil.'));
+  if (v.view.state !== 'open') return fail(409, v.view.state === 'paid' ? say('This table is already paid in full.', 'Bu masanın ödemesi tamamlandı.') : say('Payment for this table is closed. Please write to us.', 'Bu masanın ödemesi kapandı. Lütfen bize yazın.'));
+  const { q, e } = v, me = personIn(b, { L, ev: live(e) || e }); if (me.error) return fail(400, me.error);
+  if (b.terms !== true) return fail(400, say('Please accept the payment and cancellation terms to continue.', 'Devam etmek için ödeme ve iptal koşullarını kabul edin.'));
+  const identity = v.view.idNo ? identityOf(b) : ''; if (v.view.idNo && !identity) return fail(400, say('Please enter a valid T.C. identity number, or tick that you do not have one.', 'Lütfen geçerli bir T.C. kimlik numarası girin ya da T.C. vatandaşı olmadığınızı işaretleyin.'));
+  for (const r of (await sharesOf(s, q.split)).filter((x) => !x.paid)) { // a payment this person left half way makes room for the new one
+    const o = await s.get('orders/' + e.id + '/' + r.orderId); if (o && o.status === 'pending' && o.buyer.email === me.p.email && !(o.payment && o.payment.review)) { o.status = 'cancelled'; await releaseStock(s, o); await freeShares(s, o); await s.set(orderKey(o), o); }
+  }
+  await upsertBuyer(s, me.p, false, url.origin, 'masa', 'Masa payı ödemesi');
+  const r = await payTable(s, e, q, { name: (q.deposit.kind === 'full' ? 'Table' : 'Table deposit') + (q.pickLabel ? ' · ' + q.pickLabel : ''), buyer: me.p, take: int(b.shares, 1, q.split.n, 1), lang: L }, { origin: url.origin, ip: h.ip, identity });
+  if (r.error === 'taken') return fail(409, say('Those shares have just been taken. Please look again.', 'Bu paylar az önce alındı. Lütfen tekrar bakın.'), { taken: true });
+  return r.error ? fail(502, say('The payment page could not be opened. Please try again.', 'Ödeme sayfası açılamadı. Lütfen tekrar deneyin.')) : json({ ok: true, url: r.url });
+}
+// Scheduled run: HQ hears once about every table whose friends did not all pay in time.
+export async function splitLapse(s) {
+  let n = 0;
+  for (const x of (await all('enquiries/')).filter((q) => q.split && q.split.until && !q.split.lapsed && q.deposit && q.deposit.status === 'partial' && !splitClosed(q) && Date.parse(q.split.until) <= Date.now())) await splitLock(s, x.split.key, async () => {
+    const q = await s.get('enquiries/' + x.id); if (!q || q.deposit.status !== 'partial' || Date.parse(q.split.until) > Date.now()) return;
+    q.split.lapsed = true; await s.set('enquiries/' + q.id, q); const { pushSplitLate } = await import('./push.mjs'); pushSplitLate(q); n += 1;
+  });
+  return { late: n };
+}
+// HQ gives the friends another day.
+export const splitExtend = (s, qid, key) => splitLock(s, key, async () => { const q = await s.get('enquiries/' + qid); q.split.until = new Date(Date.now() + SPLIT_HOURS * 36e5).toISOString(); q.split.lapsed = false; q.updatedAt = now(); await s.set('enquiries/' + q.id, q); return q; });
+
 // A request with a deposit waits outside HQ (`enqPending/<id>`) until its order is paid; then it becomes an ordinary table
 // request that says what was paid. Unpaid, it lets go of its table. A refund is written on the request too.
 async function depositMark(s, o, status, origin) {
   if (!o.enquiryId) return;
+  if (o.split) return splitMark(s, o, status, origin);
   if (status === 'refunded') { const q = await s.get('enquiries/' + o.enquiryId); if (q && q.deposit) { q.deposit = { ...q.deposit, status, at: now() }; q.updatedAt = now(); await s.set('enquiries/' + q.id, q); } return; }
   const p = await s.get('enqPending/' + o.enquiryId); if (!p) return;
   if (status === 'expired') { p.expired = true; await s.set('enqPending/' + o.enquiryId, p); return; }
@@ -418,16 +521,19 @@ async function settle(s, e, o, res, origin) {
 }
 async function settleNow(s, e, o, res, origin) { // payment result → tickets, or the stock goes back
   if (['paid', 'partial', 'refunded'].includes(o.status)) return o;
-  if (!res.paid) { o.payment = { ...(o.payment || {}), lastError: res.error || '', review: res.unknown ? !!(o.payment || {}).review : !!res.review }; await s.set(orderKey(o), o); return o; }
-  o.payment = { ...(o.payment || {}), ref: res.ref, items: res.items || [], at: now(), lastError: '', review: false };
-  if (o.status === 'expired' || o.status === 'cancelled') {
+  if (!res.paid) { o.payment = { ...(o.payment || {}), lastError: res.error || '', detail: res.detail || '', review: res.unknown ? !!(o.payment || {}).review : !!res.review }; await s.set(orderKey(o), o); return o; }
+  o.payment = { ...(o.payment || {}), ref: res.ref, items: res.items || [], at: now(), lastError: '', detail: '', review: false };
+  const gone = !!o.enquiryId && !(await tableReq(s, o.enquiryId)); // a table request its guest started over: this payment has no table any more
+  if (gone || o.status === 'expired' || o.status === 'cancelled') {
+    if (gone) await releaseStock(s, o);
     // paid after the basket was given back: take the stock again, or refund at once if it is gone
-    const ts = await typesOf(e.id); o.slots = []; let ok = true;
-    for (const it of o.items) { const t = ts.find((x) => x.id === it.typeId), got = t && await reserve(s, t, it.qty, o.id); if (!got) { ok = false; break; } o.slots.push(...got); }
+    const ts = await typesOf(e.id); o.slots = []; let ok = !gone;
+    if (ok) for (const it of o.items) { const t = ts.find((x) => x.id === it.typeId), got = t && await reserve(s, t, it.qty, o.id); if (!got) { ok = false; break; } o.slots.push(...got); }
+    if (ok && o.split && !(await claimAgain(s, o))) ok = false; // a table share somebody else has paid meanwhile
     if (!ok) {
       await pool(o.slots, 8, (k) => s.del(k)); o.slots = [];
       const p = provider(o.provider), rf = p.error ? { ok: false, error: p.error } : await p.refund(o, o.total, { ip: '' });
-      o.status = 'refunded'; o.refunds = [{ at: now(), by: 'Otomatik', amount: o.total, reason: 'Ödeme geldiğinde biletler tükenmişti', ok: rf.ok, ref: rf.ref || '', error: rf.error || '' }];
+      o.status = 'refunded'; o.refunds = [{ at: now(), by: 'Otomatik', amount: o.total, reason: o.enquiryId ? 'Ödeme geldiğinde masa ya da pay artık boş değildi' : 'Ödeme geldiğinde biletler tükenmişti', ok: rf.ok, ref: rf.ref || '', error: rf.error || '' }];
       await s.set(orderKey(o), o); return o;
     }
   }
@@ -443,6 +549,7 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
     const e = await eventFor(s, { slug: url.searchParams.get('slug') || '', t: url.searchParams.get('t') || '' }); if (!e) return fail(404, 'Not found');
     return json(await shopView(s, e, url.searchParams.get('code') || '', url.searchParams.get('t') || ''));
   }
+  if (parts[0] === 'split') return splitPublic(req, s, url, h); // a table payment shared between friends
   if (parts[0] === 'treq' && m === 'POST') return requestPublic(req, s, url, h); // tickets sold on request: the request itself
   if (parts[0] === 'checkout' && m === 'POST') {
     const b = await body(req), L = langOf(b.lang), say = (en, tr) => tx(L, en, tr);
@@ -616,6 +723,7 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
         payUrl: o.status === 'pending' && o.provider === 'test' ? '/pay/test?o=' + o.token : o.status === 'pending' && o.provider === 'tami' ? '/pay/card?o=' + o.token : '',
         vat: o.total > 0 ? orderVat(o, inv) : null, acceptedAt: (o.terms && o.terms.at) || '' },
       seller: set.seller,
+      split: o.split && o.status === 'paid' ? await (async () => { const v = await splitView(s, o.split.key); return v ? { url: '/split?t=' + o.split.key, n: v.q.split.n, paid: v.q.split.paid, state: v.view.state, until: v.view.until } : null; })() : null,
       member: ['paid', 'partial'].includes(o.status) ? await memberOf(s, o.buyer.email) : null,
       lang: o.lang || 'en', tickets: ts.map((t) => ({ id: t.id, type: t.typeName, name: t.name, status: t.status, checkedIn: !!t.checkedInAt, url: t.status === 'valid' ? '/pass?t=' + t.token : '', resold: !!t.resoldTo, listed: !!t.listed,
         canResell: shop.resale === true && !started && !t.table && t.status === 'valid' && !t.checkedInAt && ((types.find((x) => x.id === t.typeId) || {}).admits || 1) === 1, back: t.net != null ? t.net : t.paid || 0 })), transfers: transferOpen(shop, le), thanks: shop.thanks || '',
@@ -784,6 +892,7 @@ export async function ticketsAdmin(req, parts, url, s, me, ip) {
     if ('requestHours' in b) n.requestHours = int(b.requestHours, 0, 720, 48); // how long a private link works; 0 = until the event
     if ('note' in b) n.note = str(b.note, 300);
     if ('tablePay' in b) n.tablePay = b.tablePay === 'full' ? 'full' : 'deposit';
+    if ('tableSplit' in b) { const k = int(b.tableSplit, 0, SPLIT_MAX, 0); n.tableSplit = k >= 2 ? k : 0; }
     if ('tablePrices' in b) { // per table of the floor plan, for this event; empty or 0 removes the price
       const src = b.tablePrices && typeof b.tablePrices === 'object' ? b.tablePrices : {}, out = {};
       for (const k of Object.keys(src).slice(0, 300)) { const id2 = str(k, 60); if (src[k] === '' || src[k] == null) continue; const v = money(src[k]); if (v == null || v > 5000000) return fail(400, 'Masa fiyatı geçersiz.'); if (v > 0) out[id2] = v; }

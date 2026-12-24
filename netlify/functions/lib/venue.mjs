@@ -72,7 +72,7 @@ export async function tableRevenue(s, e0, shop) {
   const st = await pickState(s, e0); if (!st) return null;
   const ts = st.plan.shapes.filter((x) => x.k === 'table'), priced = ts.filter((x) => prices[x.id] > 0), sum = (l) => Math.round(l.reduce((n, x) => n + prices[x.id], 0) * 100) / 100;
   const full = priced.filter((x) => st.taken.has(x.id));
-  const paid = (await all('enquiries/')).filter((q) => q.kind === 'table' && q.eventId === e0.id && q.deposit && q.deposit.status === 'paid').reduce((n, q) => n + (q.deposit.amount || 0), 0);
+  const paid = (await all('enquiries/')).filter((q) => q.kind === 'table' && q.eventId === e0.id && q.deposit && ['paid', 'partial'].includes(q.deposit.status)).reduce((n, q) => n + (q.deposit.amount || 0), 0);
   return { currency: shop.currency || 'TRY', tables: ts.length, priced: priced.length, taken: ts.filter((x) => st.taken.has(x.id)).length, potential: sum(priced), expected: sum(full), paid: Math.round(paid * 100) / 100 };
 }
 // A cancelled table request leaves the plan.
