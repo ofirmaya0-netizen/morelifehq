@@ -8,7 +8,7 @@ import { all, pool } from './store.mjs';
 import { id, token, hash } from './auth.mjs';
 import { json, fail, now, str, int, emailOk, normEmail, normPhone, body, istNow, istToday, csv } from './util.mjs';
 import { live, isListed, SITE_URL } from './model.mjs';
-import { provider, providerStatus } from './payments.mjs';
+import { provider, providerStatus, iyzicoCheck } from './payments.mjs';
 import { LEGAL_DEFAULTS } from './legal-defaults.mjs';
 import { memberOf, priorityOf } from './loyalty.mjs';
 import { inScope } from './team.mjs';
@@ -238,8 +238,9 @@ export async function sweep(s, eventId, opt = {}) {
     if (opt.reconcile && o.payment && o.payment.session && t - Date.parse(o.createdAt) > 90000) {
       const pr = provider(o.provider), res = pr.error || !pr.check ? null : await pr.check(o).catch(() => null);
       if (res && res.paid) { await settle(s, e, o, res, origin); recovered += 1; continue; }
+      if (res && !res.unknown && !!res.review !== !!o.payment.review) await settle(s, e, o, res, origin);
     }
-    if (!due) continue;
+    if (!due || (o.payment && o.payment.review)) continue; // charged and being checked by the provider: the tickets stay held until it decides
     o.status = 'expired'; await releaseStock(s, o); await depositMark(s, o, 'expired', origin); freed += 1; touched.add(eid);
     const shop = await shopOf(s, eid);
     if (shop.remind && shop.enabled && o.channel === 'online' && o.buyer.email && !(await ordersOf(eid)).some((x) => x.id !== o.id && x.buyer.email === o.buyer.email && ['paid', 'partial'].includes(x.status))) { // one note, and not to someone who bought after all
@@ -366,7 +367,7 @@ export async function startDeposit(s, e, q, h) { // → { url } to the payment p
     enquiryId: q.id, names: [], marketing: '', slots: [], tickets: [], refunds: [], terms: { at: now(), hash: hash(set.terms + '|' + set.refundPolicy) }, createdAt: now(), expiresAt: new Date(Date.now() + holdOf(shop) * 60000).toISOString() };
   o.slots = await reserve(s, t, 1, o.id) || [];
   await s.set(orderKey(o), o); await s.set('orderTok/' + o.token, { eventId: e.id, id: o.id }); await s.set('pending/' + e.id + '/' + o.id, { exp: o.expiresAt });
-  try { const p = provider(set.provider), st = await p.start(o, { origin: h.origin, ip: h.ip, installments: false }); o.payment = { provider: set.provider, session: st.session || '' }; await s.set(orderKey(o), o); return { url: st.url, order: { id: o.id, no: o.no, amount: o.total } }; }
+  try { const p = provider(set.provider), st = await p.start(o, { origin: h.origin, ip: h.ip, installments: false }); o.payment = { provider: set.provider, session: st.session || '' }; await s.set(orderKey(o), o); if (st.session) await s.set('paySession/' + hash(st.session), { eventId: o.eventId, id: o.id }); return { url: st.url, order: { id: o.id, no: o.no, amount: o.total } }; }
   catch (err) { o.status = 'cancelled'; await releaseStock(s, o); o.payment = { lastError: String(err.message || err) }; await s.set(orderKey(o), o); await s.del('pending/' + e.id + '/' + o.id); console.error('deposit start', err); return { error: 'pay' }; }
 }
 // A request with a deposit waits outside HQ (`enqPending/<id>`) until its order is paid; then it becomes an ordinary table
@@ -408,10 +409,17 @@ async function shopView(s, e, rawCode, t) {
     vat: { ticket: inv.ticketVat, fee: inv.feeVat }, // KDV rates of the invoice, so the summary before payment shows the KDV the invoice will show
     access: accessView(await accessOf(s, e, shop, t)) }; // sold on request (treq.mjs): ask first, or buy with one's own link
 }
-async function settle(s, e, o, res, origin) { // payment result → tickets, or the stock goes back
-  if (o.status === 'paid') return o;
-  if (!res.paid) { o.payment = { ...(o.payment || {}), lastError: res.error || '' }; await s.set(orderKey(o), o); return o; }
-  o.payment = { ...(o.payment || {}), ref: res.ref, items: res.items || [], at: now() };
+// The buyer's return, the provider's own notice, the order page and the scheduled run can all report the same payment at the
+// same moment. One at a time: whoever holds the lock works on the order as it is stored now; a lock left behind lapses in a minute.
+async function settle(s, e, o, res, origin) {
+  const k = 'paying/' + o.id, take = () => s.create(k, { at: Date.now() });
+  if (!(await take())) { const was = await s.get(k); if (was && Date.now() - was.at < 60000) return null; await s.del(k); if (!(await take())) return null; }
+  try { const cur = await s.get(orderKey(o)); if (cur) Object.assign(o, cur); return await settleNow(s, e, o, res, origin); } finally { await s.del(k); }
+}
+async function settleNow(s, e, o, res, origin) { // payment result → tickets, or the stock goes back
+  if (['paid', 'partial', 'refunded'].includes(o.status)) return o;
+  if (!res.paid) { o.payment = { ...(o.payment || {}), lastError: res.error || '', review: res.unknown ? !!(o.payment || {}).review : !!res.review }; await s.set(orderKey(o), o); return o; }
+  o.payment = { ...(o.payment || {}), ref: res.ref, items: res.items || [], at: now(), lastError: '', review: false };
   if (o.status === 'expired' || o.status === 'cancelled') {
     // paid after the basket was given back: take the stock again, or refund at once if it is gone
     const ts = await typesOf(e.id); o.slots = []; let ok = true;
@@ -521,7 +529,7 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
     o.contactId = await upsertBuyer(s, buyer, !!o.marketing, url.origin);
     await s.set(orderKey(o), o); await s.set('orderTok/' + o.token, { eventId: e.id, id: o.id }); await s.set('pending/' + e.id + '/' + o.id, { exp: o.expiresAt });
     if (o.total === 0) { await issue(s, e, o, url.origin); return json({ ok: true, url: '/order?t=' + o.token }); }
-    try { const p = provider(set.provider), st = await p.start(o, { origin: url.origin, ip: h.ip, installments: !!set.installments }); o.payment = { provider: set.provider, session: st.session || '' }; await s.set(orderKey(o), o); return json({ ok: true, url: st.url, expiresAt: o.expiresAt }); }
+    try { const p = provider(set.provider), st = await p.start(o, { origin: url.origin, ip: h.ip, installments: !!set.installments }); o.payment = { provider: set.provider, session: st.session || '' }; await s.set(orderKey(o), o); if (st.session) await s.set('paySession/' + hash(st.session), { eventId: o.eventId, id: o.id }); return json({ ok: true, url: st.url, expiresAt: o.expiresAt }); }
     catch (err) { o.status = 'cancelled'; await releaseStock(s, o); o.payment = { lastError: String(err.message || err) }; await s.set(orderKey(o), o); console.error('pay start', err); return fail(502, say('The payment page could not be opened. Please try again.', 'Ödeme sayfası açılamadı. Lütfen tekrar deneyin.')); }
   }
   // "My tickets": the buyer types their e-mail and gets the links to their orders by mail. The answer on screen is the same
@@ -570,6 +578,19 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
   }
   // order by its private link
   const ref = async (t) => { const r = t && await s.get('orderTok/' + str(t, 60)); const o = r && await s.get('orders/' + r.eventId + '/' + r.id); return o && o.token === t ? o : null; };
+  // iyzico's own notice (Panel → Ayarlar → Firma Ayarları → bildirim adresi), sent even when the buyer closed the page.
+  // Nothing in it is trusted: it only names a payment session HQ opened, and iyzico is then asked what happened to it.
+  // An answer other than 2xx makes iyzico send the notice again.
+  if (parts[0] === 'pay' && parts[1] === 'iyzico-notice') {
+    if (m !== 'POST') return json({ ok: true });
+    const b = await body(req).catch(() => ({})), tk = str(b && b.token, 200), r = tk && await s.get('paySession/' + hash(tk));
+    const o = r && await s.get('orders/' + r.eventId + '/' + r.id), e = o && await s.get('events/' + r.eventId);
+    if (!o || !e || o.provider !== 'iyzico' || !['pending', 'expired', 'cancelled'].includes(o.status)) return json({ ok: true });
+    const p = provider('iyzico'); if (p.error) return fail(503, 'Not ready');
+    const res = await p.confirm(o, { token: tk }); if (res.unknown) return fail(503, 'Try again');
+    if (!res.paid && !res.review && o.status !== 'pending') return json({ ok: true });
+    return (await settle(s, e, o, res, url.origin)) ? json({ ok: true }) : fail(503, 'Try again');
+  }
   if (parts[0] === 'pay') { // the provider (or the test page) reports back; the buyer always lands on their order page
     const o = await ref(url.searchParams.get('o')), e = o && await s.get('events/' + o.eventId); if (!o || !e) return fail(404, 'Order not found');
     const back = new Response(null, { status: 303, headers: { location: '/order?t=' + o.token } });
@@ -589,7 +610,7 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
       const os = await ordersOf(e.id), earn = await buyerEarn(s, e, o, os);
       if (!started || earn) friends = { url: started ? '' : '/events/' + le.slug + '?ref=' + o.refCode, bought: os.filter((x) => x.referredBy === o.id && ['paid', 'partial'].includes(x.status) && x.buyer.email !== o.buyer.email).reduce((n, x) => n + x.items.reduce((m, i) => m + i.qty * i.admits, 0), 0), earn };
     }
-    return json({ order: { no: o.no, status: o.status, items: o.items.map((i) => ({ name: i.name, qty: i.qty, unit: i.unit, unitNet: i.unitPay != null ? i.unitPay : i.unitNet })), subtotal: o.subtotal, discount: o.discount, fee: o.fee, due: o.collected ? 0 : o.due || 0, total: o.total, currency: o.currency, refunded: refunded(o), name: o.buyer.name, email: o.buyer.email, paidAt: o.paidAt || '', expiresAt: o.expiresAt, error: (o.payment && o.payment.lastError) || '',
+    return json({ order: { no: o.no, status: o.status, items: o.items.map((i) => ({ name: i.name, qty: i.qty, unit: i.unit, unitNet: i.unitPay != null ? i.unitPay : i.unitNet })), subtotal: o.subtotal, discount: o.discount, fee: o.fee, due: o.collected ? 0 : o.due || 0, total: o.total, currency: o.currency, refunded: refunded(o), name: o.buyer.name, email: o.buyer.email, paidAt: o.paidAt || '', expiresAt: o.expiresAt, error: (o.payment && o.payment.lastError) || '', review: o.status === 'pending' && !!(o.payment && o.payment.review),
         payUrl: o.status === 'pending' && o.provider === 'test' ? '/pay/test?o=' + o.token : o.status === 'pending' && o.provider === 'tami' ? '/pay/card?o=' + o.token : '',
         vat: o.total > 0 ? orderVat(o, inv) : null, acceptedAt: (o.terms && o.terms.at) || '' },
       seller: set.seller,
@@ -703,6 +724,7 @@ export async function ticketsAdmin(req, parts, url, s, me, ip) {
   const m = req.method;
   if (parts[1] === 'settings') {
     const cur = await tixSettings(s);
+    if (parts[2] === 'iyzico-check' && m === 'POST') return json(await iyzicoCheck());
     if (m === 'GET') return json({ settings: cur, providers: providerStatus(), blocked: blocked(cur), email: emailStatus(), currencies: CURRENCIES });
     if (m === 'PUT') {
       const b = await body(req), n = { ...cur };
