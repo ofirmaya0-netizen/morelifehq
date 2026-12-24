@@ -255,6 +255,7 @@ export async function describe(s, parts, m, b, j) {
     if (p1 === 'webhooks') return p3 === 'test' ? null : [del ? 'Webhook sildi' : put ? 'Webhook ayarını değiştirdi' : 'Webhook ekledi', '', (j.hook && j.hook.url) || ''];
     if (p2 === 'message') return b.dryRun || parseInt(b.from, 10) > 0 ? null : ['Bilet sahiplerine mesaj gönderdi', t, str(b.subject, 100) + ' · ' + j.total + ' kişi'];
     if (p2 === 'map') return ['Masa planını kaydetti', t, (j.map ? j.map.tables.length : 0) + ' masa'];
+    if (p1 === 'settings' && p2 === 'iyzico-check') return null; // only looks, changes nothing
     if (p1 === 'settings') return ['Bilet satış ayarlarını düzenledi', '', b.provider != null ? 'sağlayıcı: ' + (b.provider || 'yok') : ''];
     if (p2 === 'shop') return ['enabled' in b ? (b.enabled ? 'Bilet satışını açtı' : 'Bilet satışını kapattı') : 'request' in b ? (b.request ? 'Talep ile satışı açtı' : 'Talep ile satışı kapattı') : 'Bilet satış ayarını düzenledi', t];
     if (p2 === 'requests') { // tickets sold on request: confirmed, private link made by hand, sent again, declined, reopened
