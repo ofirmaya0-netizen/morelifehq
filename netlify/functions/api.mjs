@@ -12,6 +12,7 @@ import { backupsRoute } from './lib/backup.mjs';
 import { pnlRoute } from './lib/pnl.mjs';
 import { pastSalesRoute, pastOf, pastSummary } from './lib/pastsales.mjs';
 import { cardStepPage } from './lib/paystep.mjs';
+import { identityOf } from './lib/payments.mjs';
 import { ticketsPublic, ticketsAdmin, testPayPage, eventSales, eventTickets, ticketGuest, findTicket, shopOf, emit, saleInfo, notifyAllWaiting, depositInfo, startDeposit, tablePay, saleTypesIn, startSale } from './lib/tickets.mjs';
 import { keyOpened } from './lib/treq.mjs';
 import { json, fail, page, gated, now, str, int, emailOk, normEmail, normPhone, intlPhone, PHONE_HINT, body, ipOf, istToday, csv, isBot, slugify, noVenue } from './lib/util.mjs';
@@ -157,7 +158,7 @@ async function publicApi(req, ctx, parts, url) {
     if (!e0 || e0.status !== 'published' || !e0.live || (e0.live.date && (e0.live.endDate || e0.live.date) < istToday())) return fail(404, 'Not found');
     const st = await pickState(s, e0);
     // the event's own name comes along, so a link made for one event never depends on the list of events to know which it is
-    const ev = { id: e0.id, title: e0.live.title, date: e0.live.date || '' }, dp = await depositInfo(s, e0); if (dp && dp.amount > 0) ev.deposit = { amount: dp.amount, currency: dp.currency };
+    const ev = { id: e0.id, title: e0.live.title, date: e0.live.date || '' }, dp = await depositInfo(s, e0); if (dp && dp.amount > 0) ev.deposit = { amount: dp.amount, currency: dp.currency }; if (dp && dp.idNo) ev.idNo = true;
     // each table's own price, when HQ asks for the full amount online: only tables that are on this plan
     if (dp && dp.mode === 'full' && st) { const pr = {}; for (const sh of st.plan.shapes) if (sh.k === 'table' && dp.prices[sh.id] > 0) pr[sh.id] = dp.prices[sh.id]; if (Object.keys(pr).length) ev.tablePrices = { currency: dp.currency, prices: pr }; }
     return json(st ? { event: ev, plan: { name: st.plan.name, w: st.plan.w, h: st.plan.h, shapes: st.plan.shapes }, taken: [...st.taken] } : { event: ev, plan: null }, 200, { 'cache-control': 'no-store' });
@@ -304,10 +305,12 @@ async function publicApi(req, ctx, parts, url) {
     const de = table && q.eventId ? await s.get('events/' + q.eventId) : null, dep = tablePay(de ? await depositInfo(s, de) : null, q.pick);
     if (dep) {
       if (b.depositOk !== true) return fail(400, 'Please accept the deposit terms to continue.');
+      const idNo = (await depositInfo(s, de)).idNo, identity = idNo ? identityOf(b) : '';
+      if (idNo && !identity) return fail(400, 'Please enter a valid T.C. identity number, or tick that you do not have one.');
       q.deposit = { status: 'pending', amount: dep.amount, currency: (await shopOf(s, de.id)).currency, kind: dep.kind };
       await s.set('enqPending/' + q.id, { q, eventId: q.eventId, at: now() });
       if (q.pick && (await all('enqPending/')).some((p) => p.q && p.q.id !== q.id && !p.expired && p.q.eventId === q.eventId && p.q.pick === q.pick && (p.at < q.createdAt || (p.at === q.createdAt && p.q.id < q.id)))) { await s.del('enqPending/' + q.id); return fail(409, 'That table has just been taken. Please choose another one.', { taken: true }); }
-      const pay = await startDeposit(s, de, q, { origin: url.origin, ip: ipOf(req, ctx) });
+      const pay = await startDeposit(s, de, q, { origin: url.origin, ip: ipOf(req, ctx), identity });
       if (pay.error) { await s.del('enqPending/' + q.id); return fail(502, 'The payment page could not be opened. Please try again.'); }
       return json({ ok: true, url: pay.url });
     }
