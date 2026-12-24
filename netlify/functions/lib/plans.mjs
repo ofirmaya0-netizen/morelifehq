@@ -1,6 +1,6 @@
 // Floor plans that come with HQ. A venue whose name matches gets the plan without any set-up; a plan saved for the venue
 // in HQ (`vplan/<hash of venue key>`) takes its place. Coordinates are points of the venue's own drawing.
-// k: table (can be given to a party: at Alice the Table, Back, Sedir and Paris spots, Kabin in front of the DJ, Konsol and the four bistro tables (the K circles are columns); at
+// k: table (can be given to a party: at Alice the Lounge, Back and Sedir spots, Paris / St Tropez / Cannes, Kabin in front of the DJ, Konsol and the four bistro tables; names follow the venue's own reservation list, ids stay as they were (the K circles are columns); at
 // Indochine the four booths, Table 1–7, Stand 1–3 and the lounge) · seat (drawn but not given out) · fix (walls, bar, sofas) · text.
 // s: e ellipse · b box · r rounded box · p path (d: the outline in plan units, sd: the seams of a curved sofa; x, y, w, h stay
 // its bounding box). c: colour role of a fixture (room, carpet, sofa, dark, bar, wood, door, bistro, stairs).
@@ -31,7 +31,7 @@ export const PLANS = [
     {"x": 118.0, "y": 101.0, "w": 35.0, "h": 35.0, "s": "e", "k": "table", "label": "Bistro 2", "id": "bistro-2"},
     {"x": 118.0, "y": 264.0, "w": 35.0, "h": 35.0, "s": "e", "k": "table", "label": "Bistro 1", "id": "bistro-1"},
     {"x": 550.5, "y": 103.0, "w": 35.0, "h": 35.0, "s": "e", "k": "table", "label": "Bistro 3", "id": "bistro-3"},
-    {"x": 156.0, "y": 310.0, "w": 35.0, "h": 35.0, "s": "e", "k": "table", "label": "Paris yan", "id": "paris-yan"},
+    {"x": 156.0, "y": 310.0, "w": 35.0, "h": 35.0, "s": "e", "k": "table", "label": "Cannes", "id": "paris-yan"},
     {"x": 47.3, "y": 217.4, "w": 47.5, "h": 38.2, "s": "e", "k": "table", "label": "Back 1", "id": "back-1"},
     {"x": 47.3, "y": 171.3, "w": 47.5, "h": 38.2, "s": "e", "k": "table", "label": "Back 2", "id": "back-2"},
     {"x": 47.3, "y": 125.2, "w": 47.5, "h": 38.2, "s": "e", "k": "table", "label": "Back 3", "id": "back-3"},
@@ -39,24 +39,27 @@ export const PLANS = [
     {"x": 47.3, "y": 38.8, "w": 47.5, "h": 38.2, "s": "e", "k": "table", "label": "Back 5", "id": "back-5"},
     {"x": 572.1, "y": 46.1, "w": 72.0, "h": 72.0, "s": "e", "k": "table", "label": "Sedir Son", "id": "sedir-son"},
     {"x": 588.7, "y": 279.2, "w": 72.0, "h": 72.0, "s": "e", "k": "table", "label": "Sedir 1", "id": "sedir-1"},
-    {"x": 44.5, "y": 297.0, "w": 44.0, "h": 44.0, "s": "e", "k": "table", "label": "Paris 1", "id": "paris"},
-    {"x": 93.0, "y": 297.0, "w": 44.0, "h": 44.0, "s": "e", "k": "table", "label": "Paris 2", "id": "paris-2"},
+    {"x": 44.5, "y": 297.0, "w": 44.0, "h": 44.0, "s": "e", "k": "table", "label": "Paris", "id": "paris"},
+    {"x": 93.0, "y": 297.0, "w": 44.0, "h": 44.0, "s": "e", "k": "table", "label": "St Tropez", "id": "paris-2"},
     {"x": 203.4, "y": 200.8, "w": 38.2, "h": 38.2, "s": "e", "k": "table", "label": "Kabin", "id": "kabin"},
     {"x": 598.8, "y": 131.7, "w": 71.3, "h": 25.6, "s": "b", "k": "table", "label": "Sedir 6", "id": "sedir-6"},
     {"x": 598.8, "y": 160.3, "w": 71.3, "h": 25.6, "s": "b", "k": "table", "label": "Sedir 5", "id": "sedir-5"},
     {"x": 598.8, "y": 188.8, "w": 71.3, "h": 25.6, "s": "b", "k": "table", "label": "Sedir 4", "id": "sedir-4"},
     {"x": 598.8, "y": 217.4, "w": 71.3, "h": 25.6, "s": "b", "k": "table", "label": "Sedir 3", "id": "sedir-3"},
     {"x": 598.8, "y": 246.0, "w": 71.3, "h": 25.6, "s": "b", "k": "table", "label": "Sedir 2", "id": "sedir-2"},
-    {"x": 248.9, "y": 159.8, "w": 47.5, "h": 47.5, "s": "e", "k": "table", "label": "Table 2", "id": "table-2"},
-    {"x": 332.3, "y": 142.4, "w": 41.8, "h": 40.6, "s": "e", "k": "table", "label": "Table 7", "id": "table-7"},
-    {"x": 411.5, "y": 165.9, "w": 47.5, "h": 47.5, "s": "e", "k": "table", "label": "Table 3", "id": "table-3"},
-    {"x": 246.0, "y": 262.7, "w": 47.5, "h": 47.5, "s": "e", "k": "table", "label": "Table 1", "id": "table-1"},
-    {"x": 330.2, "y": 280.6, "w": 47.5, "h": 47.5, "s": "e", "k": "table", "label": "Table 6", "id": "table-6"},
-    {"x": 417.7, "y": 264.5, "w": 47.5, "h": 47.5, "s": "e", "k": "table", "label": "Table 4", "id": "table-4"},
-    {"x": 332.3, "y": 205.2, "w": 50.6, "h": 53.2, "s": "e", "k": "table", "label": "Table 5", "id": "table-5"},
-    {"x": 505.2, "y": 302.6, "w": 35.3, "h": 34.3, "s": "e", "k": "table", "label": "Table 8", "id": "table-8"},
-    {"x": 491.5, "y": 137.5, "w": 47.5, "h": 47.5, "s": "e", "k": "table", "label": "Table Sol", "id": "table-sol"},
-    {"x": 494.4, "y": 215.2, "w": 47.5, "h": 47.5, "s": "e", "k": "table", "label": "Table Sağ", "id": "table-sag"},
+    {"x": 248.9, "y": 159.8, "w": 47.5, "h": 47.5, "s": "e", "k": "table", "label": "Lounge 2", "id": "table-2"},
+    {"x": 332.3, "y": 142.4, "w": 41.8, "h": 40.6, "s": "e", "k": "table", "label": "Lounge 7", "id": "table-7"},
+    {"x": 411.5, "y": 165.9, "w": 47.5, "h": 47.5, "s": "e", "k": "table", "label": "Lounge 3", "id": "table-3"},
+    {"x": 246.0, "y": 262.7, "w": 47.5, "h": 47.5, "s": "e", "k": "table", "label": "Lounge 1", "id": "table-1"},
+    {"x": 330.2, "y": 280.6, "w": 47.5, "h": 47.5, "s": "e", "k": "table", "label": "Lounge 6", "id": "table-6"},
+    {"x": 417.7, "y": 264.5, "w": 47.5, "h": 47.5, "s": "e", "k": "table", "label": "Lounge 4", "id": "table-4"},
+    {"x": 332.3, "y": 205.2, "w": 50.6, "h": 53.2, "s": "e", "k": "table", "label": "Lounge 5", "id": "table-5"},
+    {"x": 505.2, "y": 302.6, "w": 35.3, "h": 34.3, "s": "e", "k": "table", "label": "Lounge 8", "id": "table-8"},
+    {"x": 491.5, "y": 137.5, "w": 47.5, "h": 47.5, "s": "e", "k": "table", "label": "Lounge Sol", "id": "table-sol"},
+    {"x": 494.4, "y": 215.2, "w": 47.5, "h": 47.5, "s": "e", "k": "table", "label": "Lounge Sağ", "id": "table-sag"},
+    {"x": 550.5, "y": 264.0, "w": 35.0, "h": 35.0, "s": "e", "k": "table", "label": "Bistro 4", "id": "bistro-4"},
+    {"x": 547.0, "y": 312.0, "w": 34.0, "h": 34.0, "s": "e", "k": "table", "label": "Sedir 0", "id": "sedir-0"},
+    {"x": 102.0, "y": 40.0, "w": 47.5, "h": 38.2, "s": "e", "k": "table", "label": "Back Son", "id": "back-son"},
   ] },
   // Indochine (Restaurant & Bar): the interior on sheet ZP-01 of Oney Architecture's drawing set (24/04/2025), page 4 of
   // ONEY-IND-DRW-SET-1001. The room is 1584 x 644 cm; one plan unit is 2 cm. Tables are where the furnished sheet (GP-02)

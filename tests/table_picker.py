@@ -20,7 +20,7 @@ try:
     enq=lambda: {x['email']:x for x in a.req('/api/hq/enquiries')[1]['enquiries'] if x['kind']=='table'}
 
     st,j,_=anon.req(PP+e1['id']); ts=[s for s in j['plan']['shapes'] if s['k']=='table']
-    ok('the public plan: the venue plan, every table free, no login needed', st==200 and j['plan']['name']=='Alice Club' and len(ts)==30 and j['taken']==[], j.get('taken'))
+    ok('the public plan: the venue plan, every table free, no login needed', st==200 and j['plan']['name']=='Alice Club' and len(ts)==33 and j['taken']==[], j.get('taken'))
     ok('a venue without a plan, a draft and an unknown event', anon.req(PP+roof['id'])[1]=={'event':{'id':roof['id'],'title':'Elsewhere','date':'2027-12-20'},'plan':None} and anon.req(PP+draft['id'])[0]==404 and anon.req(PP+'nope')[0]==404 and anon.req('/api/public/table-plan')[0]==404)
 
     # ---------- a reservation seated in HQ closes the table ----------
