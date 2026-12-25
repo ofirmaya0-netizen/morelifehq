@@ -43,7 +43,7 @@ export function allowed(u, m, parts) {
   const a = parts[0], r = u.role;
   if (a === 'session' || a === 'me') return true;
   if (r === 'owner') return true;
-  if (a === 'team' || a === 'backups' || a === 'keys') return false;
+  if (a === 'team' || a === 'backups' || a === 'keys' || a === 'books') return false; // books: the owner's own taxes
   if (r === 'manager') return true;
   if (r === 'viewer') return m === 'GET' && !HIDDEN_FROM_VIEWER.includes(a);
   if (a === 'summary') return m === 'GET';
@@ -59,7 +59,7 @@ export function allowed(u, m, parts) {
 const SCOPED_SCREENS = { manager: ['ozet', 'etkinlikler', 'satislar', 'rsvp', 'kapi', 'talepler'], viewer: ['ozet', 'etkinlikler', 'satislar', 'rsvp', 'talepler'], rsvp: ['ozet', 'rsvp', 'kapi'], door: ['ozet', 'kapi'] };
 export function screens(role, scoped) {
   if (scoped) return SCOPED_SCREENS[role] || ['ozet'];
-  if (role === 'owner') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'gidenler', 'talepler', 'gorevler', 'mekanlar', 'uyeler', 'website', 'seo', 'marketing', 'ekip', 'yedekler', 'ayarlar'];
+  if (role === 'owner') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'gidenler', 'talepler', 'muhasebe', 'gorevler', 'mekanlar', 'uyeler', 'website', 'seo', 'marketing', 'ekip', 'yedekler', 'ayarlar'];
   if (role === 'manager') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'gidenler', 'talepler', 'gorevler', 'mekanlar', 'uyeler', 'website', 'seo', 'marketing', 'ekip', 'ayarlar'];
   if (role === 'viewer') return ['ozet', 'etkinlikler', 'satislar', 'rsvp', 'crm', 'mesajlar', 'gidenler', 'talepler', 'gorevler', 'mekanlar', 'uyeler', 'website', 'seo', 'marketing', 'ayarlar'];
   if (role === 'rsvp') return ['ozet', 'rsvp', 'kapi'];
@@ -280,6 +280,7 @@ export async function describe(s, parts, m, b, j) {
     }
     return null;
   }
+  if (a === 'books') return p1 === 'pull' ? null : [p1 === 'settings' ? 'Muhasebe ayarlarını düzenledi' : p1 === 'paid' ? (j.undone ? 'Vergi ödemesi işaretini kaldırdı' : 'Vergi ödemesi işaretledi') : j.removed ? 'Muhasebe kaydını sildi' : j.approved != null ? 'Gelen faturaları onayladı' : 'Muhasebe kaydı girdi', '', '']; // no figures: managers read this log too
   if (a === 'pnl') return [j.removed ? 'Kâr/zarar satırını sildi' : j.line ? 'Kâr/zarar satırı kaydetti' : 'Kâr/zarar ayarını düzenledi', j.eventTitle || await title(p1), j.line ? j.line.label + ' · ' + j.line.amount + ' ' + j.line.currency : j.removed ? j.removed.label : ''];
   if (a === 'pastsales') {
     const ln = (l) => l.name + ' · ' + l.qty + ' × ' + l.price + ' ' + ((j.sales && j.sales.currency) || '');

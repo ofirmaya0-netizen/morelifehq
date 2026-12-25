@@ -523,3 +523,5 @@ input.otp{font-size:22px;letter-spacing:.3em;text-align:center;font-variant-nume
 .appnudge-go{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:6px 8px;background:none;border:0;color:var(--ink);text-align:left;font:inherit;cursor:pointer}
 .appnudge-go>.ico{color:var(--acc)}.appnudge-go span{display:flex;flex-direction:column;min-width:0}.appnudge-go b{font-weight:600}.appnudge-go small{color:var(--dim);font-size:12.500px;line-height:1.35}
 @media (min-width:861px){.appnudge{left:auto;right:18px;bottom:18px;width:360px}}
+
+@media(max-width:480px){.dues th,.dues td{padding-left:6px;padding-right:6px;font-size:13px}.dues tr>:first-child{padding-left:12px}.dues tr>:last-child{padding-right:10px}.dues .btn.sm{padding:0 9px}}

@@ -22,6 +22,7 @@ export const KINDS = {
   enquiry: { label: 'Site talepleri', text: 'İletişim, partnerlik, community kaydı, KVKK başvurusu', screen: 'talepler' },
   message: { label: 'WhatsApp mesajları', text: 'Gelen kutusuna düşen her mesaj', screen: 'mesajlar' },
   team: { label: 'Ekibin yaptıkları', text: 'Ekipten biri HQ’da bir şeyi değiştirdiğinde', screen: 'ekip' },
+  tax: { label: 'Muhasebe', text: 'Vergi ve prim son günleri, gelen gider faturaları', screen: 'muhasebe', owner: true },
   system: { label: 'Sistem uyarıları', text: 'Otomatik işler ya da gönderimler aksadığında', owner: true }
 };
 const MAX_DEVICES = 10, TTL = 24 * 3600, TIMEOUT = 5000;

@@ -10,6 +10,7 @@ import { bearer, keyUser, keysRoute } from './lib/apikeys.mjs';
 import { bookingsRoute, bookingAlerts } from './lib/bookings.mjs';
 import { backupsRoute } from './lib/backup.mjs';
 import { pnlRoute } from './lib/pnl.mjs';
+import { booksRoute } from './lib/books.mjs';
 import { pastSalesRoute, pastOf, pastSummary } from './lib/pastsales.mjs';
 import { cardStepPage } from './lib/paystep.mjs';
 import { identityOf } from './lib/payments.mjs';
@@ -542,6 +543,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
   if (parts[0] === 'tickets') return ticketsAdmin(req, parts, url, s, me, ipOf(req, ctx));
   if (parts[0] === 'invoices') return invoicesAdmin(req, parts, url, s, me);
   if (parts[0] === 'loyalty') { const { loyaltyAdmin } = await import('./lib/loyalty.mjs'); return loyaltyAdmin(req, parts, s, me); }
+  if (parts[0] === 'books') return booksRoute(req, parts, url, s, me);
   if (parts[0] === 'pnl') return pnlRoute(req, parts, s, me);
   if (parts[0] === 'pastsales') return pastSalesRoute(req, parts, s, me);
   if (parts[0] === 'inbox') return inboxRoute(req, parts, url, s, me);

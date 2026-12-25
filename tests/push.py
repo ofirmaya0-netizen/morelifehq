@@ -42,7 +42,7 @@ try:
     # ---------- the device ----------
     ok('signed out: no access', anon.req('/api/hq/me/push')[0]==401)
     st,d,_=a.req('/api/hq/me/push'); key=unb(d['key'])
-    ok('owner sees the signing key and every kind', st==200 and len(key)==65 and key[0]==4 and [k['id'] for k in d['kinds']]==['rsvp','ticket','request','table','enquiry','message','team','system'] and all(k['on'] for k in d['kinds']) and d['devices']==[], d)
+    ok('owner sees the signing key and every kind', st==200 and len(key)==65 and key[0]==4 and [k['id'] for k in d['kinds']]==['rsvp','ticket','request','table','enquiry','message','team','tax','system'] and all(k['on'] for k in d['kinds']) and d['devices']==[], d)
     ok('the key stays the same', a.req('/api/hq/me/push')[1]['key']==d['key'])
     ph=Phone('/owner-phone')
     for bad in ['https://evil.example/x', 'http://127.0.0.1:8993@evil.example/x', 'https://fcm.googleapis.com.evil.example/x', 'https://user:pw@fcm.googleapis.com/x', 'https://fcm.googleapis.com:8443/x', 'file:///etc/passwd', '']:
