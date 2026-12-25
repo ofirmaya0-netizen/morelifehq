@@ -862,6 +862,27 @@ async function refund(s, e, o, b, me, url, ip) {
   return json({ order: orderView(o), refund: { amount, tickets: keep ? 0 : pick.length, currency: o.currency } });
 }
 
+// What guests have paid online for one table and still have not got back, and whether the terms they accepted (free
+// cancellation until 48 hours before the start) give it back to them: { paid, currency, orders, hours, due }.
+export const CANCEL_HOURS = 48;
+const tableOrders = async (q) => (q.eventId ? (await ordersOf(q.eventId)).filter((o) => o.enquiryId === q.id && ['paid', 'partial'].includes(o.status) && o.total - refunded(o) > 0.004) : []);
+export async function tableMoney(s, q) {
+  const os = await tableOrders(q); if (!os.length) return { paid: 0 };
+  const e0 = await s.get('events/' + q.eventId), e = live(e0 || {}) || e0 || {}, start = e.date ? Date.parse(isoIst(e.date, e.time || '23:59')) : NaN, hours = Number.isFinite(start) ? Math.floor((start - Date.now()) / 36e5) : null;
+  return { paid: r2(os.reduce((n, o) => n + o.total - refunded(o), 0)), currency: os[0].currency, orders: os.length, hours, due: hours == null || hours >= CANCEL_HOURS };
+}
+// Gives all of it back, payment by payment (friends may have shared a table). Stops at the first one the payment provider
+// refuses: { amount, error } says what did go back.
+export async function refundTable(s, q, me, url, ip) {
+  const e = await s.get('events/' + q.eventId); let amount = 0;
+  for (const o of await tableOrders(q)) {
+    const back = r2(o.total - refunded(o)), r = await refund(s, e, o, { reason: 'Masa iptali', amount: back }, me, url, ip);
+    if (r.status !== 200) return { amount, error: (await r.json()).error };
+    amount = r2(amount + back);
+  }
+  return { amount };
+}
+
 export async function ticketsAdmin(req, parts, url, s, me, ip) {
   const m = req.method;
   if (parts[1] === 'settings') {

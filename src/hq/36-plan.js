@@ -86,11 +86,21 @@
       }).join('') + (room ? roomShape(room, ' fill="url(#fpVig)" pointer-events="none"') : '') + '</svg>';
   };
 
-  // Cancelling a table request, confirmed or still waiting: asks first, tells nobody. x: { id, name, table?, pickLabel? }
+  // Cancelling a table request, confirmed or still waiting: asks first. If money was paid for it, the window says how much,
+  // what the terms promise, and asks whether it goes back. x: { id, name, table?, pickLabel? }
   H.cancelTable = async function (x) {
-    var conf = !!x.table || x.confirmed;
-    if (!(await H.modal({ title: conf ? 'Masa iptal edilsin mi?' : 'Masa talebi iptal edilsin mi?', text: x.name + (conf ? ' adına onaylı masa iptal edilir: masa listesinden, plandan ve mekânın portalından kalkar.' : ' adına bekleyen talep kapanır' + (x.pickLabel ? '; seçtiği ' + x.pickLabel + ' yeniden seçilebilir olur.' : '.')) + ' Misafire mesaj gitmez; haber vermek isterseniz Talepler’den WhatsApp ya da e-posta ile yazabilirsiniz.', ok: 'İptal et', danger: 1 }))) return false;
-    try { await H.api('enquiries/' + x.id + '/cancel', 'POST', {}); H.toast(x.name + (conf ? ' · masa iptal edildi' : ' · talep iptal edildi'), 'ok'); return true; } catch (err) { H.toast(err.message, 'bad'); return false; }
+    var conf = !!x.table || x.confirmed, m;
+    try { m = (await H.api('enquiries/' + x.id + '/cancel')).money; } catch (err) { H.toast(err.message, 'bad'); return false; }
+    var what = x.name + (conf ? ' adına onaylı masa iptal edilir: masa listesinden, plandan ve mekânın portalından kalkar.' : ' adına bekleyen talep kapanır' + (x.pickLabel ? '; seçtiği ' + x.pickLabel + ' yeniden seçilebilir olur.' : '.'));
+    var title = conf ? 'Masa iptal edilsin mi?' : 'Masa talebi iptal edilsin mi?', sum = m.paid ? H.money(m.paid, m.currency) : '', a;
+    if (!m.paid) a = await H.modal({ title: title, text: what + ' Misafire mesaj gitmez; haber vermek isterseniz Talepler’den WhatsApp ya da e-posta ile yazabilirsiniz.', ok: 'İptal et', danger: 1 });
+    else {
+      var rule = m.hours == null ? 'Etkinliğin tarihi girilmemiş; satış koşullarına göre etkinliğe 48 saat kalana kadar yapılan iptalde ödemenin tamamı iade edilir.' : m.due ? 'Etkinliğe 48 saatten fazla var: satış koşullarına göre ödemenin tamamı iade edilmeli.' : m.hours < 0 ? 'Etkinlik başladı: satış koşullarına göre iade zorunlu değil.' : 'Etkinliğe 48 saatten az kaldı: satış koşullarına göre iade zorunlu değil.';
+      a = await H.modal({ title: title, danger: 1, ok: 'İptal et', body: '<p class="mute">' + H.esc(what) + '</p><div style="margin:14px 0">' + H.note(m.due ? 'warn' : 'info', '<b>Bu masa için ' + sum + ' ödendi' + (m.orders > 1 ? ' (' + m.orders + ' ayrı ödeme)' : '') + '.</b> ' + rule) + '</div><label class="lab" for="m-in">Ödeme ne olsun</label><select id="m-in"><option value="">Seçin</option><option value="yes">' + sum + ' iade et</option><option value="no">İade etme</option></select><p class="small dim" style="margin-top:10px">İade ederseniz para ödeyenin kartına döner ve kendisine iade e-postası gider; bu geri alınamaz. İade etmezseniz misafire mesaj gitmez.</p>',
+        check: function (v) { return v.value ? '' : 'Ödemenin iade edilip edilmeyeceğini seçin.'; } });
+    }
+    if (!a) return false;
+    try { var r = await H.api('enquiries/' + x.id + '/cancel', 'POST', m.paid ? { refund: a.value === 'yes' } : {}), c = r.enquiry.cancelled.money; H.toast(x.name + (conf ? ' · masa iptal edildi' : ' · talep iptal edildi') + (c ? (c.back ? ' · ' + H.money(c.back, c.currency) + ' iade edildi' : ' · ödeme iade edilmedi') : ''), 'ok'); return true; } catch (err) { H.toast(err.message, 'bad'); return false; }
   };
   H.parts.floorPlan = async function (root, eventId, title, changed) {
     var d;

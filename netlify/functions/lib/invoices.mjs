@@ -538,7 +538,7 @@ export async function invoicesAdmin(req, parts, url, s, me) {
     for (const x of list) { counts[x.status] = (counts[x.status] || 0) + 1; if (x.status === 'issued' && (x.returns || []).some((r) => !r.done)) counts.returns = (counts.returns || 0) + 1; }
     const pick = list.filter((x) => (st === 'returns' ? x.status === 'issued' && (x.returns || []).some((r) => !r.done) : st === 'open' ? OPEN.includes(x.status) || x.status === 'working' : !st || x.status === st) && (!q || [x.orderNo, x.buyer.name, x.buyer.person, x.buyer.taxNo, x.buyer.email, x.number, x.event.title].join(' ').toLocaleLowerCase('tr').includes(q)));
     const pc = await s.get('config/parasut');
-    return json({ settings: set, counts, total: pick.length, invoices: pick.slice(0, 300).map(view), statusLabels: STATUS_TR, vatRates: VAT_RATES, payTypes: PAY_TYPES, cancelDays: CANCEL_DAYS, email: emailStatus(),
+    return json({ settings: set, counts, total: pick.length, invoices: pick.slice(0, 300).map(view), seriesGap: seriesGap(set, list), statusLabels: STATUS_TR, vatRates: VAT_RATES, payTypes: PAY_TYPES, cancelDays: CANCEL_DAYS, email: emailStatus(),
       parasut: { ...parasutEnv(), connected: !!(pc && pc.refresh), broken: (pc && pc.broken) || null, connectedAt: (pc && pc.connectedAt) || '', by: (pc && pc.by) || '', callback: callbackUrl(SITE_URL()) }, uyumsoft: uyView(await uyState(s)) });
   }
   if (parts[1] === 'settings' && m === 'PUT') {
@@ -634,6 +634,12 @@ export async function invoicesAdmin(req, parts, url, s, me) {
   }
   return fail(404, 'Bulunamadı.');
 }
+// The series HQ asks for and the one Uyumsoft really gave to the newest invoice made after it was set, when they differ.
+const seriesGap = (set, invs) => {
+  if (set.mode !== 'uyumsoft' || !set.series) return null;
+  const x = invs.filter((i) => i.provider === 'uyumsoft' && i.number && i.status !== 'void').sort((a, b) => String((b.p && b.p.sentAt) || b.paidAt || '').localeCompare(String((a.p && a.p.sentAt) || a.paidAt || '')))[0];
+  return x && !x.number.startsWith(set.series) ? { want: set.series, got: x.number.slice(0, 3), number: x.number } : null;
+};
 // For health.mjs: what needs a person.
 export async function invoiceProblems(s) {
   const out = [], pc = await s.get('config/parasut'), set = await invSettings(s), fails = (await s.list('invFail/')).length, rets = (await s.list('invRet/')).length;

@@ -85,14 +85,14 @@ export async function pickState(s, e0) {
   return { plan, taken, holds, pend, seated, lim };
 }
 // What the tables of an event are worth, from the prices HQ gave them: all of them (potential), the ones that are
-// reserved or on hold (expected), and what has already been paid online for a table. null without prices or a plan.
+// reserved (expected), the ones still waiting for HQ's answer or a payment (pending), and what has already been paid online for a table. null without prices or a plan.
 export async function tableRevenue(s, e0, shop) {
   const prices = (shop && shop.tablePrices) || {}; if (!Object.values(prices).some((v) => v > 0)) return null;
   const st = await pickState(s, e0); if (!st) return null;
   const ts = st.plan.shapes.filter((x) => x.k === 'table'), priced = ts.filter((x) => prices[x.id] > 0), sum = (l) => Math.round(l.reduce((n, x) => n + prices[x.id], 0) * 100) / 100;
-  const full = priced.filter((x) => st.taken.has(x.id));
+  const full = priced.filter((x) => st.seated.has(x.id)), ask = priced.filter((x) => st.taken.has(x.id) && !st.seated.has(x.id));
   const paid = (await all('enquiries/')).filter((q) => q.kind === 'table' && q.eventId === e0.id && q.deposit && ['paid', 'partial'].includes(q.deposit.status)).reduce((n, q) => n + (q.deposit.amount || 0), 0);
-  return { currency: shop.currency || 'TRY', tables: ts.length, priced: priced.length, taken: ts.filter((x) => st.taken.has(x.id)).length, approved: ts.filter((x) => st.seated.has(x.id)).length, waiting: ts.filter((x) => !st.seated.has(x.id) && st.holds.some((q) => q.pick === x.id)).length, potential: sum(priced), expected: sum(full), paid: Math.round(paid * 100) / 100 };
+  return { currency: shop.currency || 'TRY', tables: ts.length, priced: priced.length, taken: ts.filter((x) => st.taken.has(x.id)).length, approved: ts.filter((x) => st.seated.has(x.id)).length, waiting: ts.filter((x) => !st.seated.has(x.id) && st.holds.some((q) => q.pick === x.id)).length, potential: sum(priced), expected: sum(full), pending: sum(ask), paid: Math.round(paid * 100) / 100 };
 }
 // Who sits where is one record per event, changed from several places (the plan, approving a request, a cancellation).
 // Each change waits for the one before it, so two at the same moment both stay.

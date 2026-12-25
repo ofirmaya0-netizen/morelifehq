@@ -8,13 +8,13 @@
     if (edit === 'home') {
       var row = d.rows[0];
       main.innerHTML = H.head({ back: ['view=seo', 'SEO'], title: 'Ana sayfa <i>SEO</i>', sub: '<span class="url">' + e(row.url) + '</span>', acts: '<a class="btn" href="/?preview=1" target="_blank" rel="noopener">' + H.ico('eye') + 'Taslağı önizle</a><button class="btn acc" type="button" id="h-pub"' + (row.dirty ? '' : ' disabled') + '>Yayınla</button>' }) +
-        (row.dirty ? H.note('warn', 'Ana sayfada yayınlanmamış değişiklik var; yayınlayana kadar public HTML değişmez.') + '<div style="height:14px"></div>' : '') + (row.issues.length ? '<div class="stack" style="margin-bottom:16px">' + row.issues.map(function (i) { return H.note(i.level === 'error' ? 'bad' : 'warn', e(i.text)); }).join('') + '</div>' : '') + '<div id="se"></div>';
+        (row.dirty ? H.note('warn', 'Ana sayfada yayınlanmamış değişiklik var; yayınlayana kadar site değişmez.') + '<div style="height:14px"></div>' : '') + (row.issues.length ? '<div class="stack" style="margin-bottom:16px">' + row.issues.map(function (i) { return H.note(i.level === 'error' ? 'bad' : 'warn', e(i.text)); }).join('') + '</div>' : '') + '<div id="se"></div>';
       H.parts.seoEditor(main.querySelector('#se'), row, async function (v) { await H.api('site/home', 'PUT', { seo: v }); H.toast('SEO taslağı kaydedildi', 'ok'); H.render(); }, 'Kaydedilen değerler taslaktır; “Yayınla” ile ana sayfanın HTML’ine yazılır.');
       main.onclick = async function (ev) { if (ev.target.closest('#h-pub')) { try { await H.api('site/home/publish', 'POST', {}); H.toast('Ana sayfa yayınlandı', 'ok'); H.render(); } catch (err) { H.toast('Yayın hatası: ' + err.message, 'bad'); } } };
       return;
     }
     var tabs = [['sayfalar', 'Sayfalar'], ['kontroller', 'Kontroller', issues.length], ['varsayilanlar', 'Varsayılanlar & kimlik'], ['sitemap', 'Sitemap & robots']];
-    var html = H.head({ title: 'SEO', sub: 'Her public sayfanın başlığı, açıklaması, canonical’ı ve indeksleme ayarı. Değerler yayınlanınca ilk HTML yanıtına yazılır.' }) +
+    var html = H.head({ title: 'SEO', sub: 'Herkese açık her sayfanın başlığı, açıklaması, canonical’ı ve indeksleme ayarı. Değerler yayınlanınca ilk HTML yanıtına yazılır.' }) +
       '<div class="tabs" role="tablist">' + tabs.map(function (t) { return '<button type="button" role="tab" aria-selected="' + (t[0] === tab) + '" data-nav="view=seo&tab=' + t[0] + '">' + t[1] + (t[2] ? '<span class="cnt">' + t[2] + '</span>' : '') + '</button>'; }).join('') + '</div>';
     if (tab === 'sayfalar') {
       var miss = function (r) { return r.from.title === 'default' || r.from.description === 'default' || !r.ogImage; };
@@ -36,7 +36,7 @@
         '<dl class="kv" style="margin-top:16px"><dt>Resmî site adresi</dt><dd class="url">https://morelife.events/</dd></dl></div>' +
         '<div class="savebar" style="grid-column:1/-1"><p class="msg bad" role="alert"></p><button class="btn pri" type="submit">Kaydet</button></div></form>';
     } else {
-      html += '<div class="grid g2"><div class="card"><div class="row between" style="margin-bottom:10px"><h2 class="h2">sitemap.xml</h2><a class="btn sm" href="/sitemap.xml" target="_blank" rel="noopener">' + H.ico('ext') + 'Aç</a></div><p class="small mute" style="margin-bottom:12px">Yalnızca yayınlanmış, indekslenebilir ve canonical’ı kendisi olan public adresler. Taslaklar, özel davetler ve HQ dışarıda.</p>' + d.sitemapUrls.map(function (u) { return '<p class="url" style="padding:6px 0;border-bottom:1px solid var(--line)">' + e(u) + '</p>'; }).join('') + '</div>' +
+      html += '<div class="grid g2"><div class="card"><div class="row between" style="margin-bottom:10px"><h2 class="h2">sitemap.xml</h2><a class="btn sm" href="/sitemap.xml" target="_blank" rel="noopener">' + H.ico('ext') + 'Aç</a></div><p class="small mute" style="margin-bottom:12px">Yalnızca yayınlanmış, indekslenebilir ve canonical’ı kendisi olan herkese açık adresler. Taslaklar, özel davetler ve HQ dışarıda.</p>' + d.sitemapUrls.map(function (u) { return '<p class="url" style="padding:6px 0;border-bottom:1px solid var(--line)">' + e(u) + '</p>'; }).join('') + '</div>' +
         '<div class="card"><div class="row between" style="margin-bottom:10px"><h2 class="h2">robots.txt</h2><a class="btn sm" href="/robots.txt" target="_blank" rel="noopener">' + H.ico('ext') + 'Aç</a></div><pre class="code">User-agent: *\nAllow: /\nDisallow: /hq\nDisallow: /api/\nDisallow: /invite\nDisallow: /pass\n\nSitemap: ' + e(d.sitemap) + '</pre><p class="small dim" style="margin-top:10px">HQ’nun korunması robots kuralına bağlı değildir: her HQ sayfası ve yönetim API’si sunucuda oturum kontrolünden geçer. Davet ve giriş kartı sayfaları ayrıca <code>noindex</code> döndürür.</p></div></div>';
     }
     main.innerHTML = html; H.counters(main);
