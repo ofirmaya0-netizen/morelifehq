@@ -18,15 +18,15 @@ jobs:
       matrix:
         part: [0, 1]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with: { python-version: '3.12' }
       - run: npm ci
       - name: The built HQ page is the one its sources give
         run: npm run build && git diff --exit-code -- netlify/functions/lib/hq-html.mjs netlify/functions/lib/site-html.mjs
-      - run: pip install playwright pillow && python -m playwright install --with-deps chromium
+      - run: pip install playwright pillow cryptography && python -m playwright install --with-deps chromium
       - name: Tests
         run: python tests/run_all.py ${{ matrix.part }} 2
   # One result that stands for all parts: the check to require before merging.
