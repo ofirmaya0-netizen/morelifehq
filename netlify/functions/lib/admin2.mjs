@@ -4,7 +4,7 @@ import { guessGender } from './names.mjs';
 import crypto from 'node:crypto';
 import { all, pool, allContacts, deployCtx } from './store.mjs';
 import { id, hash } from './auth.mjs';
-import { json, fail, now, str, int, emailOk, normEmail, normPhone, intlPhone, tagList, body, istToday, csv, slugify } from './util.mjs';
+import { json, fail, now, str, int, emailOk, normEmail, normPhone, intlPhone, tagList, body, ipOf, istToday, csv, slugify } from './util.mjs';
 import { seoInput, eventSeo, homeSeo, eventJsonLd, orgJsonLd, isListed, live, isDirty, DEFAULT_SEO_SETTINGS, SITE_URL } from './model.mjs';
 import { HOME_FIELDS, homeDefaults } from './render.mjs';
 import { SCHEMA_VERSION } from './migrations.mjs';
@@ -13,7 +13,8 @@ import { offerTable } from './tableoffer.mjs';
 import { emailStatus, confirmMail, sendConfirm } from './email.mjs';
 import { waStatus, waSettings, waChannels, waSend, confirmParams, confirmText, channelId, lineOf, lineName, lineReady, tplFor, TPL_KEYS, LINE_OFF } from './whatsapp.mjs';
 import { connect as hookConnect, disconnect as hookDisconnect, hookStatus } from './inbox.mjs';
-import { eventSales, splitExtend } from './tickets.mjs';
+import { eventSales, splitExtend, tableMoney, refundTable } from './tickets.mjs';
+import { hitsOf } from './hits.mjs';
 import { seatPick, unseatRequest, planFor, limitsOf, overLimit } from './venue.mjs';
 import { openTable, closeTable, reopenTable, tableUrl } from './tableguests.mjs';
 import { inScope, scopedTo, logAudit } from './team.mjs';
@@ -492,7 +493,7 @@ async function audiences(req, parts, s) {
 }
 
 /* ---------- site enquiries ---------- */
-async function enquiries(req, parts, url, s, me) {
+async function enquiries(req, parts, url, s, me, ip) {
   const m = req.method, list = async () => (await all('enquiries/')).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   if (parts[0] === 'enquiries.csv') { const st = url.searchParams.get('status') || ''; return csv('talepler.csv', [['Tarih', 'Tür', 'Durum', 'Ad', 'E-posta', 'Şirket', 'Konu', 'Şehir', 'Tarihler', 'Mekân', 'Kapasite', 'Bütçe', 'Sanatçı', 'Mesaj', 'İzin', 'Not', 'Telefon', 'Etkinlik', 'Kişi', 'Alan', 'Masa onayı']].concat((await list()).filter((q) => !st || q.status === st).map((q) => [q.createdAt, q.kindLabel, q.status, q.name, q.email, q.company, q.topic || q.service, q.city, q.preferredDates, q.venue, q.capacity, q.budget, q.artist, q.message, q.consent ? 'evet' : '', q.note, q.phone || '', q.eventTitle || '', q.party || '', q.area || '', q.table ? q.table.at : '']))); }
   const masked = (q) => (q.kind === 'kvkk' && q.idNo && me && me.role === 'viewer' ? { ...q, idNo: '•••••' + q.idNo.slice(-3) } : q); // the ID number of a KVKK application is for those who answer it
@@ -528,12 +529,28 @@ async function enquiries(req, parts, url, s, me) {
   }
   // Cancels a table: a confirmed one is no longer a reservation (it leaves the table list, the plan and the venue's page),
   // one still waiting gives its picked table back. The request stays in Talepler, closed and marked cancelled, and can be
-  // confirmed again later. Nothing is sent to the guest.
+  // confirmed again later. Money paid for it is never passed over in silence: whoever cancels says whether it goes back
+  // (`refund`). The refund comes first; if the payment provider refuses it, the table is not cancelled. Only a refund is
+  // told to the guest, by the refund mail.
+  if (parts[2] === 'cancel' && m === 'GET') return q.kind === 'table' ? json({ money: await tableMoney(s, q) }) : fail(400, 'Yalnızca masa talepleri iptal edilebilir.');
   if (parts[2] === 'cancel' && m === 'POST') {
     if (q.kind !== 'table') return fail(400, 'Yalnızca masa talepleri iptal edilebilir.');
     if (!q.table && q.status === 'done') return fail(409, 'Bu talep zaten kapalı.');
-    const was = q.table ? 'confirmed' : 'pending', by = (me && me.name) || '';
-    q.cancelled = { at: now(), by, was, ...(q.table ? { area: q.table.area, party: q.table.party, table: q.table } : {}) };
+    const b = await body(req), money = await tableMoney(s, q), by = (me && me.name) || ''; let back = 0;
+    if (money.paid > 0) {
+      if (typeof b.refund !== 'boolean') return fail(409, 'Bu masa için ' + money.paid + ' ' + money.currency + ' ödenmiş. İade edilip edilmeyeceğini seçin.', { money });
+      if (b.refund) {
+        const lock = 'cancelLock/' + q.id, held = await s.get(lock); if (held && Date.now() - Date.parse(held.at) > 120000) await s.del(lock);
+        if (!(await s.create(lock, { at: now() }))) return fail(409, 'Bu masanın iadesi şu anda yapılıyor. Birazdan tekrar bakın.');
+        try {
+          const r = await refundTable(s, q, me, url, ip); back = r.amount;
+          if (r.error) return fail(502, (r.amount ? r.amount + ' ' + money.currency + ' iade edildi, kalanı edilemedi. ' : '') + r.error + ' Masa iptal edilmedi.', { money: await tableMoney(s, q) });
+        } finally { await s.del(lock); }
+        const q2 = await s.get('enquiries/' + q.id); for (const k of Object.keys(q)) delete q[k]; Object.assign(q, q2); // the refund is written on the request
+      }
+    }
+    const was = q.table ? 'confirmed' : 'pending';
+    q.cancelled = { at: now(), by, was, ...(money.paid > 0 ? { money: { paid: money.paid, back, currency: money.currency } } : {}), ...(q.table ? { area: q.table.area, party: q.table.party, table: q.table } : {}) };
     delete q.table; q.status = 'done'; q.updatedAt = now(); await s.set('enquiries/' + q.id, q);
     if (was === 'confirmed') { await s.del('sent/enq/' + q.id + '/confirm'); if (q.eventId) { await unseatRequest(s, q.eventId, q, by); await closeTable(s, q.eventId, 'q-' + q.id); } }
     return json({ enquiry: q, cancelled: true });
@@ -727,20 +744,21 @@ async function marketing(req, parts, url, s) {
   const named = (k) => { const l = links.find((x) => utmKey(x) === k); return l ? l.name : ''; };
   const bucket = (k) => (camp[k] = camp[k] || { key: k, source: k.split('|')[0], medium: k.split('|')[1], campaign: k.split('|')[2], name: k === '||' ? 'Bilinmiyor' : named(k), views: 0, ticketClicks: 0, rsvps: 0, approved: 0, checkedIn: 0 });
   let truncated = false;
-  for (const e of (await all('events/')).filter((x) => x.status !== 'draft' && (!only || x.id === only))) {
+  const t0 = Date.now();
+  await pool((await all('events/')).filter((x) => x.status !== 'draft' && (!only || x.id === only)), 4, async (e) => {
     const row = { id: e.id, title: e.title, date: e.date, views: 0, ticketClicks: 0, rsvps: 0, approved: 0, checkedIn: 0 };
-    const keys = (await s.list('hits/' + e.id + '/')).filter((k) => { const d = k.split('/')[2]; return d >= from && d <= to; });
-    if (keys.length > 4000) truncated = true;
-    for (const k of keys.slice(0, 4000)) { const kind = k.split('/')[3] === 'ticket' ? 'ticketClicks' : 'views', v = (await s.get(k)) || {}; row[kind] += 1; bucket([v.s || '', v.m || '', v.c || ''].join('|'))[kind] += 1; }
-    for (const r of await all('rsvps/' + e.id + '/')) {
+    const [h, rs, sold] = await Promise.all([hitsOf(s, e.id, from, to, t0 + 12000), all('rsvps/' + e.id + '/'), eventSales(s, e.id)]); // a request has under half a minute: what is left of old visits is read on the next look
+    row.views = h.views; row.ticketClicks = h.tickets; if (h.unread) truncated = true;
+    for (const [k, n] of Object.entries(h.by)) { const b = bucket(k); b.views += n[0]; b.ticketClicks += n[1]; }
+    for (const r of rs) {
       const d = istDay(r.createdAt); if (d < from || d > to) continue;
       const b = bucket(utmKey(r.utm || {})); row.rsvps += 1; b.rsvps += 1;
       if (r.status === 'approved') { row.approved += 1; b.approved += 1; }
       if (r.checkedInAt) { row.checkedIn += 1; b.checkedIn += 1; }
     }
-    const sold = await eventSales(s, e.id); if (sold) { row.tickets = sold.tickets; row.net = sold.net; row.currency = sold.currency; } // sold on More Life's own shop; null when the event sells elsewhere
+    if (sold) { row.tickets = sold.tickets; row.net = sold.net; row.currency = sold.currency; } // sold on More Life's own shop; null when the event sells elsewhere
     events.push(row);
-  }
+  });
   // link-in-bio page (/links): views, presses per link, and sign-ups that came through its form
   const linkPage = { views: 0, signups: 0, clicks: {} };
   for (const k of (await s.list('linkhits/')).filter((x) => { const d = x.split('/')[1]; return d >= from && d <= to; })) { const l = k.split('/')[2]; if (l === 'view') linkPage.views += 1; else linkPage.clicks[l] = (linkPage.clicks[l] || 0) + 1; }
@@ -839,7 +857,7 @@ export async function admin2(req, ctx, parts, url, s, h) {
   if (parts[0] === 'contacts' || parts[0] === 'contacts.csv') return contacts(req, parts, url, s, h.me);
   if (parts[0] === 'audiences') return audiences(req, parts, s);
   if (parts[0] === 'whatsapp') return whatsapp(req, parts, s, url, h.me);
-  if (parts[0] === 'enquiries' || parts[0] === 'enquiries.csv') return enquiries(req, parts, url, s, h.me);
+  if (parts[0] === 'enquiries' || parts[0] === 'enquiries.csv') return enquiries(req, parts, url, s, h.me, ipOf(req, ctx));
   if (parts[0] === 'tasks') return tasks(req, parts, s, h.me);
   if (parts[0] === 'site') return site(req, parts, s);
   if (parts[0] === 'seo') return seo(req, parts, s, h);

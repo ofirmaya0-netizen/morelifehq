@@ -11,7 +11,7 @@
   function left(n) { return n == null ? '' : n < 0 ? 'Sürüyor' : n === 0 ? 'Bugün' : n === 1 ? 'Yarın' : n + ' gün'; }
 
   H.views.ozet = async function (main) {
-    var s = await H.api('summary'), me = H.me, hr = new Date(Date.now() + 3 * 36e5).getUTCHours(), hi = hr < 6 ? 'İyi geceler' : hr < 12 ? 'Günaydın' : hr < 18 ? 'İyi günler' : 'İyi akşamlar';
+    var s = await H.api('summary'); H.refreshBadge(s); var me = H.me, hr = new Date(Date.now() + 3 * 36e5).getUTCHours(), hi = hr < 6 ? 'İyi geceler' : hr < 12 ? 'Günaydın' : hr < 18 ? 'İyi günler' : 'İyi akşamlar';
     var money = !!s.payments, full = H.can('gorevler'), canRsvp = H.can('rsvp'), make = H.can('etkinlikler') && !me.readOnly && !me.scoped, now = [], soon = [];
     // HQ's own problems first (backups, the scheduled run, connections, WhatsApp messages that never arrived); texts come plain from the server
     (s.health || []).forEach(function (p) { now.push({ tone: p.tone, icon: p.icon, title: e(p.title), sub: e(p.sub || ''), nav: p.nav, go: p.go, btn: p.nav ? '' : ' ' }); });
@@ -36,6 +36,16 @@
     if (s.unreadMessages) now.push({ tone: 'warn', icon: 'chat', title: '<b class="num-t">' + s.unreadMessages + '</b> okunmamış WhatsApp konuşması', sub: 'More Life hattına gelen mesajlar. Yanıt için son mesajdan sonra 24 saat var.', nav: 'view=mesajlar', go: 'Gelen kutusu' });
     if (s.newEnquiries) now.push({ tone: 'warn', icon: 'info', title: '<b class="num-t">' + s.newEnquiries + '</b> yeni talep', sub: s.enquiries.map(function (q) { return e(q.name) + ' (' + e(q.kind) + ')'; }).join(' · '), nav: 'view=talepler', go: 'Talepler' });
     s.unpublished.forEach(function (u) { now.push({ tone: 'info', icon: 'globe', title: e(u.title) + ': yayınlanmamış değişiklik var', sub: 'Kaydedildi ama sitede hâlâ eski hali görünüyor.', nav: 'view=etkinlik&id=' + u.id + '&tab=public', go: 'Gözden geçir' }); });
+    // a night close at hand that hardly sells: under a tenth of the tickets in the last three weeks, under a quarter in the last one
+    s.upcoming.forEach(function (x) {
+      var v = x.sales, n = x.daysLeft; if (!v || !v.enabled || n == null || n < 0 || n > 21 || !H.can('satislar')) return;
+      if (v.stock ? v.tickets < v.stock * (n <= 7 ? 0.25 : 0.1) : !v.tickets) now.push({ tone: n <= 7 ? 'bad' : 'warn', icon: 'coin', title: e(x.title) + ': ' + (n === 0 ? 'bugün' : n + ' gün kaldı') + ', ' + (v.stock ? v.stock + ' biletten <b class="num-t">' + v.tickets + '</b> satıldı' : 'henüz bilet satılmadı'), sub: 'Son 7 günde ' + v.last7 + ' bilet, önceki 7 günde ' + v.prev7 + '.', nav: 'view=etkinlik&id=' + x.id + '&tab=biletler', go: 'Biletler' });
+    });
+    // taxes and premiums: the owner's own, the server sends them to nobody else
+    if (s.tax) {
+      s.tax.items.forEach(function (t) { var n = H.daysTo(t.due); (n <= 3 ? now : soon).push({ tone: n < 0 ? 'bad' : n <= 3 ? 'warn' : 'info', icon: 'file', title: e(t.label) + ' · ' + e(t.period) + (t.amount ? ' <b class="num-t">' + H.money(t.amount, 'TRY') + '</b>' : ''), sub: 'Son gün ' + H.fmtDate(t.due) + ' · ' + (n < 0 ? H.inDays(n) + ' geçti' : H.inDays(n)) + (t.amount ? ' · tahmini tutar' : ' · ödeme çıkmıyor, beyanname yine verilir'), nav: 'view=muhasebe', go: 'Muhasebe' }); });
+      if (s.tax.review) now.push({ tone: 'info', icon: 'file', title: '<b class="num-t">' + s.tax.review + '</b> gelen fatura onay bekliyor', sub: 'Onaylanana kadar KDV’si düşülmez.', nav: 'view=muhasebe&tab=defter', go: 'Muhasebe' });
+    }
     var order = { bad: 0, warn: 1, info: 2 }; now.sort(function (a, b) { return order[a.tone] - order[b.tone]; });
 
     var stat = function (nav, n, label, icon, alert) { return '<button class="stat' + (alert && n ? ' alert' : '') + '" type="button" data-nav="' + nav + '"><span class="top"><span class="chip-i">' + H.ico(icon) + '</span>' + H.ico('ext') + '</span><span class="num">' + n + '</span><span class="lbl">' + label + '</span></button>'; };
@@ -49,14 +59,14 @@
     var events = s.upcoming.length ? s.upcoming.map(function (x) {
       var p = x.pace, up = p.last7 > p.prev7, down = p.last7 < p.prev7, fill = x.capacity ? Math.round(x.counts.approved / x.capacity * 100) : null;
       var acts = (canRsvp ? '<button class="btn sm" type="button" data-nav="view=' + (H.can('etkinlikler') ? 'etkinlik&id=' + x.id + '&tab=basvurular' : 'rsvp&event=' + x.id) + '">Başvurular' + (x.counts.pending ? ' (' + x.counts.pending + ')' : '') + '</button>' : '') +
-        (H.can('kapi') ? '<button class="btn sm" type="button" data-nav="view=kapi&event=' + x.id + '">' + H.ico('qr') + 'Check-in</button>' : '') +
+        (H.can('kapi') ? '<button class="btn sm" type="button" data-nav="view=kapi&event=' + x.id + '">' + H.ico('qr') + 'Kapı</button>' : '') +
         (H.can('etkinlikler') && !me.readOnly ? '<button class="btn sm" type="button" data-copy="' + e(x.inviteUrl) + '" data-copied="Davet linki kopyalandı">' + H.ico('copy') + 'Davet linki</button>' : '');
       return '<article class="ev">' + H.cover(x) + '<div><div class="row">' + (H.can('etkinlikler') ? '<a class="t" href="/hq?view=etkinlik&id=' + x.id + '" data-nav="view=etkinlik&id=' + x.id + '">' + e(x.title) + '</a>' : '<span class="t">' + e(x.title) + '</span>') +
         (x.daysLeft != null ? '<span class="pill plain ' + (x.daysLeft <= 3 ? 'warn' : 'info') + '">' + H.ico('clock') + left(x.daysLeft) + '</span>' : '') + (x.visibility === 'private' ? H.pill('private') : '') + '</div>' +
         '<p class="mute small">' + H.fmtDate(x.date) + (x.time ? ' · ' + e(x.time) : '') + (x.venue ? ' · ' + e(x.venue) : '') + '</p>' +
         '<div class="stats"><span><b>' + x.counts.pending + '</b> bekleyen</span><span><b>' + x.counts.approved + (x.capacity ? ' / ' + x.capacity : '') + '</b> onaylı' + (fill != null ? ' · %' + fill + ' dolu' : '') + '</span><span><b>' + x.counts.checkedIn + '</b> giriş</span></div>' + (x.capacity ? '<div style="margin-top:8px;max-width:320px">' + H.meter(x.counts.approved, x.capacity) + '</div>' : '') +
         (full ? '<p class="pace small"><span class="' + (up ? 'up' : down ? 'down' : '') + '">' + (up ? '▲' : down ? '▼' : '■') + ' Son 7 gün <b>' + p.last7 + '</b> başvuru</span><span class="dim">önceki 7 gün ' + p.prev7 + '</span><span class="dim">' + p.views7 + ' ziyaret</span>' + (x.useTickets && x.ticketUrl ? '<span class="dim">' + p.clicks7 + ' bilet linki tıklaması</span>' : '') + '</p>' : '') +
-        (x.sales ? '<p class="pace small"><span class="' + (x.sales.last7 > x.sales.prev7 ? 'up' : x.sales.last7 < x.sales.prev7 ? 'down' : '') + '">' + (x.sales.last7 > x.sales.prev7 ? '▲' : x.sales.last7 < x.sales.prev7 ? '▼' : '■') + ' Son 7 gün <b>' + x.sales.last7 + '</b> bilet</span><span class="dim">önceki 7 gün ' + x.sales.prev7 + '</span><span><b>' + x.sales.tickets + (x.sales.stock ? ' / ' + x.sales.stock : '') + '</b> bilet satıldı</span>' + (H.can('booking') ? '<span><b>' + H.money(x.sales.net, x.sales.currency) + '</b> net</span>' : '') + (x.sales.enabled ? '' : '<span class="dim">satış kapalı</span>') + '</p>' : '') +
+        (x.sales ? '<p class="pace small"><span class="' + (x.sales.last7 > x.sales.prev7 ? 'up' : x.sales.last7 < x.sales.prev7 ? 'down' : '') + '">' + (x.sales.last7 > x.sales.prev7 ? '▲' : x.sales.last7 < x.sales.prev7 ? '▼' : '■') + ' Son 7 gün <b>' + x.sales.last7 + '</b> bilet</span><span class="dim">önceki 7 gün ' + x.sales.prev7 + '</span><span><b>' + x.sales.tickets + (x.sales.stock ? ' / ' + x.sales.stock : '') + '</b> bilet satıldı</span>' + (x.sales.tables ? '<span><b>' + x.sales.tables + '</b> masa ödemesi</span>' : '') + (H.can('booking') ? '<span><b>' + H.money(x.sales.net, x.sales.currency) + '</b> tahsilat (KDV dahil)</span>' : '') + (x.sales.enabled ? '' : '<span class="dim">satış kapalı</span>') + '</p>' : '') +
         '</div><div class="acts">' + acts + '</div></article>';
     }).join('') : H.empty('cal', me.scoped ? 'Size açık yaklaşan etkinlik yok.' : 'Yayında yaklaşan etkinlik yok.', make ? 'İlk etkinliği oluşturun; yayınladığınızda burada görünür.' : me.scoped ? 'Yalnızca size açılan etkinlikleri görürsünüz.' : '', make ? '<button class="btn pri" type="button" data-nav="view=etkinlikler&yeni=1">Yeni etkinlik</button>' : '');
 

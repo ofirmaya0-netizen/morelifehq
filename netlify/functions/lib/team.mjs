@@ -11,7 +11,7 @@ export const ROLES = {
   owner: { label: 'Sahip', text: 'Her şey: ekip, yedekler ve tüm kayıtlar.' },
   manager: { label: 'Yönetici', text: 'Ekip ve yedekler dışında her şey; booking ve ödemeler dahil.' },
   rsvp: { label: 'RSVP onayı', text: 'Başvuruları görür, onaylar ya da reddeder, giriş kartı gönderir ve check-in yapar.' },
-  door: { label: 'Kapı', text: 'Yalnızca check-in: onaylı misafirlerin adını ve kişi sayısını görür.' },
+  door: { label: 'Kapı', text: 'Yalnızca kapı: onaylı misafirlerin adını ve kişi sayısını görür.' },
   viewer: { label: 'Sadece görüntüleme', text: 'Etkinlik, başvuru, CRM ve raporları görür; hiçbir şeyi değiştiremez. Booking ve ödemeleri görmez.' }
 };
 const MEMBER_ROLES = ['manager', 'rsvp', 'door', 'viewer'];
@@ -164,7 +164,7 @@ export async function describe(s, parts, m, b, j) {
     if (p3 === 'send-table') return ['Masa linkini gönderdi', who, t];
     if (p3 === 'send-guest-names') return ['Misafir isimlerini WhatsApp’tan sordu', who, t];
     if (p3 === 'guest-names') return ['Misafir isimlerini kaydetti', who, t];
-    if (p3 === 'list-hidden') return [b.hidden ? 'Public listeden gizledi' : 'Public listede yeniden gösterdi', who, t];
+    if (p3 === 'list-hidden') return [b.hidden ? 'Sayfadaki listeden gizledi' : 'Sayfadaki listede yeniden gösterdi', who, t];
     if (p3 === 'guests') return ['Misafir sayısını değiştirdi', who, t + (j.rsvp ? ' · +' + ((j.was || 1) - 1) + ' → +' + ((j.rsvp.guests || 1) - 1) + (j.notified ? ' · misafire bildirildi' : '') : '')];
     if (p3 === 'send-pass') return ['Giriş kartını e-postayla gönderdi', who, t];
     if (p3 === 'send-pass-wa') return ['Giriş kartını WhatsApp’tan gönderdi', who, t];
@@ -187,7 +187,7 @@ export async function describe(s, parts, m, b, j) {
   if (a === 'enquiries' && p2 === 'confirm' && j.offered) return [j.enquiry.offer.suggested ? 'Başka masa önerdi' : 'Masayı onayladı, ödeme linki gönderdi', j.enquiry.name, [j.enquiry.eventTitle, j.enquiry.pickLabel, j.enquiry.offer.amount ? j.enquiry.offer.amount + ' ' + j.enquiry.offer.currency : ''].filter(Boolean).join(' · ')];
   if (a === 'enquiries' && p2 === 'confirm') return b.dryRun || !j.enquiry ? null : ['Masayı onayladı', j.enquiry.name, [j.enquiry.eventTitle, j.enquiry.table.party + ' kişi', [j.enquiry.table.mail.status === 'sent' ? 'e-posta' : '', j.enquiry.table.wa.status === 'sent' ? 'WhatsApp' : ''].filter(Boolean).join(' + ')].filter(Boolean).join(' · ')];
   if (a === 'enquiries' && p2 === 'split-extend') return !j.enquiry ? null : ['Masa ödemesinin süresini uzattı', j.enquiry.name, [j.enquiry.eventTitle, j.enquiry.pickLabel].filter(Boolean).join(' · ')];
-  if (a === 'enquiries' && p2 === 'cancel') return !j.enquiry ? null : [j.enquiry.cancelled.was === 'confirmed' ? 'Masayı iptal etti' : 'Masa talebini iptal etti', j.enquiry.name, [j.enquiry.eventTitle, j.enquiry.pickLabel].filter(Boolean).join(' · ')];
+  if (a === 'enquiries' && p2 === 'cancel') return !j.enquiry ? null : [j.enquiry.cancelled.was === 'confirmed' ? 'Masayı iptal etti' : 'Masa talebini iptal etti', j.enquiry.name, [j.enquiry.eventTitle, j.enquiry.pickLabel, j.enquiry.cancelled.money ? (j.enquiry.cancelled.money.back ? j.enquiry.cancelled.money.back + ' ' + j.enquiry.cancelled.money.currency + ' iade edildi' : j.enquiry.cancelled.money.paid + ' ' + j.enquiry.cancelled.money.currency + ' iade edilmedi') : ''].filter(Boolean).join(' · ')];
   if (a === 'enquiries' && p2 === 'restore') return !j.enquiry ? null : ['Masa iptalini geri aldı', j.enquiry.name, [j.enquiry.eventTitle, j.enquiry.pickLabel].filter(Boolean).join(' · ')];
   if (a === 'enquiries') return ['Talebi güncelledi', (j.enquiry && j.enquiry.name) || '', b.status ? 'durum: ' + b.status : ''];
   if (a === 'site') return [p2 === 'publish' ? 'Ana sayfayı yayınladı' : p2 === 'rollback' ? 'Ana sayfayı önceki sürüme döndürdü' : 'Ana sayfa taslağını düzenledi', ''];

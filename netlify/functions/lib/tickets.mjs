@@ -826,9 +826,11 @@ function salesOf(orders, tickets, types) {
 }
 // Sales figures of one event for other screens (Özet, Marketing). Null when the event sells no tickets here.
 export async function eventSales(s, eventId) {
-  if (!(await s.list('ttypes/' + eventId + '/')).length) return null;
-  const [os, ts, types, shop] = await Promise.all([ordersOf(eventId), ticketsOf(eventId), typesOf(eventId), shopOf(s, eventId)]), x = salesOf(os, ts, types);
-  return { enabled: shop.enabled, currency: shop.currency, tickets: x.tickets, net: x.net, last7: x.last7, prev7: x.prev7, stock: types.every((t) => t.stock) ? types.reduce((n, t) => n + t.stock * (t.admits || 1), 0) : null };
+  const [os, types] = await Promise.all([ordersOf(eventId), typesOf(eventId)]); if (!types.length && !os.some((o) => o.enquiryId)) return null;
+  const [ts, shop] = await Promise.all([ticketsOf(eventId), shopOf(s, eventId)]), x = salesOf(os, ts, types), own = salesOf(os.filter((o) => !o.enquiryId), ts, types); // a table paid online is money, not a ticket
+  const tab = os.filter((o) => o.enquiryId && ['paid', 'partial', 'refunded'].includes(o.status) && o.total - refunded(o) > 0.004);
+  const parts = (list) => { let net = 0, fee = 0; for (const o of list) if (['paid', 'partial', 'refunded'].includes(o.status) && o.total > 0) { const n = o.total - refunded(o); net += n; fee += (o.fee || 0) * n / o.total; } return { net: r2(net), fee: r2(fee) }; };
+  return { enabled: shop.enabled, currency: shop.currency, tickets: x.tickets, net: x.net, last7: own.last7, prev7: own.prev7, tables: new Set(tab.map((o) => o.enquiryId)).size, tableParts: parts(tab), ticketParts: parts(os.filter((o) => !o.enquiryId)), stock: types.length && types.every((t) => t.stock) ? types.reduce((n, t) => n + t.stock * (t.admits || 1), 0) : null };
 }
 export const eventTickets = async (eventId) => (await ticketsOf(eventId)).filter((t) => t.status === 'valid');
 export async function findTicket(s, eventId, ticketId) { return s.get('tickets/' + eventId + '/' + ticketId); }
@@ -858,6 +860,27 @@ async function refund(s, e, o, b, me, url, ip) {
   if (b.restock !== false) await notifyWaitlist(s, e, url.origin);
   await emit(s, 'order.refunded', { order: hookOrder(o), amount, tickets: keep ? 0 : pick.length });
   return json({ order: orderView(o), refund: { amount, tickets: keep ? 0 : pick.length, currency: o.currency } });
+}
+
+// What guests have paid online for one table and still have not got back, and whether the terms they accepted (free
+// cancellation until 48 hours before the start) give it back to them: { paid, currency, orders, hours, due }.
+export const CANCEL_HOURS = 48;
+const tableOrders = async (q) => (q.eventId ? (await ordersOf(q.eventId)).filter((o) => o.enquiryId === q.id && ['paid', 'partial'].includes(o.status) && o.total - refunded(o) > 0.004) : []);
+export async function tableMoney(s, q) {
+  const os = await tableOrders(q); if (!os.length) return { paid: 0 };
+  const e0 = await s.get('events/' + q.eventId), e = live(e0 || {}) || e0 || {}, start = e.date ? Date.parse(isoIst(e.date, e.time || '23:59')) : NaN, hours = Number.isFinite(start) ? Math.floor((start - Date.now()) / 36e5) : null;
+  return { paid: r2(os.reduce((n, o) => n + o.total - refunded(o), 0)), currency: os[0].currency, orders: os.length, hours, due: hours == null || hours >= CANCEL_HOURS };
+}
+// Gives all of it back, payment by payment (friends may have shared a table). Stops at the first one the payment provider
+// refuses: { amount, error } says what did go back.
+export async function refundTable(s, q, me, url, ip) {
+  const e = await s.get('events/' + q.eventId); let amount = 0;
+  for (const o of await tableOrders(q)) {
+    const back = r2(o.total - refunded(o)), r = await refund(s, e, o, { reason: 'Masa iptali', amount: back }, me, url, ip);
+    if (r.status !== 200) return { amount, error: (await r.json()).error };
+    amount = r2(amount + back);
+  }
+  return { amount };
 }
 
 export async function ticketsAdmin(req, parts, url, s, me, ip) {

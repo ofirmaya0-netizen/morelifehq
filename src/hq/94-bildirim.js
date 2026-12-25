@@ -87,7 +87,7 @@
           : blocked ? '<div style="margin-top:12px">' + H.note('warn', 'Bu cihazda HQ bildirimlerine izin verilmemiş. Cihazın bildirim ayarlarından (telefonda Ayarlar → Bildirimler, bilgisayarda tarayıcının site ayarları) HQ’ya izin ver, sonra bu ekranı yeniden aç.') + '</div>'
           : '<div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap">' + (on ? '<button class="btn" type="button" id="n-test">' + H.ico('bell') + 'Deneme bildirimi gönder</button><button class="btn ghost" type="button" id="n-off">Bu cihazda kapat</button>' : '<button class="btn pri" type="button" id="n-on">' + H.ico('bell') + 'Bildirimleri aç</button>') + '</div>') +
         '<p class="msg" id="n-msg" role="alert" style="margin-top:10px"></p>' + devices(d, here) + '</div>' +
-      '<div class="card" style="margin-bottom:14px"><h2 class="h2">Neler haber verilsin</h2><p class="mute small" style="margin-top:6px">Seçim sana aittir ve bildirim açtığın bütün cihazlarında geçerlidir.</p><div class="nkinds" id="n-kinds">' +
+      '<div class="card" style="margin-bottom:14px"><h2 class="h2">Neler haber verilsin</h2><p class="mute small" style="margin-top:6px">Seçim size aittir ve bildirim açtığınız bütün cihazlarınızda geçerlidir.</p><div class="nkinds" id="n-kinds">' +
         d.kinds.map(function (k) { return '<label class="check"><input type="checkbox" value="' + e(k.id) + '"' + (k.on ? ' checked' : '') + '><span>' + e(k.label) + '<small>' + e(k.text) + '</small></span></label>'; }).join('') + '</div></div>' });
     var body = dr.querySelector('.body'), msg = body.querySelector('#n-msg'), q = function (s) { return body.querySelector(s); };
     var again = function () { H.closeLayer(); return H.phone(); };
@@ -96,7 +96,7 @@
     if (q('#n-off')) q('#n-off').onclick = async function () { var b = this; H.busy(b, 1, 'Kapatılıyor…'); try { await disable(); await again(); H.toast('Bu cihazda bildirimler kapandı', 'ok'); } catch (err) { msg.textContent = err.message; H.busy(b, 0); } };
     if (q('#n-test')) q('#n-test').onclick = async function () { var b = this; msg.textContent = ''; H.busy(b, 1, 'Gönderiliyor…'); try { await H.api('me/push/test', 'POST', {}); H.toast('Gönderildi: birkaç saniye içinde düşer', 'ok'); } catch (err) { msg.textContent = err.message; } H.busy(b, 0); };
     body.querySelectorAll('[data-n-del]').forEach(function (b) { b.onclick = async function () {
-      if (await H.modal({ title: b.getAttribute('data-n-name') + ' kaldırılsın mı?', text: 'Bu cihaza artık bildirim gitmez. O cihazdan istediğin zaman yeniden açarsın.', ok: 'Kaldır', danger: 1 })) { try { await H.api('me/push/' + encodeURIComponent(b.getAttribute('data-n-del')), 'DELETE'); H.toast('Cihaz kaldırıldı', 'ok'); } catch (err) { H.toast(err.message, 'bad'); } }
+      if (await H.modal({ title: b.getAttribute('data-n-name') + ' kaldırılsın mı?', text: 'Bu cihaza artık bildirim gitmez. O cihazdan istediğiniz zaman yeniden açarsınız.', ok: 'Kaldır', danger: 1 })) { try { await H.api('me/push/' + encodeURIComponent(b.getAttribute('data-n-del')), 'DELETE'); H.toast('Cihaz kaldırıldı', 'ok'); } catch (err) { H.toast(err.message, 'bad'); } }
       H.phone();
     }; });
     q('#n-kinds').onchange = async function () {

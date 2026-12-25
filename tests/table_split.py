@@ -55,7 +55,9 @@ try:
     st,j,_=ask('ozan@x.com','table-1',2); K=order(pay(j['url']))['split']['url'].split('t=')[1]; Q=enq('ozan@x.com')
     stored('enquiries/'+Q['id'], lambda r: r['split'].update(until='2020-01-01T00:00:00.000Z')); ok('after a day the link stops, the table stays held', view(K)[1]['state']=='late' and share(K,'k@x.com')[0]==409 and 'table-1' in anon.req(PP)[1]['taken'])
     ok('HQ gives another day', a.req('/api/hq/enquiries/'+Q['id']+'/split-extend','POST',{})[0]==200 and view(K)[1]['state']=='open')
-    a.req('/api/hq/enquiries/'+Q['id']+'/cancel','POST',{}); ok('a cancelled table takes no more payments', view(K)[1]['state']=='closed' and share(K,'k@x.com')[0]==409)
+    a.req('/api/hq/enquiries/'+Q['id']+'/cancel','POST',{'refund':False}); ok('a cancelled table takes no more payments', view(K)[1]['state']=='closed' and share(K,'k@x.com')[0]==409)
+    st,j,_=ask('cift@x.com','table-8',2); z1=pay(j['url']); K=order(z1)['split']['url'].split('t=')[1]; z2=pay(share(K,'es@x.com')[1]['url']); C1='/api/hq/enquiries/'+enq('cift@x.com')['id']+'/cancel'
+    m0=a.req(C1)[1]['money']; st,j,_=a.req(C1,'POST',{'refund':True}); ok('a shared table cancelled with a refund: everybody gets their share back', m0['orders']==2 and m0['paid']==1000 and st==200 and [order(z)['order']['status'] for z in (z1,z2)]==['refunded']*2 and enq('cift@x.com')['deposit']['status']=='refunded' and 'table' not in enq('cift@x.com'), (m0,j))
     st,j,_=ask('pia@x.com','table-6',2); st,j2,_=approve_pay(a,anon,'pia@x.com'); old=pay(j['url']); ok('a split left for one whole payment: paid later, it is refunded, not lost', order(old)['order']['status']=='refunded', order(old)['order'])
     a.req(T+'/shop','PUT',{'tableSplit':0}); ok('HQ can turn it off', ask('l@x.com','table-3',2)[0]==400)
 finally: srv.terminate()

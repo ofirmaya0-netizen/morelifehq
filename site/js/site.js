@@ -129,7 +129,9 @@ var FORMS = {
     ['name', 'Full name', 'text', 1], ['email', 'Email', 'email', 1], ['company', 'Company / venue (optional)', 'text', 0, 'full'], ['message', 'Your message', 'area', 1, 'full']] }
 };
 var VIEWS = ['home', 'tickets', 'events', 'gallery', 'artists', 'references', 'shop', 'about', 'contact', 'book', 'community', 'partnerships', 'guide', 'privacy', 'kvkk', 'acik-riza', 'cerez-politikasi', 'kvkk-basvuru', 'teslimat-iade', 'mesafeli-satis', 'on-bilgilendirme', 'urun-ve-hizmetler'];
+var PAGES = ['tickets', 'events', 'gallery', 'artists', 'references', 'shop', 'about', 'contact', 'book', 'community', 'partnerships', 'guide']; // sections with an address of their own (/events, /gallery …); the server knows the same list (render.mjs)
 var PATHS = { '/hakkimizda': 'hakkimizda', '/gizlilik': 'gizlilik', '/kvkk': 'kvkk', '/acik-riza': 'acik-riza', '/cerez-politikasi': 'cerez-politikasi', '/kvkk-basvuru': 'kvkk-basvuru', '/teslimat-iade': 'teslimat-iade', '/mesafeli-satis': 'mesafeli-satis', '/on-bilgilendirme': 'on-bilgilendirme', '/urun-ve-hizmetler': 'urun-ve-hizmetler' }; // the legal pages have addresses of their own
+PAGES.forEach(function (v) { PATHS['/' + v] = v; });
 var ALIAS = { hakkimizda: 'about', gizlilik: 'privacy' }; // Turkish addresses for the pages a payment provider looks for
 
 function $(s, r) { return (r || document).querySelector(s); }
@@ -149,10 +151,10 @@ var filt = { year: '', venue: '' };
 var MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 function eventRow(e) {
   var d = e.date.split('.');
-  return '<a class="erow rise" data-sc="in" href="#event-' + e.slug + '">' +
+  return '<a class="erow rise" data-sc="in" href="/events#event-' + e.slug + '">' +
     '<span class="erow-date"><b>' + d[0] + '</b><span>' + MON[parseInt(d[1], 10) - 1] + ' ' + d[2] + '</span></span>' +
     '<span class="erow-main"><span class="erow-t">' + esc(e.artist) + '</span>' + (e.series ? '<em>' + esc(e.series) + '</em>' : '') + '</span>' +
-    '<span class="erow-venue"><img src="img/logos/' + VENUE_LOGO[e.venue] + '.png" alt=""><span>' + esc(e.venue) + '</span></span>' +
+    '<span class="erow-venue"><img src="/img/logos/' + VENUE_LOGO[e.venue] + '.png" alt=""><span>' + esc(e.venue) + '</span></span>' +
     '<span class="erow-go" aria-hidden="true">↗</span></a>';
 }
 function ticket(e) {
@@ -165,8 +167,8 @@ function ticket(e) {
     '<div style="grid-column:1/-1"><span class="tix-k">Venue</span><b>' + esc(e.venue) + '</b></div></div>' +
     '<div class="tix-cut" aria-hidden="true"></div>' +
     '<div class="tix-foot"><p>' + (live ? 'Tickets are sold on this site.' : 'This event has ended. See the Tickets page for current events.') + '</p>' +
-    (e.ticketUrl ? '<a class="tix-btn" href="' + e.ticketUrl + '" target="_blank" rel="noopener">' + (live ? 'Get tickets' : 'Open ticket shop') + ' ↗</a>' : '<a class="tix-btn" href="#tickets">' + (live ? 'Get tickets' : 'Current tickets') + ' →</a>') +
-    '<a class="tix-link" href="#community">Early ticket updates →</a>' +
+    (e.ticketUrl ? '<a class="tix-btn" href="' + e.ticketUrl + '" target="_blank" rel="noopener">' + (live ? 'Get tickets' : 'Open ticket shop') + ' ↗</a>' : '<a class="tix-btn" href="/tickets">' + (live ? 'Get tickets' : 'Current tickets') + ' →</a>') +
+    '<a class="tix-link" href="/community">Early ticket updates →</a>' +
     '<div class="tix-bar" aria-hidden="true"></div></div></aside>';
 }
 function eventAssets(e) {
@@ -191,10 +193,10 @@ function renderUpcoming() {
   var up = EVENTS.filter(function (e) { return e.upcoming; });
   $('#upcoming').innerHTML = (up.length
     ? '<span class="eyebrow">Next up</span><div class="up-grid">' + up.map(function (e) {
-        return '<a class="up-card" href="#event-' + e.slug + '"><span class="tix-stamp is-live">On sale</span><span class="row-t">' + esc(e.artist) + '</span><span style="color:var(--mute)">' + e.date + ' · ' + esc(e.venue) + '</span></a>';
+        return '<a class="up-card" href="/events#event-' + e.slug + '"><span class="tix-stamp is-live">On sale</span><span class="row-t">' + esc(e.artist) + '</span><span style="color:var(--mute)">' + e.date + ' · ' + esc(e.venue) + '</span></a>';
       }).join('') + '</div>'
     : '<div class="up-empty"><div class="stack" style="gap:14px"><span class="eyebrow">Next up</span><h2 class="h2">More nights. <span class="serif accent">More Life.</span></h2><p style="color:var(--mute)">New shows are announced here first.</p>' +
-      '<div style="display:flex;flex-wrap:wrap;gap:12px"><a class="btn" href="#community">Join the community</a></div></div></div>');
+      '<div style="display:flex;flex-wrap:wrap;gap:12px"><a class="btn" href="/community">Join the community</a></div></div></div>');
 }
 function loadHqEvents() {
   var req;
@@ -215,7 +217,7 @@ function evTitle(t) { var w = String(t || '').split(' '); return w.length > 1 ? 
 function saleLine(e) { var s = e.sale; if (!s) return ['', 'See the night', e.url]; if (s.state === 'on') return [(s.from ? 'from ' + evMoney(s.from, s.currency) : 'Free') + (s.low ? ' · last few' : ''), 'Get tickets', s.url]; if (s.state === 'soon') return ['On sale ' + (s.opens ? s.opens.slice(8, 10) + '.' + s.opens.slice(5, 7) + ' · ' + s.opens.slice(11, 16) : 'soon'), 'Tell me when', s.url]; if (s.state === 'soldout') return ['Sold out', 'Join the waitlist', s.url]; return ['', 'See the night', e.url]; }
 function drawTickets(evs) {
   var box = $('#txp'); if (!box) return; var on = evs.filter(function (e) { return e.sale && e.sale.state !== 'off'; });
-  if (!on.length) { box.innerHTML = '<div class="wrap" style="padding:60px 24px 90px;text-align:center"><h2 class="h2">Nothing on sale <span class="serif accent">tonight.</span></h2><p style="color:var(--mute);margin:18px auto 28px;max-width:420px">New nights appear here the moment their tickets open.</p><a class="btn" href="#events">See all events</a></div>'; return; }
+  if (!on.length) { box.innerHTML = '<div class="wrap" style="padding:60px 24px 90px;text-align:center"><h2 class="h2">Nothing on sale <span class="serif accent">tonight.</span></h2><p style="color:var(--mute);margin:18px auto 28px;max-width:420px">New nights appear here the moment their tickets open.</p><a class="btn" href="/events">See all events</a></div>'; return; }
   // A grid of posters, shown clean: the night's details sit under the flyer, never on top of it. The city menu appears once there is more than one city.
   var cities = [], city = '';
   on.forEach(function (e) { if (e.city && cities.indexOf(e.city) < 0) cities.push(e.city); });
@@ -240,7 +242,7 @@ var TK_HUES = [215, 330, 36, 176, 270, 8]; // blue, pink, amber, teal, violet, e
 function ticketCard(e, i) {
   var l = saleLine(e), h = TK_HUES[i % TK_HUES.length];
   return '<article class="stk-t' + (e.wide ? ' has-art' : '') + '" data-i="' + i + '" style="--h1:' + h + ';--h2:' + ((h + 250) % 360) + '"><span class="stk-meta">' + esc([evWhen(e), e.time, e.venue].filter(Boolean).join(' · ')) + '</span><span class="stk-title">' + evTitle(e.title) + '</span><i class="stk-perf"></i>' +
-    (e.wide ? '<img class="stk-art" src="' + esc(e.wide) + '" alt="' + esc(e.imageAlt || '') + '" loading="lazy">' : '<img class="stk-mark" src="img/logo.svg" alt="">') +
+    (e.wide ? '<img class="stk-art" src="' + esc(e.wide) + '" alt="' + esc(e.imageAlt || '') + '" loading="lazy">' : '<img class="stk-mark" src="/img/logo.svg" alt="">') +
     '<div class="stk-foot"><span class="stk-from">' + esc(l[0]) + '</span><a class="btn" href="' + esc(l[2]) + '">' + esc(l[1]) + ' →</a></div></article>';
 }
 // A ticket leans towards the finger or the pointer, like a card held by its lower edge, and light follows the touch.
@@ -335,40 +337,40 @@ function renderEvents() {
 }
 function projectCard(slug) {
   var e = ev(slug);
-  return '<a class="card rise" data-sc="in" href="#event-' + e.slug + '"><span class="eyebrow">Past project</span>' +
+  return '<a class="card rise" data-sc="in" href="/events#event-' + e.slug + '"><span class="eyebrow">Past project</span>' +
     '<h3 class="h3 push">' + esc(e.artist) + ' at ' + esc(e.venue) + '</h3><p>' + e.date + '. A completed show in the More Life event archive.</p><span class="link">Explore project ↗</span></a>';
 }
 function renderEvent(slug) {
   var e = ev(slug);
-  if (!e) { location.hash = 'events'; return; }
+  if (!e) { go('/events'); return; }
   var i = EVENTS.indexOf(e), next = EVENTS[(i + 1) % EVENTS.length];
   var same = EVENTS.filter(function (x) { return x.venue === e.venue && x !== e; }).slice(0, 4);
   var shots = '';
-  for (var k = 0; k < 4; k++) { var n = ((i * 3 + k) % 8) + 1; shots += '<figure class="shot"><img src="img/photos/community-0' + n + '.jpg" alt="More Life archive photo" loading="lazy" draggable="false"></figure>'; }
+  for (var k = 0; k < 4; k++) { var n = ((i * 3 + k) % 8) + 1; shots += '<figure class="shot"><img src="/img/photos/community-0' + n + '.jpg" alt="More Life archive photo" loading="lazy" draggable="false"></figure>'; }
   $('#event-body').innerHTML =
-    '<div class="hero ev-hero"><div class="wrap"><a class="link up" style="--d:.05s" href="#events">← All events</a>' +
+    '<div class="hero ev-hero"><div class="wrap"><a class="link up" style="--d:.05s" href="/events">← All events</a>' +
     '<span class="eyebrow up" style="--d:.1s">More Life presents' + (e.series ? ' · ' + esc(e.series) : '') + '</span>' +
     '<h1 data-split>' + esc(e.artist) + '</h1>' +
     '<div class="chips up" style="--d:.7s"><span class="chip">' + e.date + (e.time ? ' · ' + e.time : '') + '</span><span class="chip">' + esc(e.venue) + '</span>' +
     (e.series ? '<span class="chip">' + esc(e.series) + '</span>' : '') + (e.partner ? '<span class="chip">' + esc(e.partner) + '</span>' : '') + '</div></div></div>' +
     '<div class="sec"><div class="wrap ev-grid"><div class="stack" style="gap:24px">' +
-    '<div class="panel plain" style="min-height:0"><div class="panel-text"><span class="eyebrow">The venue</span><img src="img/logos/' + VENUE_LOGO[e.venue] + '.png" alt="' + esc(e.venue) + '" style="height:80px;width:auto">' +
+    '<div class="panel plain" style="min-height:0"><div class="panel-text"><span class="eyebrow">The venue</span><img src="/img/logos/' + VENUE_LOGO[e.venue] + '.png" alt="' + esc(e.venue) + '" style="height:80px;width:auto">' +
     '<p style="color:var(--mute)">' + esc(e.venue) + '</p><a class="btn btn-ghost" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(e.venue) + '">Open in Maps ↗</a></div></div>' +
     '<div class="strip ev-strip">' + shots + '</div><p class="note-sm ev-note">From the More Life archive.</p>' +
     '</div>' + ticket(e) + '</div></div>' +
     (same.length ? '<div class="sec sec-line"><div class="wrap stack" style="gap:24px"><span class="eyebrow">More at ' + esc(e.venue) + '</span><div class="rows">' + same.map(eventRow).join('') + '</div></div></div>' : '') +
-    '<div class="wrap" style="padding-bottom:64px"><a class="panel rise" data-sc="in" style="min-height:240px;text-decoration:none" href="#event-' + next.slug + '">' +
+    '<div class="wrap" style="padding-bottom:64px"><a class="panel rise" data-sc="in" style="min-height:240px;text-decoration:none" href="/events#event-' + next.slug + '">' +
     '<div class="panel-text"><span class="eyebrow">Next in the archive</span><span class="row-t">' + esc(next.artist) + '</span><span style="color:var(--mute)">' + next.date + ' · ' + esc(next.venue) + '</span></div></a></div>';
   eventAssets(e);
   waves();
 }
 function renderService(key) {
   var s = SERVICES[key];
-  if (!s) { location.hash = 'book'; return; }
+  if (!s) { go('/book'); return; }
   $('#service-body').innerHTML =
-    '<div class="hero"><div class="wrap"><a class="link up" style="--d:.05s" href="#book">← All services</a>' +
+    '<div class="hero"><div class="wrap"><a class="link up" style="--d:.05s" href="/book">← All services</a>' +
     '<h1 class="long" data-split>' + accent(s.title) + '</h1>' +
-    '<p class="lead up">' + esc(s.lead) + '</p><div class="up" style="--d:.8s"><a class="btn" href="#contact">Discuss your project ↗</a></div></div></div>' +
+    '<p class="lead up">' + esc(s.lead) + '</p><div class="up" style="--d:.8s"><a class="btn" href="/contact">Discuss your project ↗</a></div></div></div>' +
     '<div class="sec"><div class="wrap grid">' + s.blocks.map(function (b, i) {
       return '<div class="card rise" data-sc="in"><h3 class="h3 push">' + esc(b[0]) + '</h3><p>' + esc(b[1]) + '</p></div>';
     }).join('') + '</div></div>';
@@ -377,7 +379,7 @@ function renderStatic() {
   $('#home-archive').innerHTML = ['pawsa', 'blondish', 'francis-mercier-2026'].map(function (s) { return eventRow(ev(s)); }).join('');
   $('#az').innerHTML = ARTISTS.map(function (a) { return '<span class="rise" data-sc="in">' + esc(a) + '</span>'; }).join('');
   function logos(list) {
-    function one(a, hid) { return '<span class="mq-item"><img src="img/logos/' + a[1] + '.png" alt="' + (hid ? '' : esc(a[0])) + '" draggable="false"></span>'; }
+    function one(a, hid) { return '<span class="mq-item"><img src="/img/logos/' + a[1] + '.png" alt="' + (hid ? '' : esc(a[0])) + '" draggable="false"></span>'; }
     var rep = list.length < 10 ? 2 : 1, first = '', i;
     for (i = 0; i < rep; i++) first += list.map(function (a) { return one(a, i > 0); }).join('');
     return '<div class="mq-track">' + first + '<span aria-hidden="true" style="display:contents">' + first.replace(/alt="[^"]*"/g, 'alt=""') + '</span></div>';
@@ -400,7 +402,7 @@ function renderStatic() {
   var WIDE = { 'artist-booking': 1, 'digital-event-marketing': 1 };
   function svc(o, i) {
     var wide = WIDE[o[2]];
-    return '<a class="svc rise' + (wide ? ' svc-wide' : '') + '" data-sc="in" href="#service-' + o[2] + '">' +
+    return '<a class="svc rise' + (wide ? ' svc-wide' : '') + '" data-sc="in" href="/book#service-' + o[2] + '">' +
       '<span class="svc-top"><span class="svc-ic"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="' + ICON[o[2]] + '"/></svg></span><span class="svc-arrow" aria-hidden="true">↗</span></span>' +
       (wide ? '<canvas class="svc-wave" data-wave aria-hidden="true"></canvas>' : '') +
       '<span class="svc-body"><h3>' + esc(o[0]) + '</h3><p>' + esc(o[1]) + '</p></span></a>';
@@ -419,10 +421,10 @@ function renderStatic() {
       '</div></article>';
   }).join('');
   $('#shop-grid').innerHTML = SHOP.map(function (p, i) {
-    return '<div class="card rise" data-sc="in" style="min-height:0"><div class="ph" style="aspect-ratio:1;align-items:center;justify-content:center;gap:18px"><img src="img/logo.svg" alt=""><span>Product images coming soon</span></div><h3 class="h3">' + p + '</h3><p>Coming soon</p></div>';
+    return '<div class="card rise" data-sc="in" style="min-height:0"><div class="ph" style="aspect-ratio:1;align-items:center;justify-content:center;gap:18px"><img src="/img/logo.svg" alt=""><span>Product images coming soon</span></div><h3 class="h3">' + p + '</h3><p>Coming soon</p></div>';
   }).join('');
   var strip = '';
-  for (var i = 1; i <= 8; i++) { strip += '<figure class="shot"><img src="img/photos/community-0' + i + '.jpg" alt="More Life — archive 0' + i + '" loading="lazy" draggable="false"></figure>'; }
+  for (var i = 1; i <= 8; i++) { strip += '<figure class="shot"><img src="/img/photos/community-0' + i + '.jpg" alt="More Life — archive 0' + i + '" loading="lazy" draggable="false"></figure>'; }
   $('#strip').innerHTML = strip;
   $('#faq').innerHTML = FAQ.map(function (f, i) {
     return '<details' + (i === 0 ? ' open' : '') + '><summary><span>' + esc(f[0]) + '</span></summary><div class="ans"><p>' + esc(f[1]) + '</p><a class="link" style="color:var(--ink)" href="' + f[3] + '">' + f[2] + ' ↗</a></div></details>';
@@ -477,7 +479,7 @@ function buildForm(form) {
       if (v) lines.push(f[1].replace(' (optional)', '') + ': ' + v);
     });
     data.kind = cfg.kind; data.eventId = ''; data.zoneId = ''; data.brief = !!cfg.brief;
-    data.analytics = null; data.analyticsPath = '/' + location.hash.replace(/^#/, '');
+    data.analytics = null; data.analyticsPath = location.pathname === '/' ? '/' + location.hash.replace(/^#/, '') : location.pathname;
     data.consent = !!(form.elements.consent && form.elements.consent.checked);
     var sub = $('button[type=submit]', form);
     sub.disabled = true; sub.textContent = cfg.tr ? 'Gönderiliyor…' : 'Sending…';
@@ -570,7 +572,7 @@ function tick() {
 function queue() { if (!raf) raf = requestAnimationFrame(tick); }
 
 /* ---------- router ---------- */
-var current = null, timer = 0;
+var current = null, timer = 0, opened = false;
 function parse() {
   var h = location.hash.replace(/^#/, '') || PATHS[location.pathname.replace(/\/$/, '')] || '';
   if (h.indexOf('event-') === 0) return { view: 'event', arg: h.slice(6), nav: 'events' };
@@ -595,15 +597,31 @@ function activate(r) {
     if (a.getAttribute('data-nav') === r.nav) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   var h1 = $('h1', el);
-  document.title = (r.view === 'home' ? 'More Life' : (h1 ? (h1.getAttribute('aria-label') || h1.textContent) + ' — More Life' : 'More Life'));
+  if (!opened && !r.arg) opened = true; else document.title = (r.view === 'home' ? 'More Life' : (h1 ? (h1.getAttribute('aria-label') || h1.textContent) + ' — More Life' : 'More Life'));
   tick();
 }
+// Old addresses (/#events, /#event-…) move to the section's own; links inside the site change the address without a new page load.
+function tidy() {
+  var h = location.hash.replace(/^#/, ''), to = PAGES.indexOf(h) > -1 ? '/' + h : h === 'home' ? '/' : h.indexOf('event-') === 0 && location.pathname !== '/events' ? '/events#' + h : h.indexOf('service-') === 0 && location.pathname !== '/book' ? '/book#' + h : '';
+  if (to) history.replaceState(null, '', to);
+}
+function go(url) { history.pushState(null, '', url); route(); }
+document.addEventListener('click', function (e) {
+  var a = e.target.closest && e.target.closest('a[href]');
+  if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target || a.hasAttribute('download') || a.origin !== location.origin) return;
+  var p = a.pathname.replace(/\/$/, '') || '/', here = location.pathname.replace(/\/$/, '') || '/';
+  if (a.search || !(p === '/' || PAGES.indexOf(p.slice(1)) > -1) || (p === here && a.hash && !/^#(event|service)-/.test(a.hash))) return;
+  e.preventDefault(); if (p === here && a.hash === location.hash) { window.scrollTo({ top: 0, behavior: 'smooth' }); closeMenu(); return; }
+  go(p + a.hash);
+});
 function route() {
+  tidy();
   var r = parse(), key = r.view + ':' + (r.arg || '') + ':' + (r.anchor || '');
   closeMenu();
   if (key === current) return;
   var first = current === null;
   current = key;
+  if (!first) window.dispatchEvent(new Event('ml:page'));
   clearTimeout(timer);
   if (first || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { activate(r); return; }
   document.body.classList.add('is-switching');
@@ -759,6 +777,6 @@ document.addEventListener('click', function (ev) {
   if (!out.querySelector('[role=status]')) out.appendChild(p);
 });
 
-window.addEventListener('hashchange', route);
+window.addEventListener('hashchange', route); window.addEventListener('popstate', route);
 route();
 })();

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<title>Check-in — More Life</title>
+<title>Kapı — More Life</title>
 <link rel="stylesheet" href="/css/fonts.css">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0C0A09;color:#F3EEE6;font:16px/1.45 'Inter Tight',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
@@ -28,7 +28,7 @@ input{width:100%;min-height:54px;padding:0 14px;border-radius:12px;border:1px so
 </head>
 <body>
 <main>
-<header><img src="/img/logo.svg" alt=""><div><h1 id="t">Check-in</h1><p class="sub" id="s">Yükleniyor…</p></div></header>
+<header><img src="/img/logo.svg" alt=""><div><h1 id="t">Kapı</h1><p class="sub" id="s">Yükleniyor…</p></div></header>
 <div id="app" hidden>
 <p id="net" class="net" role="status" hidden></p>
 <div id="res" class="door" role="status" aria-live="assertive"><span class="st">Hazır</span><span class="ex">QR okutun ya da isim arayın</span></div>
@@ -107,7 +107,7 @@ input{width:100%;min-height:54px;padding:0 14px;border-radius:12px;border:1px so
         if (text && (text !== last || Date.now() - at > 4000)) { last = text; at = Date.now(); window.__doorCheck(text); } setTimeout(loop, 250); })();
     } catch (e) { $('res').className = 'door bad'; $('res').innerHTML = '<span class="st">Kamera açılamadı</span><span class="ex">Kamera iznini kontrol edin ya da isim arayın.</span>'; }
   };
-  function open() { $('t').textContent = ev.title; $('s').textContent = 'Check-in · ' + (ev.venue || ''); $('app').hidden = false; draw(); net(); }
+  function open() { $('t').textContent = ev.title; $('s').textContent = 'Kapı · ' + (ev.venue || ''); $('app').hidden = false; draw(); net(); }
   api('list').then(function (d) { restore(); list = d.guests; tables = d.tables || []; ev = d.event; save(); open(); if (queue.length) sync(); })
     .catch(function (e) { if (e.net && restore()) { offline = true; open(); } else $('s').textContent = e.message; }); // no line at the door: carry on from the copy on this device
 })();

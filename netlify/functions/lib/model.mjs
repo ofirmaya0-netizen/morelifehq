@@ -86,16 +86,21 @@ export const DEFAULT_SEO_SETTINGS = {
 const fill = (tpl, e) => String(tpl || '').replace(/\{(\w+)\}/g, (_, k) => (k === 'date' ? dateEn(e.date) : str(e[k], 200)) || '').replace(/\s+—\s*,/g, ' —').replace(/ at , /g, ' ').replace(/,\s*,/g, ',').replace(/\s{2,}/g, ' ').replace(/[\s,—|-]+$/g, '').replace(/—\s*\|/g, '|').trim();
 const img = (id) => (id ? SITE_URL() + '/api/public/image/' + id : '');
 
+const SHARE = () => SITE_URL() + '/img/share.png'; // the logo card, for a page without a picture of its own
+// The usual title of an event page, without its last parts while it is too long for a search result (about 60 characters).
+const eventTitle = (e, set) => { const tpl = set.eventTitle, full = fill(tpl, e) || e.title; if (tpl !== DEFAULT_SEO_SETTINGS.eventTitle || full.length <= 60) return full;
+  return ['{title} — {venue} | More Life', '{title} — {date} | More Life', '{title} | More Life'].map((x) => fill(x, e)).find((x) => x.length <= 60) || e.title; };
+
 // Effective tags for one page plus where each value came from ("custom" or "default").
 export function eventSeo(e, set) {
   const s = e.seo || {}, from = {}, pick = (k, v, d) => { from[k] = v ? 'custom' : 'default'; return v || d; };
   const url = SITE_URL() + '/events/' + e.slug;
-  const title = pick('title', s.title, fill(set.eventTitle, e) || e.title);
+  const title = pick('title', s.title, eventTitle(e, set));
   const description = pick('description', s.description, (e.description ? str(e.description.replace(/\s+/g, ' '), 155) : fill(set.eventDescription, e)));
   const noindex = e.visibility === 'private' || s.index === 'noindex';
   return { url, title, description, canonical: pick('canonical', s.canonical, url), noindex, indexSetting: s.index || 'default',
     ogTitle: pick('ogTitle', s.ogTitle, title), ogDescription: pick('ogDescription', s.ogDescription, description),
-    ogImage: pick('ogImage', img(s.ogImageId), img(e.wideImageId) || img(e.imageId) || img(set.defaultOgImageId)), from };
+    ogImage: pick('ogImage', img(s.ogImageId), img(e.wideImageId) || img(e.imageId) || img(set.defaultOgImageId) || SHARE()), from };
 }
 export function homeSeo(p, set) {
   const s = (p && p.seo) || {}, from = {}, pick = (k, v, d) => { from[k] = v ? 'custom' : 'default'; return v || d; };
@@ -103,7 +108,7 @@ export function homeSeo(p, set) {
   const title = pick('title', s.title, set.homeTitle), description = pick('description', s.description, set.homeDescription);
   return { url, title, description, canonical: pick('canonical', s.canonical, url), noindex: s.index === 'noindex', indexSetting: s.index || 'default',
     ogTitle: pick('ogTitle', s.ogTitle, title), ogDescription: pick('ogDescription', s.ogDescription, description),
-    ogImage: pick('ogImage', img(s.ogImageId), img(set.defaultOgImageId)), from };
+    ogImage: pick('ogImage', img(s.ogImageId), img(set.defaultOgImageId) || SHARE()), from };
 }
 
 export function eventJsonLd(e, set) {

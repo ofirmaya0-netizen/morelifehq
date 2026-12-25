@@ -64,8 +64,28 @@ export const LEGAL_PAGES = {
   '/kvkk': ['kvkk', 'KVKK Aydınlatma Metni'], '/acik-riza': ['acik-riza', 'Ticari İleti ve Açık Rıza Metni'], '/cerez-politikasi': ['cerez-politikasi', 'Çerez Politikası'], '/kvkk-basvuru': ['kvkk-basvuru', 'KVKK Başvuru Formu'],
   '/mesafeli-satis': ['mesafeli-satis', 'Mesafeli Satış Sözleşmesi'], '/on-bilgilendirme': ['on-bilgilendirme', 'Ön Bilgilendirme Formu'], '/urun-ve-hizmetler': ['urun-ve-hizmetler', 'Ürün ve Hizmetler']
 };
-export function renderLegal(home, path) {
-  const [view, title] = LEGAL_PAGES[path], url = SITE_URL() + path, t = title + ' — More Life';
+// The sections of the home document as pages of their own, for people and for search engines: [title, description].
+export const SITE_PAGES = {
+  '/events': ['Events: upcoming and past shows', 'Upcoming More Life nights in Istanbul, Bodrum and Çeşme, and the archive of the shows we have produced.'],
+  '/tickets': ['Tickets and tables', 'Tickets and tables for the next More Life nights, sold directly on morelife.events.'],
+  '/artists': ['Artists we have booked', 'DJs and live acts More Life has brought to Turkey, and how we handle an international booking from offer to stage.'],
+  '/gallery': ['Gallery', 'Photos from More Life nights in Istanbul, Bodrum and Çeşme: the crowd, the stage and the artists.'],
+  '/references': ['Venues, agencies and references', 'The venues we have produced shows with and the international agencies behind our artist bookings.'],
+  '/about': ['About us', 'More Life is an independent event production and talent booking company, founded in Istanbul in 2023.'],
+  '/book': ['Book an artist or a production', 'Artist booking, event production and brand activations. Send your city, dates, venue and direction, and we take it from there.'],
+  '/partnerships': ['Partnerships', 'Brand partnerships, activations and shared productions within More Life events.'],
+  '/community': ['Join the community', 'Be the first to hear about new shows and early tickets from More Life.'],
+  '/guide': ['Questions and answers', 'What More Life does, where we produce shows, how artist booking works, and where to find tickets and tables.'],
+  '/contact': ['Contact', 'Write to More Life about bookings, event production, partnerships or your ticket.'],
+  '/shop': ['Shop', 'The first More Life collection is on its way.', 'noindex']
+};
+export function renderSection(home, path) {
+  const [title, d, noindex] = SITE_PAGES[path], h = renderLegal(home, path, [path.slice(1), title])
+    .replace(/(<meta (?:name="description"|property="og:description"|name="twitter:description") content=")[^"]*/g, (_, a) => a + esc(d));
+  return noindex && !/<meta name="robots" content="noindex/.test(h) ? h.replace('</title>', '</title>\n<meta name="robots" content="noindex">') : h;
+}
+export function renderLegal(home, path, own) {
+  const [view, title] = own || LEGAL_PAGES[path], url = SITE_URL() + path, t = title + ' — More Life';
   return home.replace(/<base [^>]*>/, '')
     .replace(/<title>[\s\S]*?<\/title>/, () => '<title>' + esc(t) + '</title>')
     .replace(/(<link rel="canonical" href=")[^"]*/, (_, a) => a + esc(url)).replace(/(<meta property="og:url" content=")[^"]*/, (_, a) => a + esc(url))
@@ -174,7 +194,7 @@ export function renderEvent(e, set, { mode, token = '', ga = '', selling = false
     (state === 'open' && !choice ? '<a class="btn g-rsvp" data-rsvp href="#g-form">' + (invite ? 'Request your place' : 'RSVP') + '<span aria-hidden="true">↓</span></a>' : selling ? shop + (i.tableChoice !== false && mode !== 'preview' && e.eventStatus !== 'cancelled' ? '<a class="btn quiet g-tbl" href="' + esc(tableUrl) + '">For table inquiries<span aria-hidden="true">→</span></a>' : '') : '') + // on sale: the tickets themselves sit here, not a button that scrolls to them
     (cfg.guests ? '<section id="g-guests" class="g-guests" aria-label="Guest list" hidden></section>' : '') +
     (e.description ? '<div class="g-desc" style="display:flex;flex-direction:column;gap:18px;color:var(--mute)">' + desc(e.description) + '</div>' : '') +
-    tickets + (selling ? '' : shop) + (form && !choice ? '<div class="g-panel">' + form + '</div>' : '') + (mode === 'public' ? '<p><a class="link" href="/#events">All events</a></p>' : '') + '</div></main>\n</div>\n' +
+    tickets + (selling ? '' : shop) + (form && !choice ? '<div class="g-panel">' + form + '</div>' : '') + (mode === 'public' ? '<p><a class="link" href="/events">All events</a></p>' : '') + '</div></main>\n</div>\n' +
     (choice ? '<nav class="g-dock" id="g-cta" aria-label="How are you joining us?"><a data-way="standing" href="#g-form">Standing</a><a data-way="table" href="' + esc(tableUrl) + '">A table</a></nav>\n' : state === 'open' ? '<a class="btn g-cta" id="g-cta" data-rsvp href="#g-form">' + (invite ? 'Request your place' : 'RSVP') + '</a>\n' : '') +
     (mode === 'preview' ? banner('Taslak önizleme — yayında değil') : '') + I18N +
     '<script>window.ML=' + JSON.stringify(cfg).replace(/</g, '\\u003c') + ';</script>\n<script src="/js/guests.js" defer></script>\n<script src="/js/person.js" defer></script>\n<script src="/js/guest.js?v=4" defer></script>\n<script src="/js/shop.js?v=2" defer></script>\n' + (mode === 'public' ? gaTag() : '') + '</body>\n</html>';
@@ -200,7 +220,7 @@ export const notFound = (title, text) => '<!DOCTYPE html><html lang="en"><head><
 /* ---------- sitemap + robots ---------- */
 export function sitemap(homeIndexable, events, set) {
   const urls = [];
-  if (homeIndexable) { urls.push({ loc: SITE_URL() + '/' }); for (const p of Object.keys(LEGAL_PAGES)) urls.push({ loc: SITE_URL() + p }); }
+  if (homeIndexable) { urls.push({ loc: SITE_URL() + '/' }); for (const p of Object.keys(SITE_PAGES).filter((x) => !SITE_PAGES[x][2]).concat(Object.keys(LEGAL_PAGES))) urls.push({ loc: SITE_URL() + p }); }
   for (const e of events) { const s = eventSeo(e, set); if (!s.noindex && s.canonical === s.url) urls.push({ loc: s.url, lastmod: str(e.publishedAt, 10) }); }
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls.map((u) => '<url><loc>' + esc(u.loc) + '</loc>' + (u.lastmod ? '<lastmod>' + u.lastmod + '</lastmod>' : '') + '</url>').join('\n') + '\n</urlset>\n';
 }

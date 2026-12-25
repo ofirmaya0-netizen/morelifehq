@@ -6,32 +6,32 @@
 <title>More Life — site</title>
 <meta name="description" content="More Life is an independent event production and talent booking company, founded in Istanbul in 2023.">
 <link rel="stylesheet" href="/css/fonts.css">
-<link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="/css/site.css">
 </head>
 <body>
 
 <nav class="nav" aria-label="Main">
-<a class="nav-logo" href="#home" aria-label="More Life, home"><img src="img/logo.svg" alt=""></a>
-<a class="nav-link" href="#events" data-nav="events">Events</a>
-<a class="nav-link" href="#gallery" data-nav="gallery">Gallery</a>
-<a class="nav-link" href="#artists" data-nav="artists">Artists</a>
-<a class="nav-link" href="#references" data-nav="references">References</a>
-<a class="nav-link" href="#shop" data-nav="shop">Shop</a>
-<a class="nav-link" href="#about" data-nav="about">About</a>
-<a class="nav-link" href="#contact" data-nav="contact">Contact</a>
-<a class="nav-cta" href="#tickets" data-nav="tickets">Tickets</a>
+<a class="nav-logo" href="/" aria-label="More Life, home"><img src="/img/logo.svg" alt=""></a>
+<a class="nav-link" href="/events" data-nav="events">Events</a>
+<a class="nav-link" href="/gallery" data-nav="gallery">Gallery</a>
+<a class="nav-link" href="/artists" data-nav="artists">Artists</a>
+<a class="nav-link" href="/references" data-nav="references">References</a>
+<a class="nav-link" href="/shop" data-nav="shop">Shop</a>
+<a class="nav-link" href="/about" data-nav="about">About</a>
+<a class="nav-link" href="/contact" data-nav="contact">Contact</a>
+<a class="nav-cta" href="/tickets" data-nav="tickets">Tickets</a>
 <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="menu">Menu</button>
 </nav>
 
 <div class="menu" id="menu">
-<a href="#events">Events</a>
-<a href="#gallery">Gallery</a>
-<a href="#artists">Artists</a>
-<a href="#references">References</a>
-<a href="#shop">Shop</a>
-<a href="#about">About</a>
-<a href="#contact">Contact</a>
-<a class="serif accent" href="#tickets">Tickets</a>
+<a href="/events">Events</a>
+<a href="/gallery">Gallery</a>
+<a href="/artists">Artists</a>
+<a href="/references">References</a>
+<a href="/shop">Shop</a>
+<a href="/about">About</a>
+<a href="/contact">Contact</a>
+<a class="serif accent" href="/tickets">Tickets</a>
 </div>
 
 <button class="sp-btn" id="sp-btn" type="button" aria-expanded="false" aria-controls="sp-panel"><span class="sp-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="sp-label">Listen on Spotify</span></button>
@@ -42,7 +42,7 @@
 <a class="btn" style="justify-content:center" href="https://open.spotify.com/playlist/41r6iGbQ2qOjOlNV2Qvqqg" target="_blank" rel="noopener">Open More Life Selects in Spotify ↗</a>
 </aside>
 
-<div class="veil" aria-hidden="true"><img src="img/logo.svg" alt=""></div>
+<div class="veil" aria-hidden="true"><img src="/img/logo.svg" alt=""></div>
 
 <main id="app">
 
@@ -53,7 +53,7 @@
 <p class="up" style="--d:1.1s;position:relative;font-size:clamp(17px,1.6vw,22px);font-weight:500;text-align:center" data-cms="tagline">Event production &amp; talent booking</p>
 <aside class="float-card up" style="--d:1.5s" aria-label="Community">
 <div><div style="font-size:18px;font-weight:500" data-cms="cardTitle">Stay close to the music.</div><div style="font-size:14px;color:var(--mute)" data-cms="cardText">New shows. Early ticket updates.</div></div>
-<a class="btn" href="#community" data-cms="cta">Join the community</a>
+<a class="btn" href="/community" data-cms="cta">Join the community</a>
 </aside>
 </div>
 
@@ -87,12 +87,12 @@
 <div class="sec sec-line"><div class="wrap stack" style="gap:40px">
 <span class="eyebrow">From our archive</span>
 <div class="rows" id="home-archive"></div>
-<a class="link" href="#events">All events ↗</a>
+<a class="link" href="/events">All events ↗</a>
 </div></div>
 
 <div class="wrap stack" id="home-guests" style="gap:28px;padding-top:20px;padding-bottom:64px">
 <article class="panel rise" data-sc="in">
-<div class="panel-text"><span class="accent" style="font-size:13px">For guests</span><h3 class="h2" style="font-size:clamp(34px,4.2vw,56px)">Independent shows. <span class="serif">Shared moments.</span></h3><p style="color:var(--mute);max-width:420px">We bring the artists. You bring the energy.</p><a class="btn" href="#events">Discover our events</a></div>
+<div class="panel-text"><span class="accent" style="font-size:13px">For guests</span><h3 class="h2" style="font-size:clamp(34px,4.2vw,56px)">Independent shows. <span class="serif">Shared moments.</span></h3><p style="color:var(--mute);max-width:420px">We bring the artists. You bring the energy.</p><a class="btn" href="/events">Discover our events</a></div>
 <div class="panel-art"><canvas class="pic wave" data-wave style="aspect-ratio:4/3" role="img" aria-label="Animated sound wave"></canvas></div>
 </article>
 </div>
@@ -135,7 +135,7 @@
 <section class="view nohero" id="v-artists">
 <h1 class="sr">Previous bookings</h1>
 <div class="sec"><div class="wrap stack" style="gap:40px"><span class="eyebrow">A–Z</span><div class="az" id="az"></div></div></div>
-<div class="wrap" style="padding-bottom:64px"><div class="panel rise" data-sc="in" style="min-height:380px"><div class="panel-text"><h2 class="h2">An artist <span class="serif accent">in mind?</span></h2><p style="color:var(--mute);max-width:560px">We work with promoters, venues and brands on international bookings. From agency negotiation to the artist’s last transfer, we handle the full relationship.</p><a class="btn" href="#book">Work with More Life</a></div></div></div>
+<div class="wrap" style="padding-bottom:64px"><div class="panel rise" data-sc="in" style="min-height:380px"><div class="panel-text"><h2 class="h2">An artist <span class="serif accent">in mind?</span></h2><p style="color:var(--mute);max-width:560px">We work with promoters, venues and brands on international bookings. From agency negotiation to the artist’s last transfer, we handle the full relationship.</p><a class="btn" href="/book">Work with More Life</a></div></div></div>
 </section>
 
 <!-- REFERENCES -->
@@ -162,8 +162,8 @@
 <div class="sec sec-line"><div class="wrap">
 <div class="slides" id="slides" aria-live="polite">
 <div class="slide is-on"><canvas class="pic wave" data-wave style="aspect-ratio:4/5" role="img" aria-label="Animated sound wave"></canvas><div class="slide-t"><h3>Music</h3><p>The artist is the product. We book acts we would pay to see. International DJs and live acts, brought to Turkey with care for the artist and the audience.</p></div></div>
-<div class="slide"><img class="pic" src="img/photos/community-07.jpg" alt="A moment from the More Life archive" loading="lazy"><div class="slide-t"><h3 class="serif accent" style="font-weight:400">Production</h3><p>A party is a production. Sound, light, stage, flow and door matter as much as the lineup. From a beach-club afternoon to an open-air show, every detail has a place.</p></div></div>
-<div class="slide"><img class="pic" src="img/photos/community-03.jpg" alt="The More Life community" loading="lazy"><div class="slide-t"><h3>Connection</h3><p>Respect the crowd. Fair pricing and honest set times. We build recurring seasons and lasting relationships with venues, agencies and the people who come for the music.</p></div></div>
+<div class="slide"><img class="pic" src="/img/photos/community-07.jpg" alt="A moment from the More Life archive" loading="lazy"><div class="slide-t"><h3 class="serif accent" style="font-weight:400">Production</h3><p>A party is a production. Sound, light, stage, flow and door matter as much as the lineup. From a beach-club afternoon to an open-air show, every detail has a place.</p></div></div>
+<div class="slide"><img class="pic" src="/img/photos/community-03.jpg" alt="The More Life community" loading="lazy"><div class="slide-t"><h3>Connection</h3><p>Respect the crowd. Fair pricing and honest set times. We build recurring seasons and lasting relationships with venues, agencies and the people who come for the music.</p></div></div>
 </div>
 <div class="car-nav"><button class="round" id="prev" type="button" aria-label="Previous slide">←</button><button class="round" id="next" type="button" aria-label="Next slide">→</button></div>
 </div></div>
@@ -172,11 +172,11 @@
 <p>More Life, 2023’te İstanbul’da kurulan bağımsız bir etkinlik prodüksiyon ve sanatçı booking şirketidir. Uluslararası elektronik müzik sanatçılarını Türkiye’ye getirir, kendi etkinliklerini üretir; mekânlar, festivaller ve markalar için sanatçı booking’i ve prodüksiyon yapar.</p>
 <p>Etkinlik biletleri ve masa rezervasyonları bu site üzerinden, More Life’ın kendi satış sistemiyle sunulur; ayrıntılar <a href="/urun-ve-hizmetler">Ürün ve Hizmetler</a> sayfasındadır. Ödemeler, lisanslı ödeme kuruluşunun güvenli ödeme sayfasında, SSL ve 3D Secure ile alınır.</p>
 <div class="legal-box"><span class="eyebrow">Şirket bilgileri</span><p data-legal="seller">Ofir Maya · More Life Events<br>Levazım Mah. Yazgülü Sk. Nazlı Apt. No: 3A İç Kapı No: 9, Beşiktaş / İstanbul<br>Vergi Dairesi: Beşiktaş · Vergi Kimlik No: 6130505040<br>Telefon: +90 530 170 27 97<br>info@morelife.events</p></div>
-<p class="legal-links"><a href="/urun-ve-hizmetler">Ürün ve Hizmetler</a><a href="/teslimat-iade">Teslimat ve İade Şartları</a><a href="/gizlilik">Gizlilik Sözleşmesi</a><a href="/kvkk">KVKK Aydınlatma Metni</a><a href="/mesafeli-satis">Mesafeli Satış Sözleşmesi</a><a href="/on-bilgilendirme">Ön Bilgilendirme Formu</a><a href="#contact">İletişim</a></p>
+<p class="legal-links"><a href="/urun-ve-hizmetler">Ürün ve Hizmetler</a><a href="/teslimat-iade">Teslimat ve İade Şartları</a><a href="/gizlilik">Gizlilik Sözleşmesi</a><a href="/kvkk">KVKK Aydınlatma Metni</a><a href="/mesafeli-satis">Mesafeli Satış Sözleşmesi</a><a href="/on-bilgilendirme">Ön Bilgilendirme Formu</a><a href="/contact">İletişim</a></p>
 </div></div></div>
 <div class="sec sec-line"><div class="wrap stack" style="gap:36px"><span class="eyebrow">The people</span><h2 class="h2 rise" data-sc="in">Founded in Istanbul. <span class="serif accent">Built together.</span></h2>
 <div class="grid" id="people"></div>
-<div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:20px"><a class="btn" href="#book">Work with More Life ↗</a><a class="btn btn-ghost" href="#guide">Booking, production &amp; ticket questions ↗</a></div>
+<div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:20px"><a class="btn" href="/book">Work with More Life ↗</a><a class="btn btn-ghost" href="/guide">Booking, production &amp; ticket questions ↗</a></div>
 </div></div>
 </section>
 
@@ -184,7 +184,7 @@
 <section class="view nohero" id="v-contact">
 <h1 class="sr">Let’s talk.</h1>
 <div class="sec"><div class="wrap split">
-<div class="stack"><h2 class="h2 rise" data-sc="in">Start a <span class="serif accent">conversation.</span></h2><p class="lead" data-cms="contactLead">An artist, a venue, an idea. Tell us what you have in mind.</p><a class="foot-mail" data-cms="contactEmail" href="mailto:info@morelife.events">info@morelife.events</a><a class="link" href="tel:+905301702797">+90 530 170 27 97</a><a class="link" data-cms="instagram" href="https://www.instagram.com/themorelifecommunity/" target="_blank" rel="noopener">Instagram ↗</a><a class="link" href="#guide">Booking, production &amp; ticket questions ↗</a></div>
+<div class="stack"><h2 class="h2 rise" data-sc="in">Start a <span class="serif accent">conversation.</span></h2><p class="lead" data-cms="contactLead">An artist, a venue, an idea. Tell us what you have in mind.</p><a class="foot-mail" data-cms="contactEmail" href="mailto:info@morelife.events">info@morelife.events</a><a class="link" href="tel:+905301702797">+90 530 170 27 97</a><a class="link" data-cms="instagram" href="https://www.instagram.com/themorelifecommunity/" target="_blank" rel="noopener">Instagram ↗</a><a class="link" href="/guide">Booking, production &amp; ticket questions ↗</a></div>
 <form class="form" data-form="contact" novalidate></form>
 </div></div>
 </section>
@@ -222,7 +222,7 @@
 <div class="card rise" data-sc="in"><h3 class="h3 push">Experiences &amp; activations</h3><p>Thoughtful spaces and moments for your audience.</p></div>
 <div class="card rise" data-sc="in"><h3 class="h3 push">Talent &amp; production</h3><p>From artist booking to the full event production.</p></div>
 </div>
-<span class="eyebrow" style="margin-top:40px">Selected projects</span><div class="grid" data-projects></div><a class="link" href="#references">Our references ↗</a></div></div>
+<span class="eyebrow" style="margin-top:40px">Selected projects</span><div class="grid" data-projects></div><a class="link" href="/references">Our references ↗</a></div></div>
 <div class="sec sec-line"><div class="wrap split">
 <div class="stack"><h2 class="h2 rise" data-sc="in">Tell us <span class="serif accent">your idea.</span></h2><p class="lead">Introduce your brand and request our partnership presentation.</p></div>
 <form class="form" data-form="partner" novalidate></form>
@@ -233,7 +233,7 @@
 <section class="view nohero" id="v-guide">
 <h1 class="sr">From music to meeting.</h1>
 <div class="sec"><div class="wrap" id="faq"></div></div>
-<div class="sec sec-line"><div class="wrap stack" style="gap:36px"><span class="eyebrow">From the archive</span><h2 class="h3">Past shows. First-hand references.</h2><div class="grid" data-projects></div><a class="link" href="#references">Venues and collaborators ↗</a></div></div>
+<div class="sec sec-line"><div class="wrap stack" style="gap:36px"><span class="eyebrow">From the archive</span><h2 class="h3">Past shows. First-hand references.</h2><div class="grid" data-projects></div><a class="link" href="/references">Venues and collaborators ↗</a></div></div>
 </section>
 
 <!-- PRIVACY -->
@@ -486,7 +486,7 @@
 </ul>
 <h3>3. Satın alma adımları</h3>
 <ol>
-<li><a href="#tickets">Biletler</a> sayfasından ya da etkinlik sayfasından etkinliği seçin.</li>
+<li><a href="/tickets">Biletler</a> sayfasından ya da etkinlik sayfasından etkinliği seçin.</li>
 <li>Bilet türünü ve adedini seçin (masa için kat planından masanızı seçin).</li>
 <li>Ad, soyad, e-posta, telefon, doğum tarihi ve cinsiyet bilgilerinizi girin.</li>
 <li><a href="/on-bilgilendirme">Ön Bilgilendirme Formu</a>’nu ve <a href="/mesafeli-satis">Mesafeli Satış Sözleşmesi</a>’ni okuyup onaylayın.</li>
@@ -499,7 +499,7 @@
 <p>Sanatçı booking’i, etkinlik prodüksiyonu ve marka iş birlikleri işletmelere yönelik hizmetlerdir. Teklif ve sözleşmeyle yürütülür; bu site üzerinden ödemesi alınmaz.</p>
 <p>Sorularınız için <a href="mailto:info@morelife.events" data-legal-mail>info@morelife.events</a> adresine yazabilir ya da +90 530 170 27 97 numarasını arayabilirsiniz.</p>
 <div class="legal-box"><span class="eyebrow">Satıcı / Hizmet sağlayıcı</span><p data-legal="seller">Ofir Maya · More Life Events<br>Levazım Mah. Yazgülü Sk. Nazlı Apt. No: 3A İç Kapı No: 9, Beşiktaş / İstanbul<br>Vergi Dairesi: Beşiktaş · Vergi Kimlik No: 6130505040<br>Telefon: +90 530 170 27 97<br>info@morelife.events</p></div>
-<p class="legal-links"><a href="#tickets">Biletler</a><a href="/teslimat-iade">Teslimat ve İade Şartları</a><a href="/mesafeli-satis">Mesafeli Satış Sözleşmesi</a><a href="/on-bilgilendirme">Ön Bilgilendirme Formu</a><a href="/gizlilik">Gizlilik Sözleşmesi</a></p>
+<p class="legal-links"><a href="/tickets">Biletler</a><a href="/teslimat-iade">Teslimat ve İade Şartları</a><a href="/mesafeli-satis">Mesafeli Satış Sözleşmesi</a><a href="/on-bilgilendirme">Ön Bilgilendirme Formu</a><a href="/gizlilik">Gizlilik Sözleşmesi</a></p>
 </div>
 <div class="legal" lang="en" data-l="en" data-i18n="off" style="margin-top:56px">
 <h2>What we sell</h2>
@@ -597,15 +597,15 @@
 <div class="wrap">
 <div class="foot-top">
 <div><div style="font-size:14px;color:var(--mute)">Music first. Always.</div><a class="foot-mail" data-cms="contactEmail" href="mailto:info@morelife.events">info@morelife.events</a></div>
-<div class="stack" style="gap:12px;align-items:flex-start"><span style="font-weight:500">Stay close to the music.</span><a class="btn" style="height:48px;border-radius:12px;font-size:14px;padding:0 20px" href="#community">Join the community</a></div>
+<div class="stack" style="gap:12px;align-items:flex-start"><span style="font-weight:500">Stay close to the music.</span><a class="btn" style="height:48px;border-radius:12px;font-size:14px;padding:0 20px" href="/community">Join the community</a></div>
 </div>
 <nav class="foot-links" aria-label="Footer">
-<a href="#tickets">Tickets</a>
-<a href="#book">Work with us</a>
-<a href="#contact">Contact</a>
-<a href="#guide">Booking &amp; event guide</a>
-<a href="#gallery">Gallery</a>
-<a href="#shop">Shop</a>
+<a href="/tickets">Tickets</a>
+<a href="/book">Work with us</a>
+<a href="/contact">Contact</a>
+<a href="/guide">Booking &amp; event guide</a>
+<a href="/gallery">Gallery</a>
+<a href="/shop">Shop</a>
 <a data-cms="instagram" href="https://www.instagram.com/themorelifecommunity/" target="_blank" rel="noopener">Instagram</a>
 <a href="/kvkk">Privacy</a>
 <a href="/cerez-politikasi">Cookies</a>
@@ -622,7 +622,7 @@
 <a href="/mesafeli-satis">Mesafeli Satış Sözleşmesi</a>
 <a href="/on-bilgilendirme">Ön Bilgilendirme Formu</a>
 </nav>
-<div class="foot-pay"><img src="img/pay/iyzico-band-white.svg" width="456" height="32" loading="lazy" alt="iyzico ile Öde · Mastercard · Visa · American Express · Troy"><span><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>SSL ile güvenli ödeme</span></div>
+<div class="foot-pay"><img src="/img/pay/iyzico-band-white.svg" width="456" height="32" loading="lazy" alt="iyzico ile Öde · Mastercard · Visa · American Express · Troy"><span><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>SSL ile güvenli ödeme</span></div>
 <div class="foot-word" aria-hidden="true">More Life</div>
 <div class="theme-row" id="theme" role="group" aria-label="Colour theme"><span class="eyebrow" style="margin-right:6px">Theme</span><button class="chip" type="button" data-v="auto">Auto</button><button class="chip" type="button" data-v="day">Day</button><button class="chip" type="button" data-v="sunset">Sunset</button><button class="chip" type="button" data-v="night">Night</button></div>
 <div class="foot-base"><span>© 2026 More Life</span><span>Independent event production. International talent booking.</span></div>
@@ -631,7 +631,7 @@
 
 <script src="/js/i18n-tr.js?v=1"></script>
 <script src="/js/i18n.js?v=1"></script>
-<script src="js/person.js"></script>
-<script src="js/site.js"></script>
+<script src="/js/person.js"></script>
+<script src="/js/site.js"></script>
 </body>
 </html>

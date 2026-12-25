@@ -327,6 +327,7 @@ try:
     tv = [v for v in US['invoices'].values() if v['user'] == 'Uyumsoft']
     ok('the sample goes to the test system with the public test account and an invented buyer', st == 200 and len(tv) == n_test + 1 and tv[-1]['first'] == 'Örnek' and tv[-1]['buyerId'] == '11111111111' and tv[-1]['series'] == '' and j['seller'] == 'Uyumsoft Test Firma' and j['number'].startswith('TST2026'), (st, j if st != 200 else {k: j[k] for k in j if k != 'pdf'}))
     ok('…and comes back with its PDF', base64.b64decode(j.get('pdf') or '')[:5] == b'%PDF-')
+    sg=lambda: a.req(INV+'?status=')[1]['seriesGap']; g0=sg(); a.req(INV+'/settings','PUT',{'series':'ZZZ'}); g1=sg(); a.req(INV+'/settings','PUT',{'series':g1['got']}); ok('HQ says so when Uyumsoft numbers from another series than the one asked for', g1['want']=='ZZZ' and g1['number'].startswith(g1['got']) and sg() is None, (g0,g1))
     ok('the sample changed nothing in HQ', not [x for x in invs() if x['orderNo'].startswith('ORNEK')])
     ok('the run left its heartbeat: no stale-queue warning', 'invoice-run' not in [p['code'] for p in health()])
     ok('the stand-in found nothing Uyumsoft would refuse', not US['errors'], US['errors'][:5])

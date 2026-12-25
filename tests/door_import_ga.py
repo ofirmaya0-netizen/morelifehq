@@ -41,7 +41,7 @@ try:
     st,j,_=a.req('/api/hq/import-site-events','POST',{}); ok('12 archive events imported', j['created']==12 and j['skipped']==0, j)
     st,j,_=a.req('/api/hq/import-site-events','POST',{}); ok('second import creates nothing', j['created']==0 and j['skipped']==12, j)
     st,t,_=anon.req('/events/pawsa',raw=True); ok('imported event has a public page + JSON-LD, no RSVP form', st==200 and '<h1 class="g-title">PAWSA</h1>' in t and '2025-07-19T17:30:00+03:00' in t and 'Lucca Beach' in t and 'g-form' not in t, st)
-    st,t,_=anon.req('/sitemap.xml',raw=True); ok('sitemap lists imported events', t.count('<loc>')==1+10+1+12, t.count('<loc>'))  # home + 10 legal pages (with /urun-ve-hizmetler) + Test Night + 12 imported
+    st,t,_=anon.req('/sitemap.xml',raw=True); ok('sitemap lists imported events', t.count('<loc>')==1+11+10+1+12, t.count('<loc>'))  # home + 11 sections + 10 legal pages (with /urun-ve-hizmetler) + Test Night + 12 imported
     st,j,_=anon.req('/api/public/events'); st2,j2,_=anon.req('/api/public/events?scope=all'); ok('upcoming list excludes past; scope=all includes them', len(j['events'])==1 and len(j2['events'])==13, (len(j['events']),len(j2['events'])))
     # GA4 tag
     st,t,_=anon.req('/',raw=True); ok('GA tag on home when configured, behind consent loader', 'window.ML_GA="G-TEST12345"' in t and '/js/consent.js' in t and 'googletagmanager' not in t)

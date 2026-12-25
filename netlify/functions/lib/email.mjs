@@ -95,9 +95,9 @@ export function offerMail(e, r, origin) {
   return { subject: 'A place has opened — ' + e.title, html, text: 'A place has opened: ' + e.title + '\n' + w.when + '\n' + w.where + '\n\nConfirm within 2 hours: ' + url };
 }
 export function thanksMail(e, r, origin) {
-  const html = shell(poster(e) + h1('Thank you') + say('Hi ' + first(r) + ', thank you for being there. It would not have been the same night without you.') + (e.imageId ? '' : panel(night(e, [whenWhere(e).when, whenWhere(e).where]))) + (e.galleryUrl ? btn(e.galleryUrl, 'See the photos') : btn(origin + '/#events', 'See what is next')) +
+  const html = shell(poster(e) + h1('Thank you') + say('Hi ' + first(r) + ', thank you for being there. It would not have been the same night without you.') + (e.imageId ? '' : panel(night(e, [whenWhere(e).when, whenWhere(e).where]))) + (e.galleryUrl ? btn(e.galleryUrl, 'See the photos') : btn(origin + '/events', 'See what is next')) +
     fine('You are receiving this because you attended ' + esc(e.title) + '.'), { pre: 'It would not have been the same night without you.' });
-  return { subject: 'Thank you — ' + e.title, html, text: 'Thank you for being there: ' + e.title + (e.galleryUrl ? '\n\nPhotos: ' + e.galleryUrl : '\n\nWhat is next: ' + origin + '/#events') };
+  return { subject: 'Thank you — ' + e.title, html, text: 'Thank you for being there: ' + e.title + (e.galleryUrl ? '\n\nPhotos: ' + e.galleryUrl : '\n\nWhat is next: ' + origin + '/events') };
 }
 // Invitation to someone in the CRM who has not applied yet. `c` is a contact, `token` the event's invite key.
 // optUrl: the person's signed opt-out link (kvkk.mjs). Every invitation carries it, and the mail app's unsubscribe button uses it too.
@@ -120,7 +120,7 @@ export function consentMail(c, origin, optUrl) {
   const k = c.consent || {}, ch = (k.channels || []), tr = ch.map((x) => CH_TR[x]).join(' ve '), en = ch.map((x) => CH_EN[x]).join(' and ');
   const n = /@/.test(c.name || '') ? '' : String(c.name || '').trim().split(/\s+/)[0], day = new Date(k.at || Date.now()).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Istanbul' });
   const a = (path, t) => '<a href="' + esc(path) + '" style="color:' + C.soft + '">' + t + '</a>', small = (t) => '<p style="margin:0;font-size:14px;line-height:1.55;color:' + C.soft + '">' + t + '</p>';
-  const html = shell(h1('Welcome to More Life') + say((n ? 'Merhaba ' + esc(n) + ', artık' : 'Merhaba, artık') + ' listemizdesin. Etkinlik duyurularımız ve davetlerimiz sana <b style="font-weight:600;color:' + C.ink + '">' + esc(tr) + '</b> ile gelecek.') + btn(origin + '/#events', 'Sıradaki etkinlikler · What’s next') +
+  const html = shell(h1('Welcome to More Life') + say((n ? 'Merhaba ' + esc(n) + ', artık' : 'Merhaba, artık') + ' listemizdesin. Etkinlik duyurularımız ve davetlerimiz sana <b style="font-weight:600;color:' + C.ink + '">' + esc(tr) + '</b> ile gelecek.') + btn(origin + '/events', 'Sıradaki etkinlikler · What’s next') +
     '<div style="height:26px;line-height:26px;font-size:0">&nbsp;</div>' + panel(small('More Life etkinlik duyurularını ve davetlerini ' + esc(tr) + ' ile almak için verdiğin izni ' + esc(day) + ' tarihinde kaydettik. Bu izni dilediğin zaman, ücretsiz olarak geri alabilirsin: ' + a(optUrl, 'izni geri al') + ', WhatsApp mesajlarımıza STOP yaz ya da ' + mailTo('info@morelife.events') + ' adresine yaz.') + rule +
       small('You agreed to receive More Life event announcements and invitations by ' + esc(en) + '. You can withdraw at any time, free of charge: ' + a(optUrl, 'unsubscribe') + ', reply STOP to our WhatsApp messages or write to ' + mailTo('info@morelife.events') + '.'), 0) +
     fine(a(origin + '/acik-riza', 'Açık rıza metni') + ' · ' + a(origin + '/kvkk', 'KVKK aydınlatma metni')), { lang: 'tr', pre: 'Duyuru iznin kaydedildi. Your permission is on record.' });

@@ -1,9 +1,11 @@
 // Muhasebe: what the business owes the tax office and the SGK, on one screen (owner only). Sales come from the invoices HQ issues;
 // costs come from the e-Faturas suppliers send to the Uyumsoft account and from lines entered by hand. tax.mjs does the arithmetic.
 //   settings/tax        opening figures and choices
-//   ledger/<id>         one income or expense line; a fetched invoice is 'uy-<ETTN>', so it is never added twice
+//   ledger/<id>         one income or expense line; a fetched invoice is 'uy-<ETTN>', so it is never added twice. With an eventId it
+//                       is a line of that event's Kâr/Zarar as well (pnl.mjs), so nothing is entered twice. noDoc: there is no
+//                       invoice for it: it counts in the event's profit, never in a tax figure
 //   taxpaid/<key>       something paid: the key of the item, the day and the amount
-import { all, scheduledHere } from './store.mjs';
+import { all, pool, scheduledHere } from './store.mjs';
 import { id } from './auth.mjs';
 import { json, fail, now, str, body, csv, istToday, istNow, dateTr } from './util.mjs';
 import { compute, addMonths, r2 } from './tax.mjs';
@@ -11,7 +13,7 @@ import { invSettings } from './invoices.mjs';
 import * as U from './uyumsoft.mjs';
 import { pushQueue } from './push.mjs';
 
-const CATS = { expense: ['Sanatçı ücreti', 'Mekân', 'Prodüksiyon', 'Reklam', 'Seyahat ve konaklama', 'Ekip ve güvenlik', 'Yazılım ve abonelik', 'Ödeme komisyonu', 'Ofis ve iletişim', 'Muhasebe ve hukuk', 'Satıştan iade', 'Diğer gider'], income: ['Danışmanlık', 'Sponsorluk', 'Mekân / bar payı', 'Bilet ve masa', 'Diğer gelir'] };
+export const CATS = { expense: ['Sanatçı ücreti', 'Mekân', 'Prodüksiyon', 'Reklam', 'Seyahat ve konaklama', 'Ekip ve güvenlik', 'Yazılım ve abonelik', 'Ödeme komisyonu', 'Ofis ve iletişim', 'Muhasebe ve hukuk', 'Vergi ve harç', 'Satıştan iade', 'Diğer gider'], income: ['Danışmanlık', 'Sponsorluk', 'Mekân / bar payı', 'Bilet ve masa', 'Kapı nakit', 'Diğer gelir'] };
 const VAT_RATES = [0, 1, 10, 20];
 const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v, isMonth = (v) => /^20\d{2}-(0[1-9]|1[0-2])$/.test(v);
 const num = (v) => { const t = String(v == null ? '' : v).replace(/\s/g, ''), n = r2(parseFloat(t.includes(',') || (typeof v === 'string' && /^\d{1,3}(\.\d{3})+$/.test(t)) ? t.replace(/\./g, '').replace(',', '.') : t)); return Number.isFinite(n) && n >= 0 && n < 1e10 ? n : null; };
@@ -35,7 +37,7 @@ function movesOf(invoices, ledger) {
     // a refund counts once the accountant has documented it: until then the tax on the sale is still owed
     (x.returns || []).forEach((r, i) => { if (r.done && x.total > 0) { const v = r2(x.vat * r.amount / x.total); moves.push({ ...base, id: 'ret:' + x.orderId + '~' + x.kind + ':' + i, date: day(r.doneAt || r.at), kind: 'expense', category: 'Satıştan iade', net: r2((r.amount - v) * f), vat: r2(v * f), vat2: 0, stopaj: 0, dVat: true, dTax: true }); } });
   }
-  for (const l of ledger) if (l.status === 'ok') moves.push({ ...l, vat2: l.vat2 || 0, stopaj: l.stopaj || 0 });
+  for (const l of ledger) if (l.status === 'ok' && !l.noDoc) moves.push({ ...l, vat2: l.vat2 || 0, stopaj: l.stopaj || 0 });
   return { moves, noRate };
 }
 
@@ -46,7 +48,7 @@ async function books(s) {
 }
 
 /* ---------- lines entered by hand ---------- */
-function lineInput(b, prev) {
+export function lineInput(b, prev) {
   const l = { ...prev };
   if ('kind' in b && !prev.source) l.kind = b.kind === 'income' ? 'income' : 'expense';
   for (const [k, n] of [['label', 160], ['party', 120], ['doc', 40], ['note', 300]]) if (k in b) l[k] = str(b[k], n);
@@ -61,13 +63,17 @@ function lineInput(b, prev) {
     if (l.vat >= l.gross) return { error: 'KDV tutarı toplamdan küçük olmalı.' };
     l.net = r2(l.gross - l.vat);
   }
+  if ('eventId' in b) l.eventId = str(b.eventId, 40);
+  if ('settled' in b) l.settled = !!b.settled;
+  if ('invoiced' in b && l.source !== 'uyumsoft') { const was = l.noDoc; l.noDoc = !b.invoiced; if (was && !l.noDoc) l.dVat = l.dTax = true; }
+  if (l.noDoc) { b = { ...b, stopaj: 0, abroad: false, dVat: false, dTax: false }; l.vat = 0; l.vatTyped = null; l.net = l.gross; }
   if ('stopaj' in b) { l.stopaj = b.stopaj === '' || b.stopaj == null ? 0 : num(b.stopaj); if (l.stopaj == null || l.stopaj >= l.net) return { error: 'Stopaj tutarı geçersiz.' }; }
   if ('abroad' in b) l.abroad = l.kind === 'expense' && !!b.abroad;
   if (l.abroad && l.vat) return { error: 'Yurt dışı hizmet seçiliyse KDV oranı %0 olmalı: KDV’yi satıcı değil siz beyan edersiniz.' };
   l.vat2 = l.abroad ? r2(l.net * 0.2) : 0;
   if ('dVat' in b) l.dVat = !!b.dVat;
   if ('dTax' in b) l.dTax = !!b.dTax;
-  if (l.kind === 'income') l.dVat = l.dTax = true;
+  if (l.kind === 'income' && !l.noDoc) l.dVat = l.dTax = true;
   if (!l.date) return { error: 'Tarih gerekli.' };
   if (!l.label) return { error: 'Bir açıklama yazın.' };
   return { line: l };
@@ -126,6 +132,12 @@ export async function taxReminders(s, force) {
   return { sent };
 }
 
+// For the owner's Özet: what falls due within two weeks (or is late), and fetched invoices waiting for a yes.
+export async function taxDue(s) {
+  const b = await books(s), until = new Date(Date.parse(b.today) + 14 * 864e5).toISOString().slice(0, 10);
+  return { items: b.items.filter((x) => !x.paid && !x.running && x.due <= until && (x.amount > 0 || x.file)).slice(0, 6).map((x) => ({ label: x.label, period: x.period, amount: x.amount, due: x.due })), review: b.ledger.filter((l) => l.status === 'review').length };
+}
+
 /* ---------- /api/hq/books ---------- */
 export async function booksRoute(req, parts, url, s, me) {
   const m = req.method;
@@ -133,8 +145,11 @@ export async function booksRoute(req, parts, url, s, me) {
     const b = await books(s), inv = await invSettings(s), wait = b.invoices.filter((x) => ['manual', 'queued', 'working', 'failed', 'check'].includes(x.status)), refs = new Set(b.ledger.map((l) => l.ref).filter(Boolean));
     const fees = []; // artist payments already made that are not in the books yet
     for (const k of await all('bookings/')) for (const p of k.payments || []) if (p.paidAt && day(p.paidAt.length > 10 ? p.paidAt : p.paidAt + 'T00:00:00+03:00') >= b.set.from + '-01' && !refs.has('bk:' + k.id + ':' + p.id)) fees.push({ ref: 'bk:' + k.id + ':' + p.id, artist: k.artist, label: p.label, amount: p.amount, currency: p.currency, date: p.paidAt.slice(0, 10) });
-    const lines = b.moves.map((x) => ({ id: x.id, source: x.source || 'manual', status: 'ok', kind: x.kind, date: x.date, doc: x.doc || '', party: x.party || '', label: x.label || '', category: x.category || '', net: x.net, vat: x.vat, vat2: x.vat2, stopaj: x.stopaj, gross: x.gross != null ? x.gross : r2(x.net + x.vat), rate: x.rate, vatTyped: x.vatTyped, abroad: !!x.abroad, dVat: x.dVat, dTax: x.dTax, note: x.note || '', flag: x.flag || '', orderNo: x.orderNo || '' })).sort((x, y) => y.date.localeCompare(x.date));
-    return json({ today: b.today, settings: b.set, categories: CATS, rates: VAT_RATES, items: b.items, vat: b.vat, years: b.years, setAside: b.setAside, late: b.late, next: b.next, lines,
+    const evs = (await all('events/')).map((e) => ({ id: e.id, title: e.title, date: e.date || '' })).sort((x, y) => y.date.localeCompare(x.date)), noDoc = b.ledger.filter((l) => l.status === 'ok' && l.noDoc).map((l) => ({ ...l, vat2: 0, stopaj: 0 }));
+    // lines entered in an event's Kâr/Zarar before the two were one, and those still in a foreign currency without an invoice: shown, not counted
+    for (const p of await pool(evs, 24, async (e) => ({ ...((await s.get('pnl/' + e.id)) || {}), eventId: e.id }))) for (const l of p.lines || []) noDoc.push({ id: 'pnl:' + l.id, source: 'pnl', kind: l.kind, date: l.date || day(l.at || now()), label: l.label, category: l.category, net: l.amount, gross: l.amount, vat: 0, vat2: 0, stopaj: 0, dVat: false, dTax: false, noDoc: true, note: l.note, currency: l.currency, eventId: p.eventId });
+    const lines = b.moves.concat(noDoc).map((x) => ({ id: x.id, source: x.source || 'manual', status: 'ok', kind: x.kind, date: x.date, doc: x.doc || '', party: x.party || '', label: x.label || '', category: x.category || '', net: x.net, vat: x.vat, vat2: x.vat2, stopaj: x.stopaj, gross: x.gross != null ? x.gross : r2(x.net + x.vat), rate: x.rate, vatTyped: x.vatTyped, abroad: !!x.abroad, dVat: x.dVat, dTax: x.dTax, note: x.note || '', flag: x.flag || '', orderNo: x.orderNo || '', eventId: x.eventId || '', noDoc: !!x.noDoc, settled: x.settled, currency: x.source === 'pnl' ? x.currency : 'TRY' })).sort((x, y) => y.date.localeCompare(x.date));
+    return json({ today: b.today, settings: b.set, categories: CATS, rates: VAT_RATES, events: evs, noDocIncome: noDoc.filter((x) => x.kind === 'income').length, items: b.items, vat: b.vat, years: b.years, setAside: b.setAside, late: b.late, next: b.next, lines,
       review: b.ledger.filter((l) => l.status === 'review').sort((x, y) => y.date.localeCompare(x.date)), ignored: b.ledger.filter((l) => l.status === 'ignored').length, fees,
       waiting: { n: wait.length, vat: r2(wait.filter((x) => x.currency === 'TRY').reduce((n, x) => n + x.vat, 0)) }, returns: b.invoices.filter((x) => x.status === 'issued' && (x.returns || []).some((r) => !r.done)).length, noRate: b.noRate,
       invoicing: { mode: inv.mode, door: inv.door, tables: inv.tables }, uyumsoft: { ready: U.uyEnv().ready, pull: (await s.get('config/taxPull')) || null } });
@@ -176,8 +191,9 @@ export async function booksRoute(req, parts, url, s, me) {
     if (!parts[2] && m === 'POST') {
       const b = await body(req), ref = /^bk:[\w-]+:[\w-]+$/.test(b.ref || '') ? b.ref : '';
       if (ref && (await all('ledger/')).some((l) => l.ref === ref)) return fail(409, 'Bu ödeme zaten defterde.');
-      const kind = b.kind === 'income' ? 'income' : 'expense', r = lineInput(b, { id: id(), source: '', status: 'ok', kind, date: '', doc: '', party: '', label: '', category: CATS[kind][CATS[kind].length - 1], gross: null, rate: 20, vatTyped: null, net: 0, vat: 0, vat2: 0, stopaj: 0, dVat: true, dTax: true, abroad: false, note: '', ...(ref ? { ref } : {}), by: me.name, at: now() });
+      const kind = b.kind === 'income' ? 'income' : 'expense', r = lineInput(b, { id: id(), source: '', status: 'ok', kind, date: '', doc: '', party: '', label: '', category: CATS[kind][CATS[kind].length - 1], gross: null, rate: 20, vatTyped: null, net: 0, vat: 0, vat2: 0, stopaj: 0, dVat: true, dTax: true, abroad: false, noDoc: false, settled: true, eventId: '', note: '', ...(ref ? { ref } : {}), by: me.name, at: now() });
       if (r.error) return fail(400, r.error);
+      if (r.line.eventId && !(await s.get('events/' + r.line.eventId))) return fail(400, 'Etkinlik bulunamadı.');
       await s.set('ledger/' + r.line.id, r.line); return json({ line: r.line }, 201);
     }
     const l = parts[2] && /^[\w-]+$/.test(parts[2]) ? await s.get('ledger/' + parts[2]) : null; if (!l) return fail(404, 'Kayıt bulunamadı.');
@@ -189,6 +205,7 @@ export async function booksRoute(req, parts, url, s, me) {
       const b = await body(req);
       if (['ok', 'ignored', 'review'].includes(b.status) && l.source === 'uyumsoft') { if (b.status === 'ok' && !(l.gross > 0)) return fail(409, 'Tutarı okunamayan fatura onaylanamaz; elle gider olarak girin.'); l.status = b.status; }
       const r = lineInput(b, l); if (r.error) return fail(400, r.error);
+      if ('eventId' in b && r.line.eventId && !(await s.get('events/' + r.line.eventId))) return fail(400, 'Etkinlik bulunamadı.');
       await s.set('ledger/' + l.id, { ...r.line, updatedAt: now(), updatedBy: me.name }); return json({ line: r.line });
     }
     if (m === 'DELETE') {

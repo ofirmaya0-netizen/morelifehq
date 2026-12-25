@@ -33,7 +33,7 @@ def rm(key):
     try: os.remove(D+'/'+urllib.parse.quote(key, safe=''))
     except FileNotFoundError: pass
 def patches(): return [c for c in CALLS if c[0]=='PATCH']
-def tick(clock=None):  # the scheduled function's work, the way Netlify runs it
+def tick(clock=(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(hours=3)).strftime('%Y-%m-%d')+'T12:00'):  # the scheduled function's work, the way Netlify runs it
     env=dict(os.environ, HQ_LOCAL_STORE=D)
     for k in ['HTTP_PROXY','HTTPS_PROXY','http_proxy','https_proxy']: env.pop(k,None)
     js="const {store}=await import('./netlify/functions/lib/store.mjs');const {tick}=await import('./netlify/functions/lib/birdsync.mjs');console.log(JSON.stringify(await tick(await store(),"+json.dumps({'clock':clock} if clock else {})+")))"

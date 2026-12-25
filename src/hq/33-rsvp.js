@@ -12,10 +12,10 @@
   };
   H.views.kapi = async function (main) {
     var d = await H.api('events'), evs = d.events.filter(function (x) { return x.status === 'published'; }), td = H.today();
-    if (!evs.length) { main.innerHTML = H.head({ title: 'Check-in' }) + H.empty('qr', H.me.scoped ? 'Size açık yayında etkinlik yok.' : 'Yayında etkinlik yok.', 'Check-in ekranı yayındaki etkinlikler için açılır.'); return; }
+    if (!evs.length) { main.innerHTML = H.head({ title: 'Kapı' }) + H.empty('qr', H.me.scoped ? 'Size açık yayında etkinlik yok.' : 'Yayında etkinlik yok.', 'Kapı ekranı yayındaki etkinlikler için açılır.'); return; }
     var up = evs.filter(function (x) { return !x.date || (x.endDate || x.date) >= td; }).sort(function (a, b) { return (a.date || '').localeCompare(b.date || ''); });
     var ev = evs.filter(function (x) { return x.id === H.q().get('event'); })[0] || up[0] || evs[0];
-    main.innerHTML = H.head({ title: 'Check-in', sub: e(ev.title) + ' · ' + H.fmtDate(ev.date), acts: picker(evs, ev.id, 'kapi') }) + '<div id="door" style="max-width:720px"></div>';
+    main.innerHTML = H.head({ title: 'Kapı', sub: e(ev.title) + ' · ' + H.fmtDate(ev.date), acts: picker(evs, ev.id, 'kapi') }) + '<div id="door" style="max-width:720px"></div>';
     main.querySelector('#evp').onchange = function () { H.go('view=kapi&event=' + this.value); };
     return H.parts.door(main.querySelector('#door'), ev.id);
   };

@@ -99,6 +99,21 @@ try:
     st,j,_=a.req(T+'/orders/'+oid+'/refund','POST',{'reason':'48 saat öncesinde iptal','notify':False}); ok('HQ refunds the deposit, the request shows it', st==200 and enq()['gul@x.com']['deposit']['status']=='refunded', (st,j))
     by={t['name'] for t in anon.req('/api/public/shop?t='+e['inviteUrl'].split('t=')[-1])[1].get('types',[])}; ok('the deposit is not something sold in the shop', 'Table deposit' not in by, by)
 
+    # cancelling a paid table: the money is never passed over in silence
+    def paid(name,mail):
+        f=[t for t in lab if t not in taken()][0]; ask(name,mail,f); K=hq(mail)[1]['enquiry']['offer']['token']; tk=pay(act(K,action='pay',terms=True)[1]['url']); return enq()[mail]['id'],tk
+    I='/api/hq/enquiries/'; q1,t1=paid('Hale Can','hale@x.com'); q2,t2=paid('Ilgaz Er','ilgaz@x.com')
+    m0=a.req(I+q1+'/cancel')[1]['money']; ok('HQ sees what was paid and that the terms give it back', m0['paid']==1000 and m0['orders']==1 and m0['due'] is True and m0['hours']>48, m0)
+    st,j,_=a.req(I+q1+'/cancel','POST',{}); ok('cancelling without saying what happens to the money is refused', st==409 and j['money']['paid']==1000 and enq()['hale@x.com'].get('table'), j)
+    n=len(MAIL); st,j,_=a.req(I+q1+'/cancel','POST',{'refund':True}); q=enq()['hale@x.com']
+    ok('cancelled with the refund: order, request and record agree', st==200 and order(t1)['order']['status']=='refunded' and q['deposit']['status']=='refunded' and 'table' not in q and q['cancelled']['money']=={'paid':1000,'back':1000,'currency':'TRY'}, (st,q))
+    ok('the guest gets the refund mail', len(MAIL)==n+1 and MAIL[-1]['to']==['hale@x.com'], MAIL[n:])
+    ok('nothing is left to give back twice', a.req(I+q1+'/cancel')[1]['money']['paid']==0 and a.req(I+q1+'/cancel','POST',{'refund':True})[0]==409)
+    n=len(MAIL); st,j,_=a.req(I+q2+'/cancel','POST',{'refund':False}); q=enq()['ilgaz@x.com']; ok('cancelled without a refund: the money stays, and it is written down', st==200 and order(t2)['order']['status']=='paid' and q['cancelled']['money']['back']==0 and len(MAIL)==n, q)
+    ok('both are in the record of actions', all(w in json.dumps(a.req('/api/hq/audit')[1],ensure_ascii=False) for w in ['1000 TRY iade edildi','1000 TRY iade edilmedi']))
+    stored('events/'+eid, lambda r: [x.update(date='2020-01-01') for x in (r,r['live'])]); m2=a.req(I+q2+'/cancel')[1]['money']; ok('after the 48 hours the terms no longer give it back', m2['due'] is False and m2['paid']==1000, m2)
+    stored('events/'+eid, lambda r: [x.update(date='2027-12-20') for x in (r,r['live'])])
+
     # the screens, as people see them
     import asyncio
     from playwright.async_api import async_playwright

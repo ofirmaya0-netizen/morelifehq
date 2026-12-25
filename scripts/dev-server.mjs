@@ -12,7 +12,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 
 const port = +process.env.PORT || 8888;
 http.createServer(async (rq, rs) => {
   const url = new URL(rq.url, 'http://localhost:' + port);
-  if (/^\/(hq|api\/(hq|public)|events|invite|door|pay|tickets|api\/door|sitemap\.xml|robots\.txt|hakkimizda|gizlilik|kvkk|kvkk-basvuru|acik-riza|cerez-politikasi|teslimat-iade|mesafeli-satis|on-bilgilendirme|urun-ve-hizmetler)(\/|$)/.test(url.pathname) || url.pathname === '/') {
+  if (/^\/(hq|api\/(hq|public)|events|invite|door|pay|tickets|api\/door|sitemap\.xml|robots\.txt|gallery|artists|references|shop|about|contact|book|community|partnerships|guide|hakkimizda|gizlilik|kvkk|kvkk-basvuru|acik-riza|cerez-politikasi|teslimat-iade|mesafeli-satis|on-bilgilendirme|urun-ve-hizmetler)(\/|$)/.test(url.pathname) || url.pathname === '/') {
     const chunks = []; for await (const c of rq) chunks.push(c);
     const req = new Request(url, { method: rq.method, headers: rq.headers, body: ['GET', 'HEAD'].includes(rq.method) ? undefined : Buffer.concat(chunks) });
     const res = await handler(req, { ip: req.headers.get('x-test-ip') || '127.0.0.1' });
@@ -21,6 +21,6 @@ http.createServer(async (rq, rs) => {
   }
   let p = path.join('site', decodeURIComponent(url.pathname)); if (url.pathname.endsWith('/')) p = path.join(p, 'index.html');
   if (!fs.existsSync(p) && fs.existsSync(p + '.html')) p += '.html';
-  if (!fs.existsSync(p) || fs.statSync(p).isDirectory()) { rs.writeHead(404); rs.end('not found'); return; }
+  if (!fs.existsSync(p) || fs.statSync(p).isDirectory()) { rs.writeHead(404, { 'content-type': 'text/html; charset=utf-8' }); rs.end(fs.readFileSync('site/404.html')); return; }
   rs.writeHead(200, { 'content-type': TYPES[path.extname(p)] || 'application/octet-stream' }); fs.createReadStream(p).pipe(rs);
 }).listen(port, () => console.log('http://localhost:' + port));

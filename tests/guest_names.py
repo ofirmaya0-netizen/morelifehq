@@ -84,8 +84,8 @@ try:
     a.req(H('ipek@x.com'),'PUT',{'hidden':False}); ok('“show” never shows a guest who did not ask to be shown', len(anon.req(GL)[1]['guests'])==1)
     a.req(H('hale@x.com'),'PUT',{'hidden':False}); ok('shown again', len(anon.req(GL)[1]['guests'])==2 and cur('hale@x.com')['listHidden'] is False)
     log=[x['action'] for x in a.req('/api/hq/audit')[1].get('entries',a.req('/api/hq/audit')[1].get('items',[]))]
-    ok('asking and saving are in the record of actions', any('isimlerini WhatsApp' in x for x in log) and any('isimlerini kaydetti' in x for x in log) and any('Misafir sayısını değiştirdi' in x for x in log) and any('Public listeden gizledi' in x for x in log) and any('yeniden gösterdi' in x for x in log), log[:8])
-    st,h,_=a.req('/hq',raw=True); ok('HQ bundle carries the controls and the settings fields', 'Misafir isimlerini sor' in h and 'ap-names-all' in h and 'guestNamesProject' in h and 'gn-in' in h and 'pl-save' in h and 'data-plus' in h and 'pl-tell' in h and 'data-hide' in h and 'Public listeden gizle' in h and 'guestsChangedProject' in h)
+    ok('asking and saving are in the record of actions', any('isimlerini WhatsApp' in x for x in log) and any('isimlerini kaydetti' in x for x in log) and any('Misafir sayısını değiştirdi' in x for x in log) and any('Sayfadaki listeden gizledi' in x for x in log) and any('yeniden gösterdi' in x for x in log), log[:8])
+    st,h,_=a.req('/hq',raw=True); ok('HQ bundle carries the controls and the settings fields', 'Misafir isimlerini sor' in h and 'ap-names-all' in h and 'guestNamesProject' in h and 'gn-in' in h and 'pl-save' in h and 'data-plus' in h and 'pl-tell' in h and 'data-hide' in h and 'Sayfadaki listeden gizle' in h and 'guestsChangedProject' in h)
 finally:
     srv.terminate()
 print(sum(R),'/',len(R),'passed'); sys.exit(0 if all(R) else 1)

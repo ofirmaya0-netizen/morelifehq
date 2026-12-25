@@ -86,11 +86,21 @@
       }).join('') + (room ? roomShape(room, ' fill="url(#fpVig)" pointer-events="none"') : '') + '</svg>';
   };
 
-  // Cancelling a table request, confirmed or still waiting: asks first, tells nobody. x: { id, name, table?, pickLabel? }
+  // Cancelling a table request, confirmed or still waiting: asks first. If money was paid for it, the window says how much,
+  // what the terms promise, and asks whether it goes back. x: { id, name, table?, pickLabel? }
   H.cancelTable = async function (x) {
-    var conf = !!x.table || x.confirmed;
-    if (!(await H.modal({ title: conf ? 'Masa iptal edilsin mi?' : 'Masa talebi iptal edilsin mi?', text: x.name + (conf ? ' adına onaylı masa iptal edilir: masa listesinden, plandan ve mekânın portalından kalkar.' : ' adına bekleyen talep kapanır' + (x.pickLabel ? '; seçtiği ' + x.pickLabel + ' yeniden seçilebilir olur.' : '.')) + ' Misafire mesaj gitmez; haber vermek isterseniz Talepler’den WhatsApp ya da e-posta ile yazabilirsiniz.', ok: 'İptal et', danger: 1 }))) return false;
-    try { await H.api('enquiries/' + x.id + '/cancel', 'POST', {}); H.toast(x.name + (conf ? ' · masa iptal edildi' : ' · talep iptal edildi'), 'ok'); return true; } catch (err) { H.toast(err.message, 'bad'); return false; }
+    var conf = !!x.table || x.confirmed, m;
+    try { m = (await H.api('enquiries/' + x.id + '/cancel')).money; } catch (err) { H.toast(err.message, 'bad'); return false; }
+    var what = x.name + (conf ? ' adına onaylı masa iptal edilir: masa listesinden, plandan ve mekânın portalından kalkar.' : ' adına bekleyen talep kapanır' + (x.pickLabel ? '; seçtiği ' + x.pickLabel + ' yeniden seçilebilir olur.' : '.'));
+    var title = conf ? 'Masa iptal edilsin mi?' : 'Masa talebi iptal edilsin mi?', sum = m.paid ? H.money(m.paid, m.currency) : '', a;
+    if (!m.paid) a = await H.modal({ title: title, text: what + ' Misafire mesaj gitmez; haber vermek isterseniz Talepler’den WhatsApp ya da e-posta ile yazabilirsiniz.', ok: 'İptal et', danger: 1 });
+    else {
+      var rule = m.hours == null ? 'Etkinliğin tarihi girilmemiş; satış koşullarına göre etkinliğe 48 saat kalana kadar yapılan iptalde ödemenin tamamı iade edilir.' : m.due ? 'Etkinliğe 48 saatten fazla var: satış koşullarına göre ödemenin tamamı iade edilmeli.' : m.hours < 0 ? 'Etkinlik başladı: satış koşullarına göre iade zorunlu değil.' : 'Etkinliğe 48 saatten az kaldı: satış koşullarına göre iade zorunlu değil.';
+      a = await H.modal({ title: title, danger: 1, ok: 'İptal et', body: '<p class="mute">' + H.esc(what) + '</p><div style="margin:14px 0">' + H.note(m.due ? 'warn' : 'info', '<b>Bu masa için ' + sum + ' ödendi' + (m.orders > 1 ? ' (' + m.orders + ' ayrı ödeme)' : '') + '.</b> ' + rule) + '</div><label class="lab" for="m-in">Ödeme ne olsun</label><select id="m-in"><option value="">Seçin</option><option value="yes">' + sum + ' iade et</option><option value="no">İade etme</option></select><p class="small dim" style="margin-top:10px">İade ederseniz para ödeyenin kartına döner ve kendisine iade e-postası gider; bu geri alınamaz. İade etmezseniz misafire mesaj gitmez.</p>',
+        check: function (v) { return v.value ? '' : 'Ödemenin iade edilip edilmeyeceğini seçin.'; } });
+    }
+    if (!a) return false;
+    try { var r = await H.api('enquiries/' + x.id + '/cancel', 'POST', m.paid ? { refund: a.value === 'yes' } : {}), c = r.enquiry.cancelled.money; H.toast(x.name + (conf ? ' · masa iptal edildi' : ' · talep iptal edildi') + (c ? (c.back ? ' · ' + H.money(c.back, c.currency) + ' iade edildi' : ' · ödeme iade edilmedi') : ''), 'ok'); return true; } catch (err) { H.toast(err.message, 'bad'); return false; }
   };
   H.parts.floorPlan = async function (root, eventId, title, changed) {
     var d;
@@ -105,11 +115,11 @@
         '<span class="fp-chip-main"><b>' + e(o.name) + '</b><span class="small mute">' + o.people + ' kişi · ' + e(o.src) + (o.note ? ' · ' + e(o.note) : '') + '</span></span>' + (tid ? '<span class="pill plain">' + e(label[tid]) + '</span>' : '') + '</div>';
     }
     function draw() {
-      var ts = d.plan.shapes.filter(function (s) { return s.k === 'table'; }), used = ts.filter(function (s) { return (d.assign[s.id] || []).length; }), seated = used.reduce(function (n, s) { return n + people(d.assign[s.id]); }, 0), where = whereMap();
+      var ts = d.plan.shapes.filter(function (s) { return s.k === 'table'; }), used = ts.filter(function (s) { return (d.assign[s.id] || []).length; }), held = ts.filter(function (s) { return !(d.assign[s.id] || []).length && d.holds && (d.holds[s.id] || []).length; }), seated = used.reduce(function (n, s) { return n + people(d.assign[s.id]); }, 0), where = whereMap();
       var f = q.trim().toLocaleLowerCase('tr'), hit = function (o) { return !f || o.name.toLocaleLowerCase('tr').indexOf(f) > -1; };
       var free = d.options.filter(function (o) { return !where[keyOf(o)]; }), sat = d.options.filter(function (o) { return where[keyOf(o)]; });
       var sideScroll = root.querySelector('.fp-side-list'), top = sideScroll ? sideScroll.scrollTop : 0, hadFocus = document.activeElement && document.activeElement.id === 'fp-sq';
-      root.innerHTML = '<div class="card" style="margin-bottom:16px"><div class="row between" style="margin-bottom:4px"><h2 class="h2">Masa planı · ' + e(d.plan.name) + '</h2><span class="row" style="gap:12px"><button class="btn sm" type="button" data-copy="/tables?e=' + e(eventId) + '" data-copied="Masa seçim linki kopyalandı">' + H.ico('link') + 'Masa seçim linki</button>' + (can ? '<button class="btn sm" type="button" id="fp-lim">Kişi limitleri</button>' : '') + '<span class="small mute"><b style="color:var(--ink)">' + used.length + '</b> / ' + ts.length + ' masa dolu · <b style="color:var(--ink)">' + seated + '</b> kişi oturtuldu</span></span></div>' +
+      root.innerHTML = '<div class="card" style="margin-bottom:16px"><div class="row between" style="margin-bottom:4px"><h2 class="h2">Masa planı · ' + e(d.plan.name) + '</h2><span class="row" style="gap:12px"><button class="btn sm" type="button" data-copy="/tables?e=' + e(eventId) + '" data-copied="Masa seçim linki kopyalandı">' + H.ico('link') + 'Masa seçim linki</button>' + (can ? '<button class="btn sm" type="button" id="fp-lim">Kişi limitleri</button>' : '') + '<span class="small mute"><b style="color:var(--ink)">' + H.tablesLine(used.length, held.length, ts.length) + '</b> · <b style="color:var(--ink)">' + seated + '</b> kişi oturtuldu</span></span></div>' +
         '<p class="small mute" style="margin-bottom:6px">Masa seçim linkini açan misafir bu planı görür: dolu masalar kapalıdır, boş bir masaya tıklayıp talep bırakır. Seçilen masa siz Talepler’de onaylayana ya da talebi kapatana kadar diğer misafirlere dolu görünür; isimler misafirlere gösterilmez.</p>' +
         '<p class="small mute" style="margin-bottom:12px">' + (can ? 'Masa rezervasyonunu sürükleyip planda bir masanın üzerine bırakın. Sürüklemek yerine rezervasyonu seçip masaya da tıklayabilirsiniz. Tek tek misafirler plana oturtulmaz.' : 'Hangi rezervasyon hangi masada.') + '</p>' +
         '<div class="fp-layout"><div><div class="fplan-wrap">' + H.planSvg(d) + '</div><div class="row" style="gap:14px;margin-top:10px"><span class="small mute"><i class="fp-key"></i>Boş masa</span><span class="small mute"><i class="fp-key on"></i>Dolu masa</span><span class="small mute"><i class="fp-key hold"></i>Misafir seçti, onay bekliyor</span><span class="small mute"><i class="fp-key seat"></i>Oturma alanı (atanmaz)</span></div></div>' +
@@ -152,7 +162,7 @@
       }
       document.addEventListener('pointermove', move, { passive: false }); document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
     }
-    async function put(body) { try { d = await H.api('venue-links/plan', 'PUT', Object.assign({ event: eventId }, body)); draw(); return true; } catch (err) { H.toast(err.message, 'bad'); return false; } }
+    async function put(body) { try { d = await H.api('venue-links/plan', 'PUT', Object.assign({ event: eventId }, body.table ? { was: (d.assign[body.table] || []).map(function (o) { return o.id; }) } : {}, body)); draw(); return true; } catch (err) { if (err.data && err.data.conflict) { try { d = await H.api('venue-links/plan?event=' + eventId); draw(); } catch (x) {} } H.toast(err.message, 'bad'); return false; } }
     function open(tid) {
       var s = d.plan.shapes.filter(function (x) { return x.id === tid; })[0], it = d.assign[tid] || [], hd = d.holds && d.holds[tid] || [], where = {}, q = '';
       d.plan.shapes.forEach(function (x) { (d.assign[x.id] || []).forEach(function (o) { where[o.type + ':' + o.id] = x.label; }); });

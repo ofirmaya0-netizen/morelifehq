@@ -10,7 +10,8 @@ import { bearer, keyUser, keysRoute } from './lib/apikeys.mjs';
 import { bookingsRoute, bookingAlerts } from './lib/bookings.mjs';
 import { backupsRoute } from './lib/backup.mjs';
 import { pnlRoute } from './lib/pnl.mjs';
-import { booksRoute } from './lib/books.mjs';
+import { booksRoute, taxDue } from './lib/books.mjs';
+import { hitSet, hitsWeek } from './lib/hits.mjs';
 import { pastSalesRoute, pastOf, pastSummary } from './lib/pastsales.mjs';
 import { cardStepPage } from './lib/paystep.mjs';
 import { identityOf } from './lib/payments.mjs';
@@ -18,7 +19,7 @@ import { ticketsPublic, ticketsAdmin, testPayPage, eventSales, eventTickets, tic
 import { keyOpened } from './lib/treq.mjs';
 import { json, fail, page, gated, now, str, int, emailOk, normEmail, normPhone, intlPhone, PHONE_HINT, body, ipOf, istToday, csv, isBot, slugify, noVenue } from './lib/util.mjs';
 import { eventInput, snapshot, isDirty, live, isListed, formState, guestEvent, guestList, counts, guestsOf, DEFAULT_SEO_SETTINGS, eventSeo, RSVP_STATUS } from './lib/model.mjs';
-import { renderHome, renderLegal, LEGAL_PAGES, renderEvent, renderShop, notFound, sitemap, robots } from './lib/render.mjs';
+import { renderHome, renderLegal, LEGAL_PAGES, SITE_PAGES, renderSection, renderEvent, renderShop, notFound, sitemap, robots } from './lib/render.mjs';
 import { approve, offerNext, cancelByGuest, runSchedule } from './lib/guestflow.mjs';
 import { reminderMail, offerMail, thanksMail } from './lib/email.mjs';
 import { migrate } from './lib/migrations.mjs';
@@ -41,7 +42,7 @@ import { invoicesAdmin, invoicePublic } from './lib/invoices.mjs';
 import { afterRequest } from './lib/birdsync.mjs';
 import { pushRoute, flushPush, pushRsvp, pushRsvpCancel, pushRsvpOffer, pushEnquiry, pushTeam } from './lib/push.mjs';
 
-export const config = { path: ['/', '/hakkimizda', '/gizlilik', '/kvkk', '/acik-riza', '/cerez-politikasi', '/kvkk-basvuru', '/teslimat-iade', '/mesafeli-satis', '/on-bilgilendirme', '/urun-ve-hizmetler', '/events/*', '/invite', '/sitemap.xml', '/robots.txt', '/door', '/pay/*', '/tickets', '/tickets/*', '/hq', '/hq/*', '/api/hq/*', '/api/public/*', '/api/door/*'] };
+export const config = { path: ['/', '/hakkimizda', '/gizlilik', '/kvkk', '/acik-riza', '/cerez-politikasi', '/kvkk-basvuru', '/teslimat-iade', '/mesafeli-satis', '/on-bilgilendirme', '/urun-ve-hizmetler', '/events', '/gallery', '/artists', '/references', '/shop', '/about', '/contact', '/book', '/community', '/partnerships', '/guide', '/events/*', '/invite', '/sitemap.xml', '/robots.txt', '/door', '/pay/*', '/tickets', '/tickets/*', '/hq', '/hq/*', '/api/hq/*', '/api/public/*', '/api/door/*'] };
 
 // Abuse limits count requests per network address without keeping the address: a record is named by a keyed hash that
 // changes every day, so it cannot be turned back into an address or linked across days, and the scheduled run deletes
@@ -95,12 +96,13 @@ async function publicPage(req, url, parts) {
     const home = await s.get('pages/home'), evs = (await all('events/')).filter(isListed).map(live);
     return new Response(sitemap(!(home && home.live && home.live.seo && home.live.seo.index === 'noindex'), evs, set), { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=300' } });
   }
-  if (url.pathname === '/' || LEGAL_PAGES[url.pathname]) {
+  const sect = url.pathname.length > 1 && !url.searchParams.has('t') && SITE_PAGES[url.pathname.replace(/\/$/, '')] ? url.pathname.replace(/\/$/, '') : '';
+  if (url.pathname === '/' || sect || LEGAL_PAGES[url.pathname]) {
     const rec = await s.get('pages/home'), c = (preview ? rec && rec.draft : rec && rec.live) || {};
     let featured = null;
     if (c.featuredEventId) { const fe = await s.get('events/' + c.featuredEventId); if (fe && isListed(fe)) featured = live(fe); }
     const home = renderHome(rec, set, featured, preview);
-    return page(LEGAL_PAGES[url.pathname] ? renderLegal(home, url.pathname) : home, 200, cache);
+    return page(sect ? renderSection(home, sect) : LEGAL_PAGES[url.pathname] ? renderLegal(home, url.pathname) : home, 200, cache);
   }
   if (url.pathname === '/invite') {
     const it = str(url.searchParams.get('t'), 60), ref = await s.get('invites/' + it), e0 = ref && await s.get('events/' + ref.eventId), e = e0 && live(e0);
@@ -365,7 +367,7 @@ async function publicApi(req, ctx, parts, url) {
     if (isBot(req.headers.get('user-agent')) || !eid || await limited('hit/' + hash(ipOf(req, ctx)), 120, 3600)) return json({ ok: true });
     const e = await s.get('events/' + eid); if (!e || e.status !== 'published') return json({ ok: true });
     const u = b.utm && typeof b.utm === 'object' ? b.utm : {};
-    await s.set('hits/' + eid + '/' + istToday() + '/' + kind + '/' + id(), { s: str(u.source, 80).toLowerCase(), m: str(u.medium, 80).toLowerCase(), c: str(u.campaign, 80).toLowerCase() });
+    await hitSet(s, eid, kind, { s: str(u.source, 80).toLowerCase(), m: str(u.medium, 80).toLowerCase(), c: str(u.campaign, 80).toLowerCase() });
     return json({ ok: true });
   }
   // Link-in-bio page counter: one record per page view or link press. Holds no personal data.
@@ -555,34 +557,43 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     const day = (n) => new Date(Date.parse(td) + n * 864e5).toISOString().slice(0, 10), w1 = Date.now() - 7 * 864e5, w2 = Date.now() - 14 * 864e5;
     let pending = 0, approved = 0;
     // each published event's requests, page hits and sales are read side by side; the totals are then added up in order
-    const per = await pool(evs.filter((e) => e.status === 'published'), 6, async (e) => {
-      const rs = await rsvpsOf(e.id), soon = !(e.date && (e.endDate || e.date) < td);
-      return { e, rs, keys: soon && full ? await s.list('hits/' + e.id + '/') : [], sales: soon && full ? await eventSales(s, e.id) : null, treq: soon && full ? (await all('treq/' + e.id + '/')).filter((r) => r.status === 'pending') : [] }; // ticket requests waiting (tickets sold on request)
+    // a request for a night that is over needs no decision any more, so past events are not read (the night before still is: it may be running)
+    const badge = url.searchParams.get('badge') === '1', open = evs.filter((e) => e.status === 'published' && !(e.date && (e.endDate || e.date) < day(-1)));
+    if (badge) { // the numbers in the menu, asked for on every screen: nothing else is read
+      const [lists, enq, unread] = await Promise.all([pool(open, 8, (e) => rsvpsOf(e.id)), full && !scoped ? all('enquiries/') : [], full && !scoped ? unreadThreads() : 0]);
+      return json({ pendingRsvps: lists.reduce((n, l) => n + counts(l).pending, 0), newEnquiries: enq.filter((x) => x.status === 'new').length, unreadMessages: unread });
+    }
+    const wide = full && !scoped, bg = Promise.all([wide ? all('tasks/') : [], wide ? all('enquiries/') : [], wide ? unreadThreads() : 0, money ? bookingAlerts(14) : null, me.role === 'owner' && !scoped ? taxDue(s).catch((err) => { console.error('tax', err); return null; }) : null]);
+    const per = await pool(open, 8, async (e) => {
+      const soon = !(e.date && (e.endDate || e.date) < td), [rs, week, sales, tr] = await Promise.all([rsvpsOf(e.id), soon && full ? hitsWeek(s, e.id, day) : { views: 0, tickets: 0 }, soon && full ? eventSales(s, e.id) : null, soon && full ? all('treq/' + e.id + '/') : []]);
+      return { e, rs, week, sales, treq: tr.filter((r) => r.status === 'pending') }; // ticket requests waiting (tickets sold on request)
     });
-    for (const { e, rs, keys, sales, treq } of per) {
+    const [tasks0, enq0, unread0, alerts0, tax0] = await bg;
+    for (const { e, rs, week, sales, treq } of per) {
       const c = counts(rs);
       pending += c.pending;
       if (c.pending) waiting.push({ id: e.id, title: e.title, date: e.date, pending: c.pending, oldest: rs.filter((r) => r.status === 'pending').map((r) => r.createdAt).sort()[0] || '' });
       if (e.date && (e.endDate || e.date) < td) continue;
       if (treq.length) ticketWaiting.push({ id: e.id, title: e.title, date: e.date, pending: treq.length, oldest: treq.map((r) => r.updatedAt || r.createdAt).sort()[0] || '' });
       approved += c.approved;
-      const v = adminEvent(e, rs), recent = (k) => k.split('/')[2] >= day(-6);
+      const v = adminEvent(e, rs);
       v.daysLeft = e.date ? Math.round((Date.parse(e.date) - Date.parse(td)) / 864e5) : null;
       // requests in the last 7 days against the 7 before, plus page visits and ticket-link clicks of the last 7 days (clicks are not sales)
-      v.pace = { last7: rs.filter((r) => Date.parse(r.createdAt) >= w1).length, prev7: rs.filter((r) => Date.parse(r.createdAt) < w1 && Date.parse(r.createdAt) >= w2).length, views7: keys.filter((k) => recent(k) && k.split('/')[3] === 'view').length, clicks7: keys.filter((k) => recent(k) && k.split('/')[3] === 'ticket').length };
+      v.pace = { last7: rs.filter((r) => Date.parse(r.createdAt) >= w1).length, prev7: rs.filter((r) => Date.parse(r.createdAt) < w1 && Date.parse(r.createdAt) >= w2).length, views7: week.views, clicks7: week.tickets };
       v.sales = sales; // tickets sold here: count, net revenue and the 7-day pace
       up.push(v);
     }
     const out = { role: me.role, name: me.name, upcoming: up.sort((a, b) => (a.date || '9').localeCompare(b.date || '9')), waiting: waiting.sort((a, b) => (a.oldest || '').localeCompare(b.oldest || '')), ticketWaiting: ticketWaiting.sort((a, b) => a.oldest.localeCompare(b.oldest)), pendingRsvps: pending, approvedGuests: approved,
       newEnquiries: 0, unreadMessages: 0, openTasks: 0, overdueTasks: 0, drafts: 0, tasks: [], unpublished: [], enquiries: [], payments: null, offers: null, activeBookings: null };
     if (full && !scoped) {
-      const open = (await all('tasks/')).filter((x) => x.status !== 'done'), enq = (await all('enquiries/')).filter((x) => x.status === 'new').sort((a, b) => b.createdAt.localeCompare(a.createdAt)), title = new Map(evs.map((e) => [e.id, e.title]));
-      Object.assign(out, { newEnquiries: enq.length, unreadMessages: await unreadThreads(), openTasks: open.length, overdueTasks: open.filter((x) => x.due && x.due < td).length, drafts: evs.filter((e) => e.status === 'draft').length,
+      const open = tasks0.filter((x) => x.status !== 'done'), enq = enq0.filter((x) => x.status === 'new').sort((a, b) => b.createdAt.localeCompare(a.createdAt)), title = new Map(evs.map((e) => [e.id, e.title]));
+      Object.assign(out, { newEnquiries: enq.length, unreadMessages: unread0, openTasks: open.length, overdueTasks: open.filter((x) => x.due && x.due < td).length, drafts: evs.filter((e) => e.status === 'draft').length,
         tasks: open.filter((x) => x.due && x.due <= day(7)).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 12).map((x) => ({ id: x.id, title: x.title, due: x.due, late: x.due < td, assignee: x.assignee, priority: x.priority, eventId: x.eventId, event: title.get(x.eventId) || '' })),
         unpublished: evs.filter((e) => e.status === 'published' && isDirty(e)).map((e) => ({ id: e.id, title: e.title })),
         enquiries: enq.slice(0, 5).map((q) => ({ id: q.id, name: q.name, kind: q.kindLabel, at: q.createdAt })) });
     }
-    if (money) { const al = await bookingAlerts(14); out.payments = al.payments; out.offers = al.offers; out.activeBookings = al.active; }
+    if (tax0) out.tax = tax0;
+    if (money) { const al = alerts0; out.payments = al.payments; out.offers = al.offers; out.activeBookings = al.active; }
     out.health = full && !scoped ? await problems(s, { events: evs, rsvps: new Map(per.map((x) => [x.e.id, x.rs])) }).catch((err) => { console.error('health', err); return []; }) : [];
     return json(out);
   }
@@ -624,8 +635,16 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     if (['invite-sends', 'invite-send', 'invite-tracking', 'invite-links.csv'].includes(parts[2])) return inviteRoute(req, s, e, url, parts[2], me);
     if (!parts[2] && m === 'GET') return json({ event: adminEvent(e, await rsvpsOf(e.id)), changes: routeChanges(e), seo: eventSeo(e, await seoSettings(s)) });
     if (!parts[2] && m === 'PUT') {
-      const r = eventInput(await body(req), e); if (r.error) return fail(400, r.error);
-      const next = { ...r.event, updatedAt: now() };
+      // _base: what this person's screen showed for the fields being saved. A field somebody else has changed since is not
+      // overwritten silently: the answer names it, and saving again with _force is the person's own decision.
+      const { _base: base, _force: force, ...b } = await body(req), cur = adminEvent(e, []);
+      if (base && typeof base === 'object' && !force) {
+        const obj = (v) => v && typeof v === 'object' && !Array.isArray(v), same = (x, y) => JSON.stringify(x == null ? '' : x) === JSON.stringify(y == null ? '' : y), hit = [];
+        for (const k of Object.keys(b)) if (k in base) for (const [p, was, is, want] of obj(b[k]) ? Object.keys(b[k]).map((x) => [k + '.' + x, (base[k] || {})[x], (cur[k] || {})[x], b[k][x]]) : [[k, base[k], cur[k], b[k]]]) if (!same(was, is) && !same(is, want)) hit.push(p);
+        if (hit.length) return fail(409, 'Bu etkinliği siz açıkken başka biri değiştirdi.', { conflict: hit, by: e.updatedBy || '', at: e.updatedAt || '' });
+      }
+      const r = eventInput(b, e); if (r.error) return fail(400, r.error);
+      const next = { ...r.event, updatedAt: now(), updatedBy: me.name || me.email || '' };
       await saveSlug(s, next, e.slug); await s.set('events/' + e.id, next);
       return json({ event: adminEvent(next, await rsvpsOf(e.id)), changes: routeChanges(next) });
     }
@@ -883,6 +902,7 @@ async function route(req, ctx) {
     return await publicPage(req, url, parts);
   } catch (err) {
     console.error(err);
+    if (SITE_PAGES[url.pathname]) { const { SITE_HTML } = await import('./lib/site-html.mjs'); return page(renderSection(SITE_HTML, url.pathname), 200); }
     if (url.pathname === '/' || LEGAL_PAGES[url.pathname]) { const { SITE_HTML } = await import('./lib/site-html.mjs'); return page(LEGAL_PAGES[url.pathname] ? renderLegal(SITE_HTML, url.pathname) : SITE_HTML, 200); } // never take the home page down with the database
     return parts[0] === 'api' ? fail(500, 'Sunucu hatası.') : page(notFound('Something went wrong.', 'Please try again in a moment.'), 500, { 'x-robots-tag': 'noindex' });
   }

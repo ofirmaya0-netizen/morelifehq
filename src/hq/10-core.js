@@ -26,6 +26,8 @@ var HQ = (function () {
   function age(bd) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(bd || ''); if (!m) return null; var t = new Date(), a = t.getFullYear() - +m[1]; if (t.getMonth() + 1 < +m[2] || (t.getMonth() + 1 === +m[2] && t.getDate() < +m[3])) a--; return a; }
   function fmtTime(iso) { return iso ? new Date(iso).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''; }
   function today() { return new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10); }
+  // one wording for how full the tables are, wherever they are counted
+  function tablesLine(approved, waiting, total) { return approved + ' onaylı · ' + waiting + ' bekliyor · ' + Math.max(0, total - approved - waiting) + ' boş'; }
   function money(n, cur) { if (n == null || n === '') return '—'; try { return new Intl.NumberFormat('tr-TR', { style: 'currency', currency: cur || 'EUR', maximumFractionDigits: n % 1 ? 2 : 0 }).format(n); } catch (x) { return n + ' ' + (cur || ''); } }
   function sums(o) { var k = Object.keys(o || {}).filter(function (c) { return o[c]; }); return k.length ? k.map(function (c) { return money(o[c], c); }).join(' + ') : '—'; }
   // whole days from today (Istanbul) to a YYYY-MM-DD date; negative when it has passed
@@ -60,7 +62,7 @@ var HQ = (function () {
       layer.innerHTML = '<div class="scrim" data-x></div><div class="modal" role="dialog" aria-modal="true" aria-labelledby="m-t"><header><h2 class="h2" id="m-t">' + esc(o.title) + '</h2></header><div class="body">' + (o.body || '<p class="mute">' + esc(o.text || '') + '</p>') + '</div><footer>' +
         (o.cancel === '' ? '' : '<button class="btn ghost" data-x type="button">' + esc(o.cancel || 'Vazgeç') + '</button>') + '<button class="btn ' + (o.danger ? 'bad' : 'pri') + '" id="m-ok" type="button">' + esc(o.ok || 'Tamam') + '</button></footer></div>';
       var done = function (v) { var chk = layer.querySelector('#m-chk'), inp = layer.querySelector('#m-in'); closeLayer(); res(v ? (chk || inp ? { checked: !!(chk && chk.checked), value: inp ? inp.value : '' } : true) : false); };
-      layer.querySelector('#m-ok').onclick = function () { done(true); }; (layer.querySelector('#m-in') || layer.querySelector('#m-ok')).focus();
+      layer.querySelector('#m-ok').onclick = function () { var i = layer.querySelector('#m-in'), no = o.check && o.check({ value: i ? i.value : '' }), p = layer.querySelector('#m-no'); if (no) { if (!p) { p = document.createElement('p'); p.id = 'm-no'; p.className = 'msg bad'; p.setAttribute('role', 'alert'); layer.querySelector('.modal .body').appendChild(p); } p.textContent = no; if (i) i.focus(); return; } done(true); }; (layer.querySelector('#m-in') || layer.querySelector('#m-ok')).focus();
       layer.querySelectorAll('[data-x]').forEach(function (b) { b.onclick = function () { done(false); }; });
     });
   }
@@ -100,8 +102,8 @@ var HQ = (function () {
 
   /* shell */
   // Four groups, each with a heading; a heading shows only when something under it is open to this person.
-  var NAV = [['ozet', 'Özet', 'home'], 'Etkinlik', ['etkinlikler', 'Etkinlikler', 'cal'], ['rsvp', 'Başvurular', 'mail'], ['kapi', 'Check-in', 'qr'], ['satislar', 'Satışlar', 'coin'], ['booking', 'Booking', 'mic'], ['mekanlar', 'Mekânlar', 'key'], 'İnsanlar', ['crm', 'CRM', 'users'], ['mesajlar', 'Gelen kutusu', 'chat'], ['gidenler', 'Giden mesajlar', 'up'], ['talepler', 'Talepler', 'info'], ['uyeler', 'Üyeler', 'shield'], 'Site', ['website', 'Website', 'globe'], ['seo', 'SEO', 'search'], ['marketing', 'Marketing', 'chart'], 'Yönetim', ['muhasebe', 'Muhasebe', 'file'], ['gorevler', 'Görevler', 'task'], ['ekip', 'Ekip & kayıt', 'shield'], ['yedekler', 'Yedekler', 'db'], ['ayarlar', 'Ayarlar', 'gear']];
-  var MBAR = [['ozet', 'Özet', 'home'], ['etkinlikler', 'Etkinlik', 'cal'], ['rsvp', 'Başvuru', 'mail'], ['kapi', 'Check-in', 'qr'], ['menu', 'Menü', 'menu']];
+  var NAV = [['ozet', 'Özet', 'home'], 'Etkinlik', ['etkinlikler', 'Etkinlikler', 'cal'], ['rsvp', 'Başvurular', 'mail'], ['kapi', 'Kapı', 'qr'], ['satislar', 'Satışlar', 'coin'], ['booking', 'Booking', 'mic'], ['mekanlar', 'Mekânlar', 'key'], 'İnsanlar', ['crm', 'CRM', 'users'], ['mesajlar', 'Gelen kutusu', 'chat'], ['gidenler', 'Giden mesajlar', 'up'], ['talepler', 'Talepler', 'info'], ['uyeler', 'Üyeler', 'shield'], 'Site', ['website', 'Website', 'globe'], ['seo', 'SEO', 'search'], ['marketing', 'Marketing', 'chart'], 'Yönetim', ['muhasebe', 'Muhasebe', 'file'], ['gorevler', 'Görevler', 'task'], ['ekip', 'Ekip & kayıt', 'shield'], ['yedekler', 'Yedekler', 'db'], ['ayarlar', 'Ayarlar', 'gear']];
+  var MBAR = [['ozet', 'Özet', 'home'], ['etkinlikler', 'Etkinlik', 'cal'], ['rsvp', 'Başvuru', 'mail'], ['kapi', 'Kapı', 'qr'], ['menu', 'Menü', 'menu']];
   var PARENT = { etkinlik: 'etkinlikler', kapi: 'rsvp' };
   // The menu shows only what this person's role can open; the server refuses the rest whatever the menu says.
   function shell(view) {
@@ -133,9 +135,9 @@ var HQ = (function () {
     main.innerHTML = '<div class="skel" style="height:44px;width:min(320px,70%);margin-bottom:26px"></div><div class="grid g4"><div class="skel" style="height:118px"></div><div class="skel" style="height:118px"></div><div class="skel" style="height:118px"></div><div class="skel" style="height:118px"></div></div><div class="skel" style="height:220px;margin-top:20px"></div>';
     try { cleanup = (await views[view](main)) || null; window.scrollTo(0, 0); }
     catch (err) { main.innerHTML = empty('warn', 'Ekran yüklenemedi', err.message, '<button class="btn" type="button" onclick="location.reload()">Tekrar dene</button>'); }
-    refreshBadge();
+    if (view !== 'ozet') refreshBadge();
   }
-  function refreshBadge() { api('summary').then(function (x) { if (x.pendingRsvps !== badge.pending || x.newEnquiries !== badge.enq || (x.unreadMessages || 0) !== badge.msg) { badge.pending = x.pendingRsvps; badge.enq = x.newEnquiries; badge.msg = x.unreadMessages || 0; var v = q().get('view'); shell(views[v] && (can(v) || can(PARENT[v])) ? v : 'ozet'); } }).catch(function () {}); }
+  function refreshBadge(got) { (got ? Promise.resolve(got) : api('summary?badge=1')).then(function (x) { if (x.pendingRsvps !== badge.pending || x.newEnquiries !== badge.enq || (x.unreadMessages || 0) !== badge.msg) { badge.pending = x.pendingRsvps; badge.enq = x.newEnquiries; badge.msg = x.unreadMessages || 0; var v = q().get('view'); shell(views[v] && (can(v) || can(PARENT[v])) ? v : 'ozet'); } }).catch(function () {}); }
   // A team member changes their own password here; the owner's lives in the Netlify environment.
   function ownPassword() {
     var d = drawer({ title: 'Şifremi değiştir', body: '<form class="form" id="pwf">' + field({ name: 'current', label: 'Mevcut şifre', type: 'password', required: 1, full: 1, attrs: ' autocomplete="current-password"' }) + field({ name: 'next', label: 'Yeni şifre', type: 'password', required: 1, full: 1, hint: 'En az 10 karakter. Diğer cihazlardaki oturumların kapanır.', attrs: ' autocomplete="new-password" minlength="10"' }) + '<p class="msg bad f full" role="alert"></p></form>', foot: '<button class="btn pri" type="submit" form="pwf">Şifreyi değiştir</button>' });
@@ -153,5 +155,5 @@ var HQ = (function () {
       if (HQ.phoneStart) HQ.phoneStart();
     }).catch(function (err) { main.innerHTML = empty('warn', 'HQ açılamadı', err.message, '<button class="btn" type="button" onclick="location.reload()">Tekrar dene</button>'); });
   }
-  return { age: age, views: views, me: me, can: can, money: money, sums: sums, daysTo: daysTo, inDays: inDays, readFile: readFile, api: api, go: go, q: q, esc: esc, ico: ico, pill: pill, STATUS: STATUS, fmtDate: fmtDate, fmtTime: fmtTime, today: today, toast: toast, modal: modal, drawer: drawer, closeLayer: closeLayer, field: field, vals: vals, counters: counters, empty: empty, note: note, meter: meter, seg: seg, head: head, cover: cover, busy: busy, upload: upload, initials: initials, copy: copy, render: render, boot: boot, refreshBadge: refreshBadge };
+  return { age: age, views: views, me: me, can: can, money: money, tablesLine: tablesLine, sums: sums, daysTo: daysTo, inDays: inDays, readFile: readFile, api: api, go: go, q: q, esc: esc, ico: ico, pill: pill, STATUS: STATUS, fmtDate: fmtDate, fmtTime: fmtTime, today: today, toast: toast, modal: modal, drawer: drawer, closeLayer: closeLayer, field: field, vals: vals, counters: counters, empty: empty, note: note, meter: meter, seg: seg, head: head, cover: cover, busy: busy, upload: upload, initials: initials, copy: copy, render: render, boot: boot, refreshBadge: refreshBadge };
 })();
