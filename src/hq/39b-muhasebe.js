@@ -43,7 +43,7 @@
     }
     function due(list, open) {
       if (!list.length) return '<p class="mute small">Açık kalem yok.</p>';
-      return '<div class="card flat"><div class="scroll"><table><thead><tr><th>Kalem</th><th>Son gün</th><th class="r">Tutar</th><th></th></tr></thead><tbody>' + list.map(function (x) {
+      return '<div class="card flat dues"><div class="scroll"><table><thead><tr><th>Kalem</th><th>Son gün</th><th class="r">Tutar</th><th></th></tr></thead><tbody>' + list.map(function (x) {
         var st = x.status === 'paid' ? H.pill('ok', 'Ödendi') : x.status === 'late' ? H.pill('bad', 'Gecikti') : x.running ? H.pill('info', 'Sürüyor') : '';
         return '<tr><td><b>' + e(x.label) + '</b><br><span class="small mute">' + e(x.period) + '</span></td><td style="white-space:nowrap">' + H.fmtDate(x.due) + (open ? '<br><span class="small mute">' + when(x) + '</span>' : '') + '</td><td class="r"><b>' + M(x.paid ? x.paid.amount : x.amount) + '</b>' + (x.paid && Math.abs(x.paid.amount - x.amount) > 1 ? '<br><span class="small mute">hesaplanan ' + M(x.amount) + '</span>' : !x.paid && !x.amount && x.file ? '<br><span class="small mute">beyanname yine verilir</span>' : '') + '</td><td class="r">' + st + (x.paid ? '<br><span class="small mute">' + H.fmtDate(x.paid.on) + '</span><br>' : st ? ' ' : '') +
           (x.paid ? '<button class="btn sm ghost" type="button" data-undo="' + x.key + '">Geri al</button>' : x.running ? '' : '<button class="btn sm" type="button" data-pay="' + x.key + '">' + (x.amount ? 'Ödendi' : 'Verildi') + '</button>') + '</td></tr>';
