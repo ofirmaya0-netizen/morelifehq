@@ -4,6 +4,12 @@
 window.ML_TR = {
  "text": {
   "Menu": "Menü",
+  "Table": "Masa",
+  "Add my table’s guests": "Masamın misafirlerini ekle",
+  "There are more of you than this table takes. Please choose a bigger table or fewer guests.": "Bu masanın aldığından daha kalabalıksınız. Lütfen daha büyük bir masa seçin ya da kişi sayısını azaltın.",
+  "guests": "kişi",
+  "up to": "en fazla",
+  "selected": "seçildi",
   "Close": "Kapat",
   "Events": "Etkinlikler",
   "Gallery": "Galeri",

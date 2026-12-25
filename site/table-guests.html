@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>More Life — Your table</title>
+<meta name="description" content="Who is at your table at a More Life event.">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta property="og:title" content="More Life — Your table">
+<meta property="og:description" content="Add your details and get your entry pass.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/css/fonts.css">
+<style>
+  /* Same language as /tables and /table-offer. Single theme by choice. */
+  :root { color-scheme: dark; --night: #0e0b0a; --cream: #f3eee6; --amber: #e9954a; --muted: rgba(243,238,230,.62); --line: rgba(243,238,230,.13); --font: "Inter Tight", "Inter", system-ui, sans-serif; }
+  * { box-sizing: border-box; } [hidden] { display: none !important; }
+  body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse 120% 420px at 50% -60px, rgba(206,112,24,.62), transparent 70%) no-repeat, var(--night); color: var(--cream); font: 16px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
+  main { max-width: 440px; margin: 0 auto; padding: 28px 20px 56px; }
+  a { color: inherit; } p { margin: 0; } button { font: inherit; color: inherit; }
+  .top { display: flex; justify-content: space-between; align-items: center; } .home { text-decoration: none; font-weight: 500; font-size: 17px; letter-spacing: -.03em; }
+  .lang { display: flex; gap: 2px; padding: 3px; border-radius: 99px; background: rgba(243,238,230,.1); } .lang button { border: 0; background: none; color: var(--muted); font: 600 12px var(--font); min-height: 32px; padding: 0 12px; border-radius: 99px; cursor: pointer; } .lang [aria-pressed=true] { background: var(--cream); color: var(--night); }
+  h1 { margin: 40px 0 10px; font-weight: 500; font-size: clamp(34px, 10vw, 46px); line-height: 1.02; letter-spacing: -.045em; text-wrap: balance; }
+  h2 { margin: 0; font-size: 20px; font-weight: 500; letter-spacing: -.025em; }
+  .mute { color: var(--muted); } .small { font-size: 13px; }
+  .cols, .l, .r { display: flex; flex-direction: column; gap: 22px; } .cols { gap: 26px; }
+  .glass { padding: 18px; border-radius: 22px; border: 1px solid rgba(255,255,255,.16); background: linear-gradient(135deg, rgba(255,255,255,.1), rgba(255,255,255,.03)); box-shadow: inset 0 1px 0 rgba(255,255,255,.22); display: flex; flex-direction: column; gap: 14px; }
+  .sum { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; } .sum b { font-size: 24px; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .seats { display: flex; gap: 5px; } .seats i { flex: 1; height: 5px; border-radius: 3px; background: rgba(243,238,230,.16); } .seats i.on { background: var(--amber); }
+  .qr { display: flex; gap: 16px; align-items: center; } .qr img { width: 132px; height: 132px; flex: none; border-radius: 14px; background: #fff; display: block; } .qr div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .list { list-style: none; margin: 0; padding: 0; } .list li { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 8px 0; border-top: 1px solid var(--line); } .list li:first-child { border-top: 0; } .list li > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; } .list small { display: block; font-size: 13px; color: var(--muted); } .list .free { color: var(--muted); }
+  form { display: flex; flex-direction: column; gap: 16px; } .field { display: flex; flex-direction: column; min-width: 0; } .field label { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  input:not([type=checkbox]), select { width: 100%; min-width: 0; height: 50px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(243,238,230,.05); color: var(--cream); font: 16px var(--font); } select option { color: #0e0b0a; }
+  .tel { display: grid; grid-template-columns: 112px 1fr; gap: 8px; }
+  :focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; }
+  .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; cursor: pointer; } .check input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: #E0705F; }
+  .act { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 54px; padding: 0 18px; border-radius: 14px; border: 1px solid var(--cream); background: var(--cream); color: var(--night); font: 600 16px var(--font); cursor: pointer; text-decoration: none; } .act[disabled] { opacity: .6; } .act.quiet { background: none; color: var(--cream); border-color: rgba(255,255,255,.25); }
+  .link { flex: none; border: 0; background: none; padding: 0 4px; color: var(--muted); font: 500 14px var(--font); text-decoration: underline; min-height: 44px; cursor: pointer; }
+  .msg { min-height: 1.3em; font-size: 14px; color: #f0a48f; } .ok { color: var(--amber); font-size: 14px; } .hp { position: absolute; left: -9999px; }
+  @media (min-width: 960px) {
+    main { max-width: 1080px; padding: 36px 40px 72px; } h1 { font-size: 56px; margin-top: 56px; }
+    .cols { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 72px; align-items: start; } .l { position: sticky; top: 24px; } .r { margin-top: 56px; }
+    .box { padding: 32px; border-radius: 24px; border: 1px solid var(--line); background: rgba(243,238,230,.04); }
+    form { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 14px; } form > * { grid-column: 1 / -1; } form > .half { grid-column: auto; } .glass { padding: 24px; } .act:not(.quiet):hover { background: #fff; }
+  }
+  .box { display: flex; flex-direction: column; gap: 18px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><a class="home" href="/">more life</a><div class="lang" role="group" aria-label="Language"><button type="button" data-l="tr">TR</button><button type="button" data-l="en">EN</button></div></div>
+  <div id="app"><p class="mute" style="margin-top:40px">…</p></div>
+</main>
+<script src="/js/person.js"></script>
+<script>
+(function () {
+  // Who sits at a table (lib/tableguests.mjs). The holder's link: the list, the table's QR, adding and removing people.
+  // The QR's own link: one form, for whoever scanned it. Everybody gets an entry pass in their own name.
+  var t = new URLSearchParams(location.search).get('t') || '', app = document.getElementById('app'), d = null, why = '', L = 'en', busy = false, done = null, sure = '', P = window.MLPerson;
+  try { L = localStorage.getItem('ml-lang') || ((navigator.language || '').toLowerCase().indexOf('tr') === 0 ? 'tr' : 'en'); } catch (e) {} if (L !== 'tr') L = 'en';
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }, S = function (en, tr) { return L === 'tr' ? tr : en; }, $ = function (i) { return document.getElementById(i); };
+  var CC = [['+90', 'TR +90'], ['+44', 'UK +44'], ['+1', 'US/CA +1'], ['+49', 'DE +49'], ['+33', 'FR +33'], ['+31', 'NL +31'], ['+39', 'IT +39'], ['+34', 'ES +34'], ['+30', 'GR +30'], ['+41', 'CH +41'], ['+7', 'RU +7'], ['+971', 'UAE +971'], ['+972', 'IL +972'], ['+966', 'SA +966'], ['+994', 'AZ +994'], ['', S('Other', 'Diğer')]];
+  function phoneOf(cc, raw) { var n = String(raw || '').replace(/[^0-9+]/g, ''); if (/^00/.test(n)) n = '+' + n.slice(2); if (n.charAt(0) !== '+') n = (cc || '+') + n.replace(/^0+/, ''); return /^\+[1-9][0-9]{7,14}$/.test(n) ? n : ''; }
+  function call(b) { return fetch('/api/public/table-guests' + (b ? '' : '?t=' + encodeURIComponent(t)), b ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ t: t, lang: L }, b)) } : { cache: 'no-store' }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw Object.assign(new Error(j.error || ''), { status: r.status, full: j.full }); return j; }); }); }
+  function load() { return call().then(function (j) { d = j; draw(); }).catch(function (e) { if (d) return; why = e.status ? e.message : S('Could not load. Please refresh.', 'Yüklenemedi. Lütfen yenile.'); draw(); }); }
+  function when() { var p = (d.event.date || '').split('-'); return d.event.date ? new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString(S('en-GB', 'tr-TR'), { weekday: 'long', day: 'numeric', month: 'long' }) : ''; }
+  // friend: the holder types somebody in, so only what they can know about them is asked
+  function form(friend) {
+    return '<form id="f" novalidate data-friend="' + (friend ? 1 : '') + '">' + P.nameFields({ L: L, pre: 'g' }) + '<div class="field"><label for="g-ph">' + S('Phone / WhatsApp', 'Telefon / WhatsApp') + '</label><div class="tel"><select name="cc" aria-label="' + S('Country code', 'Ülke kodu') + '">' + CC.map(function (c) { return '<option value="' + c[0] + '">' + c[1] + '</option>'; }).join('') + '</select><input id="g-ph" name="phone" type="tel" inputmode="tel" autocomplete="' + (friend ? 'off' : 'tel-national') + '" maxlength="40" placeholder="532 123 45 67"></div></div>' +
+      (friend ? '<div class="field"><label for="g-g">' + S('Gender', 'Cinsiyet') + '</label>' + P.gender('g-g', L) + '</div>' : '<div class="field"><label for="g-em">' + S('Email', 'E-posta') + '</label><input id="g-em" name="email" type="email" inputmode="email" autocomplete="email" maxlength="200"></div>' + P.moreFields({ L: L, pre: 'g' })) +
+      '<div class="hp" aria-hidden="true"><input name="website" type="text" tabindex="-1" autocomplete="off"></div><label class="check"><input type="checkbox" name="consent"><span>' + (friend ? S('My guest knows I am sharing these details, and I have read the <a href="/kvkk" target="_blank" rel="noopener">privacy notice</a>.', 'Misafirimin bu bilgileri paylaştığımdan haberi var, <a href="/kvkk" target="_blank" rel="noopener">Aydınlatma Metni</a>’ni okudum.') : S('I have read the <a href="/kvkk" target="_blank" rel="noopener">privacy notice</a>.', '<a href="/kvkk" target="_blank" rel="noopener">Aydınlatma Metni</a>’ni okudum.')) + '</span></label>' +
+      (friend ? '' : '<label class="check mute"><input type="checkbox" name="marketing"><span>' + S('Optional: send me More Life event announcements and invitations by email and WhatsApp (<a href="/acik-riza" target="_blank" rel="noopener">consent text</a>). I can unsubscribe at any time.', 'İsteğe bağlı: More Life etkinlik duyurularını ve davetlerini e-posta ve WhatsApp ile gönderin (<a href="/acik-riza" target="_blank" rel="noopener">açık rıza metni</a>). İstediğim zaman çıkabilirim.') + '</span></label>') +
+      '<p class="msg" id="msg" role="alert"></p><button class="act" type="submit" id="go">' + (friend ? S('Add this guest', 'Misafiri ekle') : S('Get my entry pass', 'Giriş kartımı al')) + '</button></form>';
+  }
+  function draw() {
+    document.documentElement.lang = L; [].forEach.call(document.querySelectorAll('[data-l]'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-l') === L)); });
+    if (!d) { app.innerHTML = '<h1>' + S('This table is not available.', 'Bu masa açılamıyor.') + '</h1><p class="mute">' + esc(why) + '<br><a href="mailto:info@morelife.events">info@morelife.events</a></p>'; return; }
+    var T = d.table, left = Math.max(0, T.max - T.count), name = T.label || S('Your table', 'Masan'), ev = d.event, seats = ''; for (var k = 0; k < T.max && T.max <= 30; k++) seats += '<i' + (k < T.count ? ' class="on"' : '') + '></i>';
+    var head = d.host ? S('Who is at your table?', 'Masanda kimler var?') : done ? S('You are on the list.', 'Listedesin.') : S('Join ' + T.holder + '’s table.', T.holder + ' seni masasında bekliyor.');
+    var info = '<h1>' + esc(head) + '</h1><p class="mute">' + esc(ev.title) + '<br>' + esc([when(), ev.time, ev.venue].filter(Boolean).join(' · ')) + '</p>' +
+      '<section class="glass" aria-label="' + esc(name) + '"><div class="sum"><span>' + esc(name) + '<br><span class="small mute">' + (left ? S(left + (left === 1 ? ' place left' : ' places left'), left + ' kişilik yer var') : S('Full', 'Dolu')) + '</span></span><b>' + T.count + ' / ' + T.max + '</b></div>' + (seats ? '<div class="seats" aria-hidden="true">' + seats + '</div>' : '') +
+      (d.host && !d.over ? '<div class="qr"><img src="/api/public/table-qr/' + esc(d.join.split('t=')[1]) + '.png" alt="' + esc(S('QR code of ' + name, name + ' QR kodu')) + '" width="132" height="132"><div><b style="font-weight:600">' + S('Your table’s QR code', 'Masanın QR kodu') + '</b><span class="small mute">' + S('Guests scan it to add their own details. The door scans it to open your table.', 'Misafirlerin okutup kendi bilgilerini girer. Kapıda okutulunca masan açılır.') + '</span></div></div><button class="act" type="button" id="share">' + S('Send the link to my guests', 'Linki misafirlerime gönder') + '</button>' + (d.pass ? '<a class="act quiet" href="' + esc(d.pass) + '">' + S('Open my entry pass', 'Giriş kartımı aç') + '</a>' : '') : '') + '</section>';
+    var r = '';
+    if (d.over) r = '<div class="box"><p>' + S('This night is over. Thank you for coming.', 'Bu gece sona erdi. Geldiğin için teşekkürler.') + '</p></div>';
+    else if (d.host) {
+      r = d.needHost ? '<div class="box"><h2>' + S('You first', 'Önce sen') + '</h2>' + form(false) + '</div>' : '';
+      if (!d.needHost) r += '<div class="box"><h2>' + S('Guests', 'Misafirler') + '</h2><ul class="list">' + d.people.map(function (x) {
+        return '<li><span>' + esc(x.name) + (x.guests > 1 ? ' +' + (x.guests - 1) : '') + '<small>' + (x.host ? S('You', 'Sen') : x.in ? S('Inside', 'İçeride') : x.sent ? S('Entry pass sent', 'Giriş kartı gönderildi') : S('On the list', 'Listede')) + '</small></span>' + (x.host || x.in ? '' : '<button class="link" type="button" data-rm="' + esc(x.id) + '">' + (sure === x.id ? S('Tap again to remove', 'Çıkarmak için tekrar dokun') : S('Remove', 'Çıkar')) + '</button>') + '</li>';
+      }).join('') + (left ? '<li class="free"><span>' + S(left + (left === 1 ? ' place' : ' places') + ' still without details', left + ' kişinin bilgisi eksik') + '</span></li>' : '') + '</ul><p class="ok" role="status" id="note">' + (done ? esc(done) : '') + '</p></div>' +
+        (left ? '<div class="box"><h2>' + S('Add a guest yourself', 'Misafiri sen ekle') + '</h2><p class="small mute">' + S('Their entry pass goes to their WhatsApp. Everyone needs a pass of their own to get in.', 'Giriş kartı WhatsApp’tan kendisine gider. Herkesin girişte kendi kartı olmalı.') + '</p>' + form(true) + '</div>' : '<div class="box"><p class="mute">' + S('Everyone is on the list. To add somebody else, remove a guest first.', 'Herkes listede. Başka birini eklemek için önce bir misafiri çıkar.') + '</p></div>');
+    } else if (done) r = '<div class="box"><p>' + esc(done.text) + '</p>' + (done.pass ? '<a class="act" href="' + esc(done.pass) + '">' + S('Open my entry pass', 'Giriş kartımı aç') + '</a>' : '') + '</div>';
+    else if (!left) r = '<div class="box"><h2>' + S('This table is full.', 'Bu masa doldu.') + '</h2><p class="mute">' + S('If your name is already on the list, your entry pass is in your email or WhatsApp. If not, ask ' + esc(T.holder) + '.', 'Adın listedeyse giriş kartın e-postanda ya da WhatsApp’ında. Değilse ' + esc(T.holder) + ' ile konuş.') + '</p></div>';
+    else r = '<div class="box"><p class="mute">' + S('Add your details and your own entry pass opens right away.', 'Bilgilerini gir, kendi giriş kartın hemen açılsın.') + '</p>' + form(false) + '</div>';
+    app.innerHTML = '<div class="cols"><div class="l">' + info + '</div><div class="r">' + r + '</div></div>';
+    ['firstName', 'lastName'].forEach(function (n) { var i = app.querySelector('[name=' + n + ']'); if (i) i.closest('.field').classList.add('half'); });
+    var f = $('f'); if (f) f.onsubmit = submit; var sh = $('share'); if (sh) sh.onclick = share;
+    [].forEach.call(app.querySelectorAll('[data-rm]'), function (b) { b.onclick = function () { var id = b.getAttribute('data-rm'); if (sure !== id) { sure = id; b.textContent = S('Tap again to remove', 'Çıkarmak için tekrar dokun'); return; } sure = ''; b.disabled = true; call({ action: 'remove', id: id }).then(function (j) { d = j; done = null; draw(); }).catch(function (e) { load().then(function () { note(e.message); }); }); }; });
+  }
+  function note(m) { var n = $('note'); if (n) n.textContent = m; }
+  function share() {
+    var u = location.origin + d.join, text = S('Add your details for our table at ' + d.event.title + ' and get your entry pass:', d.event.title + ' için masamıza bilgilerini gir, giriş kartını al:'), b = $('share');
+    if (navigator.share) navigator.share({ title: d.event.title, text: text, url: u }).catch(function () {});
+    else if (navigator.clipboard) navigator.clipboard.writeText(text + ' ' + u).then(function () { b.textContent = S('Link copied', 'Link kopyalandı'); setTimeout(function () { b.textContent = S('Send the link to my guests', 'Linki misafirlerime gönder'); }, 2200); });
+  }
+  function submit(ev) {
+    ev.preventDefault(); if (busy) return; var f = ev.target, v = f.elements, friend = !!f.getAttribute('data-friend'), bad = function (m, el) { $('msg').textContent = m; if (el) el.focus(); }, tx = P.T[L]; $('msg').textContent = '';
+    var me; if (friend) { if (!v.firstName.value.trim() || !v.lastName.value.trim()) return bad(S('Please enter your guest’s first and last name.', 'Lütfen misafirinin adını ve soyadını gir.'), v.firstName.value.trim() ? v.lastName : v.firstName); me = { firstName: v.firstName.value.trim(), lastName: v.lastName.value.trim() }; } else { var x = P.read(f, { L: L, limit: d.age, onDay: d.event.date }); if (x.error) return bad(x.error, x.el); me = x.data; }
+    var ph = phoneOf(v.cc.value, v.phone.value); if (!ph) return bad(S('Please enter a phone number with its country code.', 'Lütfen ülke koduyla bir telefon numarası gir.'), v.phone);
+    if (friend && !v.gender.value) return bad(tx.eGender, v.gender);
+    if (!friend && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.email.value.trim())) return bad(S('Please enter a valid email.', 'Lütfen geçerli bir e-posta gir.'), v.email);
+    if (!v.consent.checked) return bad(S('Please confirm the privacy notice.', 'Lütfen aydınlatma metnini onayla.'), v.consent);
+    busy = true; $('go').disabled = true;
+    call(Object.assign(me, { friend: friend, phone: ph, email: friend ? '' : v.email.value.trim(), gender: v.gender.value, consent: true, marketing: !!(v.marketing && v.marketing.checked), website: v.website.value })).then(function (j) {
+      busy = false; d = j; sure = '';
+      if (d.host) { done = j.added ? j.added + (j.already ? S(' was already on the list.', ' zaten listedeydi.') : S(' is on the list.', ' listeye eklendi.')) : null; draw(); var n = $('note'); if (n && j.added && !d.needHost) n.scrollIntoView({ block: 'center' }); return; }
+      done = { pass: j.myPass || '', text: j.myPass ? S('Your entry pass is ready.', 'Giriş kartın hazır.') + ((j.passSent || []).length === 2 ? S(' We sent it to your email and WhatsApp too.', ' E-postana ve WhatsApp’ına da gönderdik.') : (j.passSent || [])[0] === 'mail' ? S(' We sent it to your email too.', ' E-postana da gönderdik.') : (j.passSent || [])[0] === 'wa' ? S(' We sent it to your WhatsApp too.', ' WhatsApp’ına da gönderdik.') : S(' Open it now and keep the link.', ' Şimdi aç ve linkini sakla.')) : S('You are at this table. Your entry pass is in your email or WhatsApp.', 'Bu masadasın. Giriş kartın e-postanda ya da WhatsApp’ında.') }; draw(); window.scrollTo(0, 0);
+    }).catch(function (e) { busy = false; if (e.full) { done = null; load(); return; } var g = $('go'); if (g) g.disabled = false; if ($('msg')) $('msg').textContent = e.message || S('Something went wrong. Please try again.', 'Bir şeyler ters gitti. Lütfen tekrar dene.'); });
+  }
+  document.querySelector('.lang').onclick = function (e) { var b = e.target.closest('[data-l]'); if (!b) return; L = b.getAttribute('data-l'); try { localStorage.setItem('ml-lang', L); } catch (x) {} if (done && typeof done === 'string') done = null; draw(); };
+  // the list fills while the holder looks at it; never while a form is being typed in
+  setInterval(function () { var f = $('f'); if (!d || !d.host || busy || sure || document.visibilityState !== 'visible' || (f && ((f.contains(document.activeElement)) || [].some.call(f.querySelectorAll('input:not([type=checkbox])'), function (i) { return i.value; })))) return; load(); }, 20000);
+  load();
+})();
+</script>
+</body>
+</html>

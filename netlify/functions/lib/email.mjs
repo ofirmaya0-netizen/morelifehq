@@ -155,8 +155,8 @@ export function notifyEnquiry(q, origin) {
 // e: the event, for its flyer and date; the mail is complete without it.
 export function confirmMail(p, e) {
   const html = shell(h1('Your table is confirmed') + say('Hi ' + esc(p.name) + ', we are expecting you. Give your name at the door.') +
-    panel((p.event ? night({ ...(e || {}), title: p.event }, [p.line], { thumb: true }) + rule : '') + fact(esc(p.table)) + under('Under ' + esc(p.under)), 0) + fine('If your plans change, reply to this email.'), { pre: p.table + ', under ' + p.under });
-  return { subject: 'Your table is confirmed' + (p.event ? ' — ' + p.event : ''), html, text: 'Hi ' + p.name + ', your table is confirmed.\n\n' + (p.event ? p.event + '\n' + (p.line ? p.line + '\n' : '') + '\n' : '') + p.table + ', under ' + p.under + '.\nGive your name at the door. If your plans change, reply to this email.' };
+    panel((p.event ? night({ ...(e || {}), title: p.event }, [p.line], { thumb: true }) + rule : '') + fact(esc(p.table)) + under('Under ' + esc(p.under)), p.guests ? 14 : 0) + (p.guests ? say('Everyone at your table needs their own entry pass. Add your guests, or let them scan the table’s QR code on the same page.') + btn(SITE() + p.guests, 'Add my guests') : '') + fine('If your plans change, reply to this email.'), { pre: p.table + ', under ' + p.under });
+  return { subject: 'Your table is confirmed' + (p.event ? ' — ' + p.event : ''), html, text: 'Hi ' + p.name + ', your table is confirmed.\n\n' + (p.event ? p.event + '\n' + (p.line ? p.line + '\n' : '') + '\n' : '') + p.table + ', under ' + p.under + '.\n' + (p.guests ? '\nEveryone at your table needs their own entry pass. Add your guests here: ' + SITE() + p.guests + '\n\n' : '') + 'Give your name at the door. If your plans change, reply to this email.' };
 }
 export function sendConfirm(q, p, e) { const m = confirmMail(p, e); return send(q.email, m.subject, m.html, m.text, process.env.HQ_NOTIFY_EMAIL || process.env.HQ_ADMIN_EMAIL); }
 

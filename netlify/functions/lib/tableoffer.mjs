@@ -13,10 +13,12 @@ import { json, fail, now, str, int, body, intlPhone, isoIst } from './util.mjs';
 import { live } from './model.mjs';
 import { emailStatus, sendConfirm, tableOfferMail, sendTableOffer } from './email.mjs';
 import { waStatus, waSettings, waSend, lineOf, lineReady, tplFor, LINE_OFF, confirmParams, tableOfferText } from './whatsapp.mjs';
-import { pickState, seatPick } from './venue.mjs';
+import { pickState, seatPick, overLimit } from './venue.mjs';
+import { openTable, tableUrl } from './tableguests.mjs';
 import { depositInfo, tablePay, startOffer } from './tickets.mjs';
 import { identityOf } from './payments.mjs';
 
+const SITE = () => String(process.env.URL || 'https://morelife.events').replace(/\/$/, '');
 const HOURS = [24, 48, 0], paidSome = (q) => !!q.deposit && ['paid', 'partial'].includes(q.deposit.status);
 const cash = (n, cur) => { const v = new Intl.NumberFormat('en-GB', { maximumFractionDigits: n % 1 ? 2 : 0 }).format(n); return (cur || 'TRY') === 'TRY' ? '₺' + v : cur + ' ' + v; };
 const untilText = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' });
@@ -40,6 +42,7 @@ export async function offerTable(s, q, ev, b, c, me, origin) {
   if (q.table || !q.eventId || !ev) return {};
   const e = live(ev) || ev, want = str(b.pick, 60) || q.pick || '', st = want ? await pickState(s, ev) : null, tbl = st && st.plan.shapes.find((x) => x.k === 'table' && x.id === want);
   if (want && want !== q.pick && !tbl) return { res: fail(400, 'Planda böyle bir masa yok.') };
+  const no = st && overLimit(st.lim, tbl, c.party); if (no) return { res: fail(409, no) };
   const asked = q.asked || (q.pick ? { id: q.pick, label: q.pickLabel || q.pick } : null), suggested = !!(tbl && asked && asked.id !== tbl.id);
   const info = paidSome(q) ? null : await depositInfo(s, ev), due = tablePay(info, want), price = due && { ...due, currency: info.currency }, pay = b.pay === 'none' ? null : price;
   const busy = !!tbl && (st.holds.some((h) => h.id !== q.id && h.pick === tbl.id) || st.pend.some((p) => p.q.pick === tbl.id) || st.seated.has(tbl.id));
@@ -72,14 +75,15 @@ export async function offerTable(s, q, ev, b, c, me, origin) {
 
 /* ---------- the table is taken: paid, or accepted ---------- */
 // Confirms the request and tells the guest. The table stands even if no message could be sent; HQ sees what went out.
-export async function bookOffer(s, q) {
+export async function bookOffer(s, q, origin) {
   if (q.table) return q;
   const ev = q.eventId ? await s.get('events/' + q.eventId) : null, e = ev ? live(ev) || ev : null, c = { area: (q.offer && q.offer.area) || (q.area === 'backstage' ? 'backstage' : 'standard'), party: q.party || 1 };
   const p = confirmParams(q, e, c), wset = await waSettings(s), line = lineOf(ev), tpl = tplFor(wset, 'tableOk', line), phone = intlPhone(q.phone);
   q.table = { status: 'confirmed', ...c, at: now(), by: 'Otomatik', mail: { status: 'off' }, wa: { status: 'off' } }; q.status = 'done'; q.updatedAt = now(); await s.set('enquiries/' + q.id, q);
   if (q.pick && ev && await seatPick(s, ev, q, 'Otomatik')) q.table.seated = q.pickLabel || q.pick;
+  let guests = ''; try { guests = await tableUrl(s, ev, 'q-' + q.id); await openTable(s, ev, q, origin || SITE()); } catch (err) { console.error('table guests', err); } // the holder's page for the people they bring; the table stands without it
   if (await s.create('sent/enq/' + q.id + '/confirm', { at: now() })) {
-    if (emailStatus().connected) q.table.mail = await sendConfirm(q, p, e);
+    if (emailStatus().connected) q.table.mail = await sendConfirm(q, { ...p, guests }, e);
     if (waStatus().connected && lineReady(wset, line) && tpl.projectId && tpl.version && phone && p.event && p.line) q.table.wa = await waSend(s, phone, tpl, p, line, { ev: q.eventId, kind: 'tableOk', qid: q.id });
   }
   await s.set('enquiries/' + q.id, q); return q;
@@ -96,6 +100,7 @@ export async function offerPublic(req, s, url, h) { // h: { limited, ip }
     const f = await find(s, url.searchParams.get('t') || ''); if (!f) return gone();
     const { q, ev, e } = f, o = q.offer, st = q.pick ? await pickState(s, ev) : null, info = o.amount > 0 ? await depositInfo(s, ev) : null, state = e.eventStatus === 'cancelled' && !q.table ? 'closed' : offerState(q);
     return json({ event: { title: e.title, date: e.date || '', time: e.time || '', venue: e.venue || '' }, name: q.name.split(' ')[0], table: q.pickLabel || '', area: o.area, party: q.party || 1, suggested: !!o.suggested, asked: (q.asked && q.asked.label) || '', amount: o.amount, currency: o.currency, kind: o.kind, until: o.until, state, ready: !(o.amount > 0) || !!info, idNo: !!info && info.idNo, split: (info && info.split) || 0,
+      ...(state === 'done' ? { guestsUrl: await tableUrl(s, ev, 'q-' + q.id) } : {}),
       ...(q.split && state === 'part' ? { splitUrl: '/split?t=' + q.split.key } : {}), ...(st ? { plan: { w: st.plan.w, h: st.plan.h, shapes: st.plan.shapes }, pick: q.pick } : {}) }, 200, { 'cache-control': 'no-store' });
   }
   if (req.method !== 'POST') return fail(405, 'Not allowed');
@@ -113,7 +118,7 @@ export async function offerPublic(req, s, url, h) { // h: { limited, ip }
   if (b.action === 'accept') {
     if (o.amount > 0) return fail(400, say('This table is confirmed by payment.', 'Bu masa ödemeyle kesinleşir.'));
     if (!(await s.create('offerPaid/' + q.id, { by: 'accept', at: now() }))) return fail(409, say('This table is already confirmed.', 'Bu masa zaten onaylandı.'), { stale: true });
-    o.accepted = now(); await bookOffer(s, q); pushTableOffer(q, 'accepted'); return json({ ok: true, state: 'done' });
+    o.accepted = now(); await bookOffer(s, q, url.origin); pushTableOffer(q, 'accepted'); return json({ ok: true, state: 'done' });
   }
   if (b.action !== 'pay' || !(o.amount > 0)) return fail(400, 'Bad request');
   if (b.terms !== true) return fail(400, say('Please accept the payment and cancellation terms to continue.', 'Devam etmek için ödeme ve iptal koşullarını kabul edin.'));
