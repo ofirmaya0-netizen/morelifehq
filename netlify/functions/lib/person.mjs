@@ -3,7 +3,8 @@
 // the link-in-bio page all read their person through here, so the rule and its messages are the same everywhere.
 // Business forms (contact, partnership) and KVKK applications keep their own fields.
 import { str, now, normEmail, normPhone, emailOk, intlPhone, PHONE_HINT } from './util.mjs';
-import { hash } from './auth.mjs';
+import { hash, id } from './auth.mjs';
+import { guessGender } from './names.mjs';
 
 // stored as in the CRM: kadin | erkek | diger
 const GENDER_IN = { female: 'kadin', kadin: 'kadin', 'kadın': 'kadin', woman: 'kadin', f: 'kadin', k: 'kadin', male: 'erkek', erkek: 'erkek', man: 'erkek', m: 'erkek', e: 'erkek', other: 'diger', diger: 'diger', 'diğer': 'diger', d: 'diger' };
@@ -83,4 +84,14 @@ export async function fillCard(s, cid, p, { soft = false } = {}) {
   if (p.phone && !c.phone && !(await s.get('contactPhone/' + hash(normPhone(p.phone))))) { c.phone = p.phone; await s.set('contactPhone/' + hash(normPhone(p.phone)), { id: c.id }); ch = true; }
   if (p.email && !c.email && !(await s.get('contactEmail/' + hash(p.email)))) { c.email = p.email; await s.set('contactEmail/' + hash(p.email), { id: c.id }); ch = true; }
   if (ch) { c.updatedAt = now(); await s.set('contacts/' + c.id, c); }
+}
+
+// The CRM card of somebody who asked for a place, or gave their details for a table: found by e-mail or phone, else made.
+export async function upsertContactFromRsvp(s, r) {
+  const hit = (r.email && await s.get('contactEmail/' + hash(r.email))) || (r.phone && await s.get('contactPhone/' + hash(normPhone(r.phone))));
+  if (hit) { await fillCard(s, hit.id, r, { soft: !!r.plusOfName }); return hit.id; } // a host's word about their +1 never replaces the +1's own
+  const c = { id: id(), name: r.name, email: r.email, phone: r.phone, instagram: '', company: '', tags: ['rsvp'], source: r.plusOfName ? 'RSVP (+1)' : 'RSVP', notes: '', gender: r.gender || guessGender(r.name), ...(r.birthDate ? { birthDate: r.birthDate } : {}), createdAt: now(), updatedAt: now() };
+  await s.set('contacts/' + c.id, c); if (c.email) await s.set('contactEmail/' + hash(c.email), { id: c.id });
+  if (c.phone) await s.set('contactPhone/' + hash(normPhone(c.phone)), { id: c.id });
+  return c.id;
 }

@@ -450,7 +450,7 @@ async function splitMark(s, o, status, origin) {
       if (r.waiting) q.createdAt = now(); q.split.until = new Date(Math.min(Date.now() + SPLIT_HOURS * 36e5, start)).toISOString(); q.deposit.orderNo = o.no; q.deposit.orderId = o.id;
       if (r.waiting) { const { notifyEnquiry } = await import('./email.mjs'); q.notify = await notifyEnquiry(q, origin); }
     }
-    await s.set('enquiries/' + q.id, q); if (status === 'paid' && q.offer && q.deposit.status === 'paid') { const { bookOffer } = await import('./tableoffer.mjs'); await bookOffer(s, q); } // everybody has paid: the table is theirs
+    await s.set('enquiries/' + q.id, q); if (status === 'paid' && q.offer && q.deposit.status === 'paid') { const { bookOffer } = await import('./tableoffer.mjs'); await bookOffer(s, q, origin); } // everybody has paid: the table is theirs
     if (r.waiting) await s.del('enqPending/' + q.id);
     const { pushEnquiry, pushShare } = await import('./push.mjs'); if (status === 'paid') { if (r.waiting) pushEnquiry(q); else pushShare(q, o.buyer.name); }
   });
@@ -502,7 +502,7 @@ async function depositMark(s, o, status, origin) {
   if (o.offer && status === 'paid') { // the approved table is paid: it is confirmed by itself
     const q = await s.get('enquiries/' + o.enquiryId); if (!q) return;
     q.deposit = { status: 'paid', amount: o.total, currency: o.currency, kind: (q.offer && q.offer.kind) || 'deposit', orderNo: o.no, orderId: o.id, at: now() }; delete q.split; await s.set('enquiries/' + q.id, q);
-    const { bookOffer } = await import('./tableoffer.mjs'); await bookOffer(s, q);
+    const { bookOffer } = await import('./tableoffer.mjs'); await bookOffer(s, q, origin);
     const { pushEnquiry } = await import('./push.mjs'); pushEnquiry(q); return;
   }
   const p = await s.get('enqPending/' + o.enquiryId); if (!p) return;
@@ -753,6 +753,7 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
         vat: o.total > 0 ? orderVat(o, inv) : null, acceptedAt: (o.terms && o.terms.at) || '' },
       seller: set.seller,
       split: o.split && o.status === 'paid' ? await (async () => { const v = await splitView(s, o.split.key); return v ? { url: '/split?t=' + o.split.key, n: v.q.split.n, paid: v.q.split.paid, state: v.view.state, until: v.view.until } : null; })() : null,
+      tableGuests: o.enquiryId && o.status === 'paid' ? await (async () => { const q = await s.get('enquiries/' + o.enquiryId); return q && q.table && q.email === o.buyer.email ? (await import('./tableguests.mjs')).tableUrl(s, e, 'q-' + q.id) : ''; })() : '',
       member: ['paid', 'partial'].includes(o.status) ? await memberOf(s, o.buyer.email) : null,
       lang: o.lang || 'en', tickets: ts.map((t) => ({ id: t.id, type: t.typeName, name: t.name, status: t.status, checkedIn: !!t.checkedInAt, url: t.status === 'valid' ? '/pass?t=' + t.token : '', resold: !!t.resoldTo, listed: !!t.listed,
         canResell: shop.resale === true && !started && !t.table && t.status === 'valid' && !t.checkedInAt && ((types.find((x) => x.id === t.typeId) || {}).admits || 1) === 1, back: t.net != null ? t.net : t.paid || 0 })), transfers: transferOpen(shop, le), thanks: shop.thanks || '',

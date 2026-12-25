@@ -187,7 +187,7 @@
 <script>
 (function () {
   var f = document.getElementById('tf'), msg = document.getElementById('msg'), send = document.getElementById('send'), out = document.getElementById('party'), sel = document.getElementById('t-event');
-  var q = new URLSearchParams(location.search), n = 6, plan = null, taken = {}, pick = '', label = {};
+  var q = new URLSearchParams(location.search), n = 6, plan = null, max = {}, taken = {}, pick = '', label = {};
   var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   var box = document.getElementById('plan'), where = document.getElementById('where'), picked = document.getElementById('picked');
   // Reached from an invitation or an event page ("Standing or a table"): the event is already known, and the way back is offered.
@@ -244,14 +244,15 @@
     var on = free.length > 0; box.hidden = !on; where.hidden = on;
     if (!on) { pick = ''; send.textContent = sendLabel(); return; }
     document.getElementById('plan-svg').innerHTML = planSvg();
-    picked.innerHTML = pick ? '<b>' + esc(label[pick]) + '</b> selected' + (prices[pick] ? ' · ' + money({ amount: prices[pick], currency: priceCur }) : '') : free.length + ' of ' + ts.length + ' tables available';
+    picked.innerHTML = pick ? '<b>' + esc(label[pick]) + '</b> <span>selected</span>' + (max[pick] ? ' · <span>up to</span> ' + max[pick] + ' <span>guests</span>' : '') + (prices[pick] ? ' · ' + money({ amount: prices[pick], currency: priceCur }) : '') : free.length + ' of ' + ts.length + ' tables available';
+    if (tooMany()) picked.innerHTML += '<br><span style="color:#f0a48f">' + tooMany() + '</span>';
     showDue();
   }
   function choose(el) { var g = el.closest('[data-t]'); if (!g || !box.contains(g)) return; var t = g.getAttribute('data-t'); if (taken[t]) return; pick = pick === t ? '' : t; msg.textContent = ''; drawPlan(); var g2 = box.querySelector('.tb[data-t="' + t + '"]'); if (g2) g2.focus({ preventScroll: true }); }
   box.addEventListener('click', function (ev) { choose(ev.target); });
   box.addEventListener('keydown', function (ev) { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.closest('.tb')) { ev.preventDefault(); choose(ev.target); } });
   function loadPlan() {
-    var id = cur(); plan = null; taken = {}; label = {}; prices = {}; setDep(null);
+    var id = cur(); plan = null; taken = {}; label = {}; prices = {}; max = {}; setDep(null);
     if (!id) { drawPlan(); return Promise.resolve(); }
     return fetch('/api/public/table-plan?e=' + encodeURIComponent(id)).then(function (r) { return r.status === 404 ? { gone: true } : r.ok ? r.json() : null; }).then(function (j) {
       if (cur() !== id) return;
@@ -259,7 +260,7 @@
       if (fixed && j && j.event) document.getElementById('kick').textContent = 'Tables · ' + j.event.title;
       var tp = j && j.event && j.event.tablePrices; prices = (tp && tp.prices) || {}; priceCur = (tp && tp.currency) || 'TRY';
       setDep(j && j.event && j.event.deposit);
-      if (j && j.plan) { plan = j.plan; (j.taken || []).forEach(function (t) { taken[t] = 1; }); plan.shapes.forEach(function (s) { if (s.k === 'table') label[s.id] = s.label; }); }
+      if (j && j.plan) { plan = j.plan; (j.taken || []).forEach(function (t) { taken[t] = 1; }); max = j.max || {}; plan.shapes.forEach(function (s) { if (s.k === 'table') label[s.id] = s.label; }); }
       drawPlan();
     }).catch(function () { drawPlan(); });
   }
@@ -274,7 +275,9 @@
   narrow.addEventListener('change', function () { if (plan) drawPlan(); });
   loadPlan();
   function mlPhone(cc, raw) { var d = String(raw || '').replace(/[^0-9+]/g, ''); if (!d) return ''; if (/^00/.test(d)) d = '+' + d.slice(2); if (d.charAt(0) !== '+') d = (cc || '+') + d.replace(/^0+/, ''); return /^\+[1-9][0-9]{7,14}$/.test(d) ? d : null; }
-  function step(d) { n = Math.max(1, Math.min(60, n + d)); out.textContent = n; }
+  function step(d) { n = Math.max(1, Math.min(60, n + d)); out.textContent = n; msg.textContent = ''; if (plan) { drawPlan(); } }
+  // a table takes only so many people: said as soon as the two do not fit, and again before sending
+  function tooMany() { return pick && max[pick] && n > max[pick] ? 'There are more of you than this table takes. Please choose a bigger table or fewer guests.' : ''; }
   document.getElementById('minus').onclick = function () { step(-1); };
   document.getElementById('plus').onclick = function () { step(1); };
   if (['backstage', 'standard'].indexOf(q.get('area')) > -1) f.elements.area.value = q.get('area');
@@ -297,6 +300,7 @@
     if (sel.required && !cur()) { document.getElementById('ev-wrap').hidden = false; msg.textContent = 'Please choose the event.'; sel.focus(); return; }
     var phone = mlPhone(v.cc.value, v.phone.value);
     if (!box.hidden && !pick) { msg.textContent = 'Please choose a table on the plan.'; box.scrollIntoView({ block: 'center' }); return; }
+    if (tooMany()) { msg.textContent = tooMany(); box.scrollIntoView({ block: 'center' }); return; }
     if (!phone) { msg.textContent = 'Please enter your phone number with its country code, for example +90 532 123 45 67.'; return; }
     var mine = !box.hidden ? pick : '', mineLabel = mine ? label[mine] : '';
     send.disabled = true; send.textContent = 'Sending…';

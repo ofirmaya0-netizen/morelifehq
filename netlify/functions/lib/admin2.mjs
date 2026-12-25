@@ -14,7 +14,8 @@ import { emailStatus, confirmMail, sendConfirm } from './email.mjs';
 import { waStatus, waSettings, waChannels, waSend, confirmParams, confirmText, channelId, lineOf, lineName, lineReady, tplFor, TPL_KEYS, LINE_OFF } from './whatsapp.mjs';
 import { connect as hookConnect, disconnect as hookDisconnect, hookStatus } from './inbox.mjs';
 import { eventSales, splitExtend } from './tickets.mjs';
-import { seatPick, unseatRequest, planFor } from './venue.mjs';
+import { seatPick, unseatRequest, planFor, limitsOf, overLimit } from './venue.mjs';
+import { openTable, closeTable, reopenTable, tableUrl } from './tableguests.mjs';
 import { inScope, scopedTo, logAudit } from './team.mjs';
 import { consentOf, applyConsent, syncTags, personExport, personErase, iysCsv, GONE, CONSENT_TAG, OPT_OUT, LOG_MAX } from './kvkk.mjs';
 
@@ -511,12 +512,13 @@ async function enquiries(req, parts, url, s, me) {
     if (!preview.mail.on && !preview.wa.on) return fail(409, 'Onay mesajı gönderilemiyor. ' + preview.mail.why + ' ' + preview.wa.why);
     const claim = 'sent/enq/' + q.id + '/confirm'; // one confirmation per request, unless it is sent again on purpose
     if (!(await s.create(claim, { at: now() })) && b.again !== true) return fail(409, 'Bu talep için onay mesajı zaten gönderildi.', { already: true });
-    const mail = preview.mail.on ? await sendConfirm(q, p, e) : { status: 'off' }, wa = preview.wa.on ? await waSend(s, phone, tpl, p, line, q.eventId ? { ev: q.eventId, kind: 'tableOk', qid: q.id } : null) : { status: 'off' };
+    const mail = preview.mail.on ? await sendConfirm(q, { ...p, guests: await tableUrl(s, ev, 'q-' + q.id) }, e) : { status: 'off' }, wa = preview.wa.on ? await waSend(s, phone, tpl, p, line, q.eventId ? { ev: q.eventId, kind: 'tableOk', qid: q.id } : null) : { status: 'off' };
     if (mail.status !== 'sent' && wa.status !== 'sent') { if (!q.table) await s.del(claim); return fail(502, 'Onay mesajı gönderilemedi: ' + [mail.error, wa.error].filter(Boolean).join(' · '), { mail, wa }); }
     const first = !q.table;
     if (first) { if (of.pick) { q.pick = of.pick.id; q.pickLabel = of.pick.label; } if (q.offer) q.offer.amount = 0; /* confirmed without the payment: the link now only says so */ if (!(q.deposit && ['paid', 'partial'].includes(q.deposit.status))) delete q.split; }
     delete q.cancelled; q.table = { status: 'confirmed', ...c, at: now(), by: (me && me.name) || '', mail, wa }; q.status = 'done'; q.updatedAt = now(); await s.set('enquiries/' + q.id, q);
     if (first && q.pick && ev && await seatPick(s, ev, q, (me && me.name) || '')) q.table.seated = q.pickLabel || q.pick; // the table the guest picked on the plan
+    if (ev) await openTable(s, ev, q, url.origin); // its guest list opens with the holder on it
     return json({ enquiry: q, confirmed: true });
   }
   // A split payment whose time ran out: the friends get another day.
@@ -533,7 +535,7 @@ async function enquiries(req, parts, url, s, me) {
     const was = q.table ? 'confirmed' : 'pending', by = (me && me.name) || '';
     q.cancelled = { at: now(), by, was, ...(q.table ? { area: q.table.area, party: q.table.party, table: q.table } : {}) };
     delete q.table; q.status = 'done'; q.updatedAt = now(); await s.set('enquiries/' + q.id, q);
-    if (was === 'confirmed') { await s.del('sent/enq/' + q.id + '/confirm'); if (q.eventId) await unseatRequest(s, q.eventId, q, by); }
+    if (was === 'confirmed') { await s.del('sent/enq/' + q.id + '/confirm'); if (q.eventId) { await unseatRequest(s, q.eventId, q, by); await closeTable(s, q.eventId, 'q-' + q.id); } }
     return json({ enquiry: q, cancelled: true });
   }
   // Takes a cancellation back: a table that was confirmed is a reservation again (and back at its table on the plan), one
@@ -544,6 +546,7 @@ async function enquiries(req, parts, url, s, me) {
     if (c.was === 'confirmed' && c.table) { q.table = c.table; q.status = 'done'; await s.create('sent/enq/' + q.id + '/confirm', { at: now() }); } else q.status = 'new';
     q.updatedAt = now(); await s.set('enquiries/' + q.id, q);
     if (q.table && q.pick && ev) await seatPick(s, ev, q, (me && me.name) || '');
+    if (q.table && ev) await reopenTable(s, ev.id, 'q-' + q.id);
     return json({ enquiry: q, restored: true });
   }
   if (m === 'PUT') {
@@ -560,6 +563,7 @@ async function enquiries(req, parts, url, s, me) {
         const ev = q.eventId ? await s.get('events/' + q.eventId) : null, plan = ev ? await planFor(s, (ev.live || ev).venue) : null;
         tbl = plan && plan.shapes.find((x) => x.k === 'table' && x.id === pick); if (!tbl) return fail(400, 'Planda böyle bir masa yok.');
       }
+      if (q.eventId && (tbl || 'party' in b)) { const ev = await s.get('events/' + q.eventId), pl = ev && await planFor(s, (ev.live || ev).venue), at = tbl || (pl && pick && pl.shapes.find((x) => x.id === pick)), no = at && overLimit(await limitsOf(s, ev, pl), at, int(b.party, 1, 200, (q.table && q.table.party) || q.party || 1)); if (no) return fail(409, no); }
       q.name = name; q.email = email; if ('phone' in b) q.phone = phone;
       if ('party' in b) { q.party = int(b.party, 1, 200, q.party || 1); if (q.table) q.table.party = q.party; }
       if ('area' in b && ['backstage', 'standard', 'either'].includes(b.area)) { q.area = b.area; if (q.table && b.area !== 'either') q.table.area = b.area; }

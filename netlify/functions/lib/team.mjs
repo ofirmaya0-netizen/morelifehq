@@ -95,6 +95,7 @@ export async function scopeGate(req, parts, url, s, me) {
     return ev(p1);
   }
   if (a === 'venue-links' && (p1 === 'plan' || p1 === 'notes')) return ev(m === 'GET' ? url.searchParams.get('event') : (await peek(req)).event);
+  if (a === 'table-guests') return ev(p1);
   if (a === 'bottles') return ev(p1); // bottles ahead belong to one event
   if (a === 'enquiries') {
     if (!p1) return m === 'GET' ? null : CLOSED;
@@ -219,6 +220,7 @@ export async function describe(s, parts, m, b, j) {
     if ('events' in b && !('role' in b) && !('active' in b) && j.member) return ['Etkinlik erişimini değiştirdi', t, await scopeText(s, j.member.events)];
     return ['Ekip üyesini düzenledi', t, j.member ? ROLES[j.member.role].label + ('events' in b ? ' · ' + await scopeText(s, j.member.events) : '') + (j.member.active ? '' : ' · erişim kapalı') : ''];
   }
+  if (a === 'table-guests') return j.removed ? ['Masadan misafir çıkardı', j.eventTitle || '', j.removed] : ['Masaların kişi limitini kaydetti', j.eventTitle || '', (j.seats || []).reduce((n, x) => n + x.max, 0) + ' kişi'];
   if (a === 'bottles') {
     const tb = j.table ? j.table.name + (j.table.label ? ' · ' + j.table.label : '') : '';
     if (p2 === 'send') return b.dryRun ? null : ['Şişe seçimi mesajı gönderdi', j.eventTitle || '', j.sent + ' masa' + (j.failed ? ' · ' + j.failed + ' gönderilemedi' : '')];

@@ -28,11 +28,12 @@ import { emailStatus, sendPass, sendTable, passMail, notifyEnquiry } from './lib
 import { waSend, waStatus, waSettings, lineOf, lineName, lineReady, tplFor, sendPassWa, sendTableWa, sendGuestNamesWa, guestNamesParams, guestNamesText, sendGuestsChangedWa, guestsChangedParams, guestsChangedText, passParams, invitePreview, passQrPng, deliveries, reasonTr, seedDeliveries, checkDeliveries, deliveryRun } from './lib/whatsapp.mjs';
 import { waHook, inboxRoute, unreadThreads } from './lib/inbox.mjs';
 import { guessGender } from './lib/names.mjs';
-import { personIn, plusIn, fillCard } from './lib/person.mjs';
+import { personIn, plusIn, fillCard, upsertContactFromRsvp } from './lib/person.mjs';
 import { problems } from './lib/health.mjs';
 import { APP_HTML, LOGIN_HTML, DOOR_HTML } from './lib/hq-html.mjs';
 import { LEGACY_EVENTS } from './lib/legacy-events.mjs';
 import { venuePublic, venueAdmin, inviteOk, venueOfInvite, pickState } from './lib/venue.mjs';
+import { tableGuestsPublic, tableGuestsAdmin, tableQr, doorTable, doorTables, passTable } from './lib/tableguests.mjs';
 import { bottlesPublic, bottlesAdmin } from './lib/bottles.mjs';
 import { formConsent, optoutRoute, NOTICE_VERSION } from './lib/kvkk.mjs';
 import { invoicesAdmin, invoicePublic } from './lib/invoices.mjs';
@@ -62,15 +63,6 @@ async function blocked(key, max, windowSec) { const s = await store(), r = await
 export const seoSettings = async (s) => ({ ...DEFAULT_SEO_SETTINGS, ...((await s.get('settings/seo')) || {}) });
 const rsvpsOf = (eventId) => all('rsvps/' + eventId + '/');
 const inviteUrl = (e) => '/invite?t=' + e.inviteToken;
-
-async function upsertContactFromRsvp(s, r) {
-  const hit = (r.email && await s.get('contactEmail/' + hash(r.email))) || (r.phone && await s.get('contactPhone/' + hash(normPhone(r.phone))));
-  if (hit) { await fillCard(s, hit.id, r, { soft: !!r.plusOfName }); return hit.id; } // a host's word about their +1 never replaces the +1's own
-  const c = { id: id(), name: r.name, email: r.email, phone: r.phone, instagram: '', company: '', tags: ['rsvp'], source: r.plusOfName ? 'RSVP (+1)' : 'RSVP', notes: '', gender: r.gender || guessGender(r.name), ...(r.birthDate ? { birthDate: r.birthDate } : {}), createdAt: now(), updatedAt: now() };
-  await s.set('contacts/' + c.id, c); if (c.email) await s.set('contactEmail/' + hash(c.email), { id: c.id });
-  if (c.phone) await s.set('contactPhone/' + hash(normPhone(c.phone)), { id: c.id });
-  return c.id;
-}
 
 // A data subject's application under KVKK art. 11 (/kvkk-basvuru). The Communiqué on applications asks for name, ID number
 // (for foreigners: nationality and passport number), address, contact details and the request; the answer is due within
@@ -161,7 +153,7 @@ async function publicApi(req, ctx, parts, url) {
     const ev = { id: e0.id, title: e0.live.title, date: e0.live.date || '' }, dp = await depositInfo(s, e0); if (dp && dp.amount > 0) ev.deposit = { amount: dp.amount, currency: dp.currency };
     // each table's own price, when HQ asks for the full amount online: only tables that are on this plan
     if (dp && dp.mode === 'full' && st) { const pr = {}; for (const sh of st.plan.shapes) if (sh.k === 'table' && dp.prices[sh.id] > 0) pr[sh.id] = dp.prices[sh.id]; if (Object.keys(pr).length) ev.tablePrices = { currency: dp.currency, prices: pr }; }
-    return json(st ? { event: ev, plan: { name: st.plan.name, w: st.plan.w, h: st.plan.h, shapes: st.plan.shapes }, taken: [...st.taken] } : { event: ev, plan: null }, 200, { 'cache-control': 'no-store' });
+    return json(st ? { event: ev, plan: { name: st.plan.name, w: st.plan.w, h: st.plan.h, shapes: st.plan.shapes }, taken: [...st.taken], ...(st.lim.on ? { max: st.lim.seats } : {}) } : { event: ev, plan: null }, 200, { 'cache-control': 'no-store' });
   }
   if (parts[0] === 'image' && req.method === 'GET') {
     const key = str(parts[1], 60).replace(/[^A-Za-z0-9_-]/g, ''), img = key && await s.getBin('images/' + key);
@@ -288,6 +280,7 @@ async function publicApi(req, ctx, parts, url) {
       // a payment left half way before tables were approved first: the person's own unpaid hold makes way
       for (const p of (st.pend || []).filter((x) => x.q.email === q.email)) { await s.del('enqPending/' + p.q.id); if (!st.holds.some((h) => h.pick === p.q.pick) && !(st.pend || []).some((x) => x !== p && x.q.pick === p.q.pick)) st.taken.delete(p.q.pick); }
       if (st.taken.has(pickId)) return fail(409, 'That table has just been taken. Please choose another one.', { taken: true });
+      if (st.lim.seats[tbl.id] && q.party > st.lim.seats[tbl.id]) return fail(400, tbl.label + ' is for up to ' + st.lim.seats[tbl.id] + ' guests. Please choose a bigger table or fewer guests.', { max: st.lim.seats[tbl.id] });
       q.pick = tbl.id; q.pickLabel = tbl.label;
     }
     // one CRM person per e-mail; the form adds what the person said about themselves (birth date, gender, a missing phone)
@@ -321,6 +314,12 @@ async function publicApi(req, ctx, parts, url) {
   }
   // The venue's own page: who is coming and who has a table, for the events at that venue only.
   if (parts[0] === 'venue') return venuePublic(req, s, url, () => limited('venue/' + hash(ipOf(req, ctx)), 900, 3600));
+  // Who sits at a table: the holder's page and the one its QR opens (lib/tableguests.mjs), and that QR as a picture.
+  if (parts[0] === 'table-guests') return tableGuestsPublic(req, s, url, { limited, ip: ipOf(req, ctx), origin: url.origin });
+  if (parts[0] === 'table-qr' && req.method === 'GET') {
+    const t = str(parts[1], 70).replace(/\.png$/, '').replace(/[^A-Za-z0-9_-]/g, ''), png = t && !(await limited('tableqr/' + hash(ipOf(req, ctx)), 300, 3600)) ? await tableQr(s, t, url.origin) : null;
+    return png ? new Response(png, { headers: { 'content-type': 'image/png', 'cache-control': 'private, max-age=300', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer' } }) : fail(404, 'Not found');
+  }
   // A table's own link to choose its bottles ahead of the night (lib/bottles.mjs).
   if (parts[0] === 'bottles') return bottlesPublic(req, s, url, () => limited('bottles/' + hash(ipOf(req, ctx)), 400, 3600));
   if (parts[0] === 'invoice' && req.method === 'GET') { if (await limited('invoice/' + hash(ipOf(req, ctx)), 60, 3600)) return fail(429, 'Too many attempts. Please try again later.'); return invoicePublic(url, s); } // the buyer's invoice PDF, by the order's private key
@@ -337,7 +336,7 @@ async function publicApi(req, ctx, parts, url) {
     const le = live(e) || e, iv = e.invite || {}, open = !r.checkedInAt && (!e.date || Date.now() < Date.parse(e.date + 'T23:59:00+03:00'));
     // the friend link is offered for public events only: a private event's invite key stays with the host
     // `earn`: what the guest's own link brought, when the event pays guests for the friends who come (Getir & kazan)
-    return json({ eventId: e.id, pass: { name: r.name, guests: r.guests, checkedIn: !!r.checkedInAt, canCancel: open && iv.selfCancel !== false, friendUrl: open && iv.referrals !== false && isListed(e) && r.refCode ? '/events/' + le.slug + '?ref=' + r.refCode : open ? shareUrl(e, r) : '', earn: iv.referrals !== false ? await guestEarn(s, e, r) : null }, event: guestEvent(le) });
+    return json({ eventId: e.id, pass: { name: r.name, guests: r.guests, checkedIn: !!r.checkedInAt, canCancel: open && iv.selfCancel !== false, friendUrl: open && iv.referrals !== false && isListed(e) && r.refCode ? '/events/' + le.slug + '?ref=' + r.refCode : open ? shareUrl(e, r) : '', earn: iv.referrals !== false ? await guestEarn(s, e, r) : null, table: r.tbl ? await passTable(s, e, r) : null }, event: guestEvent(le) });
   }
   if (parts[0] === 'pass' && req.method === 'POST') { // the guest gives the place back
     const b = await body(req), ref = await s.get('passes/' + str(b.t, 60));
@@ -398,6 +397,7 @@ async function findPass(s, b, eventId) {
   if (b.token) { const ref = await s.get('passes/' + str(b.token, 60)); r = ref && (ref.ticketId ? await findTicket(s, ref.eventId, ref.ticketId) : await s.get('rsvps/' + ref.eventId + '/' + ref.rsvpId)); if (r && ref.ticketId) r.ticket = r.typeName; }
   else if (eventId && /^tk-/.test(b.rsvpId || '')) { r = await findTicket(s, eventId, str(b.rsvpId, 44).slice(3)); if (r) r.ticket = r.typeName; }
   else if (eventId && b.rsvpId) r = await s.get('rsvps/' + eventId + '/' + str(b.rsvpId, 40));
+  if (!r && b.token) { const t = await doorTable(s, b.token, eventId); if (t) return { out: t }; } // the QR of a table, not of a person
   if (!r) return { out: { result: 'invalid', message: 'Geçersiz kart.' } };
   if (eventId && r.eventId !== eventId) { const other = await s.get('events/' + r.eventId); return { out: { result: 'wrong-event', message: 'Bu kart başka bir etkinliğe ait' + (other ? ': ' + other.title : '') + '.' } }; }
   if (r.ticket ? r.status !== 'valid' : r.status !== 'approved') return { out: { result: 'not-approved', message: r.ticket ? 'Bu bilet iptal edilmiş ya da iade edilmiş.' : 'Bu başvuru onaylı değil.' }, r: r.ticket ? { ...ticketGuest(r) } : r };
@@ -407,13 +407,13 @@ async function findPass(s, b, eventId) {
 /* ---------- door link: check-in for one event, without an HQ account ---------- */
 // A door key opens only the check-in list of its own event: names and party size, no e-mail, phone or notes.
 // `h` is a one-way mark of the QR key: a door device that lost its connection can match a scanned code against its list without ever holding the keys
-const doorGuest = (r) => (r.ticket ? { id: /^tk-/.test(r.id) ? r.id : 'tk-' + r.id, name: r.name, guests: r.addon ? 0 : 1, checkedInAt: r.checkedInAt, scanCount: r.scanCount, eventId: r.eventId, ticket: r.ticket, h: r.h || (r.token ? hash(r.token).slice(0, 20) : ''), ...(r.due ? { due: r.due, currency: r.currency } : {}), ...(r.addon ? { addon: true } : {}) } : { id: r.id, name: r.name, guests: r.guests, checkedInAt: r.checkedInAt, scanCount: r.scanCount, eventId: r.eventId, h: r.passToken ? hash(r.passToken).slice(0, 20) : '' });
+const doorGuest = (r) => (r.ticket ? { id: /^tk-/.test(r.id) ? r.id : 'tk-' + r.id, name: r.name, guests: r.addon ? 0 : 1, checkedInAt: r.checkedInAt, scanCount: r.scanCount, eventId: r.eventId, ticket: r.ticket, h: r.h || (r.token ? hash(r.token).slice(0, 20) : ''), ...(r.due ? { due: r.due, currency: r.currency } : {}), ...(r.addon ? { addon: true } : {}) } : { id: r.id, name: r.name, guests: r.guests, checkedInAt: r.checkedInAt, scanCount: r.scanCount, eventId: r.eventId, h: r.passToken ? hash(r.passToken).slice(0, 20) : '', ...(r.tbl ? { tk: r.tbl.key } : {}) });
 const doorValid = (e) => e && e.status === 'published' && e.door && e.door.token && (!e.date || istToday() <= new Date(Date.parse(e.endDate || e.date) + 2 * 864e5).toISOString().slice(0, 10));
 async function doorApi(req, ctx, parts, url) {
   const s = await store(), key = str(req.headers.get('x-door') || '', 60), ref = key && await s.get('doors/' + key), e = ref && await s.get('events/' + ref.eventId);
   if (await limited('door/' + hash(ipOf(req, ctx)), 3000, 3600)) return fail(429, 'Çok fazla istek.');
   if (!doorValid(e) || e.door.token !== key) return fail(401, 'Bu kapı linki geçerli değil.');
-  if (parts[0] === 'list' && req.method === 'GET') return json({ event: { id: e.id, title: e.title, date: e.date, venue: e.venue }, guests: (await all('rsvps/' + e.id + '/')).filter((r) => r.status === 'approved').map(doorGuest).concat((await eventTickets(e.id)).map(ticketGuest)) });
+  if (parts[0] === 'list' && req.method === 'GET') return json({ event: { id: e.id, title: e.title, date: e.date, venue: e.venue }, tables: await doorTables(s, e), guests: (await all('rsvps/' + e.id + '/')).filter((r) => r.status === 'approved').map(doorGuest).concat((await eventTickets(e.id)).map(ticketGuest)) });
   if (parts[0] === 'checkin' && req.method === 'POST') {
     const b = await body(req), f = await findPass(s, b, e.id);
     if (f.out) return json(f.r ? { ...f.out, rsvp: doorGuest(f.r) } : f.out);
@@ -678,11 +678,11 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     const rs = await rsvpsOf(e.id);
     if (!parts[2] && m === 'GET') {
       // the door role gets what a door link gets: approved guests, name and party size only
-      if (me.role === 'door') return json({ event: { id: e.id, title: e.title, date: e.date, venue: e.venue, status: e.status, counts: counts(rs) }, rsvps: rs.filter((r) => r.status === 'approved').map((r) => ({ ...doorGuest(r), status: r.status, email: '', phone: '' })), tickets: (await eventTickets(e.id)).map(ticketGuest), email: { connected: false }, whatsapp: { connected: false } });
+      if (me.role === 'door') return json({ event: { id: e.id, title: e.title, date: e.date, venue: e.venue, status: e.status, counts: counts(rs) }, rsvps: rs.filter((r) => r.status === 'approved').map((r) => ({ ...doorGuest(r), status: r.status, email: '', phone: '' })), tickets: (await eventTickets(e.id)).map(ticketGuest), tables: await doorTables(s, e), email: { connected: false }, whatsapp: { connected: false } });
       const dl = await deliveries(s, e.id), gen = new Map((await allContacts()).filter((c) => c.gender).map((c) => [c.id, c.gender]));
       const withDlv = (x) => { const v = x && x.id && dl.m[x.id]; return v ? { ...x, dlv: v.s, dlvAt: v.t, ...(v.s === 'failed' ? { dlvWhy: reasonTr(v.e) } : {}) } : x; };
       const rows = rs.map((r) => ({ ...r, gender: r.gender || gen.get(r.contactId) || '', wa: withDlv(r.wa), tableWa: withDlv(r.tableWa), namesWa: withDlv(r.namesWa), guestsWa: withDlv(r.guestsWa), ...(r.notices ? { notices: Object.fromEntries(Object.entries(r.notices).map(([k, x]) => [k, withDlv(x)])) } : {}) }));
-      return json({ event: adminEvent(e, rs), rsvps: rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)), delivery: { checkedAt: dl.at || '', seeded: !!dl.seeded }, tickets: (await eventTickets(e.id)).map((x) => ({ ...ticketGuest(x), email: x.email })), email: emailStatus(), whatsapp: { ...waStatus(), line: lineOf(e), lineName: lineName(await waSettings(s), lineOf(e)), table: !!tplFor(await waSettings(s), 'table', lineOf(e)).projectId, guestNames: !!tplFor(await waSettings(s), 'guestNames', lineOf(e)).projectId, guestNamesText: guestNamesText(guestNamesParams(e, { name: 'Ada Yılmaz', guests: 3 })), guestsChanged: !!tplFor(await waSettings(s), 'guestsChanged', lineOf(e)).projectId, guestsChangedText: guestsChangedText(guestsChangedParams(e, { name: 'Ada Yılmaz', guests: 4 })) } });
+      return json({ tables: await doorTables(s, e), event: adminEvent(e, rs), rsvps: rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)), delivery: { checkedAt: dl.at || '', seeded: !!dl.seeded }, tickets: (await eventTickets(e.id)).map((x) => ({ ...ticketGuest(x), email: x.email })), email: emailStatus(), whatsapp: { ...waStatus(), line: lineOf(e), lineName: lineName(await waSettings(s), lineOf(e)), table: !!tplFor(await waSettings(s), 'table', lineOf(e)).projectId, guestNames: !!tplFor(await waSettings(s), 'guestNames', lineOf(e)).projectId, guestNamesText: guestNamesText(guestNamesParams(e, { name: 'Ada Yılmaz', guests: 3 })), guestsChanged: !!tplFor(await waSettings(s), 'guestsChanged', lineOf(e)).projectId, guestsChangedText: guestsChangedText(guestsChangedParams(e, { name: 'Ada Yılmaz', guests: 4 })) } });
     }
     if (parts[2] === 'wa-status' && m === 'POST') {
       if (!waStatus().connected) return fail(409, 'WhatsApp bağlı değil.');
@@ -838,6 +838,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
   }
 
   if (parts[0] === 'venue-links' && !parts[2]) return venueAdmin(req, s, url, me, parts[1] || '');
+  if (parts[0] === 'table-guests' && parts[1]) return tableGuestsAdmin(req, s, url, me, parts);
   if (parts[0] === 'bottles' && parts[1]) return bottlesAdmin(req, s, url, me, parts);
 
   return admin2(req, ctx, parts, url, s, { seoSettings, adminEvent, rsvpsOf, me });

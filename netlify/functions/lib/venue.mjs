@@ -53,17 +53,36 @@ async function seatingOf(s, e0) {
   if (plan) { const lab = new Map(plan.shapes.filter((x) => x.k === 'table').map((x) => [x.id, x.label])); for (const [tid, items] of Object.entries(rec.tables || {})) if (lab.has(tid)) for (const it of items || []) if (it.type === 'table') { at.set(it.type + ':' + it.id, lab.get(tid)); atId.set(it.type + ':' + it.id, tid); } }
   return { plan, rec, at, atId };
 }
+// How many people each table of the plan takes at one event: what HQ saved for the event (`tlimit/<eventId>`), else the
+// numbers that come with the plan. `on`: the event's tables have limits, and with them a QR and a guest list (tableguests.mjs).
+export async function limitsOf(s, e0, plan0) {
+  const plan = plan0 === undefined ? await planFor(s, (e0.live || e0).venue) : plan0, own = await s.get('tlimit/' + e0.id), seats = {};
+  for (const x of plan ? plan.shapes : []) if (x.k === 'table') { const n = own ? own.seats[x.id] : x.max; if (n > 0) seats[x.id] = n; }
+  return { on: Object.keys(seats).length > 0, seats };
+}
+// Why a party does not fit a table, for HQ; '' when it does.
+export const overLimit = (lim, tbl, people) => (tbl && lim.seats[tbl.id] && people > lim.seats[tbl.id] ? tbl.label + ' en fazla ' + lim.seats[tbl.id] + ' kişilik; bu rezervasyon ' + people + ' kişi. Kişi sayısını düşürün, başka bir masa seçin ya da masanın kişi limitini artırın.' : '');
+export async function saveLimits(s, e0, raw, by) {
+  const plan = await planFor(s, (e0.live || e0).venue); if (!plan) return { error: 'Bu etkinliğin mekânı için masa planı yok.' };
+  const seats = {}, src = raw && typeof raw === 'object' ? raw : {}, d = (await detail(e0, await all('enquiries/'), true)).tables, holds = holdsOf(await all('enquiries/'), e0.id);
+  for (const x of plan.shapes.filter((y) => y.k === 'table')) { const n = int(src[x.id], 0, 200, 0); if (n) seats[x.id] = n; }
+  for (const x of plan.shapes) if (seats[x.id]) { // nobody who has the table already is left outside its limit
+    const t = d.find((y) => y.planId === x.id && y.people > seats[x.id]), q = holds.find((y) => y.pick === x.id && (y.party || 1) > seats[x.id]), n = t ? t.people : q ? q.party : 0;
+    if (n) return { error: x.label + ' için limit ' + seats[x.id] + ' olamaz: ' + (t || q).name + ' bu masada ' + n + ' kişi.' };
+  }
+  await s.set('tlimit/' + e0.id, { seats, updatedAt: now(), by }); return { seats };
+}
 // A table a guest picked on the table page (/tables?e=…) is on hold from the moment it is asked for until HQ confirms the
 // request (it is then seated there) or closes it (the table is free again): `enquiries/<id>.pick` = plan table id.
 const holdsOf = (enquiries, eventId) => enquiries.filter((q) => q.kind === 'table' && q.eventId === eventId && q.pick && !q.table && q.status !== 'done');
 // What the table page may know: the plan, and which tables cannot be picked (a reservation sits there, or one is on hold). No names.
 export async function pickState(s, e0) {
   const { plan, rec } = await seatingOf(s, e0); if (!plan) return null;
-  const enq = await all('enquiries/'), keys = new Set((await detail(e0, enq, true)).tables.map((t) => t.key)), holds = holdsOf(enq, e0.id), taken = new Set(holds.map((q) => q.pick));
+  const lim = await limitsOf(s, e0, plan), enq = await all('enquiries/'), keys = new Set((await detail(e0, enq, true)).tables.map((t) => t.key)), holds = holdsOf(enq, e0.id), taken = new Set(holds.map((q) => q.pick));
   // a table whose deposit is being paid right now is not offered to anybody else
   const pend = (await all('enqPending/')).filter((p) => !p.expired && p.q && p.q.eventId === e0.id && p.q.pick), seated = new Set(); for (const p of pend) taken.add(p.q.pick);
   for (const sh of plan.shapes.filter((x) => x.k === 'table')) if ((rec.tables[sh.id] || []).some((it) => it.type === 'table' && keys.has(it.id))) { taken.add(sh.id); seated.add(sh.id); }
-  return { plan, taken, holds, pend, seated };
+  return { plan, taken, holds, pend, seated, lim };
 }
 // What the tables of an event are worth, from the prices HQ gave them: all of them (potential), the ones that are
 // reserved or on hold (expected), and what has already been paid online for a table. null without prices or a plan.
@@ -91,8 +110,8 @@ export async function seatPick(s, e0, q, by) {
   rec.updatedAt = now(); rec.by = by || ''; await s.set('vassign/' + e0.id, rec); return true;
 }
 async function detail(e0, enquiries, hq) {
-  const seat = await seatingOf(await store(), e0);
-  const rsAll = await all('rsvps/' + e0.id + '/'), rs = rsAll.filter((r) => r.status === 'approved'), ts = await eventTickets(e0.id);
+  const st0 = await store(), seat = await seatingOf(st0, e0), lim = await limitsOf(st0, e0, seat.plan);
+  const rsAll = await all('rsvps/' + e0.id + '/'), rs0 = rsAll.filter((r) => r.status === 'approved'), ts = await eventTickets(e0.id);
   // A bought table is one unit of stock: its tickets share an order and a slot. A unit that admits several people
   // (a table sold by number, without a plan) is a table too; everything else is one person with one ticket.
   const notes = new Map((await all('vnotes/' + e0.id + '/')).map((n) => [n.key, n.note]));
@@ -116,11 +135,20 @@ async function detail(e0, enquiries, hq) {
   // tickets of one order in the same name and type are one row ("Deniz Arslan · General · 2 people")
   const rows = new Map();
   for (const t of single) { const k = t.orderId + '|' + t.typeId + '|' + t.name, r = rows.get(k) || { name: t.name, people: 0, in: 0, type: t.typeName }; r.people += 1; r.in += t.checkedInAt ? 1 : 0; rows.set(k, r); }
+  // people who gave their details for a table (tableguests.mjs) are listed with the table, not once more among the guests
+  const hasTable = new Set(lim.on ? held.map((t) => t.key) : []), manualRecs = await all('vtables/' + e0.id + '/'); if (lim.on) for (const t of manualRecs) hasTable.add('m-' + t.id);
+  const atTable = new Map(); for (const r of rs0) if (r.tbl && hasTable.has(r.tbl.key)) atTable.set(r.tbl.key, (atTable.get(r.tbl.key) || []).concat(r));
+  const rs = rs0.filter((r) => !(r.tbl && hasTable.has(r.tbl.key)));
   const guests = rs.map((r) => ({ name: r.name, people: r.guests || 1, in: r.checkedInAt ? r.guests || 1 : 0, list: true, ...(r.via === 'venue' ? { yours: true } : {}), ...(seat.at.get('rsvp:' + r.id) ? { table: seat.at.get('rsvp:' + r.id) } : {}) })).concat([...rows.values()])
     .sort((a, b) => a.name.localeCompare(b.name, 'tr'));
   // a table More Life adds by hand in HQ (sold by phone, a friend of the house): `vtables/<event>/<id>`, held under a name
-  const manual = (await all('vtables/' + e0.id + '/')).map((t) => ({ key: 'm-' + t.id, label: t.label || '', area: t.area === 'backstage' ? 'backstage' : 'standard', name: t.name, people: t.people || 1, in: null, manual: true, ...(hq && t.phone ? { phone: t.phone } : {}) }))
+  const manual = manualRecs.map((t) => ({ key: 'm-' + t.id, label: t.label || '', area: t.area === 'backstage' ? 'backstage' : 'standard', name: t.name, people: t.people || 1, in: null, manual: true, ...(hq && t.phone ? { phone: t.phone } : {}) }))
     .sort((a, b) => byLabel(a, b) || a.name.localeCompare(b.name, 'tr'));
+  if (lim.on) for (const t of held.concat(manual)) { // limit: the plan table's, else the number booked; never fewer people than have signed up
+    const g = (atTable.get(t.key) || []).sort((a, b) => (b.tbl.host ? 1 : 0) - (a.tbl.host ? 1 : 0) || a.tbl.at.localeCompare(b.tbl.at)), n = g.reduce((k, r) => k + (r.guests || 1), 0), tid = seat.atId.get('table:' + t.key);
+    t.booked = t.people; t.limit = lim.seats[tid] || t.people; t.people = Math.max(t.people, n); t.signed = n;
+    if (n) { t.in = g.reduce((k, r) => k + (r.checkedInAt ? r.guests || 1 : 0), 0); t.guests = g.map((r) => ({ name: r.name, people: r.guests || 1, in: !!r.checkedInAt })); }
+  }
   const sum = (xs, f) => xs.reduce((n, x) => n + f(x), 0), all2 = tables.concat(held, manual).map(({ key, ...x }) => ({ ...(hq ? { key } : {}), ...x, ...(seat.at.get('table:' + key) ? { label: seat.at.get('table:' + key), placed: true, ...(hq ? { planId: seat.atId.get('table:' + key) } : {}) } : {}), ...(notes.get(key) ? { note: notes.get(key) } : hq ? { note: '' } : {}), ...drinkOf(key) }));
   // everything the tables chose, added up: what the venue puts on ice
   const prepMap = new Map(); for (const t of all2) for (const b of t.bottles || []) prepMap.set(b.name, (prepMap.get(b.name) || 0) + b.qty);
@@ -128,11 +156,11 @@ async function detail(e0, enquiries, hq) {
   const counts = {
     tables: all2.length, tablePeople: sum(all2, (x) => x.people),
     list: sum(guests.filter((g) => g.list), (g) => g.people), tickets: sum(guests.filter((g) => !g.list), (g) => g.people),
-    in: sum(tables, (x) => x.in) + sum(guests, (g) => g.in)
+    in: sum(all2, (x) => x.in || 0) + sum(guests, (g) => g.in)
   };
   counts.expected = counts.tablePeople + counts.list + counts.tickets;
   // what came through the venue's own invitation link: people approved, and requests More Life has not decided yet
-  counts.yours = sum(rs.filter((r) => r.via === 'venue'), (r) => r.guests || 1); counts.yoursPending = rsAll.filter((r) => r.via === 'venue' && r.status === 'pending').length;
+  counts.yours = sum(rs0.filter((r) => r.via === 'venue'), (r) => r.guests || 1); counts.yoursPending = rsAll.filter((r) => r.via === 'venue' && r.status === 'pending').length;
   // capacity is the event's own (HQ → Genel Bilgiler); `level` is what the venue and HQ are warned with
   const cap = e0.capacity > 0 ? e0.capacity : 0;
   if (cap) { counts.capacity = cap; counts.level = counts.in >= cap ? 'full' : counts.in >= cap * CAP_NEAR ? 'near' : ''; }
@@ -187,10 +215,10 @@ export async function venueAdmin(req, s, url, me, sub) {
       const { plan, rec } = await seatingOf(s, e0); if (!plan) return json({ plan: null, venue: (e0.live || e0).venue || '' });
       const enq = await all('enquiries/'), d = await detail(e0, enq, true), holds = {};
       for (const q of holdsOf(enq, e0.id)) if (plan.shapes.some((x) => x.k === 'table' && x.id === q.pick)) (holds[q.pick] = holds[q.pick] || []).push({ id: q.id, name: q.name, people: q.party || 1 });
-      const opts = d.tables.map((t) => ({ type: 'table', id: t.key, name: t.name, people: t.people, src: t.manual ? 'Elle eklenen' : t.request ? 'Onaylı masa talebi' : 'Satın alındı', ...(t.note ? { note: t.note } : {}) }));
+      const opts = d.tables.map((t) => ({ type: 'table', id: t.key, name: t.name, people: t.people, ...(t.limit ? { limit: t.limit, signed: t.signed } : {}), src: t.manual ? 'Elle eklenen' : t.request ? 'Onaylı masa talebi' : 'Satın alındı', ...(t.note ? { note: t.note } : {}) }));
       const byKey = new Map(opts.map((o) => [o.type + ':' + o.id, o])), assign = {};
       for (const sh of plan.shapes.filter((x) => x.k === 'table')) assign[sh.id] = (rec.tables[sh.id] || []).map((it) => byKey.get(it.type + ':' + it.id)).filter(Boolean);
-      return json({ plan: { name: plan.name, w: plan.w, h: plan.h, shapes: plan.shapes }, venue: (e0.live || e0).venue || '', assign, holds, options: opts.sort((x, y) => x.name.localeCompare(y.name, 'tr')), ...(extra || {}) });
+      return json({ plan: { name: plan.name, w: plan.w, h: plan.h, shapes: plan.shapes }, venue: (e0.live || e0).venue || '', assign, holds, limits: (await limitsOf(s, e0, plan)).seats, options: opts.sort((x, y) => x.name.localeCompare(y.name, 'tr')), ...(extra || {}) });
     };
     if (m === 'GET') return view();
     if (m !== 'PUT') return fail(405, 'Method not allowed');
@@ -204,6 +232,7 @@ export async function venueAdmin(req, s, url, me, sub) {
       if (b.add) { // must be one of the event's table reservations
         const ok = (await detail(e0, await all('enquiries/'), true)).tables.find((t) => t.key === item.id) || null;
         if (!ok) return fail(404, 'Bu masa rezervasyonu bu etkinlikte yok.');
+        const no = overLimit(await limitsOf(s, e0, plan), tbl, ok.people); if (no) return fail(409, no);
         who = ok.name || '';
       }
       for (const k of Object.keys(rec.tables)) rec.tables[k] = (rec.tables[k] || []).filter((x) => x.type === 'table' && x.id !== item.id); // one place at a time; old guest entries go
@@ -229,7 +258,7 @@ export async function venueAdmin(req, s, url, me, sub) {
     if (m === 'DELETE') {
       const k = str(b.key, 60), t = /^m-[A-Za-z0-9_-]+$/.test(k) ? await s.get('vtables/' + e0.id + '/' + k.slice(2)) : null;
       if (!t) return fail(404, 'Elle eklenmiş böyle bir masa yok.');
-      await s.del('vtables/' + e0.id + '/' + t.id); await s.del('vnotes/' + e0.id + '/' + k);
+      await (await import('./tableguests.mjs')).closeTable(s, e0.id, k); await s.del('vtables/' + e0.id + '/' + t.id); await s.del('vnotes/' + e0.id + '/' + k);
       return json({ ok: true, table: { name: t.name, label: t.label }, eventTitle: e0.title, removed: true });
     }
     // PUT notes { event, key: m-…, phone } alone sets only the number a hand-added table's holder is reached at (everything else stays)
@@ -247,6 +276,7 @@ export async function venueAdmin(req, s, url, me, sub) {
       const n = { ...t, name: str(b.name, 120), people: int(b.people, 1, 200, 0), area: b.area === 'backstage' ? 'backstage' : 'standard', label: str(b.label, 20), ...('phone' in b ? { phone: str(b.phone, 40) } : {}), updatedAt: now() }, note = str(b.note, 200);
       if (!n.name) return fail(400, 'Masanın kimin adına olduğunu yazın.');
       if (!n.people) return fail(400, 'Kişi sayısını yazın.');
+      { const { plan, atId } = await seatingOf(s, e0), tb = plan && plan.shapes.find((x) => x.id === atId.get('table:' + k)), no = tb && overLimit(await limitsOf(s, e0, plan), tb, n.people); if (no) return fail(409, no); }
       await s.set('vtables/' + e0.id + '/' + t.id, n);
       if ('note' in b) { if (note) await s.set('vnotes/' + e0.id + '/' + k, { key: k, note, at: now(), by: (me && me.name) || '' }); else await s.del('vnotes/' + e0.id + '/' + k); }
       return json({ table: { key: k, label: n.label, area: n.area, name: n.name, people: n.people, in: null, manual: true }, eventTitle: e0.title, edited: true });

@@ -33,6 +33,13 @@
     Cache-Control = "no-store"
 
 [[headers]]
+  for = "/table-guests"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+    Referrer-Policy = "no-referrer"
+    Cache-Control = "no-store"
+
+[[headers]]
   for = "/tables"
   [headers.values]
     X-Robots-Tag = "noindex"

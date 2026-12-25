@@ -64,6 +64,7 @@ export const PLANS = [
   // top wall, Table 4–5 standing free either side of the DJ booth, Table 6–7 at the corner banquette and the lounge by the
   // entrance. Changed from the sheet at Ofir's request: the DJ booth stands where it has a square table (the reception desk
   // stays by the entrance), and three slimmer standing tables, Stand 1–3, replace its two square tables by the bar.
+  // `max`: how many people the table takes, unless HQ sets another number for an event (110 in all; the room holds 200).
   { match: /indochine/, name: 'Indochine', source: 'ONEY · INDOCHINE RESTAURANT & BAR · ZP-01 Interior General Layout Plan', w: 872, h: 360, shapes: [
     {"x": 6.0, "y": 7.0, "w": 859.0, "h": 337.0, "s": "p", "k": "fix", "label": "", "c": "room", "d": "M6,74A67,67 0 0 1 73,7L770,7A50,50 0 0 1 820,57L820,156.5L865,156.5L865,206.5L820,206.5L820,294A50,50 0 0 1 770,344L73,344A67,67 0 0 1 6,277Z"},
     {"x": 204.0, "y": 16.0, "w": 164.5, "h": 17.0, "s": "b", "k": "fix", "label": "", "c": "dark"},
@@ -83,20 +84,20 @@ export const PLANS = [
     {"x": 763.0, "y": 204.5, "w": 44.0, "h": 23.5, "s": "r", "k": "fix", "label": "", "c": "dark"},
     {"x": 329.5, "y": 337.0, "w": 49.0, "h": 16.0, "s": "b", "k": "fix", "label": "Giriş", "c": "door"},
     {"x": 856.0, "y": 161.5, "w": 9.0, "h": 40.0, "s": "b", "k": "fix", "label": "", "c": "door"},
-    {"x": 56.0, "y": 54.0, "w": 50.0, "h": 50.0, "s": "e", "k": "table", "label": "Booth 1", "id": "booth-1"},
-    {"x": 65.0, "y": 151.0, "w": 50.0, "h": 50.0, "s": "e", "k": "table", "label": "Booth 2", "id": "booth-2"},
-    {"x": 56.0, "y": 248.5, "w": 50.0, "h": 50.0, "s": "e", "k": "table", "label": "Booth 3", "id": "booth-3"},
-    {"x": 716.0, "y": 51.5, "w": 59.0, "h": 59.0, "s": "e", "k": "table", "label": "Booth 4", "id": "booth-4"},
-    {"x": 441.0, "y": 53.5, "w": 65.0, "h": 39.0, "s": "b", "k": "table", "label": "Table 1", "id": "table-1"},
-    {"x": 529.5, "y": 53.5, "w": 38.5, "h": 39.0, "s": "b", "k": "table", "label": "Table 2", "id": "table-2"},
-    {"x": 591.5, "y": 53.5, "w": 65.0, "h": 39.0, "s": "b", "k": "table", "label": "Table 3", "id": "table-3"},
-    {"x": 433.0, "y": 157.0, "w": 46.0, "h": 46.0, "s": "r", "k": "table", "label": "Table 4", "id": "table-4"},
-    {"x": 663.0, "y": 157.0, "w": 46.0, "h": 46.0, "s": "r", "k": "table", "label": "Table 5", "id": "table-5"},
-    {"x": 614.5, "y": 263.0, "w": 65.0, "h": 39.0, "s": "b", "k": "table", "label": "Table 6", "id": "table-6"},
-    {"x": 705.0, "y": 263.0, "w": 64.5, "h": 39.0, "s": "b", "k": "table", "label": "Table 7", "id": "table-7"},
-    {"x": 188.5, "y": 192.5, "w": 32.0, "h": 32.0, "s": "e", "k": "table", "label": "Stand 1", "id": "stand-1"},
-    {"x": 248.5, "y": 192.5, "w": 32.0, "h": 32.0, "s": "e", "k": "table", "label": "Stand 2", "id": "stand-2"},
-    {"x": 308.5, "y": 192.5, "w": 32.0, "h": 32.0, "s": "e", "k": "table", "label": "Stand 3", "id": "stand-3"},
-    {"x": 148.5, "y": 291.0, "w": 125.0, "h": 23.0, "s": "r", "k": "table", "label": "Lounge", "id": "lounge"},
+    {"x": 56.0, "y": 54.0, "w": 50.0, "h": 50.0, "s": "e", "k": "table", "label": "Booth 1", "id": "booth-1", "max": 10},
+    {"x": 65.0, "y": 151.0, "w": 50.0, "h": 50.0, "s": "e", "k": "table", "label": "Booth 2", "id": "booth-2", "max": 10},
+    {"x": 56.0, "y": 248.5, "w": 50.0, "h": 50.0, "s": "e", "k": "table", "label": "Booth 3", "id": "booth-3", "max": 10},
+    {"x": 716.0, "y": 51.5, "w": 59.0, "h": 59.0, "s": "e", "k": "table", "label": "Booth 4", "id": "booth-4", "max": 12},
+    {"x": 441.0, "y": 53.5, "w": 65.0, "h": 39.0, "s": "b", "k": "table", "label": "Table 1", "id": "table-1", "max": 8},
+    {"x": 529.5, "y": 53.5, "w": 38.5, "h": 39.0, "s": "b", "k": "table", "label": "Table 2", "id": "table-2", "max": 4},
+    {"x": 591.5, "y": 53.5, "w": 65.0, "h": 39.0, "s": "b", "k": "table", "label": "Table 3", "id": "table-3", "max": 8},
+    {"x": 433.0, "y": 157.0, "w": 46.0, "h": 46.0, "s": "r", "k": "table", "label": "Table 4", "id": "table-4", "max": 6},
+    {"x": 663.0, "y": 157.0, "w": 46.0, "h": 46.0, "s": "r", "k": "table", "label": "Table 5", "id": "table-5", "max": 6},
+    {"x": 614.5, "y": 263.0, "w": 65.0, "h": 39.0, "s": "b", "k": "table", "label": "Table 6", "id": "table-6", "max": 8},
+    {"x": 705.0, "y": 263.0, "w": 64.5, "h": 39.0, "s": "b", "k": "table", "label": "Table 7", "id": "table-7", "max": 8},
+    {"x": 188.5, "y": 192.5, "w": 32.0, "h": 32.0, "s": "e", "k": "table", "label": "Stand 1", "id": "stand-1", "max": 4},
+    {"x": 248.5, "y": 192.5, "w": 32.0, "h": 32.0, "s": "e", "k": "table", "label": "Stand 2", "id": "stand-2", "max": 4},
+    {"x": 308.5, "y": 192.5, "w": 32.0, "h": 32.0, "s": "e", "k": "table", "label": "Stand 3", "id": "stand-3", "max": 4},
+    {"x": 148.5, "y": 291.0, "w": 125.0, "h": 23.0, "s": "r", "k": "table", "label": "Lounge", "id": "lounge", "max": 8},
   ] },
 ];
