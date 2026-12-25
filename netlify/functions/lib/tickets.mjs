@@ -826,9 +826,11 @@ function salesOf(orders, tickets, types) {
 }
 // Sales figures of one event for other screens (Özet, Marketing). Null when the event sells no tickets here.
 export async function eventSales(s, eventId) {
-  if (!(await s.list('ttypes/' + eventId + '/')).length) return null;
-  const [os, ts, types, shop] = await Promise.all([ordersOf(eventId), ticketsOf(eventId), typesOf(eventId), shopOf(s, eventId)]), x = salesOf(os, ts, types);
-  return { enabled: shop.enabled, currency: shop.currency, tickets: x.tickets, net: x.net, last7: x.last7, prev7: x.prev7, stock: types.every((t) => t.stock) ? types.reduce((n, t) => n + t.stock * (t.admits || 1), 0) : null };
+  const [os, types] = await Promise.all([ordersOf(eventId), typesOf(eventId)]); if (!types.length && !os.some((o) => o.enquiryId)) return null;
+  const [ts, shop] = await Promise.all([ticketsOf(eventId), shopOf(s, eventId)]), x = salesOf(os, ts, types), own = salesOf(os.filter((o) => !o.enquiryId), ts, types); // a table paid online is money, not a ticket
+  const tab = os.filter((o) => o.enquiryId && ['paid', 'partial', 'refunded'].includes(o.status) && o.total - refunded(o) > 0.004);
+  const parts = (list) => { let net = 0, fee = 0; for (const o of list) if (['paid', 'partial', 'refunded'].includes(o.status) && o.total > 0) { const n = o.total - refunded(o); net += n; fee += (o.fee || 0) * n / o.total; } return { net: r2(net), fee: r2(fee) }; };
+  return { enabled: shop.enabled, currency: shop.currency, tickets: x.tickets, net: x.net, last7: own.last7, prev7: own.prev7, tables: new Set(tab.map((o) => o.enquiryId)).size, tableParts: parts(tab), ticketParts: parts(os.filter((o) => !o.enquiryId)), stock: types.length && types.every((t) => t.stock) ? types.reduce((n, t) => n + t.stock * (t.admits || 1), 0) : null };
 }
 export const eventTickets = async (eventId) => (await ticketsOf(eventId)).filter((t) => t.status === 'valid');
 export async function findTicket(s, eventId, ticketId) { return s.get('tickets/' + eventId + '/' + ticketId); }

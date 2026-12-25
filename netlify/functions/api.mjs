@@ -10,7 +10,8 @@ import { bearer, keyUser, keysRoute } from './lib/apikeys.mjs';
 import { bookingsRoute, bookingAlerts } from './lib/bookings.mjs';
 import { backupsRoute } from './lib/backup.mjs';
 import { pnlRoute } from './lib/pnl.mjs';
-import { booksRoute } from './lib/books.mjs';
+import { booksRoute, taxDue } from './lib/books.mjs';
+import { hitSet, hitsWeek } from './lib/hits.mjs';
 import { pastSalesRoute, pastOf, pastSummary } from './lib/pastsales.mjs';
 import { cardStepPage } from './lib/paystep.mjs';
 import { identityOf } from './lib/payments.mjs';
@@ -365,7 +366,7 @@ async function publicApi(req, ctx, parts, url) {
     if (isBot(req.headers.get('user-agent')) || !eid || await limited('hit/' + hash(ipOf(req, ctx)), 120, 3600)) return json({ ok: true });
     const e = await s.get('events/' + eid); if (!e || e.status !== 'published') return json({ ok: true });
     const u = b.utm && typeof b.utm === 'object' ? b.utm : {};
-    await s.set('hits/' + eid + '/' + istToday() + '/' + kind + '/' + id(), { s: str(u.source, 80).toLowerCase(), m: str(u.medium, 80).toLowerCase(), c: str(u.campaign, 80).toLowerCase() });
+    await hitSet(s, eid, kind, { s: str(u.source, 80).toLowerCase(), m: str(u.medium, 80).toLowerCase(), c: str(u.campaign, 80).toLowerCase() });
     return json({ ok: true });
   }
   // Link-in-bio page counter: one record per page view or link press. Holds no personal data.
@@ -555,34 +556,43 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     const day = (n) => new Date(Date.parse(td) + n * 864e5).toISOString().slice(0, 10), w1 = Date.now() - 7 * 864e5, w2 = Date.now() - 14 * 864e5;
     let pending = 0, approved = 0;
     // each published event's requests, page hits and sales are read side by side; the totals are then added up in order
-    const per = await pool(evs.filter((e) => e.status === 'published'), 6, async (e) => {
-      const rs = await rsvpsOf(e.id), soon = !(e.date && (e.endDate || e.date) < td);
-      return { e, rs, keys: soon && full ? await s.list('hits/' + e.id + '/') : [], sales: soon && full ? await eventSales(s, e.id) : null, treq: soon && full ? (await all('treq/' + e.id + '/')).filter((r) => r.status === 'pending') : [] }; // ticket requests waiting (tickets sold on request)
+    // a request for a night that is over needs no decision any more, so past events are not read (the night before still is: it may be running)
+    const badge = url.searchParams.get('badge') === '1', open = evs.filter((e) => e.status === 'published' && !(e.date && (e.endDate || e.date) < day(-1)));
+    if (badge) { // the numbers in the menu, asked for on every screen: nothing else is read
+      const [lists, enq, unread] = await Promise.all([pool(open, 8, (e) => rsvpsOf(e.id)), full && !scoped ? all('enquiries/') : [], full && !scoped ? unreadThreads() : 0]);
+      return json({ pendingRsvps: lists.reduce((n, l) => n + counts(l).pending, 0), newEnquiries: enq.filter((x) => x.status === 'new').length, unreadMessages: unread });
+    }
+    const wide = full && !scoped, bg = Promise.all([wide ? all('tasks/') : [], wide ? all('enquiries/') : [], wide ? unreadThreads() : 0, money ? bookingAlerts(14) : null, me.role === 'owner' && !scoped ? taxDue(s).catch((err) => { console.error('tax', err); return null; }) : null]);
+    const per = await pool(open, 8, async (e) => {
+      const soon = !(e.date && (e.endDate || e.date) < td), [rs, week, sales, tr] = await Promise.all([rsvpsOf(e.id), soon && full ? hitsWeek(s, e.id, day) : { views: 0, tickets: 0 }, soon && full ? eventSales(s, e.id) : null, soon && full ? all('treq/' + e.id + '/') : []]);
+      return { e, rs, week, sales, treq: tr.filter((r) => r.status === 'pending') }; // ticket requests waiting (tickets sold on request)
     });
-    for (const { e, rs, keys, sales, treq } of per) {
+    const [tasks0, enq0, unread0, alerts0, tax0] = await bg;
+    for (const { e, rs, week, sales, treq } of per) {
       const c = counts(rs);
       pending += c.pending;
       if (c.pending) waiting.push({ id: e.id, title: e.title, date: e.date, pending: c.pending, oldest: rs.filter((r) => r.status === 'pending').map((r) => r.createdAt).sort()[0] || '' });
       if (e.date && (e.endDate || e.date) < td) continue;
       if (treq.length) ticketWaiting.push({ id: e.id, title: e.title, date: e.date, pending: treq.length, oldest: treq.map((r) => r.updatedAt || r.createdAt).sort()[0] || '' });
       approved += c.approved;
-      const v = adminEvent(e, rs), recent = (k) => k.split('/')[2] >= day(-6);
+      const v = adminEvent(e, rs);
       v.daysLeft = e.date ? Math.round((Date.parse(e.date) - Date.parse(td)) / 864e5) : null;
       // requests in the last 7 days against the 7 before, plus page visits and ticket-link clicks of the last 7 days (clicks are not sales)
-      v.pace = { last7: rs.filter((r) => Date.parse(r.createdAt) >= w1).length, prev7: rs.filter((r) => Date.parse(r.createdAt) < w1 && Date.parse(r.createdAt) >= w2).length, views7: keys.filter((k) => recent(k) && k.split('/')[3] === 'view').length, clicks7: keys.filter((k) => recent(k) && k.split('/')[3] === 'ticket').length };
+      v.pace = { last7: rs.filter((r) => Date.parse(r.createdAt) >= w1).length, prev7: rs.filter((r) => Date.parse(r.createdAt) < w1 && Date.parse(r.createdAt) >= w2).length, views7: week.views, clicks7: week.tickets };
       v.sales = sales; // tickets sold here: count, net revenue and the 7-day pace
       up.push(v);
     }
     const out = { role: me.role, name: me.name, upcoming: up.sort((a, b) => (a.date || '9').localeCompare(b.date || '9')), waiting: waiting.sort((a, b) => (a.oldest || '').localeCompare(b.oldest || '')), ticketWaiting: ticketWaiting.sort((a, b) => a.oldest.localeCompare(b.oldest)), pendingRsvps: pending, approvedGuests: approved,
       newEnquiries: 0, unreadMessages: 0, openTasks: 0, overdueTasks: 0, drafts: 0, tasks: [], unpublished: [], enquiries: [], payments: null, offers: null, activeBookings: null };
     if (full && !scoped) {
-      const open = (await all('tasks/')).filter((x) => x.status !== 'done'), enq = (await all('enquiries/')).filter((x) => x.status === 'new').sort((a, b) => b.createdAt.localeCompare(a.createdAt)), title = new Map(evs.map((e) => [e.id, e.title]));
-      Object.assign(out, { newEnquiries: enq.length, unreadMessages: await unreadThreads(), openTasks: open.length, overdueTasks: open.filter((x) => x.due && x.due < td).length, drafts: evs.filter((e) => e.status === 'draft').length,
+      const open = tasks0.filter((x) => x.status !== 'done'), enq = enq0.filter((x) => x.status === 'new').sort((a, b) => b.createdAt.localeCompare(a.createdAt)), title = new Map(evs.map((e) => [e.id, e.title]));
+      Object.assign(out, { newEnquiries: enq.length, unreadMessages: unread0, openTasks: open.length, overdueTasks: open.filter((x) => x.due && x.due < td).length, drafts: evs.filter((e) => e.status === 'draft').length,
         tasks: open.filter((x) => x.due && x.due <= day(7)).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 12).map((x) => ({ id: x.id, title: x.title, due: x.due, late: x.due < td, assignee: x.assignee, priority: x.priority, eventId: x.eventId, event: title.get(x.eventId) || '' })),
         unpublished: evs.filter((e) => e.status === 'published' && isDirty(e)).map((e) => ({ id: e.id, title: e.title })),
         enquiries: enq.slice(0, 5).map((q) => ({ id: q.id, name: q.name, kind: q.kindLabel, at: q.createdAt })) });
     }
-    if (money) { const al = await bookingAlerts(14); out.payments = al.payments; out.offers = al.offers; out.activeBookings = al.active; }
+    if (tax0) out.tax = tax0;
+    if (money) { const al = alerts0; out.payments = al.payments; out.offers = al.offers; out.activeBookings = al.active; }
     out.health = full && !scoped ? await problems(s, { events: evs, rsvps: new Map(per.map((x) => [x.e.id, x.rs])) }).catch((err) => { console.error('health', err); return []; }) : [];
     return json(out);
   }

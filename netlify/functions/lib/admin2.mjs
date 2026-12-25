@@ -14,6 +14,7 @@ import { emailStatus, confirmMail, sendConfirm } from './email.mjs';
 import { waStatus, waSettings, waChannels, waSend, confirmParams, confirmText, channelId, lineOf, lineName, lineReady, tplFor, TPL_KEYS, LINE_OFF } from './whatsapp.mjs';
 import { connect as hookConnect, disconnect as hookDisconnect, hookStatus } from './inbox.mjs';
 import { eventSales, splitExtend } from './tickets.mjs';
+import { hitsOf } from './hits.mjs';
 import { seatPick, unseatRequest, planFor, limitsOf, overLimit } from './venue.mjs';
 import { openTable, closeTable, reopenTable, tableUrl } from './tableguests.mjs';
 import { inScope, scopedTo, logAudit } from './team.mjs';
@@ -727,20 +728,21 @@ async function marketing(req, parts, url, s) {
   const named = (k) => { const l = links.find((x) => utmKey(x) === k); return l ? l.name : ''; };
   const bucket = (k) => (camp[k] = camp[k] || { key: k, source: k.split('|')[0], medium: k.split('|')[1], campaign: k.split('|')[2], name: k === '||' ? 'Bilinmiyor' : named(k), views: 0, ticketClicks: 0, rsvps: 0, approved: 0, checkedIn: 0 });
   let truncated = false;
-  for (const e of (await all('events/')).filter((x) => x.status !== 'draft' && (!only || x.id === only))) {
+  const t0 = Date.now();
+  await pool((await all('events/')).filter((x) => x.status !== 'draft' && (!only || x.id === only)), 4, async (e) => {
     const row = { id: e.id, title: e.title, date: e.date, views: 0, ticketClicks: 0, rsvps: 0, approved: 0, checkedIn: 0 };
-    const keys = (await s.list('hits/' + e.id + '/')).filter((k) => { const d = k.split('/')[2]; return d >= from && d <= to; });
-    if (keys.length > 4000) truncated = true;
-    for (const k of keys.slice(0, 4000)) { const kind = k.split('/')[3] === 'ticket' ? 'ticketClicks' : 'views', v = (await s.get(k)) || {}; row[kind] += 1; bucket([v.s || '', v.m || '', v.c || ''].join('|'))[kind] += 1; }
-    for (const r of await all('rsvps/' + e.id + '/')) {
+    const [h, rs, sold] = await Promise.all([hitsOf(s, e.id, from, to, t0 + 12000), all('rsvps/' + e.id + '/'), eventSales(s, e.id)]); // a request has under half a minute: what is left of old visits is read on the next look
+    row.views = h.views; row.ticketClicks = h.tickets; if (h.unread) truncated = true;
+    for (const [k, n] of Object.entries(h.by)) { const b = bucket(k); b.views += n[0]; b.ticketClicks += n[1]; }
+    for (const r of rs) {
       const d = istDay(r.createdAt); if (d < from || d > to) continue;
       const b = bucket(utmKey(r.utm || {})); row.rsvps += 1; b.rsvps += 1;
       if (r.status === 'approved') { row.approved += 1; b.approved += 1; }
       if (r.checkedInAt) { row.checkedIn += 1; b.checkedIn += 1; }
     }
-    const sold = await eventSales(s, e.id); if (sold) { row.tickets = sold.tickets; row.net = sold.net; row.currency = sold.currency; } // sold on More Life's own shop; null when the event sells elsewhere
+    if (sold) { row.tickets = sold.tickets; row.net = sold.net; row.currency = sold.currency; } // sold on More Life's own shop; null when the event sells elsewhere
     events.push(row);
-  }
+  });
   // link-in-bio page (/links): views, presses per link, and sign-ups that came through its form
   const linkPage = { views: 0, signups: 0, clicks: {} };
   for (const k of (await s.list('linkhits/')).filter((x) => { const d = x.split('/')[1]; return d >= from && d <= to; })) { const l = k.split('/')[2]; if (l === 'view') linkPage.views += 1; else linkPage.clicks[l] = (linkPage.clicks[l] || 0) + 1; }

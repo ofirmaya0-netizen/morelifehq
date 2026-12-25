@@ -525,3 +525,4 @@ input.otp{font-size:22px;letter-spacing:.3em;text-align:center;font-variant-nume
 @media (min-width:861px){.appnudge{left:auto;right:18px;bottom:18px;width:360px}}
 
 @media(max-width:480px){.dues th,.dues td{padding-left:6px;padding-right:6px;font-size:13px}.dues tr>:first-child{padding-left:12px}.dues tr>:last-child{padding-right:10px}.dues .btn.sm{padding:0 9px}}
+.f[hidden],.form>[hidden]{display:none}

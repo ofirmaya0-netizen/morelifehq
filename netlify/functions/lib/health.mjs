@@ -5,7 +5,7 @@
 //   mail / wa   e-mail or WhatsApp is not connected; wa-hook: incoming WhatsApp messages do not reach HQ
 //   wa-failed   WhatsApp messages of a coming event that never reached the phone (see whatsapp.mjs, deliveries)
 //   bird-sync   people added to the CRM who could not be added to Bird's contacts; bird-night: the nightly check stopped
-import { all, scheduledHere } from './store.mjs';
+import { all, pool, scheduledHere } from './store.mjs';
 import { now, istToday } from './util.mjs';
 import { waStatus, deliveries } from './whatsapp.mjs';
 import { emailStatus, sendHealthMail } from './email.mjs';
@@ -21,7 +21,9 @@ export const cronBeat = (s, errors, ms) => s.set('health/cron', { at: now(), ms,
 
 // events, rsvps: what the caller already read (Özet reads every event's requests anyway); read here otherwise.
 export async function problems(s, { events, rsvps } = {}) {
-  const out = [], td = istToday(), evs = events || (await all('events/'));
+  const td = istToday(), evs = events || (await all('events/')), out = [];
+  // checks that need nothing from each other run side by side; the list keeps its order
+  const late = Promise.all([import('./birdsync.mjs').then((m) => m.birdProblems(s)).catch((err) => { console.error('bird health', err); return []; }), import('./invoices.mjs').then((m) => m.invoiceProblems(s)).catch((err) => { console.error('invoice health', err); return []; })]);
   const coming = evs.filter((e) => e.status === 'published' && (!e.date || (e.endDate || e.date) >= td));
   if (scheduledHere()) {
     const la = await lastAuto(), age = la ? Date.now() - Date.parse(la.at) : Infinity;
@@ -34,7 +36,8 @@ export async function problems(s, { events, rsvps } = {}) {
   if (!waStatus().connected) { if (coming.length) out.push({ code: 'wa', tone: 'warn', icon: 'chat', title: 'WhatsApp bağlı değil', sub: 'Giriş kartları ve davetler WhatsApp’tan gitmiyor.', nav: 'view=ayarlar', go: 'Ayarlar' }); }
   else {
     if (!(await hookStatus(s)).connected) out.push({ code: 'wa-hook', tone: 'warn', icon: 'chat', title: 'Gelen WhatsApp mesajları HQ’ya düşmüyor', sub: 'Bird bağlantısı kurulu değil; misafirlerin yanıtları yalnızca Bird’de görünür.', nav: 'view=mesajlar', go: 'Gelen kutusu' });
-    for (const e of coming) {
+    for (const got of await pool(coming, 8, async (e) => {
+      const out = [];
       // people, not messages: a guest whose pass and table link both failed is one guest. Counted like the guest list's
       // "WhatsApp ulaşmadı" filter: a message Bird refused at once, or one WhatsApp later reported as not delivered.
       const d = await deliveries(s, e.id), rs = (rsvps && rsvps.get(e.id)) || (await all('rsvps/' + e.id + '/'));
@@ -43,10 +46,10 @@ export async function problems(s, { events, rsvps } = {}) {
       const inv = new Set(Object.values(d.m).filter((x) => x.s === 'failed' && x.k === 'invite').map((x) => x.c)).size;
       if (guests) out.push({ code: 'wa-failed-' + e.id, tone: 'warn', icon: 'chat', title: e.title + ': ' + guests + ' misafire WhatsApp mesajı ulaşmadı', sub: 'Numara yanlış olabilir ya da kişi WhatsApp kullanmıyor olabilir. Giriş kartı e-postayla da gider.', nav: 'view=etkinlik&id=' + e.id + '&tab=basvurular&durum=wafail', go: 'Kişileri gör' });
       if (inv) out.push({ code: 'wa-invite-' + e.id, tone: 'info', icon: 'chat', title: e.title + ': ' + inv + ' WhatsApp daveti ulaşmadı', sub: 'Davet takibinde kim olduğunu görebilir, e-postayla ya da elle iletebilirsiniz.', nav: 'view=etkinlik&id=' + e.id + '&tab=mesajlar', go: 'Davet takibi' });
-    }
+      return out;
+    })) out.push(...got);
   }
-  try { const { birdProblems } = await import('./birdsync.mjs'); out.push(...(await birdProblems(s))); } catch (err) { console.error('bird health', err); }
-  try { const { invoiceProblems } = await import('./invoices.mjs'); out.push(...(await invoiceProblems(s))); } catch (err) { console.error('invoice health', err); }
+  for (const got of await late) out.push(...got);
   return out;
 }
 
