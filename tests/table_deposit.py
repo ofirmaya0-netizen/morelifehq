@@ -44,7 +44,7 @@ try:
     st,j,_=ask('Ada Yılmaz','ada@x.com','table-2'); ok('asking for a table takes no payment', st==200 and j=={'ok':True}, j)
     q=enq()['ada@x.com']; ok('it is in HQ at once, waiting for approval, the table held', q['status']=='new' and 'table' not in q and 'deposit' not in q and 'table-2' in taken(), q)
     ok('somebody else cannot take the table meanwhile', ask('Bora Kaya','bora@x.com','table-2')[0]==409)
-    n=len(MAIL); st,j,_=hq('ada@x.com',dryRun=True); P=j['preview']; ok('preview: a payment link for the deposit, nothing sent', P['offer'] and P['pays'] and P['price']=={'amount':1000,'kind':'deposit','currency':'TRY'} and '₺1,000' in P['text'] and len(MAIL)==n and 'offer' not in enq()['ada@x.com'], P)
+    n=len(MAIL); st,j,_=hq('ada@x.com',dryRun=True); P=j['preview']; ok('preview: a payment link for the deposit, nothing sent', P['offer'] and P['pays'] and P['price']=={'amount':1000,'kind':'deposit','currency':'TRY'} and 'Deposit: ₺1,000, deducted from your bill' in P['text'] and 'Pay the deposit' in P['text'] and len(MAIL)==n and 'offer' not in enq()['ada@x.com'], P)
     st,j,_=hq('ada@x.com'); K=j['enquiry']['offer']['token']; ok('approved: the link goes out by mail, the table is not confirmed yet', j['offered'] and len(MAIL)==n+1 and MAIL[-1]['to']==['ada@x.com'] and '/table-offer?t='+K in MAIL[-1]['html'] and 'table' not in enq()['ada@x.com'], j)
     ok('not sent twice by accident', hq('ada@x.com')[0]==409)
     st,v,_=page(K); ok('the page shows the table and price, no contact details', v['state']=='open' and v['amount']==1000 and v['table']==lab['table-2'] and v['pick']=='table-2' and 'ada@x.com' not in json.dumps(v), v)
@@ -79,7 +79,7 @@ try:
     free=[t for t in lab if t not in taken()]; ask('Wa Bir','wa@x.com',free[0]); hq('wa@x.com'); w=WA[-1]['template']; keys={p['key']:p['value'] for p in w['parameters']}
     ok('WhatsApp: payment link', w['projectId']==X+'1' and set(keys)=={'name','event','line','table','amount','until','token'} and all(keys.values()) and enq()['wa@x.com']['offer']['wa']['status']=='sent', keys)
     hq('wa@x.com',pick=free[1],again=True); w=WA[-1]['template']; keys={p['key']:p['value'] for p in w['parameters']}
-    ok('WhatsApp: another table', w['projectId']==X+'3' and set(keys)=={'name','event','line','asked','table','until','token'} and all(keys.values()) and '₺1,000' in keys['table'], keys)
+    ok('WhatsApp: another table', w['projectId']==X+'3' and set(keys)=={'name','event','line','asked','table','until','token'} and all(keys.values()) and '₺1,000 deposit' in keys['table'], keys)
     a.req('/api/hq/enquiries/'+enq()['wa@x.com']['id']+'/cancel','POST',{})
 
     # without payment, moving, cancelling, time running out
