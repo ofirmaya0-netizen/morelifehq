@@ -64,7 +64,7 @@ export async function offerTable(s, q, ev, b, c, me, origin) {
   q.offer = { token: tok, area: c.area, amount: pay ? pay.amount : 0, currency, kind: pay ? pay.kind : '', suggested, until: new Date(until).toISOString(), at: now(), by: (me && me.name) || '', ...(open && open.orderId ? { orderId: open.orderId } : {}) };
   q.status = 'open'; q.updatedAt = now();
   await s.set('tableOffer/' + tok, { enquiryId: q.id }); await s.set('enquiries/' + q.id, q); // the link works before anybody can receive it
-  const mail = mailOn ? await sendTableOffer(q, p, url) : { status: 'off' }, wa = !waWhy ? await waSend(s, phone, tpl, suggested ? { name: p.name, event: p.event, line: p.line, asked: p.asked, table: p.table + (p.amount ? ' · ' + p.amount : ''), until: p.until, token: tok } : { name: p.name, event: p.event, line: p.line, table: p.table, amount: p.amount, until: p.until, token: tok }, line, { ev: q.eventId, kind: 'tableOffer', qid: q.id }) : { status: 'off' };
+  const mail = mailOn ? await sendTableOffer(q, p, url, e) : { status: 'off' }, wa = !waWhy ? await waSend(s, phone, tpl, suggested ? { name: p.name, event: p.event, line: p.line, asked: p.asked, table: p.table + (p.amount ? ' · ' + p.amount : ''), until: p.until, token: tok } : { name: p.name, event: p.event, line: p.line, table: p.table, amount: p.amount, until: p.until, token: tok }, line, { ev: q.eventId, kind: 'tableOffer', qid: q.id }) : { status: 'off' };
   const cur = (await s.get('enquiries/' + q.id)) || q; if (cur.offer && cur.offer.token === tok) { cur.offer.mail = mail; cur.offer.wa = wa; await s.set('enquiries/' + q.id, cur); }
   return { res: json({ enquiry: cur, offered: true, url, text: tableOfferText(p) + '\n\n' + url }) };
 }
@@ -78,7 +78,7 @@ export async function bookOffer(s, q) {
   q.table = { status: 'confirmed', ...c, at: now(), by: 'Otomatik', mail: { status: 'off' }, wa: { status: 'off' } }; q.status = 'done'; q.updatedAt = now(); await s.set('enquiries/' + q.id, q);
   if (q.pick && ev && await seatPick(s, ev, q, 'Otomatik')) q.table.seated = q.pickLabel || q.pick;
   if (await s.create('sent/enq/' + q.id + '/confirm', { at: now() })) {
-    if (emailStatus().connected) q.table.mail = await sendConfirm(q, p);
+    if (emailStatus().connected) q.table.mail = await sendConfirm(q, p, e);
     if (waStatus().connected && lineReady(wset, line) && tpl.projectId && tpl.version && phone && p.event && p.line) q.table.wa = await waSend(s, phone, tpl, p, line, { ev: q.eventId, kind: 'tableOk', qid: q.id });
   }
   await s.set('enquiries/' + q.id, q); return q;

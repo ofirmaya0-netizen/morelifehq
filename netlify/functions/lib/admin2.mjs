@@ -511,7 +511,7 @@ async function enquiries(req, parts, url, s, me) {
     if (!preview.mail.on && !preview.wa.on) return fail(409, 'Onay mesajı gönderilemiyor. ' + preview.mail.why + ' ' + preview.wa.why);
     const claim = 'sent/enq/' + q.id + '/confirm'; // one confirmation per request, unless it is sent again on purpose
     if (!(await s.create(claim, { at: now() })) && b.again !== true) return fail(409, 'Bu talep için onay mesajı zaten gönderildi.', { already: true });
-    const mail = preview.mail.on ? await sendConfirm(q, p) : { status: 'off' }, wa = preview.wa.on ? await waSend(s, phone, tpl, p, line, q.eventId ? { ev: q.eventId, kind: 'tableOk', qid: q.id } : null) : { status: 'off' };
+    const mail = preview.mail.on ? await sendConfirm(q, p, e) : { status: 'off' }, wa = preview.wa.on ? await waSend(s, phone, tpl, p, line, q.eventId ? { ev: q.eventId, kind: 'tableOk', qid: q.id } : null) : { status: 'off' };
     if (mail.status !== 'sent' && wa.status !== 'sent') { if (!q.table) await s.del(claim); return fail(502, 'Onay mesajı gönderilemedi: ' + [mail.error, wa.error].filter(Boolean).join(' · '), { mail, wa }); }
     const first = !q.table;
     if (first) { if (of.pick) { q.pick = of.pick.id; q.pickLabel = of.pick.label; } if (q.offer) q.offer.amount = 0; /* confirmed without the payment: the link now only says so */ if (!(q.deposit && ['paid', 'partial'].includes(q.deposit.status))) delete q.split; }
