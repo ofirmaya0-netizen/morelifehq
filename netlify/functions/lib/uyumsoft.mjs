@@ -122,12 +122,22 @@ export async function invoiceStatus(conn, id) {
 }
 export const STATE = { ok: ['SentToGib', 'Approved', 'WaitingForAprovement'], bad: ['Error', 'Declined', 'Return'], gone: ['Canceled', 'EArchivedCanceled'] };
 // The invoice as a PDF (the account's own template), or null while Uyumsoft has none yet.
-export async function invoicePdf(conn, id, ms = 9000) {
-  const r = await call(conn, 'GetOutboxInvoicePdf', '<invoiceId>' + esc(id) + '</invoiceId>', ms);
+export const invoicePdf = (conn, id, ms) => pdfOf(conn, 'GetOutboxInvoicePdf', id, ms), inboxPdf = (conn, id, ms) => pdfOf(conn, 'GetInboxInvoicePdf', id, ms);
+async function pdfOf(conn, op, id, ms = 9000) {
+  const r = await call(conn, op, '<invoiceId>' + esc(id) + '</invoiceId>', ms);
   if (!r.ok) return null;
   const d = text(r.inner, 'Data').replace(/\s+/g, ''); if (!d) return null;
   let buf = Buffer.from(d, 'base64'); if (buf[0] === 0x50 && buf[1] === 0x4b) buf = unzipOne(buf) || buf;
   return buf.subarray(0, 5).toString('latin1') === '%PDF-' ? buf : null;
+}
+// The e-Faturas other companies sent to this account, a page at a time (newest or oldest first is Uyumsoft's choice). In its lists
+// DocumentId is the ETTN and InvoiceId the number; a field may come as an attribute or as an element. Reading changes nothing there.
+export async function inboxList(conn, { from, to, page = 0, size = 100 }) {
+  const r = need(await call(conn, 'GetInboxInvoiceList', '<query PageIndex="' + page + '" PageSize="' + size + '"><ExecutionStartDate>' + from + 'T00:00:00</ExecutionStartDate><ExecutionEndDate>' + to + 'T23:59:59</ExecutionEndDate></query>', 9000), 'Gelen fatura listesi');
+  const v = el(r.inner, 'Value'), named = els(r.inner, 'InboxInvoiceListItem'), list = named.length ? named : els(r.inner, 'Items').filter((x) => x.attrs.DocumentId || /DocumentId/.test(x.inner));
+  const items = list.map((x) => { const f = (n) => (x.attrs[n] != null ? x.attrs[n] : text(x.inner, n)), n = (k) => { const t = f(k); return t === '' ? NaN : +t; };
+    return { id: f('DocumentId').toLowerCase().replace(/[^a-z0-9-]/g, ''), number: f('InvoiceId'), party: f('TargetTitle'), vkn: f('TargetTcknVkn'), status: f('Status'), tip: f('InvoiceTipType'), date: f('ExecutionDate').slice(0, 10), net: n('TaxExclusiveAmount'), vat: n('TaxTotal'), payable: n('PayableAmount'), currency: f('DocumentCurrencyCode') || 'TRY', rate: n('ExchangeRate') || 0 }; });
+  return { items, pages: (v && +v.attrs.TotalPages) || (items.length === size ? page + 2 : page + 1) };
 }
 // Cancels an e-Arşiv invoice (allowed for a short time after it is issued). → true when Uyumsoft cancelled it.
 export async function cancelEArchive(conn, id) {

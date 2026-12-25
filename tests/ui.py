@@ -24,7 +24,7 @@ async def main():
         ok('ten recovery codes, shown once', await pg.locator('#rc-list li').count()==10 and await pg.is_disabled('#rc-go'))
         await shot('00-recovery-codes'); await pg.check('#rc-ok'); await pg.click('#rc-go')
         await pg.wait_for_selector('#nav .navi'); ok('login returns to /hq?view=rsvp', 'view=rsvp' in pg.url and (await pg.inner_text('#nav [aria-current=page]')).startswith('Başvurular'), pg.url)
-        ok('menu sections', [x.strip() for x in await pg.locator('#nav .navi span:not(.ico):not(.cnt)').all_inner_texts()]==['Özet','Etkinlikler','Başvurular','Satışlar','Booking','Mekânlar','CRM','Gelen kutusu','Talepler','Üyeler','Website','SEO','Marketing','Görevler','Ekip & kayıt','Yedekler','Ayarlar'] and await pg.locator('#nav .nav-h').all_text_contents()==['Etkinlik','İnsanlar','Site','Yönetim'], await pg.locator('#nav .navi').all_inner_texts())
+        ok('menu sections', [x.strip() for x in await pg.locator('#nav .navi span:not(.ico):not(.cnt)').all_inner_texts()]==['Özet','Etkinlikler','Başvurular','Satışlar','Booking','Mekânlar','CRM','Gelen kutusu','Giden mesajlar','Talepler','Üyeler','Website','SEO','Marketing','Muhasebe','Görevler','Ekip & kayıt','Yedekler','Ayarlar'] and await pg.locator('#nav .nav-h').all_text_contents()==['Etkinlik','İnsanlar','Site','Yönetim'], await pg.locator('#nav .navi').all_inner_texts())
         await pg.wait_for_selector('.empty'); await shot('01-rsvp-empty')
         # create event: what kind of night first (RSVP), then the main details, then the invitation
         await pg.goto(B+'/hq?view=etkinlikler'); await pg.wait_for_selector('#new'); await pg.click('#new'); await pg.wait_for_selector('#nf [data-kind=rsvp]')
