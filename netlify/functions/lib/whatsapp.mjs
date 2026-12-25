@@ -104,8 +104,9 @@ export const confirmText = (p) => 'Hi ' + p.name + ', your table is confirmed.\n
 // HQ's answer to a table request that still needs something from the guest (lib/tableoffer.mjs): the table is approved and is
 // paid with their own link, or another table is suggested. The button of both templates opens /table-offer?t={{token}}.
 // tablePay: name, event, line, table, amount, until, token · tableSuggest: name, event, line, asked, table (with its price), until, token
-export const tableOfferText = (p) => 'Hi ' + p.name + ', ' + (p.asked ? p.asked + ' is not available for ' + p.event + ', but we have another table for you.' : 'your table for ' + p.event + ' is approved.') + '\n' + (p.line ? p.line + '\n' : '') + '\n' + p.table + (p.amount ? ' · ' + p.amount : '') + '\n' +
-  (p.asked ? 'See where it is and take it with your own link below, by ' + p.until + ' Istanbul time.' : 'Pay with your own link below by ' + p.until + ' Istanbul time and it is yours.');
+// p.deposit: the amount is a deposit, not the price of the table, and every message says so (in the templates: '₺5,000 deposit').
+export const tableOfferText = (p) => 'Hi ' + p.name + ', ' + (p.asked ? p.asked + ' is not available for ' + p.event + ', but we have another table for you.' : 'your table for ' + p.event + ' is approved.') + '\n' + (p.line ? p.line + '\n' : '') + '\n' + p.table + (p.amount && !p.deposit ? ' · ' + p.amount : '') + '\n' + (p.amount && p.deposit ? 'Deposit: ' + p.amount + ', deducted from your bill on the night.\n' : '') +
+  (p.asked ? 'See where it is and ' + (p.amount && p.deposit ? 'pay the deposit' : 'take it') + ' with your own link below, by ' + p.until + ' Istanbul time.' : 'Pay ' + (p.amount && p.deposit ? 'the deposit ' : '') + 'with your own link below by ' + p.until + ' Istanbul time and it is yours.');
 
 // What a sent template says, in one line, for the conversation in HQ → Mesajlar. The full wording lives in Bird / Meta.
 export function tplText(set, tpl, params) {

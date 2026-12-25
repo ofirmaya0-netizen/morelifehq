@@ -162,10 +162,10 @@ export function sendConfirm(q, p, e) { const m = confirmMail(p, e); return send(
 
 // A table approved and waiting for its payment, or another table suggested (tableoffer.mjs). The same words as on WhatsApp.
 export function tableOfferMail(p, url, e) {
-  const t = tableOfferText(p), kicker = p.asked ? 'Another table for you' : 'Your table is approved';
-  const html = shell(h1(kicker) + say('Hi ' + esc(p.name) + ', ' + (p.asked ? esc(p.asked) + ' is not available, but we have another table for you. See where it is and take it below.' : (p.amount ? 'pay below and it is yours.' : 'take it below and it is yours.'))) +
-    panel(night({ ...(e || {}), title: p.event }, [p.line], { thumb: true }) + rule + fact(esc(p.table), p.amount ? esc(p.amount) : '') + under('Held for you until ' + esc(p.until) + ' (Istanbul time)', true)) +
-    btn(url, p.asked ? 'See the table' : 'Pay for my table') + fine('If your plans change, reply to this email.'), { pre: p.table + (p.amount ? ', ' + p.amount : '') + '. Held for you until ' + p.until + '.' });
+  const dep = !!(p.amount && p.deposit), t = tableOfferText(p), kicker = p.asked ? 'Another table for you' : 'Your table is approved';
+  const html = shell(h1(kicker) + say('Hi ' + esc(p.name) + ', ' + (p.asked ? esc(p.asked) + ' is not available, but we have another table for you. See where it is and take it below.' : (dep ? 'pay the deposit below and it is yours.' : p.amount ? 'pay below and it is yours.' : 'take it below and it is yours.'))) +
+    panel(night({ ...(e || {}), title: p.event }, [p.line], { thumb: true }) + rule + fact(esc(p.table), p.amount && !dep ? esc(p.amount) : '') + (dep ? rule + fact('Deposit', esc(p.amount)) + under('Deducted from your bill on the night.') : '') + under('Held for you until ' + esc(p.until) + ' (Istanbul time)', true)) +
+    btn(url, p.asked ? 'See the table' : dep ? 'Pay the deposit' : 'Pay for my table') + fine('If your plans change, reply to this email.'), { pre: p.table + (p.amount ? ', ' + p.amount + (dep ? ' deposit' : '') : '') + '. Held for you until ' + p.until + '.' });
   return { subject: kicker + ' — ' + p.event, html, text: t + '\n\n' + url };
 }
 export function sendTableOffer(q, p, url, e) { const m = tableOfferMail(p, url, e); return send(q.email, m.subject, m.html, m.text, process.env.HQ_NOTIFY_EMAIL || process.env.HQ_ADMIN_EMAIL); }

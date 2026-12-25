@@ -33,7 +33,7 @@ try:
     # ---------- picking ----------
     st,j,_=ask('Selin Talep','selin@x.com','sedir-3',party=5); q=enq()['selin@x.com']
     ok('a free table is picked: the request carries the table', st==200 and q['pick']=='sedir-3' and q['pickLabel']=='Sedir 3' and q['party']==5 and q['status']=='new', q)
-    ok('HQ is told which table by e-mail', any('Sedir 3' in x.get('html','') and 'Seçtiği masa' in x.get('html','') for x in MAIL))
+    ok('HQ is told which table by e-mail', any('Sedir 3' in x.get('html','') and 'Seçtiği masa' in x.get('text','') for x in MAIL))
     ok('it is on hold at once', sorted(anon.req(PP+e1['id'])[1]['taken'])==['sedir-3','table-3'])
     st,j,_=ask('Second Guest','second@x.com','sedir-3'); ok('nobody else can pick it', st==409 and j.get('taken') is True and 'second@x.com' not in enq())
     st,j,_=ask('Selin Talep','selin@x.com','table-1'); ok('one table on hold per person per event', st==409 and 'taken' not in j and 'table-1' not in anon.req(PP+e1['id'])[1]['taken'], (st,j))
