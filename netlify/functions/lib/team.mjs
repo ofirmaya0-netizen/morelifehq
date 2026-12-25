@@ -183,6 +183,7 @@ export async function describe(s, parts, m, b, j) {
   }
   if (a === 'audiences') return p1 === 'preview' ? null : [del ? 'Kitleyi sildi' : put ? 'Kitleyi düzenledi' : 'Kitle oluşturdu', (j.audience && j.audience.name) || ''];
   if (a === 'tasks') return [del ? 'Görevi sildi' : put ? (b.status === 'done' ? 'Görevi bitirdi' : 'Görevi düzenledi') : 'Görev ekledi', (j.task && j.task.title) || ''];
+  if (a === 'enquiries' && p2 === 'confirm' && j.offered) return [j.enquiry.offer.suggested ? 'Başka masa önerdi' : 'Masayı onayladı, ödeme linki gönderdi', j.enquiry.name, [j.enquiry.eventTitle, j.enquiry.pickLabel, j.enquiry.offer.amount ? j.enquiry.offer.amount + ' ' + j.enquiry.offer.currency : ''].filter(Boolean).join(' · ')];
   if (a === 'enquiries' && p2 === 'confirm') return b.dryRun || !j.enquiry ? null : ['Masayı onayladı', j.enquiry.name, [j.enquiry.eventTitle, j.enquiry.table.party + ' kişi', [j.enquiry.table.mail.status === 'sent' ? 'e-posta' : '', j.enquiry.table.wa.status === 'sent' ? 'WhatsApp' : ''].filter(Boolean).join(' + ')].filter(Boolean).join(' · ')];
   if (a === 'enquiries' && p2 === 'split-extend') return !j.enquiry ? null : ['Masa ödemesinin süresini uzattı', j.enquiry.name, [j.enquiry.eventTitle, j.enquiry.pickLabel].filter(Boolean).join(' · ')];
   if (a === 'enquiries' && p2 === 'cancel') return !j.enquiry ? null : [j.enquiry.cancelled.was === 'confirmed' ? 'Masayı iptal etti' : 'Masa talebini iptal etti', j.enquiry.name, [j.enquiry.eventTitle, j.enquiry.pickLabel].filter(Boolean).join(' · ')];

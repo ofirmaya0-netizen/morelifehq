@@ -15,6 +15,7 @@ try:
     e=a.req('/api/hq/events','POST',{'title':'Price Night','venue':'Alice','city':'Istanbul','date':'2027-12-20','time':'22:00','visibility':'private'})[1]['event']; e=a.req('/api/hq/events/'+e['id']+'/publish','POST',{})[1]['event']
     eid=e['id']; T='/api/hq/tickets/'+eid; PP='/api/public/table-plan?e='+eid
     def ask(name,email,table,ok_=True,**kw): return anon.req('/api/public/enquiries','POST',dict({'kind':'table','name':name,'email':email,'phone':'+90 532 111 22 44','party':4,'area':'either','eventId':eid,'tableId':table,'depositOk':ok_},**kw),headers={'x-test-ip':email})
+    def askpay(name,email,table): ask(name,email,table); return approve_pay(a,anon,email)
     enq=lambda: {x['email']:x for x in a.req('/api/hq/enquiries')[1]['enquiries'] if x['kind']=='table'}
     def pay(url,result='ok'):
         tok=url.split('=')[-1]; r=urllib.request.Request(B+'/api/public/pay/test?o='+tok,data=urllib.parse.urlencode({'result':result}).encode(),method='POST',headers={'content-type':'application/x-www-form-urlencoded'})
@@ -32,16 +33,15 @@ try:
     ok('deposit mode: prices are not charged or shown', 'tablePrices' not in anon.req(PP)[1]['event'] and ask('Free Guest','free@x.com','table-5')[1]=={'ok':True})
     ok('mode saved', a.req(T+'/shop','PUT',{'tablePay':'full'})[0]==200 and a.req(T)[1]['shop']['tablePay']=='full')
     ev=anon.req(PP)[1]['event']; ok('full mode: the table page is told each priced table', ev.get('tablePrices')=={'currency':'TRY','prices':{'table-1':25000,'table-2':40000}} and 'deposit' not in ev, ev)
-    ok('full mode: the terms must be accepted', ask('Ada Yılmaz','ada@x.com','table-2',ok_=False)[0]==400)
-    st,j,_=ask('Ada Yılmaz','ada@x.com','table-2'); ok('full mode: a priced table goes to the payment page', st==200 and '/pay/test' in j.get('url',''), j)
+    st,j,_=askpay('Ada Yılmaz','ada@x.com','table-2'); ok('full mode: a priced table goes to the payment page', st==200 and '/pay/test' in j.get('url',''), j)
     tok=pay(j['url']); o=order(tok)['order']; ok('the table\'s own price is charged, no service fee', o['status']=='paid' and o['total']==40000 and o['fee']==0 and o['items'][0]['name'].startswith('Table · '), o)
     q=enq()['ada@x.com']; ok('HQ sees a full payment, not a deposit', q['deposit']['status']=='paid' and q['deposit']['amount']==40000 and q['deposit']['kind']=='full' and q['pick']=='table-2', q.get('deposit'))
     ok('full mode: a table without a price and no deposit is a plain request', ask('Bora Kaya','bora@x.com','table-3')[1]=={'ok':True})
     a.req(T+'/shop','PUT',{'tableDeposit':1000}); ev=anon.req(PP)[1]['event']; ok('with a deposit set as well, both are told', ev['deposit']=={'amount':1000,'currency':'TRY'} and ev['tablePrices']['prices']['table-1']==25000, ev)
-    st,j,_=ask('Cem Su','cem@x.com','table-4'); o=order(pay(j['url']))['order']; ok('full mode: an unpriced table falls back to the deposit', o['total']==1000 and o['items'][0]['name'].startswith('Table deposit'), o)
+    st,j,_=askpay('Cem Su','cem@x.com','table-4'); o=order(pay(j['url']))['order']; ok('full mode: an unpriced table falls back to the deposit', o['total']==1000 and o['items'][0]['name'].startswith('Table deposit'), o)
     ok('and is recorded as a deposit', enq()['cem@x.com']['deposit']['kind']=='deposit')
-    st,j,_=ask('Derin Ak','derin@x.com','table-1'); o=order(pay(j['url']))['order']; ok('a priced table still pays its price', o['total']==25000, o)
-    a.req(T+'/shop','PUT',{'tablePay':'deposit'}); st,j,_=ask('Ece Er','ece@x.com','table-6'); o=order(pay(j['url']))['order']; ok('back in deposit mode every table pays the deposit', o['total']==1000 and 'tablePrices' not in anon.req(PP)[1]['event'], o)
+    st,j,_=askpay('Derin Ak','derin@x.com','table-1'); o=order(pay(j['url']))['order']; ok('a priced table still pays its price', o['total']==25000, o)
+    a.req(T+'/shop','PUT',{'tablePay':'deposit'}); st,j,_=askpay('Ece Er','ece@x.com','table-6'); o=order(pay(j['url']))['order']; ok('back in deposit mode every table pays the deposit', o['total']==1000 and 'tablePrices' not in anon.req(PP)[1]['event'], o)
     # ---------- what the tables add up to, on the event card ----------
     rv=[x for x in a.req('/api/hq/events')[1]['events'] if x['id']==eid][0].get('tableRevenue'); ok('event card: potential, expected and paid from the table prices', rv and rv['potential']==65000 and rv['expected']==65000 and rv['priced']==2 and rv['paid']==40000+1000+25000+1000 and rv['taken']>=5 and rv['currency']=='TRY', rv)
     pl=anon.req(PP)[1]; free=[x['id'] for x in pl['plan']['shapes'] if x['k']=='table' and x['id'] not in pl['taken']][0]

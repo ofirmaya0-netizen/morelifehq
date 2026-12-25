@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>More Life — Your table</title>
+<meta name="description" content="Your table at a More Life event.">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta property="og:title" content="More Life — Your table">
+<meta property="og:description" content="See your table and confirm it.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/fonts.css">
+<style>
+  :root { color-scheme: dark; --night: #0e0b0a; --cream: #f3eee6; --amber: #e9954a; --muted: rgba(243,238,230,.62); --line: rgba(243,238,230,.13); --font: "Inter Tight", "Inter", system-ui, sans-serif; }
+  * { box-sizing: border-box; } [hidden] { display: none !important; }
+  body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse 120% 420px at 50% -60px, rgba(206,112,24,.62), transparent 70%) no-repeat, var(--night); color: var(--cream); font: 16px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
+  main { max-width: 440px; margin: 0 auto; padding: 28px 20px 48px; display: flex; flex-direction: column; gap: 22px; }
+  a { color: inherit; } p { margin: 0; }
+  .top { display: flex; justify-content: space-between; align-items: center; } .home { text-decoration: none; font-weight: 500; font-size: 17px; letter-spacing: -.03em; }
+  .lang { display: flex; gap: 2px; padding: 3px; border-radius: 99px; background: rgba(243,238,230,.1); } .lang button { border: 0; background: none; color: var(--muted); font: 600 12px var(--font); min-height: 32px; padding: 0 12px; border-radius: 99px; cursor: pointer; } .lang [aria-pressed=true] { background: var(--cream); color: var(--night); }
+  h1 { margin: 18px 0 8px; font-weight: 500; font-size: clamp(34px, 10vw, 46px); line-height: 1.02; letter-spacing: -.045em; text-wrap: balance; }
+  .mute { color: var(--muted); } .small { font-size: 13px; }
+  .glass { padding: 18px; border-radius: 22px; border: 1px solid rgba(255,255,255,.16); background: linear-gradient(135deg, rgba(255,255,255,.1), rgba(255,255,255,.03)); box-shadow: inset 0 1px 0 rgba(255,255,255,.22); display: flex; flex-direction: column; gap: 14px; }
+  .sum { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; } .sum b { font-size: 24px; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .shares { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; } .shares li { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; } .shares .paid span:first-child::before { content: "✓"; color: var(--amber); margin-right: 8px; } .shares li:not(.on) { color: var(--muted); }
+  form { display: flex; flex-direction: column; gap: 16px; } .field { display: flex; flex-direction: column; min-width: 0; } .field label { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  input:not([type=checkbox]), select { width: 100%; min-width: 0; height: 50px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(243,238,230,.05); color: var(--cream); font: 16px var(--font); } select option { color: #0e0b0a; }
+  :focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; }
+  .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; cursor: pointer; } .check input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: #E0705F; }
+  .act { height: 54px; border-radius: 14px; border: 1px solid var(--cream); background: var(--cream); color: var(--night); font: 600 16px var(--font); cursor: pointer; } .act[disabled] { opacity: .6; } .act.quiet { background: none; color: var(--cream); border-color: rgba(255,255,255,.25); }
+  .msg { min-height: 1.3em; font-size: 14px; color: #f0a48f; } .hp { position: absolute; left: -9999px; }
+  .two { display: contents; } .r > form, .r > p { margin-top: 26px !important; }
+  @media (min-width: 960px) {
+    main { max-width: 1080px; padding: 36px 40px 72px; } h1 { font-size: 56px; margin-top: 28px; }
+    .cols { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 72px; align-items: start; } .l { position: sticky; top: 32px; }
+    .r { margin-top: 40px; padding: 32px; border-radius: 24px; border: 1px solid var(--line); background: rgba(243,238,230,.04); } .r > form, .r > p { margin-top: 0 !important; }
+    form { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 14px; } form > * { grid-column: 1 / -1; } form > .half { grid-column: auto; }
+    .glass { padding: 24px; } .act:not(.quiet):hover { background: #fff; }
+  }
+  .plan svg { display: block; width: 100%; height: auto; } .plan { padding: 12px; } .fx { fill: rgba(243,238,230,.05); stroke: rgba(243,238,230,.14); } .room { fill: none; stroke: rgba(243,238,230,.22); } .tb { fill: rgba(243,238,230,.09); stroke: rgba(243,238,230,.2); } .tb.me { fill: var(--amber); stroke: var(--amber); } .plan text { font: 600 10px var(--font); fill: var(--night); } .plan .z { fill: var(--muted); font-weight: 500; letter-spacing: .08em; }
+  .room-w { margin-top: 14px; } @media (max-width: 959px) { .cols { display: flex; flex-direction: column; } .l { display: contents; } .room-w { order: 3; margin-top: 26px; } }
+  .link { border: 0; background: none; color: var(--muted); font: 500 14px var(--font); text-decoration: underline; min-height: 44px; cursor: pointer; } .tag { font-size: 13px; color: var(--amber); }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><a class="home" href="/">more life</a><div class="lang" role="group" aria-label="Language"><button type="button" data-l="tr">TR</button><button type="button" data-l="en">EN</button></div></div>
+  <div id="app"><p class="mute">…</p></div>
+</main>
+<script>
+(function () {
+  // HQ's answer to a table request (lib/tableoffer.mjs): the approved table to pay for, or another table to accept.
+  var t = new URLSearchParams(location.search).get('t') || '', app = document.getElementById('app'), d = null, L = 'en', busy = false;
+  try { L = localStorage.getItem('ml-lang') || ((navigator.language || '').toLowerCase().indexOf('tr') === 0 ? 'tr' : 'en'); } catch (e) {}
+  if (L !== 'tr') L = 'en';
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }, S = function (en, tr) { return L === 'tr' ? tr : en; };
+  var money = function (n) { return new Intl.NumberFormat(S('en-GB', 'tr-TR'), { style: 'currency', currency: d.currency || 'TRY', currencyDisplay: 'narrowSymbol', minimumFractionDigits: n % 1 ? 2 : 0 }).format(n); };
+  function tcOk(s) { if (!/^[1-9]\d{10}$/.test(s)) return false; var n = s.split('').map(Number), o = n[0] + n[2] + n[4] + n[6] + n[8], e = n[1] + n[3] + n[5] + n[7]; return (((o * 7 - e) % 10) + 10) % 10 === n[9] && n.slice(0, 10).reduce(function (a, b) { return a + b; }, 0) % 10 === n[10]; }
+  function load() { return fetch('/api/public/table-offer?t=' + encodeURIComponent(t), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { d = j; draw(); }); }
+  // the room with this table lit; the other tables stay unnamed. A phone gets the room turned upright, like the table page.
+  var narrow = window.matchMedia('(max-width: 959px)');
+  function plan() {
+    var p = d.plan, up = narrow.matches, W = up ? p.h : p.w, H = up ? p.w : p.h;
+    return '<div class="glass plan"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(S('Floor plan, your table is ', 'Masa planı, masanız: ') + d.table) + '">' + p.shapes.map(function (s0) {
+      var s = up ? Object.assign({}, s0, { x: p.h - s0.y - s0.h, y: s0.x, w: s0.h, h: s0.w }) : s0, room = s.c === 'room', me = s.id === d.pick && s.k === 'table', cls = room ? 'room' : s.k === 'table' ? 'tb' + (me ? ' me' : '') : 'fx', cx = s.x + s.w / 2, cy = s.y + s.h / 2;
+      if (s.k === 'text') return '';
+      var g = s.s === 'p' ? '<path class="' + cls + '" d="' + esc(s.d) + '"' + (up ? ' transform="matrix(0 1 -1 0 ' + p.h + ' 0)"' : '') + '/>' : s.s === 'e' ? '<ellipse class="' + cls + '" cx="' + cx + '" cy="' + cy + '" rx="' + s.w / 2 + '" ry="' + s.h / 2 + '"/>' : '<rect class="' + cls + '" x="' + s.x + '" y="' + s.y + '" width="' + s.w + '" height="' + s.h + '" rx="' + (room ? 20 : Math.min(8, s.w / 2, s.h / 2)) + '"/>';
+      var name = s.label === 'DJ' || s.label === 'BAR' ? s.label : ''; return g + (name ? '<text class="z" text-anchor="middle" dominant-baseline="central" x="' + cx + '" y="' + cy + '"' + (s.h > s.w * 1.5 ? ' transform="rotate(-90 ' + cx + ' ' + cy + ')"' : '') + '>' + name + '</text>' : '');
+    }).join('') + '</svg></div>';
+  }
+  function draw() {
+    document.documentElement.lang = L; [].forEach.call(document.querySelectorAll('[data-l]'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-l') === L)); });
+    if (!d) { app.innerHTML = '<h1>' + S('This link is no longer valid.', 'Bu link artık geçerli değil.') + '</h1><p class="mute"><a href="mailto:info@morelife.events">info@morelife.events</a></p>'; return; }
+    var ev = d.event, p = (ev.date || '').split('-'), when = ev.date ? new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString(S('en-GB', 'tr-TR'), { weekday: 'long', day: 'numeric', month: 'long' }) : '';
+    var name = d.table || (d.area === 'backstage' ? S('Backstage table', 'Backstage masa') : S('Standard table', 'Standart masa')), pay = d.amount > 0, open = d.state === 'open';
+    var head = d.state === 'done' ? S('Your table is confirmed.', 'Masan onaylandı.') : d.state === 'declined' ? S('Noted, thank you.', 'Tamam, not ettik.') : d.state === 'part' ? S('Waiting for your friends.', 'Arkadaşların bekleniyor.') : !open ? S('This link is closed.', 'Bu link kapandı.') : d.suggested ? S('We have another table for you.', 'Sana başka bir masa öneriyoruz.') : S('Your table is approved.', 'Masan onaylandı, ödemen bekleniyor.');
+    var until = new Date(d.until).toLocaleString(S('en-GB', 'tr-TR'), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }), body = '', opts = '<option value="1">' + S('I pay all of it', 'Tamamını ben ödüyorum') + '</option>';
+    for (var k = 2; k <= d.split && k <= d.amount; k++) opts += '<option value="' + k + '">' + S('Split between ' + k + ' people', k + ' kişi bölüşüyoruz') + '</option>';
+    if (d.state === 'done') body = '<p>' + S('Give your name at the door. See you there.', 'Kapıda adını söylemen yeterli. Görüşmek üzere.') + '</p>';
+    else if (d.state === 'declined') body = '<p>' + S('The table is released. If we find something that suits you better, we will write to you.', 'Masayı boşa çıkardık. Sana daha uygun bir yer bulursak yazacağız.') + '</p>';
+    else if (d.state === 'part') body = '<p>' + S('Part of the payment is in. The table is confirmed when everyone has paid.', 'Ödemenin bir kısmı geldi. Herkes ödeyince masa kesinleşir.') + '</p>' + (d.splitUrl ? '<a class="act" style="display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:16px" href="' + esc(d.splitUrl) + '">' + S('See the shares', 'Payları gör') + '</a>' : '');
+    else if (!open) body = '<p>' + (d.state === 'late' ? S('The time for this table ran out. Still want it? Write to ', 'Bu masa için süre doldu. Hâlâ istiyorsan bize yaz: ') : S('Write to us if you have a question: ', 'Bir sorun varsa bize yaz: ')) + '<a href="mailto:info@morelife.events">info@morelife.events</a></p>';
+    else if (!d.ready) body = '<p>' + S('Payment is not open right now. Please try again later or write to ', 'Ödeme şu an açık değil. Biraz sonra tekrar dene ya da bize yaz: ') + '<a href="mailto:info@morelife.events">info@morelife.events</a></p>';
+    else body = '<form id="f" novalidate>' + (pay ? (d.split > 1 && d.amount >= 2 ? '<div class="field"><label for="sp">' + S('Who pays', 'Kim ödüyor') + '</label><select id="sp" name="split">' + opts + '</select><p class="small mute" id="sp-t" style="margin-top:8px" hidden></p></div>' : '') +
+      (d.idNo ? '<div class="field" id="tcw"><label for="tc">' + S('T.C. identity number', 'T.C. kimlik no') + '</label><input id="tc" name="tckn" type="text" inputmode="numeric" autocomplete="off" maxlength="11"></div><label class="check"><input type="checkbox" name="foreign" id="fr"><span>' + S('I am not a Turkish citizen', 'T.C. vatandaşı değilim') + '</span></label><p class="small mute">' + S('Required by the payment provider, iyzico. Sent to them with your payment; More Life does not store it.', 'Ödeme kuruluşu iyzico istiyor. Ödemenle birlikte iyzico’ya iletilir, More Life saklamaz.') + '</p>' : '') +
+      '<label class="check"><input type="checkbox" name="terms"><span>' + (L === 'tr' ? '<a href="/on-bilgilendirme" target="_blank" rel="noopener">Ön Bilgilendirme Formu</a>’nu ve <a href="/mesafeli-satis" target="_blank" rel="noopener">Mesafeli Satış Sözleşmesi</a>’ni okudum, onaylıyorum. Etkinliğe 48 saat kalana kadar iptalde ödemem tam iade edilir; sonrasında iade edilmez.' : 'I have read and accept the <a href="/on-bilgilendirme" target="_blank" rel="noopener">pre-information form</a> and the <a href="/mesafeli-satis" target="_blank" rel="noopener">distance sales agreement</a>. Cancelled at least 48 hours before the event, my payment is refunded in full; after that it is not.') + '</span></label>' : '') +
+      '<p class="msg" id="msg" role="alert"></p><button class="act" type="submit" id="go"></button><button class="link" type="button" id="no">' + (d.suggested ? S('No, this table does not work for me', 'Hayır, bu masa bana uymuyor') : S('I no longer want this table', 'Bu masadan vazgeçtim')) + '</button>' + (pay ? '<p class="small mute">' + S('You pay by card on the payment provider’s secure page. ', 'Ödeme, ödeme kuruluşunun güvenli sayfasında kartla yapılır. ') + '<a href="/kvkk" target="_blank" rel="noopener">' + S('Privacy notice', 'Aydınlatma metni') + '</a></p>' : '') + '</form>';
+    app.innerHTML = '<div class="cols"><div class="l"><h1>' + esc(head) + '</h1><p class="mute">' + esc(ev.title) + '<br>' + esc([when, ev.time, ev.venue].filter(Boolean).join(' · ')) + '</p>' +
+      (d.state === 'declined' ? '' : '<section class="glass" style="margin-top:22px"><div class="sum"><span>' + esc(name) + '<br><span class="small mute">' + d.party + ' ' + S(d.party === 1 ? 'guest' : 'guests', 'kişi') + '</span></span>' + (pay ? '<b>' + esc(money(d.amount)) + '</b>' : '') + '</div>' +
+      (d.suggested && d.asked && open ? '<p class="small mute">' + esc(S(d.asked + ' is not available, so we suggest this one.', 'İstediğin ' + d.asked + ' uygun değil, onun yerine bunu öneriyoruz.')) + '</p>' : '') + (pay && d.kind === 'deposit' ? '<p class="small mute">' + S('A deposit, deducted from your bill on the night.', 'Depozitodur; etkinlik gecesi hesabından düşülür.') + '</p>' : '') + (open ? '<p class="tag">' + S('Held for you until ', 'Senin için ayrıldı, son: ') + esc(until) + '</p>' : '') + '</section>' + (d.plan ? '<div class="room-w">' + plan() + '</div>' : '')) + '</div><div class="r">' + body.replace('<p>', '<p style="margin-top:22px">') + '</div></div>';
+    var f = document.getElementById('f'); if (!f) return; var go = document.getElementById('go'), sp = document.getElementById('sp'), fr = document.getElementById('fr');
+    var lab = function () { var k = sp ? +sp.value : 1, c = Math.round(d.amount * 100), mine = (c - Math.floor(c / k) * (k - 1)) / 100, x = document.getElementById('sp-t'); go.textContent = !pay ? S('Take this table', 'Bu masayı alıyorum') : k > 1 ? S('Pay my share · ', 'Payımı öde · ') + money(mine) : S('Pay ', 'Öde · ') + money(d.amount); if (x) { x.hidden = k < 2; x.textContent = S('You pay your share now: ' + money(mine) + '. Then you get a link for your friends; everyone pays within 24 hours and the table is confirmed.', 'Şimdi kendi payını ödersin: ' + money(mine) + '. Ardından arkadaşlarına göndereceğin bir link alırsın; herkes 24 saat içinde öder ve masa kesinleşir.'); } };
+    lab(); if (sp) sp.onchange = lab; if (fr) fr.onchange = function () { document.getElementById('tcw').hidden = fr.checked; if (fr.checked) document.getElementById('tc').value = ''; };
+    f.onsubmit = function (ev2) {
+      ev2.preventDefault(); var v = f.elements, bad = function (m, el) { document.getElementById('msg').textContent = m; if (el) el.focus(); }; document.getElementById('msg').textContent = '';
+      if (!pay) return post({ action: 'accept' });
+      if (d.idNo && !v.foreign.checked && !tcOk(v.tckn.value.replace(/\s/g, ''))) return bad(S('Please enter your 11 digit T.C. identity number.', '11 haneli T.C. kimlik numaranı gir.'), v.tckn);
+      if (!v.terms.checked) return bad(S('Please accept the terms to continue.', 'Devam etmek için koşulları kabul et.'), v.terms);
+      post({ action: 'pay', split: sp ? +sp.value : 1, terms: true, tckn: d.idNo && !v.foreign.checked ? v.tckn.value : '', foreign: !!(d.idNo && v.foreign.checked) });
+    };
+    // saying no asks once more, on the button itself
+    var no = document.getElementById('no'), sure = false; no.onclick = function () { if (!sure) { sure = true; no.textContent = S('Tap again to release the table', 'Masayı bırakmak için tekrar dokun'); return; } post({ action: 'decline' }); };
+  }
+  function post(b) {
+    if (busy) return; busy = true; var go = document.getElementById('go'); go.disabled = true;
+    fetch('/api/public/table-offer', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ t: t, lang: L }, b)) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw Object.assign(new Error(j.error), { stale: j.stale }); return j; }); })
+      .then(function (j) { if (j.url) { location.href = j.url; return; } busy = false; return load().then(function () { window.scrollTo(0, 0); }); })
+      .catch(function (e) { busy = false; go.disabled = false; if (e.stale) { load(); return; } document.getElementById('msg').textContent = e.message || S('Something went wrong. Please try again.', 'Bir şeyler ters gitti. Lütfen tekrar dene.'); });
+  }
+  window.addEventListener('pageshow', function (e) { if (e.persisted) { busy = false; load(); } });
+  narrow.addEventListener('change', function () { if (d && !document.getElementById('f')) draw(); });
+  document.querySelector('.lang').onclick = function (e) { var b = e.target.closest('[data-l]'); if (!b) return; L = b.getAttribute('data-l'); try { localStorage.setItem('ml-lang', L); } catch (x) {} draw(); };
+  load().catch(function () { app.innerHTML = '<p>' + S('Could not load. Please refresh.', 'Yüklenemedi. Lütfen yenile.') + '</p>'; });
+})();
+</script>
+</body>
+</html>

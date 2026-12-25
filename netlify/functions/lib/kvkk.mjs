@@ -139,7 +139,7 @@ export async function personExport(s, c) {
     tickets: f.tickets.map(({ e, t }) => ({ event: e.title, type: t.typeName, name: t.name, status: t.status, checkedInAt: t.checkedInAt || '', orderNo: t.orderNo })),
     ticketWaitlists: f.waits.map(({ e, w }) => ({ event: e.title, name: w.name, qty: w.qty, status: w.status, at: w.at })),
     ticketRequests: f.treqs.map(({ e, r }) => ({ event: e.title, date: e.date || '', status: r.status, tickets: (r.items || []).map((i) => i.qty + ' × ' + i.name).join(', '), name: r.name, email: r.email || '', phone: r.phone || '', birthDate: r.birthDate || '', gender: r.gender || '', answers: (r.answers || []).map((x) => x.label + ': ' + x.value), requestedAt: r.createdAt, decidedAt: r.decidedAt || '', boughtAt: r.boughtAt || '', via: r.via || '', marketingBox: !!r.marketing })),
-    enquiries: f.enquiries.map((q) => omit(q, ['id', 'contactId', 'notify', 'idNo'])),
+    enquiries: f.enquiries.map((q) => omit(q, ['id', 'contactId', 'notify', 'idNo', 'offer'])),
     whatsapp: f.threads.map((x) => ({ line: x.line, phone: x.t.phone, profileName: x.t.name || '', messages: x.msgs.sort((a, b) => a.at.localeCompare(b.at)).map((m) => ({ dir: m.dir, at: m.at, kind: m.kind, text: m.text })) })),
     invitations: f.links.map(({ e, l }) => ({ event: e.title, personalLinkSince: l.createdAt })),
     lists: f.audiences.map((a) => a.name),
@@ -168,7 +168,7 @@ export async function personErase(s, c, by) {
   });
   for (const q of f.enquiries) {
     if (q.kind === 'kvkk') { kept.kvkk += 1; continue; } // the application itself is the proof that it was answered
-    Object.assign(q, { name: GONE, email: '', phone: '', instagram: '', company: '', message: '', note: '', contactId: '', erasedAt: at });
+    Object.assign(q, { name: GONE, email: '', phone: '', instagram: '', company: '', message: '', note: '', contactId: '', erasedAt: at }); delete q.offer;
     await s.set('enquiries/' + q.id, q); done.enquiries += 1;
   }
   for (const x of f.threads) { for (const k of await s.list('wamsgs/' + x.k + '/')) await s.del(k); await s.del('wathreads/' + x.k); done.whatsapp += 1; }

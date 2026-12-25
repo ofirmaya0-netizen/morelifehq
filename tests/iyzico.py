@@ -80,8 +80,9 @@ try:
     x=[y for y in a.req(T+'/orders')[1]['orders'] if y['buyer']['email']=='b@x.com'][0]; n=len(CALLS)
     st,j,_=a.req(T+'/orders/'+x['id']+'/refund','POST',{'ticketIds':[],'reason':'test'}); ok('refund goes to iyzico', st==200 and any('refund' in c[0] for c in CALLS[n:]), (st,j))
     a.req(T+'/shop','PUT',{'tableDeposit':1000}); tb={'kind':'table','name':'Can Ak','email':'t@x.com','party':4,'eventId':eid,'depositOk':True,'analyticsPath':'/tables'}
-    ok('table payment asks for it too', anon.req('/api/public/enquiries','POST',tb)[0]==400)
-    st,j,_=anon.req('/api/public/enquiries','POST',{**tb,'tckn':'10000000146'}); ok('and sends it on', st==200 and SESS[j['url'].split('/')[-1]]['b']['buyer']['identityNumber']=='10000000146', (st,j))
+    ok('asking for a table needs no identity number', anon.req('/api/public/enquiries','POST',tb)[1]=={'ok':True})
+    ok('table payment asks for it too', approve_pay(a,anon,'t@x.com')[0]==400)
+    st,j,_=approve_pay(a,anon,'t@x.com',tckn='10000000146'); ok('and sends it on', st==200 and SESS[j['url'].split('/')[-1]]['b']['buyer']['identityNumber']=='10000000146', (st,j))
     # which API the keys belong to, and live keys on a preview
     def status(env, ctx):
         e=dict(os.environ); e.pop('IYZICO_BASE_URL'); e.update(env)

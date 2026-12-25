@@ -8,7 +8,7 @@ export const LEGAL_DEFAULTS = {
     'Erteleme veya mekân değişikliği: Biletiniz yeni tarihte geçerlidir. Yeni tarihe katılamayacaksanız, yeni tarihin duyurulmasından itibaren 14 gün içinde iade talep edebilirsiniz.',
     'İsim değişikliği: Etkinlikte açık olduğu sürece biletinizi sipariş sayfanızdan ücretsiz olarak başka birinin adına devredebilirsiniz.',
     'Yeniden satış: Biletleri tükenen ve yeniden satışın açık olduğu etkinliklerde biletinizi sipariş sayfanızdan satışa çıkarabilirsiniz. Bilet başka bir misafire satılırsa bilet bedeli ödeme yaptığınız karta iade edilir; hizmet bedeli iade edilmez.',
-    'Masa depozitosu: Masa talebinde ödenen depozito etkinlik gecesi hesabınızdan düşülür. Etkinlikten en az 48 saat önce iptal ederseniz depozitonun tamamı iade edilir; daha sonraki iptallerde iade yapılmaz.',
+    'Masa depozitosu: Masa talebiniz onaylandıktan sonra ödenen depozito etkinlik gecesi hesabınızdan düşülür. Etkinlikten en az 48 saat önce iptal ederseniz depozitonun tamamı iade edilir; daha sonraki iptallerde iade yapılmaz.',
     'Teslimat: Biletler elektroniktir. Ödeme onaylandığı anda QR kodlu biletiniz sipariş sayfanızda görüntülenir ve e-posta adresinize gönderilir; fiziksel gönderim yapılmaz, teslimat ücreti alınmaz.'
   ].join('\n\n'),
   terms: [

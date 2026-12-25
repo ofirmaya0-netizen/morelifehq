@@ -1,6 +1,7 @@
 // Outgoing e-mail through Resend. Active only when RESEND_API_KEY and EMAIL_FROM are set; nothing is ever
 // recorded as sent unless the provider accepted it.
 import { esc, dateEn, noVenue } from './util.mjs';
+import { tableOfferText } from './whatsapp.mjs';
 const API = () => process.env.EMAIL_API_URL || 'https://api.resend.com/emails';
 export const emailStatus = () => ({ connected: !!(process.env.RESEND_API_KEY && process.env.EMAIL_FROM), missing: ['RESEND_API_KEY', 'EMAIL_FROM'].filter((k) => !process.env[k]) });
 
@@ -112,6 +113,16 @@ export function confirmMail(p) {
   return { subject: 'Your table is confirmed' + (p.event ? ' — ' + p.event : ''), html, text: 'Hi ' + p.name + ', your table is confirmed.\n\n' + (p.event ? p.event + '\n' + (p.line ? p.line + '\n' : '') + '\n' : '') + p.table + ', under ' + p.under + '.\nGive your name at the door. If your plans change, reply to this email.' };
 }
 export function sendConfirm(q, p) { const m = confirmMail(p); return send(q.email, m.subject, m.html, m.text, process.env.HQ_NOTIFY_EMAIL || process.env.HQ_ADMIN_EMAIL); }
+
+// A table approved and waiting for its payment, or another table suggested (tableoffer.mjs). The same words as on WhatsApp.
+export function tableOfferMail(p, url) {
+  const t = tableOfferText(p), kicker = p.asked ? 'Another table for you' : 'Your table is approved';
+  const html = shell('<p style="margin:0 0 6px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#C9C0B5">' + kicker + '</p><h1 style="margin:0 0 14px;font-size:30px;line-height:1.1;font-weight:500">' + esc(p.event) + '</h1>' + (p.line ? '<p style="margin:0 0 22px;color:#C9C0B5">' + esc(p.line) + '</p>' : '') +
+    '<p style="margin:0 0 14px">Hi ' + esc(p.name) + ', ' + (p.asked ? esc(p.asked) + ' is not available, but we have another table for you.' : 'your table is approved.') + '</p><p style="margin:0 0 14px"><b>' + esc(p.table) + '</b>' + (p.amount ? ' · ' + esc(p.amount) : '') + '</p><p style="margin:0 0 22px">' + (p.asked ? 'See where it is and take it by ' : 'Pay by ') + esc(p.until) + ' (Istanbul time)' + (p.asked ? '.' : ' and it is yours.') + '</p>' +
+    btn(url, p.asked ? 'See the table' : 'Pay for my table') + '<p style="margin:18px 0 0;font-size:13px;color:#8F867D">The table is held for you until then. If your plans change, reply to this email.</p>');
+  return { subject: kicker + ' — ' + p.event, html, text: t + '\n\n' + url };
+}
+export function sendTableOffer(q, p, url) { const m = tableOfferMail(p, url); return send(q.email, m.subject, m.html, m.text, process.env.HQ_NOTIFY_EMAIL || process.env.HQ_ADMIN_EMAIL); }
 
 /* ---------- ticket orders ---------- */
 // Buyer mails are written in the language the buyer used on the shop page (English or Turkish).
