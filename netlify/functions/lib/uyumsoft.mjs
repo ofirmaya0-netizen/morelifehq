@@ -137,7 +137,11 @@ export async function inboxList(conn, { from, to, page = 0, size = 100 }) {
   const v = el(r.inner, 'Value'), named = els(r.inner, 'InboxInvoiceListItem'), list = named.length ? named : els(r.inner, 'Items').filter((x) => x.attrs.DocumentId || /DocumentId/.test(x.inner));
   const items = list.map((x) => { const f = (n) => (x.attrs[n] != null ? x.attrs[n] : text(x.inner, n)), n = (k) => { const t = f(k); return t === '' ? NaN : +t; };
     return { id: f('DocumentId').toLowerCase().replace(/[^a-z0-9-]/g, ''), number: f('InvoiceId'), party: f('TargetTitle'), vkn: f('TargetTcknVkn'), status: f('Status'), tip: f('InvoiceTipType'), date: f('ExecutionDate').slice(0, 10), net: n('TaxExclusiveAmount'), vat: n('TaxTotal'), payable: n('PayableAmount'), currency: f('DocumentCurrencyCode') || 'TRY', rate: n('ExchangeRate') || 0 }; });
-  return { items, pages: (v && +v.attrs.TotalPages) || (items.length === size ? page + 2 : page + 1) };
+  // a list that says it holds invoices none of which could be read must never pass for an empty inbox
+  const total = v ? +(v.attrs.TotalCount != null ? v.attrs.TotalCount : text(v.inner, 'TotalCount')) : NaN;
+  if (!v && !items.length) throw uerr('Uyumsoft gelen fatura listesini beklenmeyen bir biçimde verdi.', { refused: true });
+  if (!items.length && page === 0 && total > 0) throw uerr('Uyumsoft ' + total + ' gelen fatura bildirdi ama liste okunamadı.', { refused: true });
+  return { items, total: total >= 0 ? total : null, pages: (v && +v.attrs.TotalPages) || (items.length === size ? page + 2 : page + 1) };
 }
 // Cancels an e-Arşiv invoice (allowed for a short time after it is issued). → true when Uyumsoft cancelled it.
 export async function cancelEArchive(conn, id) {
