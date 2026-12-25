@@ -60,7 +60,7 @@ const SCOPED_SCREENS = { manager: ['ozet', 'etkinlikler', 'satislar', 'rsvp', 'k
 export function screens(role, scoped) {
   if (scoped) return SCOPED_SCREENS[role] || ['ozet'];
   if (role === 'owner') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'gidenler', 'talepler', 'muhasebe', 'gorevler', 'mekanlar', 'uyeler', 'website', 'seo', 'marketing', 'ekip', 'yedekler', 'ayarlar'];
-  if (role === 'manager') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'gidenler', 'talepler', 'gorevler', 'mekanlar', 'uyeler', 'website', 'seo', 'marketing', 'ekip', 'ayarlar'];
+  if (role === 'manager') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'gidenler', 'talepler', 'muhasebe', 'gorevler', 'mekanlar', 'uyeler', 'website', 'seo', 'marketing', 'ekip', 'ayarlar'];
   if (role === 'viewer') return ['ozet', 'etkinlikler', 'satislar', 'rsvp', 'crm', 'mesajlar', 'gidenler', 'talepler', 'gorevler', 'mekanlar', 'uyeler', 'website', 'seo', 'marketing', 'ayarlar'];
   if (role === 'rsvp') return ['ozet', 'rsvp', 'kapi'];
   return ['ozet', 'kapi'];

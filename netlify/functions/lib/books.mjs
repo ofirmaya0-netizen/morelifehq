@@ -93,8 +93,10 @@ export async function pullInbox(s) {
     }
     more = page + 1 < r.pages; if (!more) break;
   }
+  // nothing in the period: say whether the months before it hold any, so an empty list can be trusted
+  let earlier = null; if (!seen) { const r = await U.inboxList(conn, { from: back, to: today }); earlier = r.total == null ? r.items.length : r.total; }
   if (conn.switched) await s.set('config/uyumsoft', { ...((await s.get('config/uyumsoft')) || {}), ts: conn.ts });
-  const rec = { at: now(), added, seen, more, error: '' }; await s.set('config/taxPull', rec);
+  const rec = { at: now(), added, seen, more, earlier, error: '' }; await s.set('config/taxPull', rec);
   return { ...rec, fresh };
 }
 // From the five-minute invoice run: the inbox is read a few times a day.

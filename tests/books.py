@@ -58,7 +58,7 @@ class Uy(BaseHTTPRequestHandler):
         if IN['fail']: inner = '<%sResult IsSucceded="false" Message="Yetki yok"/>' % op
         elif op == 'GetInboxInvoiceList':
             its = ''.join('<InboxInvoiceListItem %s><%s/></InboxInvoiceListItem>' % (' '.join('%s="%s"' % kv for kv in x.items()), 'x') if n % 2 else '<InboxInvoiceListItem>' + ''.join('<%s>%s</%s>' % (k, v, k) for k, v in x.items()) + '</InboxInvoiceListItem>' for n, x in enumerate(IN['rows'])) # fields as attributes or as elements
-            inner = '<%sResult IsSucceded="true"><Value PageIndex="0" PageSize="100" TotalCount="5" TotalPages="1"><Items>%s</Items></Value></%sResult>' % (op, its, op)
+            inner = '<%sResult IsSucceded="true"><Value PageIndex="0" PageSize="100" TotalCount="%d" TotalPages="1"><Items>%s</Items></Value></%sResult>' % (op, IN.get('count', 5), its, op)
         elif op == 'GetInboxInvoicePdf': inner = '<%sResult IsSucceded="true"><Value><Data>%s</Data></Value></%sResult>' % (op, base64.b64encode(b'%PDF-1.4 x').decode(), op)
         else: inner = '<%sResult IsSucceded="false" Message="?"/>' % op
         b = ('<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><%sResponse xmlns="http://tempuri.org/">%s</%sResponse></s:Body></s:Envelope>' % (op, inner, op)).encode()
@@ -71,7 +71,7 @@ try:
     st, j, _ = a.req(K); ok('opens empty', st == 200 and j['setAside'] == 0 and not j['settings']['saved'] and j['settings']['from'] == MONTH, j)
     ok('not without signing in', C().req(K)[0] == 401)
     st, u, _ = a.req('/api/hq/team', 'POST', {'name': 'Mine', 'email': 'm@example.com', 'role': 'manager'}); m = C(); m.req('/api/hq/setup', 'POST', {'t': u['setupUrl'].split('kur=')[1], 'password': 'manager-pass-123'}); m.req('/api/hq/login', 'POST', {'email': 'm@example.com', 'password': 'manager-pass-123'})
-    ss = m.req('/api/hq/session'); ok('a manager neither sees nor reaches it', ss[0] == 200 and 'muhasebe' not in ss[1]['screens'] and m.req(K)[0] == 403 and m.req(K + '/export.csv')[0] == 403, (st, u, ss[:2]))
+    ss = m.req('/api/hq/session'); ok('a manager reaches the invoices, never the taxes', ss[0] == 200 and 'muhasebe' in ss[1]['screens'] and m.req('/api/hq/invoices')[0] == 200 and m.req(K)[0] == 403 and m.req(K + '/export.csv')[0] == 403, (st, u, ss[:2]))
     # lines by hand
     L = K + '/lines'
     st, j, _ = a.req(L, 'POST', {'kind': 'expense', 'date': TODAY, 'label': 'Ses', 'gross': '12.000,50', 'rate': 20, 'category': 'Prodüksiyon'}); ok('VAT is taken out of the total; Turkish number format', st == 201 and j['line']['vat'] == 2000.08 and j['line']['net'] == 10000.42, j); one = j['line']['id']
@@ -91,6 +91,8 @@ try:
     a.req(L + '/' + rv['2']['id'], 'PUT', {'status': 'ignored'}); a.req(K + '/pull', 'POST', {}); ok('one that is not the business’s stays out for good', rv['2']['id'] not in [x['id'] for x in get()['review'] + get()['lines']] and a.req(L + '/' + rv['1']['id'], 'DELETE', {})[0] == 409)
     st, p, h = a.req(L + '/' + rv['1']['id'] + '/pdf', raw=True); ok('its PDF opens', st == 200 and p.startswith('%PDF-'), st)
     IN['fail'] = True; st, j, _ = a.req(K + '/pull', 'POST', {}); ok('a refusal is told in words', st == 502 and 'Yetki yok' in j['error'], j); IN['fail'] = False
+    keep = IN['rows']; IN['rows'] = []; st, j, _ = a.req(K + '/pull', 'POST', {}); ok('a count with nothing readable is an error, not an empty inbox', st == 502 and '5 gelen fatura' in j['error'], j)
+    IN['count'] = 0; st, j, _ = a.req(K + '/pull', 'POST', {}); ok('an empty inbox is said to be empty', st == 200 and j['seen'] == 0 and j['earlier'] == 0, j); IN['count'] = 5; IN['rows'] = keep
     # settings, paid marks
     ok('settings are checked', a.req(K + '/settings', 'PUT', {'from': '2099-01'})[0] == 400 and a.req(K + '/settings', 'PUT', {'from': MONTH, 'young': True, 'youngFrom': ''})[0] == 400)
     prev = (datetime.strptime(MONTH + '-01', '%Y-%m-%d') - timedelta(days=1)).strftime('%Y-%m')
@@ -129,6 +131,10 @@ try:
             await pg.click('[data-nav="view=muhasebe&tab=defter"]'); await pg.wait_for_selector('#lm'); await pg.screenshot(path=OUT + '/defter.png', full_page=True); n = await pg.locator('[data-edit]').count()
             await pg.click('[data-add=expense]'); await pg.fill('[name=label]', 'Afiş baskısı'); await pg.fill('[name=gross]', '1.200'); await pg.wait_for_timeout(500); await pg.screenshot(path=OUT + '/form.png'); await pg.click('.drawer button[type=submit]'); await pg.wait_for_selector('text=Afiş baskısı'); ok('an expense goes in from the form', await pg.locator('[data-edit]').count() == n + 1)
             await pg.click('[data-nav="view=muhasebe&tab=ayarlar"]'); await pg.wait_for_selector('#bkf'); await pg.screenshot(path=OUT + '/ayarlar.png', full_page=True); await pg.click('#bkf button[type=submit]'); await pg.wait_for_selector('#vatbox'); ok('settings save unchanged', get()['settings']['bagkur'] == 11808.23 and get()['settings']['openVat'] == 1500, get()['settings'])
+            await pg.click('[data-nav="view=muhasebe&tab=faturalar"]'); await pg.wait_for_selector('#ivf'); await pg.screenshot(path=OUT + '/faturalar.png'); ok('the invoices sit under Muhasebe', 'Ada Yılmaz' in await pg.inner_text('body') or await pg.locator('[data-st=issued]').count() == 1)
+            await pg.goto(B + '/hq?view=satislar&tab=faturalar&st=issued'); await pg.wait_for_selector('#ivf'); ok('an old link still lands there', 'view=muhasebe' in pg.url and 'st=issued' in pg.url and 'Ada Yılmaz' in await pg.inner_text('body'), pg.url)
+            await pg.goto(B + '/hq?view=satislar'); await pg.wait_for_selector('[data-nav="view=satislar&tab=ayarlar"]'); ok('and are gone from Satışlar', await pg.locator('[data-nav*="tab=faturalar"]').count() == 0)
+            mc = await br.new_context(viewport={'width': 1360, 'height': 900}); await mc.add_cookies([{'name': m.cookie.split('=', 1)[0], 'value': m.cookie.split('=', 1)[1], 'url': B}]); mp = await mc.new_page(); mp.on('pageerror', lambda x: errs.append(str(x))); await mp.goto(B + '/hq?view=muhasebe'); await mp.wait_for_selector('#ivf'); ok('a manager sees only the invoices', await mp.locator('[data-nav="view=muhasebe&tab=ayarlar"]').count() == 0 and 'Kenarda' not in await mp.inner_text('body'))
             await pg.set_viewport_size({'width': 390, 'height': 844}); await pg.goto(B + '/hq?view=muhasebe'); await pg.wait_for_selector('#vatbox'); await pg.screenshot(path=OUT + '/telefon.png', full_page=True)
             ok('fits a phone', await pg.evaluate('document.documentElement.scrollWidth <= innerWidth')); ok('no script errors', not errs, errs); await br.close()
     asyncio.run(ui())

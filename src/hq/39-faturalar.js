@@ -1,4 +1,4 @@
-/* Faturalar (Satışlar → Faturalar): her ödemenin e-Arşiv / e-Fatura kaydı. Muhasebeciye liste + CSV, ya da Uyumsoft / Paraşüt’ten otomatik kesim. */
+/* Faturalar (Muhasebe → Faturalar): her ödemenin e-Arşiv / e-Fatura kaydı. Muhasebeciye liste + CSV, ya da Uyumsoft / Paraşüt’ten otomatik kesim. */
 (function () {
   var H = HQ, e = H.esc, F = H.field;
   H.parts = H.parts || {};

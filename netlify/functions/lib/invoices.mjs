@@ -1,7 +1,7 @@
 // Invoices for ticket sales (e-Arşiv / e-Fatura). Every order paid online gets one invoice record; door sales, the rest of
 // a deposit taken at the venue and table payments only when they are switched on. Nothing here changes an order or a
 // payment, and an invoice problem never stops a sale.
-// Three ways to issue, chosen in Satışlar → Faturalar:
+// Three ways to issue, chosen in Muhasebe → Faturalar:
 //   'manual'   — the records wait in HQ and in a CSV for the accountant, who issues them in their own program and writes the
 //                invoice number (and, if they like, the PDF link) back;
 //   'parasut'  — HQ issues them through Paraşüt, which signs them and reports them to GİB; the buyer gets a link to the PDF;
@@ -496,7 +496,7 @@ export async function invoicesAdmin(req, parts, url, s, me) {
     }
     // Paraşüt sends the browser back here after the sign-in; HQ's own session cookie comes along with it.
     if (parts[2] === 'callback' && m === 'GET') {
-      const back = (r) => new Response(null, { status: 302, headers: { location: '/hq?view=satislar&tab=faturalar&parasut=' + r, 'cache-control': 'no-store' } });
+      const back = (r) => new Response(null, { status: 302, headers: { location: '/hq?view=muhasebe&tab=faturalar&parasut=' + r, 'cache-control': 'no-store' } });
       const st = str(url.searchParams.get('state'), 80), a = st && await s.get('config/parasutAuth/' + st); if (st) await s.del('config/parasutAuth/' + st);
       if (!a || a.exp < Date.now() || a.by !== me.email) return back('expired');
       const code = str(url.searchParams.get('code'), 4000); if (url.searchParams.get('error') || !code) return back('denied');
@@ -637,8 +637,8 @@ export async function invoicesAdmin(req, parts, url, s, me) {
 // For health.mjs: what needs a person.
 export async function invoiceProblems(s) {
   const out = [], pc = await s.get('config/parasut'), set = await invSettings(s), fails = (await s.list('invFail/')).length, rets = (await s.list('invRet/')).length;
-  const nav = { icon: 'coin', nav: 'view=satislar&tab=faturalar', go: 'Faturalar' };
-  if (set.mode === 'parasut' && pc && pc.broken) out.push({ code: 'parasut', tone: 'bad', icon: 'coin', title: 'Paraşüt bağlantısı koptu', sub: 'Faturalar kesilmiyor. Satışlar → Faturalar’dan yeniden bağlanın.', nav: 'view=satislar&tab=faturalar', go: 'Faturalar' });
+  const nav = { icon: 'coin', nav: 'view=muhasebe&tab=faturalar', go: 'Faturalar' };
+  if (set.mode === 'parasut' && pc && pc.broken) out.push({ code: 'parasut', tone: 'bad', icon: 'coin', title: 'Paraşüt bağlantısı koptu', sub: 'Faturalar kesilmiyor. Muhasebe → Faturalar’dan yeniden bağlanın.', nav: 'view=muhasebe&tab=faturalar', go: 'Faturalar' });
   if (set.mode === 'uyumsoft') {
     const c = await uyState(s), env = U.uyEnv(), low = creditsView(c.credits).filter((x) => x.invoice && x.left < 25);
     if (!env.ready) out.push({ code: 'uyumsoft', tone: 'bad', ...nav, title: 'Uyumsoft bilgileri eksik', sub: 'Faturalar Uyumsoft ile kesilecek ama Netlify’da ' + env.missing.join(' ve ') + ' tanımlı değil; faturalar sırada bekliyor.' });
@@ -649,7 +649,7 @@ export async function invoiceProblems(s) {
     const q = await s.list('invq/'), r = await s.get('health/invoiceRun');
     if (q.length && (!r || Date.now() - Date.parse(r.at) > 45 * 60000)) out.push({ code: 'invoice-run', tone: 'warn', ...nav, title: q.length + ' fatura sırada bekliyor', sub: 'Fatura sırası ' + (r ? 'son ' + Math.round((Date.now() - Date.parse(r.at)) / 60000) + ' dakikadır' : 'hiç') + ' işlenmedi. Faturalar’dan “Şimdi kes” ile deneyin.' });
   }
-  if (fails) out.push({ code: 'invoice', tone: 'warn', icon: 'coin', title: fails + ' faturada sorun var', sub: 'Kesilemeyen ya da tutarı kontrol edilmesi gereken faturalar var.', nav: 'view=satislar&tab=faturalar', go: 'Faturalar' });
-  if (rets) out.push({ code: 'invoice-return', tone: 'info', icon: 'coin', title: rets + ' iade için belge gerekiyor', sub: 'Faturası kesilmiş siparişlerde iade yapıldı; muhasebeci iadeyi belgelemeli.', nav: 'view=satislar&tab=faturalar', go: 'Faturalar' });
+  if (fails) out.push({ code: 'invoice', tone: 'warn', icon: 'coin', title: fails + ' faturada sorun var', sub: 'Kesilemeyen ya da tutarı kontrol edilmesi gereken faturalar var.', nav: 'view=muhasebe&tab=faturalar', go: 'Faturalar' });
+  if (rets) out.push({ code: 'invoice-return', tone: 'info', icon: 'coin', title: rets + ' iade için belge gerekiyor', sub: 'Faturası kesilmiş siparişlerde iade yapıldı; muhasebeci iadeyi belgelemeli.', nav: 'view=muhasebe&tab=faturalar', go: 'Faturalar' });
   return out;
 }
