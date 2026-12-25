@@ -94,14 +94,26 @@ export async function tableRevenue(s, e0, shop) {
   const paid = (await all('enquiries/')).filter((q) => q.kind === 'table' && q.eventId === e0.id && q.deposit && ['paid', 'partial'].includes(q.deposit.status)).reduce((n, q) => n + (q.deposit.amount || 0), 0);
   return { currency: shop.currency || 'TRY', tables: ts.length, priced: priced.length, taken: ts.filter((x) => st.taken.has(x.id)).length, approved: ts.filter((x) => st.seated.has(x.id)).length, waiting: ts.filter((x) => !st.seated.has(x.id) && st.holds.some((q) => q.pick === x.id)).length, potential: sum(priced), expected: sum(full), paid: Math.round(paid * 100) / 100 };
 }
+// Who sits where is one record per event, changed from several places (the plan, approving a request, a cancellation).
+// Each change waits for the one before it, so two at the same moment both stay.
+async function seating(s, eventId, fn) {
+  const k = 'splitLock/seat-' + eventId;
+  for (let n = 0; n < 50; n++) {
+    if (await s.create(k, { at: Date.now() })) { try { return await fn(); } finally { await s.del(k); } }
+    const was = await s.get(k); if (was && Date.now() - was.at > 15000) await s.del(k); else await new Promise((r) => setTimeout(r, 60 + Math.random() * 120));
+  }
+  throw new Error('seating lock');
+}
 // A cancelled table request leaves the plan.
-export async function unseatRequest(s, eventId, q, by) {
+export const unseatRequest = (s, eventId, q, by) => seating(s, eventId, () => unseat1(s, eventId, q, by));
+async function unseat1(s, eventId, q, by) {
   const rec = await s.get('vassign/' + eventId); if (!rec || !rec.tables) return;
   for (const k of Object.keys(rec.tables)) { rec.tables[k] = (rec.tables[k] || []).filter((x) => x.id !== 'q-' + q.id); if (!rec.tables[k].length) delete rec.tables[k]; }
   rec.updatedAt = now(); rec.by = by || ''; await s.set('vassign/' + eventId, rec);
 }
 // A confirmed request goes to the table its guest picked, if that table is still on the plan.
-export async function seatPick(s, e0, q, by) {
+export const seatPick = (s, e0, q, by) => seating(s, e0.id, () => seat1(s, e0, q, by));
+async function seat1(s, e0, q, by) {
   const { plan, rec } = await seatingOf(s, e0), tbl = plan && plan.shapes.find((x) => x.k === 'table' && x.id === q.pick); if (!tbl) return false;
   rec.tables = rec.tables || {};
   for (const k of Object.keys(rec.tables)) rec.tables[k] = (rec.tables[k] || []).filter((x) => x.type === 'table' && x.id !== 'q-' + q.id);
@@ -222,11 +234,16 @@ export async function venueAdmin(req, s, url, me, sub) {
     };
     if (m === 'GET') return view();
     if (m !== 'PUT') return fail(405, 'Method not allowed');
+    return seating(s, e0.id, async () => {
     const { plan, rec } = await seatingOf(s, e0); if (!plan) return fail(409, 'Bu etkinliğin mekânı için masa planı yok.');
     const tbl = plan.shapes.find((x) => x.k === 'table' && x.id === str(b.table, 60)), it = b.add || b.remove, item = it ? { type: 'table', id: str(it.id, 80) } : null;
     if (it && it.type !== 'table') return fail(400, 'Plana yalnızca masa rezervasyonları oturtulur.');
     if ((b.add || b.clear) && !tbl) return fail(404, 'Planda böyle bir masa yok.');
     rec.tables = rec.tables || {};
+    if (tbl && Array.isArray(b.was)) { // the table as this person's screen showed it: somebody seated there meanwhile is told first
+      const names = new Map((await detail(e0, await all('enquiries/'), true)).tables.map((t) => [t.key, t.name])), now1 = (rec.tables[tbl.id] || []).filter((x) => names.has(x.id) && !b.was.includes(x.id) && !(it && it.id === x.id));
+      if (now1.length) return fail(409, tbl.label + ' siz bakarken değişti: ' + now1.map((x) => names.get(x.id)).join(', ') + ' oturtulmuş. Plan yenilendi; isterseniz tekrar deneyin.', { conflict: true });
+    }
     let who = '';
     if (item) {
       if (b.add) { // must be one of the event's table reservations
@@ -242,6 +259,7 @@ export async function venueAdmin(req, s, url, me, sub) {
     for (const k of Object.keys(rec.tables)) if (!rec.tables[k].length) delete rec.tables[k];
     rec.updatedAt = now(); rec.by = (me && me.name) || ''; await s.set('vassign/' + e0.id, rec);
     return view({ eventTitle: e0.title, did: b.add ? 'add' : b.clear ? 'clear' : 'remove', tableLabel: tbl ? tbl.label : '', who });
+    });
   }
   if (sub === 'notes') {
     const b = m === 'GET' ? null : await body(req), e0 = await s.get('events/' + str(b ? b.event : url.searchParams.get('event'), 40).replace(/[^A-Za-z0-9_-]/g, ''));

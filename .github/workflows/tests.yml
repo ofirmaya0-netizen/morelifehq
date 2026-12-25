@@ -1,0 +1,38 @@
+# Every test runs before a change can go live (pull requests) and again on what went live (main).
+name: Tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  part:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: npm ci
+      - name: The built HQ page is the one its sources give
+        run: npm run build && git diff --exit-code -- netlify/functions/lib/hq-html.mjs netlify/functions/lib/site-html.mjs
+      - run: pip install playwright pillow && python -m playwright install --with-deps chromium
+      - name: Tests
+        run: python tests/run_all.py ${{ matrix.part }} 2
+  # One result that stands for all parts: the check to require before merging.
+  tests:
+    if: always()
+    needs: part
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.part.result }}" = success

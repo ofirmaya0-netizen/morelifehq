@@ -152,7 +152,7 @@
       }
       document.addEventListener('pointermove', move, { passive: false }); document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
     }
-    async function put(body) { try { d = await H.api('venue-links/plan', 'PUT', Object.assign({ event: eventId }, body)); draw(); return true; } catch (err) { H.toast(err.message, 'bad'); return false; } }
+    async function put(body) { try { d = await H.api('venue-links/plan', 'PUT', Object.assign({ event: eventId }, body.table ? { was: (d.assign[body.table] || []).map(function (o) { return o.id; }) } : {}, body)); draw(); return true; } catch (err) { if (err.data && err.data.conflict) { try { d = await H.api('venue-links/plan?event=' + eventId); draw(); } catch (x) {} } H.toast(err.message, 'bad'); return false; } }
     function open(tid) {
       var s = d.plan.shapes.filter(function (x) { return x.id === tid; })[0], it = d.assign[tid] || [], hd = d.holds && d.holds[tid] || [], where = {}, q = '';
       d.plan.shapes.forEach(function (x) { (d.assign[x.id] || []).forEach(function (o) { where[o.type + ':' + o.id] = x.label; }); });

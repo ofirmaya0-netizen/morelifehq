@@ -1,6 +1,6 @@
 // Membership by attendance: a night counts when a pass (bought ticket or approved RSVP) was scanned at the door.
 // Levels open access (early tickets, waitlist and door priority, a yearly +1, merch and tables), never discounts.
-import { all } from './store.mjs';
+import { all, pool } from './store.mjs';
 import { json, fail, body, str, now } from './util.mjs';
 
 const DEFAULTS = { enabled: false, months: 12, levels: [
@@ -16,10 +16,11 @@ async function index(s, set, fresh) {
   if (cached && cached.months === set.months && Date.now() - Date.parse(cached.at) < 3e5) return cached.by;
   const since = new Date(Date.now() - set.months * 30.44 * 864e5).toISOString(), by = {};
   const add = (email, name, ev, at) => { const k = norm(email); if (!k || !at || at < since) return; const m = by[k] || (by[k] = { name: '', nights: {} }); if (!m.nights[ev.id] || at < m.nights[ev.id]) m.nights[ev.id] = at; if (name && !m.name) m.name = name; };
-  for (const ev of await all('events/')) {
-    for (const t of await all('tickets/' + ev.id + '/')) if (t.checkedInAt && !t.addon) add(t.email, '', ev, t.checkedInAt);
-    for (const r of await all('rsvps/' + ev.id + '/')) if (r.checkedInAt) add(r.email, r.name, ev, r.checkedInAt);
-    for (const o of await all('orders/' + ev.id + '/')) { const k = norm(o.buyer && o.buyer.email); if (by[k] && !by[k].name) by[k].name = o.buyer.name || ''; }
+  // the events are read side by side and added up in order
+  for (const { ev, ts, rs, os } of await pool(await all('events/'), 6, async (ev) => { const [ts, rs, os] = await Promise.all(['tickets/', 'rsvps/', 'orders/'].map((p) => all(p + ev.id + '/'))); return { ev, ts, rs, os }; })) {
+    for (const t of ts) if (t.checkedInAt && !t.addon) add(t.email, '', ev, t.checkedInAt);
+    for (const r of rs) if (r.checkedInAt) add(r.email, r.name, ev, r.checkedInAt);
+    for (const o of os) { const k = norm(o.buyer && o.buyer.email); if (by[k] && !by[k].name) by[k].name = o.buyer.name || ''; }
   }
   await s.set('loyalty/index', { at: now(), months: set.months, by });
   return by;

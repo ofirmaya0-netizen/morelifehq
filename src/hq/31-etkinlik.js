@@ -18,7 +18,18 @@
       '<div class="tabs" role="tablist">' + TABS.map(function (g) { return '<button type="button" role="tab" aria-selected="' + (g[1].indexOf(tab) > -1) + '" data-nav="' + nav + '&tab=' + g[1][0] + '">' + g[0] + (g[1][0] === 'basvurular' && ev.counts.pending ? '<span class="cnt">' + ev.counts.pending + '</span>' : '') + '</button>'; }).join('') + '</div>' +
       (function () { var g = TABS.filter(function (x) { return x[1].indexOf(tab) > -1; })[0]; return g && g[1].length > 1 ? '<div class="subtabs" style="margin:-8px 0 18px">' + H.seg(g[1].map(function (t) { return [nav + '&tab=' + t, SUB[t]]; }), nav + '&tab=' + tab, 'data-nav') + '</div>' : ''; })() + '<div id="tab"></div>';
     var box = main.querySelector('#tab'), F = H.field;
-    async function put(data, okMsg) { var r = await H.api('events/' + id, 'PUT', data); H.toast(okMsg || 'Kaydedildi', 'ok'); H.render(); return r; }
+    var LBL = { title: 'Etkinlik adı', slug: 'Adres', artist: 'Sanatçı', support: 'Support', venue: 'Mekân', city: 'Şehir', date: 'Tarih', time: 'Saat', endDate: 'Bitiş tarihi', endTime: 'Bitiş saati', doors: 'Kapı açılışı', description: 'Açıklama', capacity: 'Kapasite', visibility: 'Görünürlük', eventStatus: 'Durum', imageId: 'Afiş', wideImageId: 'Geniş görsel', ticketUrl: 'Bilet linki', ageLimit: 'Yaş sınırı', galleryUrl: 'Galeri linki', invite: 'Davet ayarı', seo: 'SEO' };
+    // what this screen showed goes along, so that a change somebody else made meanwhile is asked about, never lost silently
+    async function put(data, okMsg) {
+      var base = {}, r; Object.keys(data).forEach(function (k) { base[k] = ev[k] == null ? null : ev[k]; });
+      try { r = await H.api('events/' + id, 'PUT', Object.assign({ _base: base }, data)); }
+      catch (err) {
+        if (!err.data || !err.data.conflict) throw err;
+        var names = err.data.conflict.map(function (k) { return LBL[k] || LBL[k.split('.')[0]] || k; }).filter(function (x, i, l) { return l.indexOf(x) === i; });
+        if (!(await H.modal({ title: 'Bu etkinlik siz açıkken değişti', body: '<p class="mute">' + (err.data.by ? '<b style="color:var(--ink)">' + e(err.data.by) + '</b> şunları değiştirdi (' + H.fmtTime(err.data.at) + '): ' : 'Şu alanlar değişti: ') + '<b style="color:var(--ink)">' + e(names.join(', ')) + '</b>.</p><p class="mute" style="margin-top:10px">Kaydederseniz bu alanlarda sizin yazdığınız kalır. Vazgeçerseniz hiçbir şey kaydedilmez; yazdıklarınız ekranda durur.</p>', ok: 'Benimkini kaydet' }))) throw new Error('Kaydedilmedi. Yeni hali görmek için sayfayı yenileyin.');
+        r = await H.api('events/' + id, 'PUT', Object.assign({ _force: true }, data));
+      }
+      H.toast(okMsg || 'Kaydedildi', 'ok'); H.render(); return r; }
     function saveForm(form, build) {
       form.onsubmit = async function (x) { x.preventDefault(); var btn = form.querySelector('button[type=submit]'), msg = form.querySelector('.msg'); msg.textContent = ''; H.busy(btn, 1); try { await put(await build(H.vals(form))); } catch (err) { msg.textContent = err.message; H.busy(btn, 0); } };
     }

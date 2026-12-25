@@ -103,7 +103,7 @@ try:
     st,j,_=a.req('/api/hq/marketing/google'); ok('Google: not connected, setup steps, no numbers', j['gsc']['connected'] is False and j['gsc']['steps'] and 'pages' not in j['gsc'] and j['ga4']['connected'] is False, j)
     # --- website: draft / publish / rollback, first HTML
     st,t,_=anon.req('/',raw=True); ok('home: default tags in first HTML', st==200 and '<title>More Life — Event production &amp; talent booking</title>' in t and '"@type":"Organization"' in t and 'rel="canonical" href="https://morelife.events/"' in t, re.findall('<title>.*?</title>',t))
-    ok('home: nav + ticket links intact', 'href="#events"' in t and 'data-nav="contact"' in t and 'js/site.js' in t)
+    ok('home: nav + ticket links intact', 'href="/events"' in t and 'data-nav="contact"' in t and 'js/site.js' in t)
     st,j,_=a.req('/api/hq/site/home','PUT',{'content':{'tagline':'Sunset sessions & talent booking','ctaText':'See what is next','ctaHref':'#events'},'seo':{'title':'More Life | Sunset sessions','description':'More Life produces events and books artists across the season, with early ticket news.'}})
     ok('home draft saved', st==200 and j['home']['dirty'], j)
     st,t,_=anon.req('/',raw=True); ok('home draft not public', 'Sunset sessions &amp; talent booking' not in t and 'More Life | Sunset sessions' not in t)

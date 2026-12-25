@@ -19,7 +19,7 @@ import { ticketsPublic, ticketsAdmin, testPayPage, eventSales, eventTickets, tic
 import { keyOpened } from './lib/treq.mjs';
 import { json, fail, page, gated, now, str, int, emailOk, normEmail, normPhone, intlPhone, PHONE_HINT, body, ipOf, istToday, csv, isBot, slugify, noVenue } from './lib/util.mjs';
 import { eventInput, snapshot, isDirty, live, isListed, formState, guestEvent, guestList, counts, guestsOf, DEFAULT_SEO_SETTINGS, eventSeo, RSVP_STATUS } from './lib/model.mjs';
-import { renderHome, renderLegal, LEGAL_PAGES, renderEvent, renderShop, notFound, sitemap, robots } from './lib/render.mjs';
+import { renderHome, renderLegal, LEGAL_PAGES, SITE_PAGES, renderSection, renderEvent, renderShop, notFound, sitemap, robots } from './lib/render.mjs';
 import { approve, offerNext, cancelByGuest, runSchedule } from './lib/guestflow.mjs';
 import { reminderMail, offerMail, thanksMail } from './lib/email.mjs';
 import { migrate } from './lib/migrations.mjs';
@@ -42,7 +42,7 @@ import { invoicesAdmin, invoicePublic } from './lib/invoices.mjs';
 import { afterRequest } from './lib/birdsync.mjs';
 import { pushRoute, flushPush, pushRsvp, pushRsvpCancel, pushRsvpOffer, pushEnquiry, pushTeam } from './lib/push.mjs';
 
-export const config = { path: ['/', '/hakkimizda', '/gizlilik', '/kvkk', '/acik-riza', '/cerez-politikasi', '/kvkk-basvuru', '/teslimat-iade', '/mesafeli-satis', '/on-bilgilendirme', '/urun-ve-hizmetler', '/events/*', '/invite', '/sitemap.xml', '/robots.txt', '/door', '/pay/*', '/tickets', '/tickets/*', '/hq', '/hq/*', '/api/hq/*', '/api/public/*', '/api/door/*'] };
+export const config = { path: ['/', '/hakkimizda', '/gizlilik', '/kvkk', '/acik-riza', '/cerez-politikasi', '/kvkk-basvuru', '/teslimat-iade', '/mesafeli-satis', '/on-bilgilendirme', '/urun-ve-hizmetler', '/events', '/gallery', '/artists', '/references', '/shop', '/about', '/contact', '/book', '/community', '/partnerships', '/guide', '/events/*', '/invite', '/sitemap.xml', '/robots.txt', '/door', '/pay/*', '/tickets', '/tickets/*', '/hq', '/hq/*', '/api/hq/*', '/api/public/*', '/api/door/*'] };
 
 // Abuse limits count requests per network address without keeping the address: a record is named by a keyed hash that
 // changes every day, so it cannot be turned back into an address or linked across days, and the scheduled run deletes
@@ -96,12 +96,13 @@ async function publicPage(req, url, parts) {
     const home = await s.get('pages/home'), evs = (await all('events/')).filter(isListed).map(live);
     return new Response(sitemap(!(home && home.live && home.live.seo && home.live.seo.index === 'noindex'), evs, set), { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=300' } });
   }
-  if (url.pathname === '/' || LEGAL_PAGES[url.pathname]) {
+  const sect = url.pathname.length > 1 && !url.searchParams.has('t') && SITE_PAGES[url.pathname.replace(/\/$/, '')] ? url.pathname.replace(/\/$/, '') : '';
+  if (url.pathname === '/' || sect || LEGAL_PAGES[url.pathname]) {
     const rec = await s.get('pages/home'), c = (preview ? rec && rec.draft : rec && rec.live) || {};
     let featured = null;
     if (c.featuredEventId) { const fe = await s.get('events/' + c.featuredEventId); if (fe && isListed(fe)) featured = live(fe); }
     const home = renderHome(rec, set, featured, preview);
-    return page(LEGAL_PAGES[url.pathname] ? renderLegal(home, url.pathname) : home, 200, cache);
+    return page(sect ? renderSection(home, sect) : LEGAL_PAGES[url.pathname] ? renderLegal(home, url.pathname) : home, 200, cache);
   }
   if (url.pathname === '/invite') {
     const it = str(url.searchParams.get('t'), 60), ref = await s.get('invites/' + it), e0 = ref && await s.get('events/' + ref.eventId), e = e0 && live(e0);
@@ -634,8 +635,16 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     if (['invite-sends', 'invite-send', 'invite-tracking', 'invite-links.csv'].includes(parts[2])) return inviteRoute(req, s, e, url, parts[2], me);
     if (!parts[2] && m === 'GET') return json({ event: adminEvent(e, await rsvpsOf(e.id)), changes: routeChanges(e), seo: eventSeo(e, await seoSettings(s)) });
     if (!parts[2] && m === 'PUT') {
-      const r = eventInput(await body(req), e); if (r.error) return fail(400, r.error);
-      const next = { ...r.event, updatedAt: now() };
+      // _base: what this person's screen showed for the fields being saved. A field somebody else has changed since is not
+      // overwritten silently: the answer names it, and saving again with _force is the person's own decision.
+      const { _base: base, _force: force, ...b } = await body(req), cur = adminEvent(e, []);
+      if (base && typeof base === 'object' && !force) {
+        const obj = (v) => v && typeof v === 'object' && !Array.isArray(v), same = (x, y) => JSON.stringify(x == null ? '' : x) === JSON.stringify(y == null ? '' : y), hit = [];
+        for (const k of Object.keys(b)) if (k in base) for (const [p, was, is, want] of obj(b[k]) ? Object.keys(b[k]).map((x) => [k + '.' + x, (base[k] || {})[x], (cur[k] || {})[x], b[k][x]]) : [[k, base[k], cur[k], b[k]]]) if (!same(was, is) && !same(is, want)) hit.push(p);
+        if (hit.length) return fail(409, 'Bu etkinliği siz açıkken başka biri değiştirdi.', { conflict: hit, by: e.updatedBy || '', at: e.updatedAt || '' });
+      }
+      const r = eventInput(b, e); if (r.error) return fail(400, r.error);
+      const next = { ...r.event, updatedAt: now(), updatedBy: me.name || me.email || '' };
       await saveSlug(s, next, e.slug); await s.set('events/' + e.id, next);
       return json({ event: adminEvent(next, await rsvpsOf(e.id)), changes: routeChanges(next) });
     }
@@ -893,6 +902,7 @@ async function route(req, ctx) {
     return await publicPage(req, url, parts);
   } catch (err) {
     console.error(err);
+    if (SITE_PAGES[url.pathname]) { const { SITE_HTML } = await import('./lib/site-html.mjs'); return page(renderSection(SITE_HTML, url.pathname), 200); }
     if (url.pathname === '/' || LEGAL_PAGES[url.pathname]) { const { SITE_HTML } = await import('./lib/site-html.mjs'); return page(LEGAL_PAGES[url.pathname] ? renderLegal(SITE_HTML, url.pathname) : SITE_HTML, 200); } // never take the home page down with the database
     return parts[0] === 'api' ? fail(500, 'Sunucu hatası.') : page(notFound('Something went wrong.', 'Please try again in a moment.'), 500, { 'x-robots-tag': 'noindex' });
   }

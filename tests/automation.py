@@ -76,7 +76,7 @@ try:
     st,j,_=a.req('/api/hq/contacts'); kc=[c for c in j['contacts'] if c['email']=='kaan@example.com'][0]; ok('attendee tagged in CRM', 'katıldı' in kc['tags'] and 'katıldı' not in [c for c in j['contacts'] if c['email']=='lale@example.com'][0]['tags'], kc)
     st,j,_=a.req('/api/hq/automation/run','POST',{}); ok('thank-you goes only to who came, with gallery', j['thanks']==1 and 'Thank you — Last Night' in subjects('kaan@example.com') and not [s for s in subjects('lale@example.com') if s.startswith('Thank')] and any('photos.example.com' in b['html'] for b in SENT if b['subject'].startswith('Thank')), (j,subjects()))
     st,j,_=a.req('/api/hq/automation/run','POST',{}); ok('thank-you sent once', j['thanks']==0, j)
-    st,j,_=a.req('/api/hq/contacts/'+kc['id']); ok('contact history marks past events', j['history'][0]['past'] is True and j['history'][0]['checkedInAt'], j['history'])
+    st,j,_=a.req('/api/hq/contacts/'+kc['id']); ok('contact history marks past events', j['history'][0]['past'] is (e6['date'] < (__import__('datetime').datetime.utcnow()+__import__('datetime').timedelta(hours=3)).strftime('%Y-%m-%d')) and j['history'][0]['checkedInAt'], j['history'])
     # --- page details + previews
     e7=event('Details', 100, dressCode='All black', listenUrl='https://open.spotify.com/artist/x', artist='Nick Jojo')
     st,t,_=anon.req('/events/'+e7['slug'],raw=True); ok('page shows dress code, directions, listen', 'Dress code: All black' in t and 'google.com/maps/search' in t and 'href="https://open.spotify.com/artist/x"' in t)
