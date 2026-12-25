@@ -63,6 +63,13 @@ class C:
         try: j=json.loads(txt)
         except Exception: j=None
         return resp.status, (txt if raw or j is None else j), resp.headers
+# Tables are approved first and paid with the link that follows: HQ approves the request of this e-mail, the guest opens
+# the payment from their link. Answers like the payment route does: (status, { url }, headers).
+def approve_pay(a, guest, email, split=1, **kw):
+    q=next(x for x in a.req('/api/hq/enquiries')[1]['enquiries'] if x['email']==email and x['kind']=='table' and x['status']!='done')
+    st,j,h=a.req('/api/hq/enquiries/'+q['id']+'/confirm','POST',{'pay':'link','again':True})
+    if st!=200 or not j.get('offered'): return st,j,h
+    return guest.req('/api/public/table-offer','POST',{'t':j['enquiry']['offer']['token'],'action':'pay','terms':True,'split':split,**kw},headers={'x-test-ip':email})
 R=[]
 def ok(name, cond, extra=''):
     R.append(bool(cond)); print(('PASS ' if cond else 'FAIL ')+name+((' — '+str(extra)[:300]) if not cond and extra!='' else ''))

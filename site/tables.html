@@ -165,12 +165,7 @@
     <div class="field"><label for="t-email">Email</label><input id="t-email" name="email" type="email" autocomplete="email" inputmode="email" required maxlength="200"></div>
     <div id="t-more" style="display:contents"></div><!-- date of birth and gender: /js/person.js -->
     <div class="field"><label for="t-note">Anything we should know (optional)</label><textarea id="t-note" name="message" rows="3" maxlength="2000"></textarea></div>
-    <div id="t-idw" hidden><div class="field" id="t-tcw"><label for="t-tc">T.C. identity number</label><input id="t-tc" name="tckn" type="text" inputmode="numeric" autocomplete="off" maxlength="11"></div>
-      <label class="dep-ok" for="t-fr"><input id="t-fr" name="foreign" type="checkbox"><span>I am not a Turkish citizen</span></label>
-      <p class="tc-why">Required by the payment provider, iyzico. Sent to them with your payment; More Life does not store it.</p></div>
-    <div class="dep" id="dep" hidden><p><b id="dep-amt"></b> <span id="dep-txt"></span> It is deducted from your bill on the night. Cancel at least 48 hours before the event and it is refunded in full; after that it is not refundable.</p>
-      <div class="field" id="sp-w" style="margin-bottom:12px" hidden><label for="t-split">Who pays</label><select id="t-split" name="split"></select><p id="sp-txt" style="margin:8px 0 0" hidden></p></div>
-      <label class="dep-ok" for="t-dep"><input id="t-dep" name="depositOk" type="checkbox"><span id="dep-ok-txt">I accept the deposit terms.</span></label></div>
+    <div class="dep" id="dep" hidden><p style="margin:0"><b id="dep-amt"></b> <span id="dep-txt"></span> <span>You pay nothing now. Once we approve your table, we send you a payment link; the payment confirms it.</span></p></div>
     <div class="hp" aria-hidden="true"><label for="t-web">Website</label><input id="t-web" name="website" type="text" tabindex="-1" autocomplete="off"></div>
     <label class="mk" for="t-mk"><input id="t-mk" name="marketing" type="checkbox"><span>Optional: send me More Life event announcements and invitations by email and WhatsApp (<a href="/acik-riza" target="_blank" rel="noopener">consent text</a>). I can unsubscribe at any time.</span></label>
     <p class="msg" id="msg" role="alert"></p>
@@ -182,6 +177,7 @@
   <div class="done" id="done" hidden tabindex="-1">
     <h2>Consider it handled.</h2>
     <p id="done-p">We will be in touch on WhatsApp or by email to confirm your table.</p>
+    <p id="done-pay" hidden>Once we approve it, you get a payment link. The table is yours when it is paid.</p>
     <a class="act" href="/" style="text-decoration:none">Back to More Life</a>
   </div>
 </main>
@@ -262,32 +258,17 @@
       if (j && j.gone) { if (fixed) unlock(); drawPlan(); return; }
       if (fixed && j && j.event) document.getElementById('kick').textContent = 'Tables · ' + j.event.title;
       var tp = j && j.event && j.event.tablePrices; prices = (tp && tp.prices) || {}; priceCur = (tp && tp.currency) || 'TRY';
-      idNo = !!(j && j.event && j.event.idNo); splitMax = (j && j.event && j.event.split) || 0; setDep(j && j.event && j.event.deposit);
+      setDep(j && j.event && j.event.deposit);
       if (j && j.plan) { plan = j.plan; (j.taken || []).forEach(function (t) { taken[t] = 1; }); plan.shapes.forEach(function (s) { if (s.k === 'table') label[s.id] = s.label; }); }
       drawPlan();
     }).catch(function () { drawPlan(); });
   }
-  // a deposit set for this event in HQ: the terms are shown, and sending the form goes on to the payment page
-  // HQ can also ask for a table's own price in full: then the chosen table decides what is paid
-  var idNo = false; document.getElementById('t-fr').onchange = function () { document.getElementById('t-tcw').hidden = this.checked; if (this.checked) document.getElementById('t-tc').value = ''; };
+  // what the table costs online (a deposit, or the chosen table's own price): only told here, paid with the link that follows HQ's approval
   var dep = null, prices = {}, priceCur = 'TRY';
   function due() { return pick && prices[pick] ? { amount: prices[pick], currency: priceCur, kind: 'full' } : dep ? { amount: dep.amount, currency: dep.currency, kind: 'deposit' } : null; }
-  function showDue() { var d = due(), box2 = document.getElementById('dep'); box2.hidden = !d; document.getElementById('t-idw').hidden = !(d && idNo); drawSplit(d); if (d) { document.getElementById('dep-amt').textContent = (d.kind === 'full' ? '' : 'A ') + money(d); document.getElementById('dep-txt').textContent = d.kind === 'full' ? 'is the price of this table, paid now to reserve it.' : 'deposit holds your table.'; document.getElementById('dep-ok-txt').textContent = d.kind === 'full' ? 'I accept the payment and cancellation terms.' : 'I accept the deposit terms.'; } if (!send.disabled) send.textContent = sendLabel(); }
-  // friends can share the payment: the first share is paid now, the rest through a link
-  var splitMax = 0, sp = document.getElementById('t-split'), TRL = function () { return !!window.MLI18N && MLI18N.lang === 'tr'; };
-  function parts() { return sp.value ? +sp.value : 1; }
-  function firstShare(d) { var c = Math.round(d.amount * 100), k = parts(); return { amount: (c - Math.floor(c / k) * (k - 1)) / 100, currency: d.currency }; }
-  function drawSplit(d) {
-    var on = !!d && splitMax > 1 && d.amount >= 2, was = sp.value, txt = document.getElementById('sp-txt'), h = '<option value="1">' + (TRL() ? 'Tamamını ben ödüyorum' : 'I pay all of it') + '</option>';
-    document.getElementById('sp-w').hidden = !on;
-    for (var k = 2; on && k <= splitMax && k <= d.amount; k++) h += '<option value="' + k + '">' + (TRL() ? k + ' kişi bölüşüyoruz' : 'Split between ' + k + ' people') + '</option>';
-    sp.innerHTML = h; sp.value = on && was && +was <= splitMax ? was : '1'; if (!sp.value) sp.value = '1';
-    txt.hidden = !(on && parts() > 1); if (!txt.hidden) txt.textContent = TRL() ? 'Şimdi kendi payınızı ödersiniz: ' + money(firstShare(d)) + '. Ardından arkadaşlarınıza göndereceğiniz bir link alırsınız; herkes 24 saat içinde öder.' : 'You pay your share now: ' + money(firstShare(d)) + '. Then you get a link to send to your friends; everyone pays within 24 hours.';
-  }
-  sp.onchange = function () { showDue(); };
-  new MutationObserver(function () { showDue(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-ui-lang'] });
+  function showDue() { var d = due(); document.getElementById('dep').hidden = !d; if (d) { document.getElementById('dep-amt').textContent = money(d); document.getElementById('dep-txt').textContent = d.kind === 'full' ? 'is the price of this table.' : 'is the deposit for a table, deducted from your bill on the night.'; } if (!send.disabled) send.textContent = sendLabel(); }
   function money(d) { var n = new Intl.NumberFormat('en-GB', { maximumFractionDigits: d.amount % 1 ? 2 : 0 }).format(d.amount); return (d.currency || 'TRY') === 'TRY' ? '₺' + n : d.currency + ' ' + n; }
-  function sendLabel() { var what = pick && label[pick] ? 'Request ' + label[pick] : 'Request my table'; var d = due(); if (d && parts() > 1) return (TRL() ? 'Payımı öde · ' : 'Pay my share · ') + money(firstShare(d)); return d ? (d.kind === 'full' ? what.replace('Request', 'Reserve') + ' · pay ' + money(d) : what + ' · pay ' + money(d) + ' deposit') : what; }
+  function sendLabel() { return pick && label[pick] ? 'Request ' + label[pick] : 'Request my table'; }
   function setDep(d) { dep = d || null; showDue(); }
   sel.addEventListener('change', function () { pick = ''; msg.textContent = ''; loadPlan(); });
   narrow.addEventListener('change', function () { if (plan) drawPlan(); });
@@ -317,16 +298,14 @@
     var phone = mlPhone(v.cc.value, v.phone.value);
     if (!box.hidden && !pick) { msg.textContent = 'Please choose a table on the plan.'; box.scrollIntoView({ block: 'center' }); return; }
     if (!phone) { msg.textContent = 'Please enter your phone number with its country code, for example +90 532 123 45 67.'; return; }
-    if (due() && !v.depositOk.checked) { msg.textContent = due().kind === 'full' ? 'Please accept the payment and cancellation terms to continue.' : 'Please accept the deposit terms to continue.'; return; }
-    if (due() && idNo && !v.foreign.checked && !/^[1-9]\d{10}$/.test(v.tckn.value.replace(/\s/g, ''))) { msg.textContent = 'Please enter your 11 digit T.C. identity number.'; v.tckn.focus(); return; }
     var mine = !box.hidden ? pick : '', mineLabel = mine ? label[mine] : '';
     send.disabled = true; send.textContent = 'Sending…';
-    fetch('/api/public/enquiries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'table', firstName: me.data.firstName, lastName: me.data.lastName, birthDate: me.data.birthDate, gender: me.data.gender, email: v.email.value, phone: phone, party: n, area: mine ? 'either' : v.area.value, tableId: mine, eventId: cur(), message: v.message.value, website: v.website.value, analyticsPath: '/tables', t: inv, tckn: due() && idNo && !v.foreign.checked ? v.tckn.value : '', foreign: !!(idNo && v.foreign.checked), lang: TRL() ? 'tr' : 'en', split: due() && parts() > 1 ? parts() : 0, depositOk: !!(due() && v.depositOk.checked), marketing: !!(v.marketing && v.marketing.checked) }) })
+    fetch('/api/public/enquiries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'table', firstName: me.data.firstName, lastName: me.data.lastName, birthDate: me.data.birthDate, gender: me.data.gender, email: v.email.value, phone: phone, party: n, area: mine ? 'either' : v.area.value, tableId: mine, eventId: cur(), message: v.message.value, website: v.website.value, analyticsPath: '/tables', t: inv, marketing: !!(v.marketing && v.marketing.checked) }) })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (r) {
         if (!r.ok) { var er = new Error(r.j.error || 'Something went wrong. Please try again.'); er.taken = !!r.j.taken; throw er; }
-        if (r.j.url) { location.href = r.j.url; return; }
         if (mineLabel) document.getElementById('done-p').textContent = mineLabel + ' is on hold for you. We will be in touch on WhatsApp or by email to confirm it.';
+        document.getElementById('done-pay').hidden = !due();
         f.hidden = true; var d = document.getElementById('done'); d.hidden = false; d.focus(); window.scrollTo(0, 0);
       })
       .catch(function (e) { send.disabled = false; send.textContent = sendLabel(); if (e.taken) { pick = ''; loadPlan().then(function () { msg.textContent = e.message; box.scrollIntoView({ block: 'center' }); }); } else { drawPlan(); } msg.textContent = e.message || 'Something went wrong. Please try again.'; });

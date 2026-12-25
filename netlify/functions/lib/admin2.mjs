@@ -9,6 +9,7 @@ import { seoInput, eventSeo, homeSeo, eventJsonLd, orgJsonLd, isListed, live, is
 import { HOME_FIELDS, homeDefaults } from './render.mjs';
 import { SCHEMA_VERSION } from './migrations.mjs';
 import { SITE_HTML } from './site-html.mjs';
+import { offerTable } from './tableoffer.mjs';
 import { emailStatus, confirmMail, sendConfirm } from './email.mjs';
 import { waStatus, waSettings, waChannels, waSend, confirmParams, confirmText, channelId, lineOf, lineName, lineReady, tplFor, TPL_KEYS, LINE_OFF } from './whatsapp.mjs';
 import { connect as hookConnect, disconnect as hookDisconnect, hookStatus } from './inbox.mjs';
@@ -502,9 +503,10 @@ async function enquiries(req, parts, url, s, me) {
     if (q.kind !== 'table') return fail(400, 'Yalnızca masa talepleri onaylanabilir.');
     const b = await body(req), ev = q.eventId ? await s.get('events/' + q.eventId) : null, e = live(ev || {});
     const c = { area: ['backstage', 'standard'].includes(b.area) ? b.area : q.area === 'backstage' ? 'backstage' : 'standard', party: int(b.party, 1, 200, q.party || 1) };
+    const of = await offerTable(s, q, ev, b, c, me, url.origin); if (of.res) return of.res; // a payment link, or another table suggested
     const wset = await waSettings(s), line = lineOf(ev), p = confirmParams(q, e, c), tpl = tplFor(wset, 'tableOk', line), phone = intlPhone(q.phone);
     const waWhy = !waStatus().connected ? 'WhatsApp bağlı değil.' : !lineReady(wset, line) ? LINE_OFF : !(tpl.projectId && tpl.version) ? 'Masa onayı şablonu Ayarlar’da tanımlı değil.' : !phone ? 'Telefon numarası uluslararası biçimde değil.' : !(p.event && p.line) ? 'Talep, tarihi ya da mekânı girilmiş yayında bir etkinliğe bağlı değil.' : '';
-    const preview = { ...c, text: confirmText(p), mail: { on: emailStatus().connected, to: q.email, subject: confirmMail(p).subject, why: emailStatus().connected ? '' : 'E-posta servisi bağlı değil.' }, wa: { on: !waWhy, to: phone || q.phone || '', why: waWhy } };
+    const preview = { ...c, price: of.price || null, text: confirmText(p), mail: { on: emailStatus().connected, to: q.email, subject: confirmMail(p).subject, why: emailStatus().connected ? '' : 'E-posta servisi bağlı değil.' }, wa: { on: !waWhy, to: phone || q.phone || '', why: waWhy } };
     if (b.dryRun) return json({ preview, table: q.table || null });
     if (!preview.mail.on && !preview.wa.on) return fail(409, 'Onay mesajı gönderilemiyor. ' + preview.mail.why + ' ' + preview.wa.why);
     const claim = 'sent/enq/' + q.id + '/confirm'; // one confirmation per request, unless it is sent again on purpose
@@ -512,6 +514,7 @@ async function enquiries(req, parts, url, s, me) {
     const mail = preview.mail.on ? await sendConfirm(q, p) : { status: 'off' }, wa = preview.wa.on ? await waSend(s, phone, tpl, p, line, q.eventId ? { ev: q.eventId, kind: 'tableOk', qid: q.id } : null) : { status: 'off' };
     if (mail.status !== 'sent' && wa.status !== 'sent') { if (!q.table) await s.del(claim); return fail(502, 'Onay mesajı gönderilemedi: ' + [mail.error, wa.error].filter(Boolean).join(' · '), { mail, wa }); }
     const first = !q.table;
+    if (first) { if (of.pick) { q.pick = of.pick.id; q.pickLabel = of.pick.label; } if (q.offer) q.offer.amount = 0; /* confirmed without the payment: the link now only says so */ if (!(q.deposit && ['paid', 'partial'].includes(q.deposit.status))) delete q.split; }
     delete q.cancelled; q.table = { status: 'confirmed', ...c, at: now(), by: (me && me.name) || '', mail, wa }; q.status = 'done'; q.updatedAt = now(); await s.set('enquiries/' + q.id, q);
     if (first && q.pick && ev && await seatPick(s, ev, q, (me && me.name) || '')) q.table.seated = q.pickLabel || q.pick; // the table the guest picked on the plan
     return json({ enquiry: q, confirmed: true });
@@ -546,7 +549,7 @@ async function enquiries(req, parts, url, s, me) {
   if (m === 'PUT') {
     const b = await body(req);
     // A table request can be corrected field by field: who it is for, how to reach them, how many, which table.
-    let moved = false;
+    let moved = false, closed = false;
     if (q.kind === 'table') {
       const name = 'name' in b ? str(b.name, 120).trim() : q.name, email = 'email' in b ? normEmail(b.email) : q.email, raw = 'phone' in b ? str(b.phone, 40).trim() : q.phone || '', phone = raw ? intlPhone(raw) : '';
       if (!name) return fail(400, 'Ad boş olamaz.');
@@ -562,12 +565,14 @@ async function enquiries(req, parts, url, s, me) {
       if ('area' in b && ['backstage', 'standard', 'either'].includes(b.area)) { q.area = b.area; if (q.table && b.area !== 'either') q.table.area = b.area; }
       if (tbl) { q.pick = tbl.id; q.pickLabel = tbl.label; moved = true; }
       else if ('pick' in b && !pick && q.pick) { delete q.pick; delete q.pickLabel; moved = true; }
+      // moved by hand while its link was still unpaid: the link was for the other table, so it stops working
+      if (moved && q.offer && !q.table && !(q.deposit && ['paid', 'partial'].includes(q.deposit.status))) { delete q.offer; delete q.asked; b.status = 'new'; closed = true; }
     }
     if ('status' in b) q.status = ['open', 'done'].includes(b.status) ? b.status : 'new'; if ('note' in b) q.note = str(b.note, 2000);
     q.updatedAt = now(); await s.set('enquiries/' + q.id, q);
     // a confirmed reservation follows its table on the plan
     if (moved && q.table && q.eventId) { const ev = await s.get('events/' + q.eventId); if (ev) { if (q.pick) await seatPick(s, ev, q, (me && me.name) || ''); else await unseatRequest(s, q.eventId, q, (me && me.name) || ''); } }
-    return json({ enquiry: q });
+    return json({ enquiry: q, ...(closed ? { offerClosed: true } : {}) });
   }
   return fail(405, 'Desteklenmiyor.');
 }
@@ -782,7 +787,7 @@ async function whatsapp(req, parts, s, url, me) {
   const m = req.method, st = waStatus(), set = await waSettings(s);
   const tpl = (b, prev) => ({ projectId: str(b && b.projectId, 60).replace(/[^a-f0-9-]/gi, '') || '', version: str(b && b.version, 60).replace(/[^a-f0-9-]/gi, '') || '', locale: str(b && b.locale, 10) || prev.locale || 'en' });
   if (!parts[1] && m === 'GET') { let channels = [], error = ''; if (st.connected) { try { channels = await waChannels(); } catch (e) { error = String(e.message || e); } } let main = ''; if (st.connected && !error) { try { main = await channelId(s, 'main'); } catch {} } return json({ status: st, settings: set, channels, error, envChannel: !!process.env.BIRD_CHANNEL_ID, mainChannel: main, hook: await hookStatus(s) }); }
-  if (parts[1] === 'settings' && m === 'PUT') { const b = await body(req); const n = { ...set, channelId: 'channelId' in b ? str(b.channelId, 60) : set.channelId, pass: b.pass ? { ...tpl(b.pass, set.pass), qr: 'qr' in b.pass ? b.pass.qr === true : !!set.pass.qr } : set.pass, invite: b.invite ? tpl(b.invite, set.invite) : set.invite, table: b.table ? tpl(b.table, set.table) : set.table, tableOk: b.tableOk ? tpl(b.tableOk, set.tableOk) : set.tableOk, guestNames: b.guestNames ? tpl(b.guestNames, set.guestNames) : set.guestNames, guestsChanged: b.guestsChanged ? tpl(b.guestsChanged, set.guestsChanged) : set.guestsChanged, ticketOk: b.ticketOk ? tpl(b.ticketOk, set.ticketOk) : set.ticketOk, bottles: b.bottles ? tpl(b.bottles, set.bottles) : set.bottles };
+  if (parts[1] === 'settings' && m === 'PUT') { const b = await body(req); const n = { ...set, channelId: 'channelId' in b ? str(b.channelId, 60) : set.channelId, pass: b.pass ? { ...tpl(b.pass, set.pass), qr: 'qr' in b.pass ? b.pass.qr === true : !!set.pass.qr } : set.pass, invite: b.invite ? tpl(b.invite, set.invite) : set.invite, table: b.table ? tpl(b.table, set.table) : set.table, tableOk: b.tableOk ? tpl(b.tableOk, set.tableOk) : set.tableOk, guestNames: b.guestNames ? tpl(b.guestNames, set.guestNames) : set.guestNames, guestsChanged: b.guestsChanged ? tpl(b.guestsChanged, set.guestsChanged) : set.guestsChanged, ticketOk: b.ticketOk ? tpl(b.ticketOk, set.ticketOk) : set.ticketOk, bottles: b.bottles ? tpl(b.bottles, set.bottles) : set.bottles, tablePay: b.tablePay ? tpl(b.tablePay, set.tablePay) : set.tablePay, tableSuggest: b.tableSuggest ? tpl(b.tableSuggest, set.tableSuggest) : set.tableSuggest };
     // The second line (Inner Circle): its channel, the name shown in HQ, and template ids of its own where they differ.
     const lp = b.lines && b.lines.private, prev = set.lines.private; let hook = '';
     if (lp && typeof lp === 'object') {

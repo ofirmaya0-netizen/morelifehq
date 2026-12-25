@@ -61,9 +61,9 @@ export async function pickState(s, e0) {
   const { plan, rec } = await seatingOf(s, e0); if (!plan) return null;
   const enq = await all('enquiries/'), keys = new Set((await detail(e0, enq, true)).tables.map((t) => t.key)), holds = holdsOf(enq, e0.id), taken = new Set(holds.map((q) => q.pick));
   // a table whose deposit is being paid right now is not offered to anybody else
-  const pend = (await all('enqPending/')).filter((p) => !p.expired && p.q && p.q.eventId === e0.id && p.q.pick); for (const p of pend) taken.add(p.q.pick);
-  for (const sh of plan.shapes.filter((x) => x.k === 'table')) if ((rec.tables[sh.id] || []).some((it) => it.type === 'table' && keys.has(it.id))) taken.add(sh.id);
-  return { plan, taken, holds, pend };
+  const pend = (await all('enqPending/')).filter((p) => !p.expired && p.q && p.q.eventId === e0.id && p.q.pick), seated = new Set(); for (const p of pend) taken.add(p.q.pick);
+  for (const sh of plan.shapes.filter((x) => x.k === 'table')) if ((rec.tables[sh.id] || []).some((it) => it.type === 'table' && keys.has(it.id))) { taken.add(sh.id); seated.add(sh.id); }
+  return { plan, taken, holds, pend, seated };
 }
 // What the tables of an event are worth, from the prices HQ gave them: all of them (potential), the ones that are
 // reserved or on hold (expected), and what has already been paid online for a table. null without prices or a plan.

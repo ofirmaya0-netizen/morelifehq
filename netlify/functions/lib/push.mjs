@@ -18,7 +18,7 @@ export const KINDS = {
   rsvp: { label: 'Başvurular', text: 'Yeni katılım başvurusu, misafirin kendi iptali, bekleme listesinden gelen', screen: 'rsvp', event: true },
   ticket: { label: 'Bilet satışları', text: 'Ödenen her sipariş', screen: 'satislar', event: true },
   request: { label: 'Bilet talepleri', text: 'Talep ile satışta yeni talep, bekleme listesine yazılanlar', screen: 'satislar', event: true },
-  table: { label: 'Masalar', text: 'Masa talebi, ödenen depozito, şişe seçimi', screen: 'talepler', event: true },
+  table: { label: 'Masalar', text: 'Masa talebi, ödenen masa, masa önerisine yanıt, süresi dolan ödeme linki, şişe seçimi', screen: 'talepler', event: true },
   enquiry: { label: 'Site talepleri', text: 'İletişim, partnerlik, community kaydı, KVKK başvurusu', screen: 'talepler' },
   message: { label: 'WhatsApp mesajları', text: 'Gelen kutusuna düşen her mesaj', screen: 'mesajlar' },
   team: { label: 'Ekibin yaptıkları', text: 'Ekipten biri HQ’da bir şeyi değiştirdiğinde', screen: 'ekip' },
@@ -186,6 +186,7 @@ const splitPush = (q, title, body) => pushQueue({ kind: 'table', eventId: q.even
 const splitWho = (q) => (q.pickLabel ? q.pickLabel + ' · ' : '') + q.name + ' · ' + q.split.paid + '/' + q.split.n + ' pay · ' + cash(q.deposit.amount, q.deposit.currency) + ' / ' + cash(q.split.total, q.deposit.currency);
 export const pushShare = (q, who) => splitPush(q, q.deposit.status === 'paid' ? 'Masa · ödeme tamamlandı' : 'Masa payı ödendi', who + ' ödedi · ' + splitWho(q));
 export const pushSplitLate = (q) => splitPush(q, 'Masa ödemesi tamamlanmadı', splitWho(q) + ' · süre doldu');
+export const pushTableOffer = (q, what) => splitPush(q, what === 'accepted' ? 'Masa önerisi kabul edildi' : what === 'late' ? 'Masa linkinin süresi doldu' : q.offer.suggested ? 'Masa önerisi reddedildi' : 'Misafir masadan vazgeçti', q.name + ' · ' + (q.pickLabel || q.offer.table || 'Masa') + ' · ' + q.party + ' kişi');
 export const pushBottles = (e, tbl, o, first) => pushQueue({ kind: 'table', eventId: e.id, title: (first ? 'Şişe seçimi' : 'Şişe seçimi değişti') + ' · ' + e.title, body: (tbl.name || tbl.label || 'Masa') + ' · ' + o.bottles + ' şişe', url: '/hq?view=etkinlik&id=' + e.id });
 export const pushMessage = (t, text) => pushQueue({ kind: 'message', title: t.name || t.phone, body: text, url: '/hq?view=mesajlar' });
 export const pushTeam = (who, line) => pushQueue({ kind: 'team', by: who.id || '', title: (who.name || 'Ekip') + ' · ' + line[0], body: [line[1], line[2]].filter(Boolean).join(' · '), url: '/hq?view=ekip' });

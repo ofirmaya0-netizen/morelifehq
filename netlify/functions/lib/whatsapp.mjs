@@ -9,20 +9,20 @@ export const waStatus = () => ({ connected: !!(process.env.BIRD_ACCESS_KEY && WS
 // Lines: the workspace can hold more than one WhatsApp number. 'main' is the More Life line every event used so far;
 // 'private' is the second line (More Life Inner Circle) for private events. An event says which line its messages
 // leave from (events/<id>.waLine); the second line can carry its own template ids, and falls back to the main ones.
-export const TPL_KEYS = ['pass', 'invite', 'table', 'tableOk', 'guestNames', 'guestsChanged', 'ticketOk', 'bottles'];
+export const TPL_KEYS = ['pass', 'invite', 'table', 'tableOk', 'guestNames', 'guestsChanged', 'ticketOk', 'bottles', 'tablePay', 'tableSuggest'];
 const T0 = { projectId: '', version: '', locale: 'en' }, tplOk = (x) => !!(x && x.projectId && x.version);
 export const lineOf = (e) => (e && e.waLine === 'private' ? 'private' : 'main');
 export const lineName = (set, line) => (line === 'private' ? set.lines.private.name || 'Inner Circle' : 'More Life');
 export const lineReady = (set, line) => line !== 'private' || !!set.lines.private.channelId;
 export const tplFor = (set, key, line) => { const o = line === 'private' ? set.lines.private.tpl[key] : null; return tplOk(o) ? o : set[key]; };
 export const LINE_OFF = 'Bu etkinlik Inner Circle hattından gönderiyor, ama hattın kanalı Ayarlar → WhatsApp’ta seçili değil.';
-const DEFAULTS = { channelId: '', pass: { projectId: '', version: '', locale: 'en', qr: false }, invite: { projectId: '', version: '', locale: 'en' }, table: { projectId: '', version: '', locale: 'en' }, tableOk: { projectId: '', version: '', locale: 'en' }, guestNames: { projectId: '', version: '', locale: 'en' }, guestsChanged: { projectId: '', version: '', locale: 'en' }, ticketOk: { projectId: '', version: '', locale: 'en' }, bottles: { projectId: '', version: '', locale: 'en' } };
+const DEFAULTS = { channelId: '', pass: { projectId: '', version: '', locale: 'en', qr: false }, invite: { projectId: '', version: '', locale: 'en' }, table: { projectId: '', version: '', locale: 'en' }, tableOk: { projectId: '', version: '', locale: 'en' }, guestNames: { projectId: '', version: '', locale: 'en' }, guestsChanged: { projectId: '', version: '', locale: 'en' }, ticketOk: { projectId: '', version: '', locale: 'en' }, bottles: { projectId: '', version: '', locale: 'en' }, tablePay: { projectId: '', version: '', locale: 'en' }, tableSuggest: { projectId: '', version: '', locale: 'en' } };
 export const waSettings = async (s) => {
   const v = (await s.get('settings/whatsapp')) || {}, pl = (v.lines && v.lines.private) || {}, pt = pl.tpl || {}, tpl = {};
   for (const k of TPL_KEYS) tpl[k] = { ...T0, ...(k === 'pass' ? { qr: false } : {}), ...(pt[k] || {}) };
   return { ...base(v), lines: { private: { channelId: pl.channelId || '', name: pl.name || 'More Life Inner Circle', tpl } } };
 };
-const base = (v) => { return { ...DEFAULTS, ...v, pass: { ...DEFAULTS.pass, ...(v.pass || {}) }, invite: { ...DEFAULTS.invite, ...(v.invite || {}) }, table: { ...DEFAULTS.table, ...(v.table || {}) }, tableOk: { ...DEFAULTS.tableOk, ...(v.tableOk || {}) }, guestNames: { ...DEFAULTS.guestNames, ...(v.guestNames || {}) }, guestsChanged: { ...DEFAULTS.guestsChanged, ...(v.guestsChanged || {}) }, ticketOk: { ...DEFAULTS.ticketOk, ...(v.ticketOk || {}) }, bottles: { ...DEFAULTS.bottles, ...(v.bottles || {}) } }; };
+const base = (v) => { return { ...DEFAULTS, ...v, pass: { ...DEFAULTS.pass, ...(v.pass || {}) }, invite: { ...DEFAULTS.invite, ...(v.invite || {}) }, table: { ...DEFAULTS.table, ...(v.table || {}) }, tableOk: { ...DEFAULTS.tableOk, ...(v.tableOk || {}) }, guestNames: { ...DEFAULTS.guestNames, ...(v.guestNames || {}) }, guestsChanged: { ...DEFAULTS.guestsChanged, ...(v.guestsChanged || {}) }, ticketOk: { ...DEFAULTS.ticketOk, ...(v.ticketOk || {}) }, bottles: { ...DEFAULTS.bottles, ...(v.bottles || {}) }, tablePay: { ...DEFAULTS.tablePay, ...(v.tablePay || {}) }, tableSuggest: { ...DEFAULTS.tableSuggest, ...(v.tableSuggest || {}) } }; };
 
 export async function waCall(path, method, body) {
   const r = await fetch(API() + '/workspaces/' + WS() + path, { method, headers: { authorization: 'AccessKey ' + process.env.BIRD_ACCESS_KEY, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
@@ -101,9 +101,15 @@ export const confirmParams = (q, e, c) => ({ name: q.name.trim().split(/\s+/)[0]
 // The message as the guest reads it. The WhatsApp wording mirrors the template submitted to Meta.
 export const confirmText = (p) => 'Hi ' + p.name + ', your table is confirmed.\n\n' + (p.event ? p.event + '\n' + (p.line ? p.line + '\n' : '') + '\n' : '') + p.table + ', under ' + p.under + '.\nGive your name at the door.';
 
+// HQ's answer to a table request that still needs something from the guest (lib/tableoffer.mjs): the table is approved and is
+// paid with their own link, or another table is suggested. The button of both templates opens /table-offer?t={{token}}.
+// tablePay: name, event, line, table, amount, until, token · tableSuggest: name, event, line, asked, table (with its price), until, token
+export const tableOfferText = (p) => 'Hi ' + p.name + ', ' + (p.asked ? p.asked + ' is not available for ' + p.event + ', but we have another table for you.' : 'your table for ' + p.event + ' is approved.') + '\n' + (p.line ? p.line + '\n' : '') + '\n' + p.table + (p.amount ? ' · ' + p.amount : '') + '\n' +
+  (p.asked ? 'See where it is and take it with your own link below, by ' + p.until + ' Istanbul time.' : 'Pay with your own link below by ' + p.until + ' Istanbul time and it is yours.');
+
 // What a sent template says, in one line, for the conversation in HQ → Mesajlar. The full wording lives in Bird / Meta.
 export function tplText(set, tpl, params) {
-  const p = params || {}, is = (k) => [set[k], set.lines.private.tpl[k]].some((x) => !!(x && x.projectId && tpl && x.projectId === tpl.projectId)), label = is('invite') ? 'Davet' : is('pass') ? 'Giriş kartı' : is('table') ? 'Masa linki' : is('tableOk') ? 'Masa onayı' : is('guestNames') ? 'Misafir isimleri soruldu' : is('guestsChanged') ? 'Misafir sayısı değişikliği bildirildi' : is('ticketOk') ? 'Bilet talebi onayı' : is('bottles') ? 'Şişe seçimi soruldu' : 'Şablon mesajı';
+  const p = params || {}, is = (k) => [set[k], set.lines.private.tpl[k]].some((x) => !!(x && x.projectId && tpl && x.projectId === tpl.projectId)), label = is('invite') ? 'Davet' : is('pass') ? 'Giriş kartı' : is('table') ? 'Masa linki' : is('tableOk') ? 'Masa onayı' : is('guestNames') ? 'Misafir isimleri soruldu' : is('guestsChanged') ? 'Misafir sayısı değişikliği bildirildi' : is('ticketOk') ? 'Bilet talebi onayı' : is('bottles') ? 'Şişe seçimi soruldu' : is('tablePay') ? 'Masa ödeme linki' : is('tableSuggest') ? 'Masa önerisi' : 'Şablon mesajı';
   const main = [p.title || p.event, p.line || p.date, p.venue, p.table, p.min ? 'min ' + p.min : ''].filter(Boolean);
   const rest = main.length ? main : Object.entries(p).filter(([k, v]) => !['token', 'image', 'name', 'eventId'].includes(k) && v && !/^https?:/.test(String(v))).map(([, v]) => String(v));
   return (label + (rest.length ? ': ' + rest.join(' · ') : '')).slice(0, 600);
@@ -196,6 +202,7 @@ export async function seedDeliveries(s, e, again) {
   const inv = (await s.list('sent/' + e.id + '/c-')).filter((k) => k.endsWith('/invite-wa')), marks = await pool(inv, 16, (k) => s.get(k));
   marks.forEach((x, i) => { if (x && x.id) add({ status: 'sent', id: x.id, at: x.at }, 'invite', { cid: inv[i].split('/')[2].slice(2) }); });
   for (const q of (await all('enquiries/')).filter((q) => q.eventId === e.id && q.table && q.table.wa)) add(q.table.wa, 'tableOk', { qid: q.id });
+  for (const q of (await all('enquiries/')).filter((q) => q.eventId === e.id && q.offer && q.offer.wa)) add(q.offer.wa, 'tableOffer', { qid: q.id });
   await pool(out, 16, (m) => queueCheck(s, m));
   if (!d.seeded) { d.seeded = now(); await s.set('wadlv/' + e.id, d); }
   return out.length;
