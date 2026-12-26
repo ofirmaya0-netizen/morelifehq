@@ -1082,7 +1082,7 @@ export async function ticketsAdmin(req, parts, url, s, me, ip) {
       return json({ order: orderView(o), tickets: (await ticketsFor(s, o)).map((x) => ({ id: x.id, url: '/pass?t=' + x.token })), eventTitle: e.title }, 201);
     }
     const o = await s.get('orders/' + e.id + '/' + parts[3]); if (!o) return fail(404, 'Sipariş bulunamadı.');
-    if (!parts[4] && m === 'GET') return json({ order: orderView(o), tickets: await ticketsFor(s, o), mail: emailStatus(), invoices: (await invoicesOf(o.id)).map((x) => ({ key: x.orderId + '~' + x.kind, kind: x.kind, status: x.status, number: x.number, doc: x.doc, total: x.total, provider: x.provider, error: x.error, note: x.note, open: (x.returns || []).filter((r) => !r.done).reduce((n, r) => n + r.amount, 0) })) });
+    if (!parts[4] && m === 'GET') return json({ order: orderView(o), tickets: await ticketsFor(s, o), mail: emailStatus(), invoices: me.role !== 'owner' ? [] : (await invoicesOf(o.id)).map((x) => ({ key: x.orderId + '~' + x.kind, kind: x.kind, status: x.status, number: x.number, doc: x.doc, total: x.total, provider: x.provider, error: x.error, note: x.note, open: (x.returns || []).filter((r) => !r.done).reduce((n, r) => n + r.amount, 0) })) });
     if (parts[4] === 'refund' && m === 'POST') { if (!['paid', 'partial'].includes(o.status)) return fail(409, 'Bu sipariş iade edilemez.'); return refund(s, e, o, await body(req), me, url, ip); }
     if (parts[4] === 'collect' && m === 'POST') { // the rest of a deposit order, taken at the venue
       if (!o.due || o.collected) return fail(409, 'Bu siparişte tahsil edilecek kalan tutar yok.');

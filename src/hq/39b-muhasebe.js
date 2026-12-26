@@ -8,11 +8,10 @@
   var when = function (x) { var d = H.daysTo(x.due); return d < 0 ? -d + ' gün geçti' : d === 0 ? 'bugün' : d + ' gün kaldı'; };
 
   H.views.muhasebe = async function (main) {
-    var tab = H.q().get('tab'), tabs = [['ozet', 'Ödenecekler'], ['defter', 'Gelir ve gider'], ['faturalar', 'Faturalar'], ['ayarlar', 'Ayarlar']], d, vm, lm, owner = H.me.role === 'owner';
-    if (!owner) { tabs = [tabs[2]]; tab = 'faturalar'; } // a manager works with the invoices; the taxes are the owner's alone
+    var tab = H.q().get('tab'), tabs = [['ozet', 'Ödenecekler'], ['defter', 'Gelir ve gider'], ['faturalar', 'Faturalar'], ['ayarlar', 'Ayarlar']], d, vm, lm; // the whole screen, invoices included, is the owner's alone (team.mjs)
     if (['defter', 'faturalar', 'ayarlar'].indexOf(tab) < 0) tab = 'ozet';
     var bar = function (n) { return tabs.length < 2 ? '' : '<div class="tabs" role="tablist">' + tabs.map(function (t) { return '<button type="button" role="tab" aria-selected="' + (t[0] === tab) + '" data-nav="view=muhasebe&tab=' + t[0] + '">' + t[1] + (t[0] === 'defter' && n ? ' · ' + n : '') + '</button>'; }).join('') + '</div>'; };
-    if (tab === 'faturalar') return H.parts.invoices(main, H.head({ title: owner ? 'Muhasebe' : 'Faturalar', sub: 'HQ’dan yapılan satışların kesilen ve bekleyen faturaları.' }) + bar()); // 39-faturalar.js
+    if (tab === 'faturalar') return H.parts.invoices(main, H.head({ title: 'Muhasebe', sub: 'HQ’dan yapılan satışların kesilen ve bekleyen faturaları.' }) + bar()); // 39-faturalar.js
     async function load() { d = await H.api('books'); draw(); }
     function draw() {
       var n = d.review.length + d.fees.length;

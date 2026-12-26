@@ -8,8 +8,8 @@ import { secondStep, mfaOf, mfaView, mfaRemove, renewRecovery, startMove, finish
 import { passkeysOf, registerOptions, registerFinish, passkeyRemove } from './passkey.mjs';
 
 export const ROLES = {
-  owner: { label: 'Sahip', text: 'Her şey: ekip, yedekler ve tüm kayıtlar.' },
-  manager: { label: 'Yönetici', text: 'Ekip ve yedekler dışında her şey; booking ve ödemeler dahil.' },
+  owner: { label: 'Sahip', text: 'Her şey: muhasebe, vergiler, faturalar, ekip, yedekler ve tüm kayıtlar.' },
+  manager: { label: 'Yönetici', text: 'Muhasebe, faturalar, ekip ve yedekler dışında her şey; booking ve ödemeler dahil.' },
   rsvp: { label: 'RSVP onayı', text: 'Başvuruları görür, onaylar ya da reddeder, giriş kartı gönderir ve check-in yapar.' },
   door: { label: 'Kapı', text: 'Yalnızca kapı: onaylı misafirlerin adını ve kişi sayısını görür.' },
   viewer: { label: 'Sadece görüntüleme', text: 'Etkinlik, başvuru, CRM ve raporları görür; hiçbir şeyi değiştiremez. Booking ve ödemeleri görmez.' }
@@ -38,12 +38,12 @@ export async function findMember(s, email) {
 }
 
 // What a role may reach. Every admin route passes through here after the session check.
-const HIDDEN_FROM_VIEWER = ['bookings', 'audit', 'pnl', 'pastsales', 'invoices']; // invoices carry buyers' tax numbers and payments; past sales are revenue
+const HIDDEN_FROM_VIEWER = ['bookings', 'audit', 'pnl', 'pastsales']; // past sales are revenue
 export function allowed(u, m, parts) {
   const a = parts[0], r = u.role;
   if (a === 'session' || a === 'me') return true;
   if (r === 'owner') return true;
-  if (a === 'team' || a === 'backups' || a === 'keys' || a === 'books') return false; // books: the owner's own taxes
+  if (a === 'team' || a === 'backups' || a === 'keys' || a === 'books' || a === 'invoices') return false; // books, invoices: accounting and taxes are the owner's alone, for access keys too
   if (r === 'manager') return true;
   if (r === 'viewer') return m === 'GET' && !HIDDEN_FROM_VIEWER.includes(a);
   if (a === 'summary') return m === 'GET';
@@ -60,7 +60,7 @@ const SCOPED_SCREENS = { manager: ['ozet', 'etkinlikler', 'satislar', 'rsvp', 'k
 export function screens(role, scoped) {
   if (scoped) return SCOPED_SCREENS[role] || ['ozet'];
   if (role === 'owner') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'gidenler', 'talepler', 'muhasebe', 'gorevler', 'mekanlar', 'uyeler', 'website', 'seo', 'marketing', 'ekip', 'yedekler', 'ayarlar'];
-  if (role === 'manager') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'gidenler', 'talepler', 'muhasebe', 'gorevler', 'mekanlar', 'uyeler', 'website', 'seo', 'marketing', 'ekip', 'ayarlar'];
+  if (role === 'manager') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'gidenler', 'talepler', 'gorevler', 'mekanlar', 'uyeler', 'website', 'seo', 'marketing', 'ekip', 'ayarlar'];
   if (role === 'viewer') return ['ozet', 'etkinlikler', 'satislar', 'rsvp', 'crm', 'mesajlar', 'gidenler', 'talepler', 'gorevler', 'mekanlar', 'uyeler', 'website', 'seo', 'marketing', 'ayarlar'];
   if (role === 'rsvp') return ['ozet', 'rsvp', 'kapi'];
   return ['ozet', 'kapi'];
@@ -295,14 +295,16 @@ export async function describe(s, parts, m, b, j) {
   if (a === 'images') return null;
   return [m + ' ' + parts.join('/'), ''];
 }
-export async function auditRoute(url, s) {
+// Lines about invoices, taxes and the books: only the owner reads them, or hears of them on a phone.
+export const accountingAct = (action) => /fatura|muhasebe|paraşüt|^vergi |belgelendiğini/i.test(String(action || ''));
+export async function auditRoute(url, s, me) {
   const limit = 80, before = str(url.searchParams.get('before'), 80), uid = str(url.searchParams.get('uid'), 40);
   let keys = (await s.list('audit/')).sort().reverse();
   if (before) keys = keys.filter((k) => k < before);
   const out = []; let last = '';
   for (const k of keys) { // newest first; with a person filter this walks further back until a page is full
     const r = await s.get(k); last = k;
-    if (r && (!uid || r.uid === uid)) out.push(r);
+    if (r && (!uid || r.uid === uid) && ((me && me.role === 'owner') || !accountingAct(r.action))) out.push(r);
     if (out.length >= limit) break;
   }
   return json({ entries: out, next: out.length >= limit && last !== keys[keys.length - 1] ? last : null });
