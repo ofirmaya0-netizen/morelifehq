@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import { store, all, pool, setDeployContext, storeName, flushDirty, allContacts } from './lib/store.mjs';
 import { missingConfig, initSecret, checkLogin, verifyPassword, sessionCookie, clearCookie, sameOrigin, token, id, hash } from './lib/auth.mjs';
-import { currentUser, ownerUser, ownerAccount, findMember, allowed, screens, scopedTo, inScope, scopeGate, ROLES, logAudit, describe, auditRoute, teamRoute, setupRoute, meRoute } from './lib/team.mjs';
+import { currentUser, ownerUser, ownerAccount, findMember, allowed, screens, scopedTo, inScope, scopeGate, ROLES, logAudit, describe, auditRoute, accountingAct, teamRoute, setupRoute, meRoute } from './lib/team.mjs';
 import { secondStep, readTicket, checkTicket, ownerBreakGlass } from './lib/mfa.mjs';
 import { loginOptions, loginFinish } from './lib/passkey.mjs';
 import { bearer, keyUser, keysRoute } from './lib/apikeys.mjs';
@@ -527,7 +527,7 @@ async function adminApi(req, ctx, parts, url) {
   // Every change is written to the record of actions with the person who made it.
   const copy = m === 'GET' ? null : req.clone(), res = await adminRoutes(req, ctx, parts, url, s, me);
   if (copy && res.status < 400 && (res.headers.get('content-type') || '').includes('json')) {
-    try { const line = await describe(s, parts, m, await body(copy), await res.clone().json()); if (line) { await logAudit(s, me, line[0], line[1], line[2]); pushTeam(me, line); } } catch (err) { console.error('audit', err); }
+    try { const line = await describe(s, parts, m, await body(copy), await res.clone().json()); if (line) { await logAudit(s, me, line[0], line[1], line[2]); if (!accountingAct(line[0])) pushTeam(me, line); } } catch (err) { console.error('audit', err); }
   }
   return res;
 }
@@ -539,7 +539,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
   if (parts[0] === 'me') return meRoute(req, parts, s, me);
   if (parts[0] === 'team') return teamRoute(req, parts, s);
   if (parts[0] === 'keys') return keysRoute(req, parts, s);
-  if (parts[0] === 'audit' && m === 'GET') return auditRoute(url, s);
+  if (parts[0] === 'audit' && m === 'GET') return auditRoute(url, s, me);
   if (parts[0] === 'bookings') return bookingsRoute(req, parts, url, s, me);
   if (parts[0] === 'backups') return backupsRoute(req, parts, url, s, me);
   if (parts[0] === 'tickets') return ticketsAdmin(req, parts, url, s, me, ipOf(req, ctx));
@@ -595,6 +595,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     if (tax0) out.tax = tax0;
     if (money) { const al = alerts0; out.payments = al.payments; out.offers = al.offers; out.activeBookings = al.active; }
     out.health = full && !scoped ? await problems(s, { events: evs, rsvps: new Map(per.map((x) => [x.e.id, x.rs])) }).catch((err) => { console.error('health', err); return []; }) : [];
+    if (me.role !== 'owner') out.health = out.health.filter((p) => !p.owner); // accounting warnings are the owner's
     return json(out);
   }
 

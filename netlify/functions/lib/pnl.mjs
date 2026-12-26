@@ -56,7 +56,8 @@ export async function pnlRoute(req, parts, s, me) {
     const need = [...new Set(rows.filter((r) => !(r.lira && cur === 'TRY')).map((r) => r.currency).filter((c) => c !== cur))], missing = need.filter((c) => !(rec.rates[c] > 0));
     let income = 0, expense = 0, open = 0;
     for (const r of rows) { const rate = r.currency === cur ? 1 : rec.rates[r.currency]; r.inReport = r.lira && cur === 'TRY' ? r.lira : rate > 0 ? r2(r.amount * rate) : null; if (r.inReport == null) continue; if (r.kind === 'income') income += r.inReport; else { expense += r.inReport; if (r.settled === false) open += r.inReport - (r.paid ? r2(r.paid * rate) : 0); } }
-    return json({ event: { id: e.id, title: e.title, date: e.date }, currency: cur, currencies: CURRENCIES, rates: rec.rates, need, missing, rows, categories: PCATS, rates2: [0, 1, 10, 20], today: istToday(), vat: { out: r2(vat.out), in: r2(vat.in) },
+    const own = me && me.role === 'owner'; if (!own) for (const r of rows) delete r.vat; // VAT is accounting: the owner's alone
+    return json({ event: { id: e.id, title: e.title, date: e.date }, currency: cur, currencies: CURRENCIES, rates: rec.rates, need, missing, rows, categories: PCATS, rates2: [0, 1, 10, 20], today: istToday(), vat: own ? { out: r2(vat.out), in: r2(vat.in) } : { out: 0, in: 0 },
       totals: { income: r2(income), expense: r2(expense), net: r2(income - expense), margin: income > 0 ? Math.round((income - expense) / income * 100) : null, unpaid: r2(open), complete: !missing.length },
       perTicket: perTicket(rows, expense) });
   }

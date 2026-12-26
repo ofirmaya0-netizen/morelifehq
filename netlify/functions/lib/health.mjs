@@ -49,7 +49,7 @@ export async function problems(s, { events, rsvps } = {}) {
       return out;
     })) out.push(...got);
   }
-  for (const got of await late) out.push(...got);
+  const [bird, inv] = await late; out.push(...bird, ...inv.map((p) => ({ ...p, owner: true }))); // invoices: shown to the owner only
   return out;
 }
 
