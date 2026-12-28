@@ -7,7 +7,7 @@ srv=start()
 try:
     a=C(); g=C(); a.req('/api/hq/login','POST',{'email':'admin@example.com','password':'test-password-123'})
     td=(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(hours=3)).date(); D=lambda n:(td+datetime.timedelta(days=n)).isoformat()
-    a.req('/api/hq/club/settings','PUT',{'enabled':True,'open':True,'name':'More Life Club','founding':5,'terms':'','prices':{'u25':{'m3':4500,'m12':15000},'std':{'m3':6000,'m12':20000}},'entries':{'m3':2,'m12':6}})
+    a.req('/api/hq/club/settings','PUT',{'enabled':True,'open':True,'name':'More Life Club','founding':5,'terms':'','prices':{'u25':{'m3':4500,'m12':15000},'std':{'m3':6000,'m12':20000}},'entries':{'m3':2,'m12':6},'desk':{'on':True,'name':'The Keys'}})
     a.req('/api/hq/tickets/settings','PUT',{'provider':'test'})
     who=lambda e: next((m for m in a.req('/api/hq/club')[1]['members'] if m['email']==e),None)
     P=lambda path,**k: g.req('/api/public/club/'+path,'POST',k); act=lambda t,**k: P('me',t=t,**k); me=lambda t: g.req('/api/public/club/me?t='+t)
