@@ -6,10 +6,10 @@
 <title>Your membership | More Life</title>
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#0e0b0a">
+<meta name="theme-color" content="#e9e5dc">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="More Life">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -17,16 +17,14 @@
 <link rel="stylesheet" href="/css/club.css">
 </head>
 <body>
-<main>
-  <div class="top"><a class="home" href="/">more life</a><div class="lang" role="group" aria-label="Language"><button type="button" data-l="tr">TR</button><button type="button" data-l="en">EN</button></div></div>
-  <div id="app"><p class="mute">…</p></div>
-</main>
-<dialog class="door" id="door"></dialog>
+<main id="app"></main>
+<nav class="tabs" id="tabs" hidden></nav>
+<dialog class="one" id="one" aria-labelledby="one-t"></dialog>
 <script src="/js/vendor/qrcode.js"></script>
 <script>
 (function () {
   // The member's own page (lib/club.mjs): the card, the nights, the payment. The key in the address opens it, nothing else does.
-  var q = new URLSearchParams(location.search), t = q.get('t') || '', o = q.get('o') || '', app = document.getElementById('app'), door = document.getElementById('door'), d = null, L = '', busy = false, say = null, sure = '', wake = null;
+  var q = new URLSearchParams(location.search), t = q.get('t') || '', o = q.get('o') || '', app = document.getElementById('app'), one = document.getElementById('one'), bar = document.getElementById('tabs'), tab = 'nights', show = 'all', openId = '', d = null, L = '', busy = false, say = null, sure = '', wake = null;
   try { L = localStorage.getItem('ml-lang') || ''; } catch (e) {}
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }, S = function (en, tr) { return L === 'tr' ? tr : en; };
   var money = function (n) { return '₺' + new Intl.NumberFormat(S('en-GB', 'tr-TR')).format(n); }, no = function (n) { return '№ ' + ('00' + n).slice(-Math.max(3, String(n).length)); };
@@ -38,58 +36,92 @@
   function pay() {
     var f = d.offer; if (!f) return '';
     var head = '<h2>' + (d.state === 'approved' ? S('Choose your membership', 'Üyeliğini seç') : d.state === 'ended' ? S('Come back', 'Geri dön') : S('Extend your membership', 'Üyeliğini uzat')) + '</h2>';
-    if (!f.ready) return '<section class="stack">' + head + '<p class="note">' + S('Payment is not open yet. We will write to you when it is.', 'Ödeme henüz açık değil. Açılınca sana yazacağız.') + '</p></section>';
-    return '<section>' + '<form id="pay" novalidate>' + head + '<fieldset class="plans" aria-label="' + S('Length', 'Süre') + '">' + f.plans.map(function (p) { return '<label><input type="radio" name="plan" value="' + p.id + '"' + (p.id === 'm3' ? ' checked' : '') + '><span>' + S(p.months + ' months', p.months + ' ay') + '</span><b>' + money(p.price) + '</b><span>' + S(p.entries + ' nights included', p.entries + ' gece dahil') + '</span></label>'; }).join('') + '</fieldset>' +
+    if (!f.ready) return '<section class="stack" id="extend">' + head + '<p class="note">' + S('Payment is not open yet. We will write to you when it is.', 'Ödeme henüz açık değil. Açılınca sana yazacağız.') + '</p></section>';
+    return '<section id="extend"><form id="pay" novalidate>' + head + '<fieldset class="plans" aria-label="' + S('Length', 'Süre') + '">' + f.plans.map(function (p) { return '<label><input type="radio" name="plan" value="' + p.id + '"' + (p.id === 'm3' ? ' checked' : '') + '><span>' + S(p.months + ' months', p.months + ' ay') + '</span><b>' + money(p.price) + '</b><span>' + S(p.entries + ' nights included', p.entries + ' gece dahil') + '</span></label>'; }).join('') + '</fieldset>' +
       (f.idNo ? '<div class="field" id="tcw"><label for="tc">' + S('T.C. identity number', 'T.C. kimlik no') + '</label><input id="tc" name="tckn" type="text" inputmode="numeric" autocomplete="off" maxlength="11"></div><label class="check"><input type="checkbox" name="foreign" id="fr"><span>' + S('I am not a Turkish citizen', 'T.C. vatandaşı değilim') + '</span></label><p class="small mute">' + S('Required by the payment provider, iyzico. Sent to them with your payment; More Life does not store it.', 'Ödeme kuruluşu iyzico istiyor. Ödemenle birlikte iyzico’ya iletilir, More Life saklamaz.') + '</p>' : '') +
       '<details class="terms"><summary>' + S('Membership agreement', 'Üyelik sözleşmesi') + '</summary><div>' + (f.terms ? esc(f.terms) + (f.seller ? '\n\n' + S('Seller', 'Satıcı') + ':\n' + esc(f.seller) : '') : S('Test mode: the agreement has not been added yet.', 'Deneme modu: sözleşme metni henüz eklenmedi.')) + '</div></details>' +
       '<label class="check"><input type="checkbox" name="terms"><span>' + S('I have read and accept the membership agreement.', 'Üyelik sözleşmesini okudum, onaylıyorum.') + '</span></label><p class="msg" role="alert"></p><button class="act" type="submit">' + S('Continue to payment', 'Ödemeye geç') + '</button><p class="small mute">' + S('Paid in advance. Nothing renews by itself.', 'Peşin ödenir. Kendiliğinden yenilenmez.') + (f.test ? ' ' + S('Test mode: no money moves.', 'Deneme modu: para çekilmez.') : '') + '</p></form></section>';
   }
   var WHY = function (w) { return { started: S('Tonight', 'Bu gece'), ends: S('Your membership ends before this night', 'Üyeliğin bu geceden önce bitiyor'), used: S('No included nights left', 'Dahil gecelerin bitti'), full: S('Member places are taken', 'Üye yerleri doldu') }[w] || ''; };
-  function night(e) {
-    var where = [e.venue, e.city].filter(Boolean).join(', '), pic = e.image ? '<img class="pic" src="' + esc(e.image) + '" alt="">' : '<div class="pic"><b>' + (+e.date.slice(8)) + '</b>' + day(e.date, { month: 'short' }) + '</div>';
-    var go = e.in ? '<span class="tag">' + S('You were let in', 'Giriş yaptın') + '</span>' : e.pass ? '<a class="act sm" href="' + esc(e.pass) + '">' + S('Open my pass', 'Giriş kartım') + '</a>' + (e.canCancel ? '<button class="link" type="button" data-cancel="' + esc(e.id) + '">' + (sure === e.id ? S('Tap again to give it back', 'Vermek için tekrar dokun') : S('Give my place back', 'Yerimi geri ver')) + '</button>' : '') :
-      (e.entry && !e.why ? '<button class="act sm" type="button" data-reserve="' + esc(e.id) + '">' + S('Reserve my place', 'Yerimi ayır') + '</button>' : e.entry ? '<span class="small mute">' + WHY(e.why) + '</span>' : '') + (e.url ? '<a class="link" style="display:inline-flex;align-items:center" href="' + esc(e.url) + '">' + S('Tickets', 'Biletler') + '</a>' : '');
-    return '<li class="ev">' + pic + '<div>' + (e.members ? '<span class="tag">' + S('Members only', 'Sadece üyelere') + '</span>' : '') + '<h3>' + esc(e.title) + '</h3><p class="small mute">' + day(e.date, { weekday: 'long', day: 'numeric', month: 'long' }) + (e.time ? ' · ' + esc(e.time) : '') + (where ? '<br>' + esc(where) : '') + (e.note ? '<br>' + esc(e.note) : '') + '</p></div><div class="do">' + go + '</div></li>';
+  var IC = { nights: '<path d="M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z"/>', card: '<rect x="3" y="5.500" width="18" height="13" rx="3"/><path d="M3 10h18"/>', me: '<circle cx="12" cy="8.500" r="3.800"/><path d="M4.500 20c1-3.800 3.900-5.700 7.500-5.700s6.500 1.900 7.500 5.700"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', check: '<path d="M4.500 12.500l5 5L20 7"/>', cal: '<rect x="4" y="5.500" width="16" height="15" rx="3"/><path d="M4 10.500h16M8.500 3.500v4M15.500 3.500v4"/>', way: '<path d="M20 4L3.500 11l7 2.500L13 20.500z"/>', tick: '<path d="M4 7h16v3.200a1.800 1.800 0 0 0 0 3.600V17H4v-3.200a1.800 1.800 0 0 0 0-3.600z"/><path d="M14 7.500v9"/>' };
+  var ico = function (n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + IC[n] + '</svg>'; };
+  var shots = [3, 2, 7, 5, 8, 1], shot = function (e, k) { return e.image || '/img/photos/community-0' + shots[k % shots.length] + '.jpg'; }; // a night without its own picture gets one of ours
+  var where = function (e) { return [e.venue, e.city].filter(Boolean).join(', '); };
+  var lang = function (c) { return '<div class="lang ' + (c || '') + '" role="group" aria-label="Language"><button type="button" data-l="tr" aria-pressed="' + (L === 'tr') + '">TR</button><button type="button" data-l="en" aria-pressed="' + (L !== 'tr') + '">EN</button></div>'; };
+  function chips(e) {
+    return (e.in ? '<span class="chip w">' + S('You were let in', 'Giriş yaptın') + '</span>' : e.pass ? '<span class="chip w">' + S('Your place is reserved', 'Yerin ayrıldı') + '</span>' : e.entry && !e.why ? '<span class="chip w">' + S('Member places open', 'Üye yeri açık') + '</span>' : e.entry ? '<span class="chip w no">' + WHY(e.why) + '</span>' : '') + (e.members ? '<span class="chip">' + S('Members only', 'Sadece üyelere') + '</span>' : '');
+  }
+  function nights() {
+    var F = [['all', S('All', 'Hepsi')], ['members', S('Members only', 'Sadece üyelere')], ['mine', S('Reserved', 'Ayırdıklarım')]], list = d.events.filter(function (e) { return show === 'all' || (show === 'members' ? e.members : e.pass); });
+    return '<div class="room"><div class="head"><h1>' + S('Your nights', 'Gecelerin') + '</h1>' + (d.entries ? '<p class="left"><b>' + d.entries.left + '</b>' + S('nights left', 'gece hakkın var') + '</p>' : '') + '</div>' + told() + (d.events.length ? '<div class="filter" role="group" aria-label="' + S('Filter', 'Filtre') + '">' + F.map(function (x) { return '<button type="button" data-show="' + x[0] + '" aria-pressed="' + (show === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>' : '') +
+      (list.length ? '<div class="nights">' + list.map(function (e) { var p = e.date.split('-'); return '<button class="night" type="button" data-open="' + esc(e.id) + '"><img src="' + esc(shot(e, d.events.indexOf(e))) + '" alt=""><span class="day"><b>' + (+p[2]) + '</b>' + day(e.date, { month: 'short' }) + '</span><span class="serif">' + esc(e.title) + '</span><span class="mono">' + [day(e.date, { weekday: 'long' }), e.time, e.venue].filter(Boolean).map(esc).join(' · ') + '</span><span class="chips">' + chips(e) + '</span></button>'; }).join('') + '</div>' : '<p class="lead">' + (d.events.length ? S('Nothing here yet.', 'Burada henüz bir şey yok.') : S('Nothing announced yet. Members see it here first.', 'Henüz duyurulan gece yok. İlk burada göreceksin.')) + '</p>') + '</div>';
+  }
+  function told() { var n = d.last; return say ? '<p class="note ' + say[0] + '" role="status">' + esc(say[1]) + '</p>' : n && n.status === 'paid' ? '<p class="note good" role="status">' + S('Payment received. You are in.', 'Ödemen alındı. İçeridesin.') + '</p>' : n && n.status === 'review' ? '<p class="note" role="status">' + S('Your payment is being checked. This page updates in a few minutes.', 'Ödemen kontrol ediliyor. Birkaç dakika içinde sayfa güncellenir.') + '</p>' : n && n.failed ? '<p class="note bad" role="status">' + S('The payment did not go through. You can try again.', 'Ödeme tamamlanmadı. Tekrar deneyebilirsin.') + '</p>' : ''; }
+  function cardRoom() {
+    var qr = qrcode(0, 'M'); qr.addData(location.origin + '/pass?t=' + d.card); qr.make();
+    var home = !(window.matchMedia('(display-mode: standalone)').matches || navigator.standalone);
+    return '<div class="room"><div class="narrow cardroom" style="max-width:none"><div class="mcard"><div class="r mono"><span>More Life</span><span>' + no(d.no) + '</span></div><div><div class="hand">' + esc(d.name) + '</div><div class="r mono" style="margin-top:12px"><span>' + (d.founding ? S('Founding member', 'Kurucu üye') : S('Member', 'Üye')) + '</span><span>' + day(d.until, { day: 'numeric', month: 'short', year: 'numeric' }) + '</span></div></div></div>' +
+      '<div class="code" id="code"><div role="img" aria-label="' + S('QR code of your member card', 'Üye kartının QR kodu') + '">' + qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true }) + '</div><b>' + S('Show this at the door', 'Kapıda bunu göster') + '</b><p class="small mute">' + S('It opens the nights you have reserved.', 'Yerini ayırdığın geceleri açar.') + '</p></div></div>' +
+      (home ? '<p class="small mute" style="text-align:center">' + S('Keep it on your phone: open the share or browser menu and choose “Add to Home Screen”.', 'Telefonunda dursun: paylaş ya da tarayıcı menüsünden “Ana Ekrana Ekle”yi seç.') + '</p>' : '') + '</div>';
+  }
+  var hero = function (img, text, inner) { return '<div class="hero" style="background-image:url(' + img + ')">' + inner + '<div class="name hand' + (text.length > 9 ? ' long' : '') + '" aria-hidden="true">' + esc(text) + '</div></div>'; };
+  function profile() {
+    return '<div class="me">' + hero('/img/photos/community-02.jpg', d.first, '<div class="bar"><a class="home" href="/">more life</a>' + lang() + '</div>') + '<div class="sheet"><div class="medal"><span>' + d.no + '</span></div><div class="who"><h1 style="font-size:36px">' + esc(d.name) + '</h1><p>' + (d.founding ? S('Founding member', 'Kurucu üye') : S('Member', 'Üye')) + '</p><p class="mute">' + S('Until ', 'Bitiş: ') + day(d.until) + '</p></div>' + told() +
+      (d.friend && !d.friend.used ? '<button class="act pale" type="button" id="friend">' + S('Propose one person', 'Bir kişi öner') + '</button>' : '') + pay() +
+      '<section><h2 style="margin-bottom:12px">' + S('Nights you were at', 'Geldiğin geceler') + '</h2>' + (d.past.length ? '<div class="past">' + d.past.map(function (e, k) { return '<div><div class="pic"><img src="' + esc(shot(e, k + 2)) + '" alt=""><span class="hand">' + esc(e.title) + '</span></div><p class="mute">' + day(e.date) + '</p></div>'; }).join('') + '</div>' : '<p class="mute">' + S('Your first one will appear here.', 'İlk gecen burada görünecek.') + '</p>') + '</section>' + payments() + '</div></div>';
+  }
+  function payments() { return d.paid.length ? '<section><h2 style="margin-bottom:12px">' + S('Payments', 'Ödemeler') + '</h2><ul class="rows">' + d.paid.map(function (p) { return '<li><span>' + day(p.from, { day: 'numeric', month: 'short', year: 'numeric' }) + ' – ' + day(p.to, { day: 'numeric', month: 'short', year: 'numeric' }) + (p.refunded ? ' · ' + S('refunded', 'iade edildi') : '') + '</span><span>' + money(p.total) + p.invoices.map(function (v) { return ' · <a href="' + esc(v.url) + '" target="_blank" rel="noopener">' + S('Invoice', 'Fatura') + '</a>'; }).join('') + '</span></li>'; }).join('') + '</ul></section>' : ''; }
+  // before and after the membership: one photograph, one sheet
+  function waiting() {
+    var H = { applied: [S('We are reading your application.', 'Başvurunu okuyoruz.'), S('You will hear from us by email.', 'Sonucu e-postayla haber vereceğiz.')], rejected: [S('Not this time.', 'Bu sefer olmadı.'), S('We keep the club small. We hope to see you on the dance floor.', 'Kulübü küçük tutuyoruz. Yine de pistte görüşmek isteriz.')], approved: [S('Your place is ready.', 'Yerin hazır.'), S('Choose three or twelve months and you are in.', 'Üç ya da on iki ay seç, içeridesin.')], ended: [S('Your membership has ended.', 'Üyeliğin bitti.'), S('Your number stays yours.', 'Üye numaran sende kalıyor.')], paused: [S('Your membership is on hold.', 'Üyeliğin donduruldu.'), S('The days on hold are added to the end. Write to us when you are back: ', 'Dondurulan günler sona eklenir. Dönünce bize yaz: ') + '<a href="mailto:info@morelife.events">info@morelife.events</a>'] }[d.state];
+    return '<div class="split">' + hero('/img/photos/community-08.jpg', d.first, '<div class="bar"><a class="home" href="/">more life</a>' + lang() + '</div>') + '<div class="sheet"><div class="medal"><img src="/img/logo.svg" alt=""></div><div class="stack"><h1 style="padding-right:76px">' + H[0] + '</h1><p class="lead">' + H[1] + '</p></div>' + told() + pay() + payments() + '</div></div>';
   }
   function draw() {
-    document.documentElement.lang = L || 'en'; [].forEach.call(document.querySelectorAll('[data-l]'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-l') === L)); });
-    if (!d) { app.innerHTML = '<h1>' + S('This link is not valid.', 'Bu link geçerli değil.') + '</h1><p class="lead"><a href="/club">' + S('Send me my link again', 'Linkimi tekrar gönder') + '</a></p>'; return; }
-    var on = d.state === 'active', st = d.state, n = d.last;
-    var card = '<div class="mcard' + (on || st === 'approved' ? '' : ' off') + '"><div class="a"><span>more life</span><span>' + (d.no ? no(d.no) : '') + '</span></div><div><div class="n">' + esc(d.name) + '</div><div class="b"><span>' + (d.founding ? S('Founding member', 'Kurucu üye') : d.no ? S('Member', 'Üye') : S('Approved', 'Onaylandı')) + '</span><span>' + (d.until ? S('until ', '') + day(d.until, { day: 'numeric', month: 'short', year: 'numeric' }) : '') + '</span></div></div></div>';
-    var head = { applied: [S('We are reading your application.', 'Başvurunu okuyoruz.'), S('You will hear from us by email.', 'Sonucu e-postayla haber vereceğiz.')], rejected: [S('Not this time.', 'Bu sefer olmadı.'), S('We keep the club small. We hope to see you on the dance floor.', 'Kulübü küçük tutuyoruz. Yine de pistte görüşmek isteriz.')], approved: [S('Your place is ready, ' + esc(d.first) + '.', 'Yerin hazır, ' + esc(d.first) + '.'), ''], ended: [S('Your membership has ended.', 'Üyeliğin bitti.'), ''], paused: [S('Your membership is on hold.', 'Üyeliğin donduruldu.'), S('The days on hold are added to the end. Write to us when you are back: ', 'Dondurulan günler sona eklenir. Dönünce bize yaz: ') + '<a href="mailto:info@morelife.events">info@morelife.events</a>'], active: [S('Hi, ' + esc(d.first) + '.', 'Selam, ' + esc(d.first) + '.'), ''] }[st];
-    var told = say ? '<p class="note ' + say[0] + '" role="status">' + esc(say[1]) + '</p>' : n && n.status === 'paid' ? '<p class="note good" role="status">' + S('Payment received. You are in.', 'Ödemen alındı. İçeridesin.') + '</p>' : n && n.status === 'review' ? '<p class="note" role="status">' + S('Your payment is being checked. This page updates in a few minutes.', 'Ödemen kontrol ediliyor. Birkaç dakika içinde sayfa güncellenir.') + '</p>' : n && n.failed ? '<p class="note bad" role="status">' + S('The payment did not go through. Nothing was charged; you can try again.', 'Ödeme tamamlanmadı. Tekrar deneyebilirsin.') + '</p>' : '';
-    var side = '<div class="side stack">' + (st === 'applied' || st === 'rejected' ? '' : card) + (on ? '<button class="act" type="button" id="show">' + S('Show at the door', 'Kapıda göster') + '</button>' : '') + (on && !(window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? '<p class="small mute">' + S('Keep it on your phone: open the share or browser menu and choose “Add to Home Screen”.', 'Telefonunda dursun: paylaş ya da tarayıcı menüsünden “Ana Ekrana Ekle”yi seç.') + '</p>' : '') + '</div>';
-    var body = '<div class="stack" style="gap:36px"><div><h1>' + head[0] + '</h1>' + (head[1] ? '<p class="lead">' + head[1] + '</p>' : '') + '</div>' + told + (st === 'active' ? '' : pay());
-    if (on) body += (d.entries ? '<div class="count"><b>' + d.entries.left + '</b><span>' + S('of your ' + d.entries.total + ' included nights left<br><span class="mute">to use by ' + day(d.entries.to) + '</span>', 'gece hakkın kaldı (toplam ' + d.entries.total + ')<br><span class="mute">son gün ' + day(d.entries.to) + '</span>') + '</span></div>' : '') +
-      '<section><h2 style="margin-bottom:16px">' + S('Your nights', 'Gecelerin') + '</h2>' + (d.events.length ? '<ul class="nights">' + d.events.map(night).join('') + '</ul>' : '<p class="mute">' + S('Nothing announced yet. Members see it here first.', 'Henüz duyurulan gece yok. İlk burada göreceksin.') + '</p>') + '</section>' + pay() +
-      (d.friend ? '<section class="stack"><h2>' + S('Propose one person', 'Bir kişi öner') + '</h2><p class="mute">' + (d.friend.used ? S('Your proposal has been used. Thank you.', 'Önerini kullandın. Teşekkürler.') : S('As a founding member you can propose one person. The link works once.', 'Kurucu üye olarak bir kişi önerebilirsin. Link tek kullanımlık.')) + '</p>' + (d.friend.used ? '' : '<button class="act quiet" type="button" id="friend">' + S('Share the invitation', 'Daveti paylaş') + '</button>') + '</section>' : '');
-    if (d.paid.length) body += '<section><h2 style="margin-bottom:14px">' + S('Payments', 'Ödemeler') + '</h2><ul class="hist">' + d.paid.map(function (p) { return '<li><span>' + day(p.from, { day: 'numeric', month: 'short', year: 'numeric' }) + ' – ' + day(p.to, { day: 'numeric', month: 'short', year: 'numeric' }) + (p.refunded ? ' · ' + S('refunded', 'iade edildi') : '') + '</span><span>' + money(p.total) + p.invoices.map(function (v) { return ' · <a href="' + esc(v.url) + '" target="_blank" rel="noopener">' + S('Invoice', 'Fatura') + '</a>'; }).join('') + '</span></li>'; }).join('') + '</ul></section>';
-    app.innerHTML = '<div class="cols">' + side + body + '</div></div>';
-    var f = document.getElementById('pay'), sh = document.getElementById('show'), fr = document.getElementById('fr'), fn = document.getElementById('friend');
+    document.documentElement.lang = L || 'en';
+    if (!d) { bar.hidden = true; app.innerHTML = '<div class="room"><h1>' + S('This link is not valid.', 'Bu link geçerli değil.') + '</h1><p class="lead"><a href="/club">' + S('Send me my link again', 'Linkimi tekrar gönder') + '</a></p></div>'; return; }
+    var on = d.state === 'active'; bar.hidden = !on; if (!on) { tab = 'nights'; if (one.open) one.close(); }
+    bar.innerHTML = [['nights', S('Nights', 'Geceler')], ['card', S('Card', 'Kart')], ['me', S('Profile', 'Profil')]].map(function (x) { return '<button type="button" data-tab="' + x[0] + '"' + (tab === x[0] ? ' aria-current="page"' : '') + '>' + ico(x[0]) + x[1] + '</button>'; }).join('');
+    app.innerHTML = !on ? waiting() : tab === 'card' ? cardRoom() : tab === 'me' ? profile() : nights();
+    if (one.open) sheet(); wire();
+  }
+  function wire() {
+    var f = document.getElementById('pay'), fr = document.getElementById('fr'), fn = document.getElementById('friend');
     if (fr) fr.onchange = function () { document.getElementById('tcw').hidden = fr.checked; };
-    if (sh) sh.onclick = showCard;
-    if (fn) fn.onclick = function () { act({ action: 'friend' }).then(function (j) { var u = location.origin + j.url; if (navigator.share) return navigator.share({ url: u }).catch(function () {}); return navigator.clipboard.writeText(u).then(function () { fn.textContent = S('Link copied', 'Link kopyalandı'); }); }).catch(function (err) { tell('bad', err.message); }); };
+    if (fn) fn.onclick = function () { act({ action: 'friend' }).then(function (j) { var u = location.origin + j.url; if (navigator.share) return navigator.share({ url: u }).catch(function () {}); return navigator.clipboard.writeText(u).then(function () { fn.textContent = S('Link copied, it works once', 'Link kopyalandı, tek kullanımlık'); }); }).catch(function (err) { tell('bad', err.message); }); };
     if (f) f.onsubmit = function (e) {
       e.preventDefault(); if (busy) return; busy = true; var b = f.querySelector('button'), msg = f.querySelector('.msg'); b.disabled = true; msg.textContent = '';
       act({ action: 'pay', plan: f.elements.plan.value, terms: f.elements.terms.checked, tckn: f.elements.tckn ? f.elements.tckn.value : '', foreign: !!(f.elements.foreign && f.elements.foreign.checked) }).then(function (j) { location.href = j.url; }).catch(function (err) { msg.textContent = err.message; b.disabled = false; busy = false; });
     };
   }
-  function tell(k, text) { say = [k, text]; draw(); var x = app.querySelector('.note'); if (x) x.scrollIntoView({ block: 'center' }); }
-  function showCard() {
-    var qr = qrcode(0, 'M'); qr.addData(location.origin + '/pass?t=' + d.card); qr.make();
-    door.innerHTML = '<div role="img" aria-label="' + S('QR code of your member card', 'Üye kartının QR kodu') + '">' + qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true }) + '</div><div><b>' + esc(d.name) + '</b><p>' + no(d.no) + '</p></div><p class="small" style="max-width:34ch">' + S('It opens the nights you have reserved.', 'Yerini ayırdığın geceleri açar.') + '</p><button class="act" type="button">' + S('Close', 'Kapat') + '</button>';
-    door.querySelector('button').onclick = function () { door.close(); }; door.showModal();
-    if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { wake = w; }).catch(function () {});
+  // calendar file made on the device; five hours long, Istanbul time
+  function ics(e) {
+    var st = e.date.replace(/-/g, '') + 'T' + (e.time || '21:00').replace(':', '') + '00', x = function (v) { return String(v || '').replace(/([,;\\])/g, '\\$1').replace(/\n/g, ' '); }, h = +(e.time || '21:00').slice(0, 2), en = new Date(Date.UTC(+e.date.slice(0, 4), +e.date.slice(5, 7) - 1, +e.date.slice(8), h + 5)).toISOString().replace(/[-:]/g, '').slice(0, 15);
+    return URL.createObjectURL(new Blob([['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//More Life//Club//EN', 'BEGIN:VEVENT', 'UID:' + e.id + '@morelife.events', 'DTSTAMP:' + new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z', 'DTSTART;TZID=Europe/Istanbul:' + st, 'DTEND;TZID=Europe/Istanbul:' + en, 'SUMMARY:' + x(e.title), 'LOCATION:' + x(where(e)), 'END:VEVENT', 'END:VCALENDAR'].join('\r\n')], { type: 'text/calendar' }));
   }
-  door.addEventListener('close', function () { if (wake) { wake.release(); wake = null; } });
-  app.addEventListener('click', function (e) {
-    var r = e.target.closest('[data-reserve]'), c = e.target.closest('[data-cancel]'); if ((!r && !c) || busy) return;
-    if (c && sure !== c.getAttribute('data-cancel')) { sure = c.getAttribute('data-cancel'); c.textContent = S('Tap again to give it back', 'Vermek için tekrar dokun'); return; }
-    var b = r || c; busy = true; b.disabled = true; sure = '';
-    act(r ? { action: 'reserve', event: r.getAttribute('data-reserve') } : { action: 'cancel', event: c.getAttribute('data-cancel') }).then(function () { say = ['good', r ? S('Your place is reserved.', 'Yerin ayrıldı.') : S('Your place is given back. The night is yours to use again.', 'Yerini geri verdin. Hakkın sana döndü.')]; o = ''; return load(); }).catch(function (err) { tell('bad', err.message); }).then(function () { busy = false; });
+  function sheet(err) {
+    var e = d.events.find(function (x) { return x.id === openId; }); if (!e) { if (one.open) one.close(); return; }
+    var k = d.events.indexOf(e), w = where(e), facts = [day(e.date, { weekday: 'long', day: 'numeric', month: 'long' }), e.time && S('Starts ', 'Başlangıç ') + e.time, e.doors && S('Doors ', 'Kapı ') + e.doors, e.dress && S('Dress: ', 'Giyim: ') + e.dress].filter(Boolean);
+    var main = e.in ? '<button class="hot" type="button" disabled>' + ico('check') + S('You are in', 'İçeridesin') + '</button>' : e.pass ? '<a class="hot" href="' + esc(e.pass) + '">' + ico('card') + S('My pass', 'Giriş kartım') + '</a>' : e.entry ? '<button class="hot" type="button" data-reserve="' + esc(e.id) + '"' + (e.why ? ' disabled' : '') + '>' + ico('check') + (e.why ? S('Not available', 'Ayrılamıyor') : S('Reserve my place', 'Yerimi ayır')) + '</button>' : '';
+    one.innerHTML = '<div class="hero" style="background-image:url(' + encodeURI(shot(e, k)) + ')"><div class="bar"><button class="x" type="button" data-x aria-label="' + S('Close', 'Kapat') + '">' + ico('x') + '</button></div></div><div class="sheet"><div class="medal"><img src="/img/logo.svg" alt=""></div><h1 id="one-t" style="padding-right:76px">' + esc(e.title) + '</h1>' + (w ? '<p class="mute">' + esc(w) + '</p>' : '') + '<div class="chips">' + chips(e) + '</div>' + (err ? '<p class="note bad" role="alert">' + esc(err) + '</p>' : '') + (e.note ? '<p class="note">' + esc(e.note) + '</p>' : '') + (e.about ? '<p class="about">' + esc(e.about) + '</p>' : '') + '<p class="mono facts">' + facts.map(esc).join('<br>') + '</p>' + (e.canCancel ? '<button class="link" type="button" data-cancel="' + esc(e.id) + '" style="align-self:flex-start">' + S('Give my place back', 'Yerimi geri ver') + '</button>' : '') + '</div>' +
+      '<div class="dock"><div>' + main + (e.url && !e.pass ? '<a href="' + esc(e.url) + '">' + ico('tick') + S('Tickets', 'Biletler') + '</a>' : '') + '<a id="ics" download="more-life.ics" href="#">' + ico('cal') + S('Calendar', 'Takvim') + '</a>' + (w ? '<a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(w) + '">' + ico('way') + S('Directions', 'Yol tarifi') + '</a>' : '') + '</div></div>';
+    one.querySelector('#ics').href = ics(e); if (!one.open) one.showModal();
+  }
+  function tell(k, text) { say = [k, text]; draw(); }
+  function hold(on) { if (on && navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { wake = w; }).catch(function () {}); else if (wake) { wake.release(); wake = null; } } // the screen stays awake while the code is shown
+  one.addEventListener('close', function () { openId = ''; sure = ''; });
+  document.addEventListener('click', function (ev) {
+    var c = function (k) { return ev.target.closest('[data-' + k + ']'); }, x;
+    if (ev.target === one || c('x')) return one.close();
+    if ((x = c('l'))) { L = x.getAttribute('data-l'); try { localStorage.setItem('ml-lang', L); } catch (e) {} return draw(); }
+    if ((x = c('tab'))) { tab = x.getAttribute('data-tab'); say = null; if (d.last) d.last = null; draw(); hold(tab === 'card'); return window.scrollTo(0, 0); }
+    if ((x = c('show'))) { show = x.getAttribute('data-show'); return draw(); }
+    if ((x = c('open'))) { openId = x.getAttribute('data-open'); sheet(); one.scrollTop = 0; return; }
+    var r = c('reserve'), k = c('cancel'); if ((!r && !k) || busy) return;
+    if (k && sure !== openId) { sure = openId; k.textContent = S('Tap again to give it back', 'Vermek için tekrar dokun'); return; }
+    var id = openId; busy = true; (r || k).disabled = true; sure = '';
+    act({ action: r ? 'reserve' : 'cancel', event: id }).then(function () { o = ''; return load(); }).catch(function (err) { sheet(err.message); }).then(function () { busy = false; });
   });
-  [].forEach.call(document.querySelectorAll('[data-l]'), function (b) { b.onclick = function () { L = b.getAttribute('data-l'); try { localStorage.setItem('ml-lang', L); } catch (e) {} draw(); }; });
-  load().then(function () { if (o) history.replaceState(null, '', '/member?t=' + encodeURIComponent(t)); if (d && d.last && d.last.status === 'review') setTimeout(load, 60000); }).catch(function () { if (L !== 'tr') L = 'en'; app.innerHTML = '<h1>' + S('Connection error.', 'Bağlantı hatası.') + '</h1><p class="lead">' + S('Please try again.', 'Lütfen tekrar dene.') + '</p>'; });
+  load().then(function () { if (o) history.replaceState(null, '', '/member?t=' + encodeURIComponent(t)); if (d && d.last && d.last.status === 'review') setTimeout(load, 60000); }).catch(function () { if (L !== 'tr') L = 'en'; app.innerHTML = '<div class="room"><h1>' + S('Connection error.', 'Bağlantı hatası.') + '</h1><p class="lead">' + S('Please try again.', 'Lütfen tekrar dene.') + '</p></div>'; });
 })();
 </script>
 </body>

@@ -79,6 +79,7 @@ try:
     ok('entries used up', me(t)['entries']['left']==0 and ev(t)[e4]['why']=='used' and act(t,action='reserve',event=e4)[0]==409)
     scan=lambda card,e: a.req('/api/hq/checkin','POST',{'eventId':e,'token':card})[1]
     r=scan(v['card'],e1); ok('the card opens the reserved night', r['result']=='ok' and 'Ada' in r['rsvp']['name'], r)
+    ok('the night they came to is on their profile', [x['title'] for x in me(t)['past']]==['Gece Bir'])
     ok('a second scan is a duplicate', scan(v['card'],e1)['result']=='duplicate')
     r=scan(v['card'],e4); ok('without a reservation the card says so', r['result']=='not-approved' and 'yer ayırmamış' in r['message'], r)
     ok('after entry the place cannot be given back', act(t,action='cancel',event=e1)[0]==409)

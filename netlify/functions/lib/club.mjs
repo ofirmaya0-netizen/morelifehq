@@ -197,15 +197,18 @@ async function memberView(s, m, set) {
       const cfg = await evCfg(s, e0.id); if (!cfg.on) continue;
       const mine = used.find((x) => x.eventId === e0.id), p = periodOn(m, e.date), pub = isListed(e0), shown = mine ? e : noVenue(e);
       const why = mine || !(cfg.quota > 0) ? '' : started(e) ? 'started' : !p ? 'ends' : !leftIn(m, p, used) ? 'used' : !(await quotaLeft(s, e0.id, cfg.quota)) ? 'full' : '';
-      events.push({ id: e0.id, title: e.title, date: e.date, time: e.time || '', venue: shown.venue || '', city: shown.city || '', image: e.imageId ? '/api/public/image/' + e.imageId : '', note: cfg.note, members: !pub, entry: cfg.quota > 0, why, url: pub ? '/events/' + e.slug : '',
+      events.push({ id: e0.id, title: e.title, date: e.date, time: e.time || '', venue: shown.venue || '', city: shown.city || '', image: e.imageId ? '/api/public/image/' + e.imageId : '', note: cfg.note, about: str(e.description, 600), doors: e.doors || '', dress: e.dressCode || '', artist: e.artist || '', members: !pub, entry: cfg.quota > 0, why, url: pub ? '/events/' + e.slug : '',
         pass: mine ? '/pass?t=' + mine.r.passToken : '', in: !!(mine && mine.r.checkedInAt), canCancel: !!mine && !mine.r.checkedInAt && !started(e) });
     }
   }
+  // the nights they came to, for their profile
+  const past = []; for (const x of used.filter((y) => y.r.checkedInAt)) { const e0 = await s.get('events/' + x.eventId), e = e0 && (live(e0) || e0); if (e) past.push({ title: e.title, date: e.date || x.day, image: e.imageId ? '/api/public/image/' + e.imageId : '' }); }
+  past.sort((a, b) => b.date.localeCompare(a.date));
   const paid = [];
   for (const p of (m.periods || []).slice().reverse()) { const o = await s.get('orders/' + CLUB + '/' + p.orderId); if (o) paid.push({ from: p.from, to: p.to, plan: p.plan, total: o.total, refunded: !!p.refunded, no: o.no, invoices: await invoiceLinks(s, o) }); }
   const inv = m.friend && await s.get('clubInv/' + m.friend);
   return { club: set.name, state: st, name: m.name, first: m.firstName || m.name.split(' ')[0], no: m.no || 0, founding: !!m.founding, band: bandOf(m), since: valid(m).length ? valid(m)[0].from : '', until: end, card: st === 'active' ? m.card : '', lang: m.lang || 'en',
-    entries: cur ? { left: leftIn(m, cur, used), total: cur.entries, to: cur.to } : null, events, paid,
+    entries: cur ? { left: leftIn(m, cur, used), total: cur.entries, to: cur.to } : null, events, past, paid,
     offer: canPay ? { ready: !blk.why, test: !blk.why && blk.p.name === 'test', idNo: !blk.why && blk.p.name === 'iyzico', plans: Object.keys(PLANS).map((k) => ({ id: k, months: PLANS[k], price: priceOf(set, m, k), entries: set.entries[k] })), terms: set.terms, seller: blk.t ? blk.t.seller : '' } : null,
     friend: m.founding && st === 'active' ? { url: m.friend ? '/club?i=' + m.friend : '', used: !!(inv && inv.memberId) } : null };
 }
