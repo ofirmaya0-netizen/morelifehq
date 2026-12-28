@@ -125,7 +125,7 @@ try:
     g.req('/api/public/club/desk?read=1&t='+t); ok('opened: nothing unread', not me(t)['desk']['unread'])
     ok('one member never reaches another\'s request', act(t2,action='drop',req=q)[0]==404 and desk(t2)[1]['requests']==[])
     ok('cancelled by the member: off the plan, closed for HQ', act(t,action='drop',req=q)[0]==200 and me(t)['desk']['plan']==[] and a.req(H+mid+'/requests/'+q,'PUT',{'status':'working'})[0]==409)
-    act(t,action='about',line='Merhaba',drink='Mezcal',bad='x'); ok('the profile keeps only its own lines', me(t)['about']=={'line':'Merhaba','city':'','music':'','drink':'Mezcal','table':''})
+    act(t,action='about',line='Merhaba',drink='Mezcal',bad='x'); ok('the profile keeps only its own lines', me(t)['about']=={'line':'Merhaba','city':'','music':'','drink':'Mezcal','table':'','ig':''})
     ok('a photo must be a picture', act(t,action='photo',dataUrl='data:text/html;base64,PGI+')[0]==400)
     PL='/api/hq/club/places'; w={'name':'Yeni Yer','city':'ist','area':'Bebek','cat':'bar','price':3}
     ok('a point in another city is refused', a.req(PL,'POST',{**w,'geo':'52.5, 13.4'})[0]==400); np=a.req(PL,'POST',{**w,'geo':'41.0770, 29.0434'})[1]['place']['id']
@@ -139,7 +139,7 @@ try:
     left=me(t2)['entries']['left']; ok('reserved', act(t2,action='reserve',event=e5)[0]==200 and me(t2)['entries']['left']==left-1)
     c5=n5(t)['coming']; ok('others see the number, not the name', c5['n']==1 and c5['people']==[] and c5['hidden']==1, c5)
     act(t2,action='seen',on=True); ok('seen, but only by members who are seen too', n5(t)['coming']['people']==[]); act(t,action='seen',on=True); c5=n5(t)['coming']
-    ok('both visible: first name and one letter, nothing more', [(z['name'],sorted(z)) for z in c5['people']]==[('Ada G.',['line','name','photo'])], c5); act(t,action='seen',on=False)
+    ok('both visible: first name and one letter, nothing more', [(z['name'],sorted(z)) for z in c5['people']]==[('Ada G.',['k','line','name','photo'])], c5); act(t,action='seen',on=False)
     gu=act(t2,action='guest',event=e5)[1]['url']; gk=gu.split('=')[1]; ok('one link a night, and nothing spent yet', act(t2,action='guest',event=e5)[1]['url']==gu and me(t2)['entries']['left']==left-1)
     gi=g.req('/api/public/club/guest?g='+gk)[1]; ok('the guest sees who invites them and the night, not the member\'s details', gi['by']=='Ada' and gi['open'] and not any(z in json.dumps(gi) for z in ('genc@x.com','+90')))
     join=lambda **z: g.req('/api/public/club/guest','POST',{'g':gk,'firstName':'Can','lastName':'Misafir','email':'can@x.com','phone':'+905321112233','birthDate':old,'gender':'male','consent':True,**z})
@@ -171,9 +171,35 @@ try:
     act(t2,action='watch',place='arkestra',date=D(5),party=2); ok('given back: free again, and the one waiting hears', act(t,action='drop',req=q['id'])[0]==200 and len(gd(t2)['tables'])==2 and gd(t2)['watching']==[])
     a.req(TB,'POST',{**tb,'date':D(1),'times':'00:30','cutoff':168}); t0=next(z for z in gd(t)['tables'] if z['date']==D(1)); act(t,action='book',table=t0['id'],party=2); q0=next(z for z in desk(t)[1]['requests'] if z['date']==D(1)); ok('past the cancellation hour only the concierge can cancel', act(t,action='drop',req=q0['id'])[0]==409)
     act(t,action='change',req=q0['id'],time='21:00'); a.req(H+mid+'/requests/'+q0['id'],'PUT',{'status':'confirmed','date':D(1),'time':'21:00','party':2}); z=next(y for y in desk(t)[1]['requests'] if y['id']==q0['id']); ok('moved by HQ: new hour, the held table is free', z['time']=='21:00' and not z['table'] and z['change'] is None and t0['id'] in [y['id'] for y in gd(t2)['tables']])
+    # the night: camera, songs, waves; the day after: album, rating, lost things, the year
+    put(open=True,desk=dk); apply('uc@x.com'); a.req(P('uc@x.com')+'decision','POST',{'decision':'approved'}); t3=tok('uc@x.com'); c0=club()['collected']; pay(t3,'m12'); paid3=club()['collected']-c0; put(desk=dk)
+    e9=event('Canli',D(60)); cfg(e9,5); [act(z,action='reserve',event=e9) for z in (t2,t3)]; NV=lambda z,e: g.req('/api/public/club/night?t='+z+'&e='+e)
+    istn=lambda h: datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(hours=3+h)
+    def when(e,h0,h1): # moves a night so that it began h0 hours ago and ends h1 hours from now
+        q0,q1=istn(-h0),istn(h1)
+        def fn(r):
+            for y in (r,r['live']): y.update(date=q0.strftime('%Y-%m-%d'),time=q0.strftime('%H:%M'),doors='',endDate=q1.strftime('%Y-%m-%d'),endTime=q1.strftime('%H:%M'))
+        stored('events/'+e,fn)
+    J='data:image/jpeg;base64,'+base64.b64encode(b'\xff\xd8'+b'0'*400).decode(); when(e9,1,3)
+    ok('a stranger to the night sees nothing of it', NV(t,e9)[0]==404); ok('not let in yet: no camera, no film', act(t2,action='shot',event=e9,dataUrl=J)[0]==409 and 'left' not in NV(t2,e9)[1])
+    [scan(me(z)['card'],e9) for z in (t2,t3)]; v9=NV(t2,e9)[1]; ok('inside: twelve shots, and the night is on now', v9['left']==12 and v9['now'] and ev(t2)[e9]['now'], v9)
+    ok('only a picture is a picture', act(t2,action='shot',event=e9,dataUrl='data:image/jpeg;base64,'+base64.b64encode(b'<svg>'+b'0'*400).decode())[0]==400)
+    sh=[act(t2,action='shot',event=e9,dataUrl=J)[0] for _ in range(13)]; act(t3,action='shot',event=e9,dataUrl=J); ok('the thirteenth is refused', sh==[200]*12+[409] and NV(t2,e9)[1]['left']==0)
+    ok('nobody sees them during the night', NV(t2,e9)[1]['album']==[] and not NV(t2,e9)[1]['open']); act(t2,action='mark',event=e9); ok('no rating before the end', act(t2,action='rate',event=e9,stars=5)[0]==409)
+    act(t3,action='seen',on=True); act(t3,action='about',ig='https://instagram.com/uc.uye/'); act(t2,action='about',ig='@genc_uye'); kx=lambda z: next(p['k'] for p in ev(z)[e9]['coming']['people'] if 'k' in p)
+    act(t2,action='wave',event=e9,to=kx(t2)); w3=NV(t3,e9)[1]['waves']; ok('a wave tells that somebody waved, not who', w3['waiting']==1 and w3['met']==[] and 'genc_uye' not in json.dumps(me(t3)))
+    act(t3,action='wave',event=e9,to=kx(t3)); ok('waved back: each sees the other Instagram', [z['ig'] for z in NV(t3,e9)[1]['waves']['met']]==['genc_uye'] and [z['ig'] for z in NV(t2,e9)[1]['waves']['met']]==['uc.uye']); ok('a made-up person cannot be waved at', act(t2,action='wave',event=e9,to='x')[0]==404)
+    when(e9,40,-32); NG='/api/hq/club/nights/'+e9; v9=NV(t2,e9)[1]; ok('the day after at noon the film opens for those who were there', v9['open'] and len(v9['album'])==13 and not v9['now'] and act(t2,action='shot',event=e9,dataUrl=J)[0]==409, v9.get('opens'))
+    ot=next(z for z in v9['album'] if not z['mine']); mi=next(z for z in v9['album'] if z['mine']); ok('one deletes one\'s own only', act(t2,action='shotdel',event=e9,shot=ot['id'])[0]==403 and act(t2,action='shotdel',event=e9,shot=mi['id'])[0]==200 and len(NV(t3,e9)[1]['album'])==12 and g.req(mi['url'])[0]==404)
+    act(t2,action='report',event=e9,shot=ot['id']); hq=a.req(NG)[1]; ok('reported: gone at once, HQ decides', len(NV(t3,e9)[1]['album'])==11 and next(z for z in hq['shots'] if z['id']==ot['id'])['reported']); a.req(NG+'/shots/'+ot['id'],'PUT',{'hidden':False}); ok('HQ puts it back, and a second report does not hide it', len(NV(t3,e9)[1]['album'])==12 and act(t2,action='report',event=e9,shot=ot['id'])[0]==200 and len(NV(t3,e9)[1]['album'])==12)
+    a.req(NG,'PUT',{'hold':True}); ok('HQ can hold the album', NV(t2,e9)[1]['album']==[]); a.req(NG,'PUT',{'hold':False})
+    mk=NV(t2,e9)[1]['marks'][0]; mm=int(mk['at'][:2])*60+int(mk['at'][3:]); hh=lambda n: '%02d:%02d'%((n%1440)//60,n%60); a.req(NG,'PUT',{'tracks':hh(mm-1)+' Sanatci - Sarki\nbozuk'}); same=(mm-1)%1440//720==mm//720; ok('the moment finds its song in the list', NV(t2,e9)[1]['marks'][0]['what']==('Sanatci - Sarki' if same else NV(t2,e9)[1]['marks'][0]['what']))
+    ok('a rating from one to five', act(t2,action='rate',event=e9,stars=0)[0]==400 and act(t2,action='rate',event=e9,stars=4,text='Guzeldi')[0]==200); act(t3,action='rate',event=e9,stars=5); act(t3,action='rate',event=e9,stars=1); hq=a.req(NG)[1]; ok('one rating each, the last one counts', hq['avg']==2.5 and len(hq['rates'])==2)
+    act(t2,action='lost',event=e9,text='Siyah ceket'); li=a.req(NG)[1]['lost'][0]; a.req(NG+'/lost/'+li['id'],'PUT',{'status':'found','note':'Vestiyerde'}); ok('lost and found: the member hears', NV(t2,e9)[1]['lost'][0]['status']=='found' and 'Vestiyerde' in desk(t2)[1]['chat'][-1]['text'])
+    yv=g.req('/api/public/club/year?t='+t2)[1]; ok('the year counts the nights they were at', yv['nights']>=(1 if istn(-40).year==istn(0).year else 0) and 'genc@x.com' not in json.dumps(yv)); ok('HQ lists the night; a stranger cannot', any(z['id']==e9 and z['shots']==12 for z in a.req('/api/hq/club/nights')[1]['nights']) and g.req(NG)[0]==401)
     r=a.req(P('genc@x.com')+'refund','POST',{'orderId':o,'amount':15000})[1]['member']; ok('refunded: ended, the night ahead is free', r['state']=='ended' and me(t2)['card']=='' and [x['status'] for x in a.req('/api/hq/rsvps/'+e1)[1]['rsvps'] if x['email']=='genc@x.com']==['cancelled'], r)
     ok('not refunded twice', a.req(P('genc@x.com')+'refund','POST',{'orderId':o,'amount':1})[0]==409)
-    ok('money collected leaves the refund out', club()['collected']==12000, club()['collected'])
+    ok('money collected leaves the refund out', club()['collected']==12000+paid3, club()['collected'])
 
     # who may look
     ok('anonymous cannot read the members', C().req('/api/hq/club')[0]==401)

@@ -43,14 +43,14 @@ async function tellWatchers(s, t, set, origin) { // a table opened: everyone wai
 async function freeSeat(s, r) { if (!r.table) return null; const t = await s.get('clubTable/' + r.table); for (const k of await s.list('clubSeat/' + r.table + '/')) { const x = await s.get(k); if (x && x.req === r.id) await s.del(k); } return t; }
 
 /* ---------- the conversation ---------- */
-async function say(s, mid, by, who, text, extra) {
+export async function say(s, mid, by, who, text, extra) {
   const at = now(), m = { by, who, text, at, ...extra }; await s.set('clubChat/' + mid + '/' + at + '~' + id(), m);
   const d = await deskOf(s, mid); Object.assign(d, { lastAt: at, lastText: text.slice(0, 140), lastBy: by, [by === 'me' ? 'meAt' : 'hqAt']: at }); await s.set(dKey(mid), d); return d;
 }
 const chatOf = async (s, mid) => { const ks = (await s.list('clubChat/' + mid + '/')).sort().slice(-200); return (await pool(ks, 32, (k) => s.get(k))).filter(Boolean); };
 const reqsOf = async (mid) => (await all('clubReq/' + mid + '/')).sort((a, b) => b.at.localeCompare(a.at));
 // The member hears by e-mail when something waits for them: at once for options and a confirmation, at most twice an hour for messages.
-async function tellMember(s, m, set, origin, at_once) {
+export async function tellMember(s, m, set, origin, at_once) {
   const d = await deskOf(s, m.id); if (!at_once && d.mailAt && Date.now() - Date.parse(d.mailAt) < 30 * 60000) return;
   const r = await sendClub('desk', m, { origin, name: set.name, desk: set.desk.name }); if (r.status === 'sent') { d.mailAt = now(); await s.set(dKey(m.id), d); }
 }
