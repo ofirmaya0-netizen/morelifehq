@@ -146,7 +146,7 @@
   function pick(a, fromCards) {
     hood = a; lit(); var h = HOODS.find(function (x) { return x.a === a; }), box = document.getElementById('hoods'), c = box && [].find.call(box.children, function (x) { return x.getAttribute('data-hood') === a; });
     if (!fromCards && c) { quiet = Date.now() + 900; box.scrollTo({ left: c.offsetLeft - (box.clientWidth - c.offsetWidth) / 2, behavior: still ? 'auto' : 'smooth' }); }
-    if (map && h) map[still ? 'jumpTo' : 'flyTo']({ center: h.at, zoom: Math.max(map.getZoom(), city === 'ist' ? 13.2 : 12.2), speed: .9, curve: 1.3, offset: [0, -40] });
+    if (map && h) map[still ? 'jumpTo' : 'flyTo']({ center: h.at, zoom: Math.max(map.getZoom(), city === 'ist' ? 13.2 : 12.2), speed: .9, curve: 1.3 });
   }
   function pins() {
     marks.forEach(function (m) { m.remove(); }); marks = []; if (!map || !HOODS.length) return;
@@ -177,8 +177,8 @@
   function startMap() {
     var at = document.getElementById('map'); guide().then(function () { hoods(); return lib(); }).then(function () {
       if (!at.isConnected) return; stopMap(); var c = G.cities[city]; map = new maplibregl.Map({ container: at, style: look(), center: c.at, zoom: c.zoom - (innerWidth < 700 ? .75 : 0), minZoom: 8, maxZoom: 17, dragRotate: false, pitchWithRotate: false, touchPitch: false, attributionControl: false });
-      map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right'); map.touchZoomRotate.disableRotation(); map.on('error', function () {}); map.on('style.load', rings); map.on('zoom', function () { at.classList.toggle('near', map.getZoom() > 12.8); }); pins();
-    }).catch(function () { at.classList.add('off'); });
+      map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right'); map.touchZoomRotate.disableRotation(); map.setPadding({ top: innerWidth < 700 ? 110 : 90, bottom: 210, left: 0, right: 0 }); map.jumpTo({ center: c.at }); map.on('error', function () {}); map.on('style.load', rings); map.on('zoom', function () { at.classList.toggle('near', map.getZoom() > 12.8); }); pins();
+    }).catch(function () { if (at.isConnected && !map) { at.className = 'off'; at.innerHTML = '<p class="lead">' + S('This device cannot draw the map. The neighbourhoods are below.', 'Bu cihaz haritayı çizemiyor. Semtler aşağıda.') + '</p>'; } });
   }
   function stopMap() { if (map) { marks = []; map.remove(); map = null; } }
   function guide() { return G ? Promise.resolve() : fetch('/api/public/club/guide?t=' + encodeURIComponent(t)).then(function (r) { if (!r.ok) throw new Error(); return r.json(); }).then(function (g) { G = g; }); }
