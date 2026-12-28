@@ -103,6 +103,35 @@ try:
 
     # refund
     q=who('genc@x.com'); o=q['orders'][0]['id']; ok('no more than was paid', a.req(P('genc@x.com')+'refund','POST',{'orderId':o,'amount':99999})[0]==400)
+    # the concierge: a guide, a desk of one's own, requests with options, and the plan
+    desk=lambda t: g.req('/api/public/club/desk?t='+t); H='/api/hq/club/desk/'
+    ok('concierge switched off: no guide, no desk', me(t)['desk'] is None and g.req('/api/public/club/guide?t='+t)[0]==404 and act(t,action='ask',text='x')[0]==404)
+    put(desk={'on':True,'name':'The Keys','person':'Ece','hours':'11-23'}); G=g.req('/api/public/club/guide?t='+t)[1]
+    ok('the guide opens for a member and for nobody else', len(G['places'])>50 and g.req('/api/public/club/guide?t=yok')[0]==404 and all(p['area'] in G['cities'][p['city']]['areas'] for p in G['places']))
+    ok('no place claims an exact point nobody gave', not any('lat' in p for p in G['places']))
+    ok('saving a place, and letting it go', act(t,action='save',place='mikla')[1]['on'] is True and me(t)['desk']['saved']==['mikla'] and act(t,action='save',place='mikla')[1]['on'] is False and act(t,action='save',place='yok')[0]==404)
+    ok('a request needs a day ahead and something to do', act(t,action='request',kind='table',place='mikla',date=D(-1))[0]==400 and act(t,action='request',kind='table',date=D(3))[0]==400)
+    q=act(t,action='request',kind='table',place='mikla',date=D(3),time='20:30',party=2,note='<b>cam</b> kenari')[1]['id']; mid=who('ada@x.com')['id']
+    th=a.req('/api/hq/club/desk')[1]['threads']; ok('HQ sees it as unread', th[0]['id']==mid and th[0]['unread'] and th[0]['open']==1, th)
+    ok('reading it marks it read', a.req(H+mid)[1]['requests'][0]['placeName']=='Mikla' and not a.req('/api/hq/club/desk')[1]['threads'][0]['unread'])
+    ok('a stranger cannot read the desk in HQ', g.req(H+mid)[0]==401)
+    ok('an empty option list is refused', a.req(H+mid+'/requests/'+q,'PUT',{'status':'options','options':[{'title':''}]})[0]==400)
+    a.req(H+mid+'/requests/'+q,'PUT',{'status':'options','options':[{'title':'20:00'},{'title':'21:30','price':'5.000 TL'}]})
+    r=desk(t)[1]['requests'][0]; ok('the member gets the options and a mark on the tab', r['status']=='options' and len(r['options'])==2 and me(t)['desk']['unread'])
+    ok('only an offered option can be chosen, once', act(t,action='choose',req=q,option='yok')[0]==409 and act(t,action='choose',req=q,option=r['options'][1]['id'])[0]==200 and act(t,action='choose',req=q,option=r['options'][0]['id'])[0]==409)
+    ok('a payment link must be a secure address', a.req(H+mid+'/requests/'+q,'PUT',{'status':'confirmed','pay':'javascript:alert(1)'})[0]==400)
+    a.req(H+mid+'/requests/'+q,'PUT',{'status':'confirmed','time':'21:30','detail':'Ada adina','pay':'https://example.com/o'}); ok('confirmed: on the member\'s plan', [(x['placeName'],x['time'],x['pay']) for x in me(t)['desk']['plan']]==[('Mikla','21:30','https://example.com/o')])
+    a.req(H+mid+'/person','PUT',{'person':'Mert'}); a.req(H+mid+'/message','POST',{'text':'Merhaba'}); y=desk(t)[1]; ok('a member can have a concierge of their own', y['person']=='Mert' and y['chat'][-1]['who']=='Mert' and y['chat'][-1]['by']=='hq')
+    g.req('/api/public/club/desk?read=1&t='+t); ok('opened: nothing unread', not me(t)['desk']['unread'])
+    ok('one member never reaches another\'s request', act(t2,action='drop',req=q)[0]==404 and desk(t2)[1]['requests']==[])
+    ok('cancelled by the member: off the plan, closed for HQ', act(t,action='drop',req=q)[0]==200 and me(t)['desk']['plan']==[] and a.req(H+mid+'/requests/'+q,'PUT',{'status':'working'})[0]==409)
+    act(t,action='about',line='Merhaba',drink='Mezcal',bad='x'); ok('the profile keeps only its own lines', me(t)['about']=={'line':'Merhaba','city':'','music':'','drink':'Mezcal','table':''})
+    ok('a photo must be a picture', act(t,action='photo',dataUrl='data:text/html;base64,PGI+')[0]==400)
+    PL='/api/hq/club/places'; w={'name':'Yeni Yer','city':'ist','area':'Bebek','cat':'bar','price':3}
+    ok('a point in another city is refused', a.req(PL,'POST',{**w,'geo':'52.5, 13.4'})[0]==400); np=a.req(PL,'POST',{**w,'geo':'41.0770, 29.0434'})[1]['place']['id']
+    f=lambda: {p['id']:p for p in g.req('/api/public/club/guide?t='+t)[1]['places']}; ok('HQ adds a place with its point', f()[np]['lat']==41.077)
+    a.req(PL+'/mikla','PUT',{'name':'Mikla','city':'ist','area':'Beyoğlu','cat':'eat','price':4,'hidden':True}); ok('HQ hides a place; a starting one cannot be deleted', 'mikla' not in f() and a.req(PL+'/mikla','DELETE')[0]==409 and a.req(PL+'/'+np,'DELETE')[0]==200 and np not in f())
+    ok('the sample member exists on previews only', g.req('/api/public/club/demo')[0]==404)
     r=a.req(P('genc@x.com')+'refund','POST',{'orderId':o,'amount':15000})[1]['member']; ok('refunded: ended, the night ahead is free', r['state']=='ended' and me(t2)['card']=='' and [x['status'] for x in a.req('/api/hq/rsvps/'+e1)[1]['rsvps'] if x['email']=='genc@x.com']==['cancelled'], r)
     ok('not refunded twice', a.req(P('genc@x.com')+'refund','POST',{'orderId':o,'amount':1})[0]==409)
     ok('money collected leaves the refund out', club()['collected']==12000, club()['collected'])

@@ -173,6 +173,8 @@ export async function describe(s, parts, m, b, j) {
   if (a === 'checkin') return b.undo && j.rsvp ? ['Girişi geri aldı', j.rsvp.name, await title(j.rsvp.eventId)] : null; // each entry is kept on the guest's own record
   if (a === 'club') {
     const who = (j.member && j.member.name) || '';
+    if (p1 === 'places') return [m === 'DELETE' ? 'Rehberden mekân sildi' : 'Rehberde mekân kaydetti', j.name || (j.place && j.place.name) || ''];
+    if (p1 === 'desk') return p3 === 'message' ? ['Üyeye concierge mesajı yazdı', who] : p3 === 'person' ? ['Üyenin concierge’ini belirledi', who, b.person || ''] : ['Concierge isteğini güncelledi', who, { working: 'ilgileniliyor', options: 'seçenek gönderildi', confirmed: 'onaylandı', declined: 'yapılamadı' }[b.status] || ''];
     if (p1 === 'settings') return ['Kulüp ayarlarını kaydetti', '', j.settings.enabled ? 'açık' : 'kapalı'];
     if (p1 === 'invites') return m === 'DELETE' ? ['Kulüp davetini sildi', j.name || ''] : ['Kulübe davet linki oluşturdu', '', (j.added || 0) + ' kişi'];
     if (p1 === 'events') return ['Etkinliğin kulüp ayarını kaydetti', j.event.title, j.event.on ? 'açık · ' + j.event.quota + ' üye yeri' : 'kapalı'];

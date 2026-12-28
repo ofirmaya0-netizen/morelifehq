@@ -549,7 +549,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
   if (parts[0] === 'tickets') return ticketsAdmin(req, parts, url, s, me, ipOf(req, ctx));
   if (parts[0] === 'invoices') return invoicesAdmin(req, parts, url, s, me);
   if (parts[0] === 'loyalty') { const { loyaltyAdmin } = await import('./lib/loyalty.mjs'); return loyaltyAdmin(req, parts, s, me); }
-  if (parts[0] === 'club') return clubAdmin(req, parts, url, s);
+  if (parts[0] === 'club') return clubAdmin(req, parts, url, s, me);
   if (parts[0] === 'books') return booksRoute(req, parts, url, s, me);
   if (parts[0] === 'pnl') return pnlRoute(req, parts, s, me);
   if (parts[0] === 'pastsales') return pastSalesRoute(req, parts, s, me);

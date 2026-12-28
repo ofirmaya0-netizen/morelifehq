@@ -15,23 +15,27 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/css/fonts.css">
 <link rel="stylesheet" href="/css/club.css">
+<link rel="stylesheet" href="/css/club-app.css">
 </head>
 <body>
 <main id="app"></main>
 <nav class="tabs" id="tabs" hidden></nav>
 <dialog class="one" id="one" aria-labelledby="one-t"></dialog>
+<dialog class="low" id="list" aria-labelledby="list-t"></dialog>
+<dialog class="low" id="ask" aria-labelledby="ask-t"></dialog>
 <script src="/js/vendor/qrcode.js"></script>
 <script>
 (function () {
   // The member's own page (lib/club.mjs): the card, the nights, the payment. The key in the address opens it, nothing else does.
-  var q = new URLSearchParams(location.search), t = q.get('t') || '', o = q.get('o') || '', app = document.getElementById('app'), one = document.getElementById('one'), bar = document.getElementById('tabs'), tab = 'nights', show = 'all', openId = '', d = null, L = '', busy = false, say = null, sure = '', wake = null;
+  var q = new URLSearchParams(location.search), t = q.get('t') || '', o = q.get('o') || '', app = document.getElementById('app'), one = document.getElementById('one'), list = document.getElementById('list'), ask = document.getElementById('ask'), bar = document.getElementById('tabs'), tab = 'nights', show = 'all', openId = '', openPlace = '', was = '', G = null, D = null, d = null, L = '', busy = false, say = null, sure = '', wake = null;
   try { L = localStorage.getItem('ml-lang') || ''; } catch (e) {}
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }, S = function (en, tr) { return L === 'tr' ? tr : en; };
   var money = function (n) { return '₺' + new Intl.NumberFormat(S('en-GB', 'tr-TR')).format(n); }, no = function (n) { return '№ ' + ('00' + n).slice(-Math.max(3, String(n).length)); };
   var day = function (x, f) { if (!x) return ''; var p = x.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString(S('en-GB', 'tr-TR'), f || { day: 'numeric', month: 'long', year: 'numeric' }); };
   // installed on a phone, the page opens as this member's app
   if (t) { var mf = document.createElement('link'); mf.rel = 'manifest'; mf.href = '/api/public/club/manifest?t=' + encodeURIComponent(t); document.head.appendChild(mf); }
-  function load() { return fetch('/api/public/club/me?t=' + encodeURIComponent(t) + (o ? '&o=' + encodeURIComponent(o) : ''), { cache: 'no-store' }).then(function (r) { if (r.status === 404) return null; if (!r.ok) throw new Error(); return r.json(); }).then(function (j) { d = j; if (d && !L) L = d.lang; if (L !== 'tr') L = 'en'; draw(); }); }
+  function load() { return load0().then(draw); }
+  function load0() { return fetch('/api/public/club/me?t=' + encodeURIComponent(t) + (o ? '&o=' + encodeURIComponent(o) : ''), { cache: 'no-store' }).then(function (r) { if (r.status === 404) return null; if (!r.ok) throw new Error(); return r.json(); }).then(function (j) { d = j; if (d && !L) L = d.lang; if (L !== 'tr') L = 'en'; }); }
   function act(x) { return fetch('/api/public/club/me', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ t: t, lang: L }, x)) }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || S('Something went wrong.', 'Bir sorun oluştu.')); return j; }); }); }
   function pay() {
     var f = d.offer; if (!f) return '';
@@ -43,9 +47,11 @@
       '<label class="check"><input type="checkbox" name="terms"><span>' + S('I have read and accept the membership agreement.', 'Üyelik sözleşmesini okudum, onaylıyorum.') + '</span></label><p class="msg" role="alert"></p><button class="act" type="submit">' + S('Continue to payment', 'Ödemeye geç') + '</button><p class="small mute">' + S('Paid in advance. Nothing renews by itself.', 'Peşin ödenir. Kendiliğinden yenilenmez.') + (f.test ? ' ' + S('Test mode: no money moves.', 'Deneme modu: para çekilmez.') : '') + '</p></form></section>';
   }
   var WHY = function (w) { return { started: S('Tonight', 'Bu gece'), ends: S('Your membership ends before this night', 'Üyeliğin bu geceden önce bitiyor'), used: S('No included nights left', 'Dahil gecelerin bitti'), full: S('Member places are taken', 'Üye yerleri doldu') }[w] || ''; };
-  var IC = { nights: '<path d="M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z"/>', card: '<rect x="3" y="5.500" width="18" height="13" rx="3"/><path d="M3 10h18"/>', me: '<circle cx="12" cy="8.500" r="3.800"/><path d="M4.500 20c1-3.800 3.900-5.700 7.500-5.700s6.500 1.900 7.500 5.700"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', check: '<path d="M4.500 12.500l5 5L20 7"/>', cal: '<rect x="4" y="5.500" width="16" height="15" rx="3"/><path d="M4 10.500h16M8.500 3.500v4M15.500 3.500v4"/>', way: '<path d="M20 4L3.500 11l7 2.500L13 20.500z"/>', tick: '<path d="M4 7h16v3.200a1.800 1.800 0 0 0 0 3.600V17H4v-3.200a1.800 1.800 0 0 0 0-3.600z"/><path d="M14 7.500v9"/>' };
+  var IC = { map: '<path d="M12 21s7-6.200 7-11.500a7 7 0 0 0-14 0C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.600"/>', desk: '<circle cx="8" cy="8" r="4"/><path d="M11 11l8.500 8.500M16.500 16.500l2.500-2.500M13.800 13.800l2-2"/>', save: '<path d="M6.500 4h11v16.500L12 16.300l-5.500 4.200z"/>', up: '<path d="M12 19.500V5M5.500 11.500L12 5l6.500 6.500"/>', edit: '<path d="M4.500 19.500l1-4.500L16 4.500l3.500 3.500L9 18.500z"/>', cam: '<rect x="3.500" y="7" width="17" height="12.500" rx="3"/><circle cx="12" cy="13" r="3.500"/><path d="M8.500 7l1.500-2.500h4L15.500 7"/>',
+    eat: '<path d="M7 4v16M4.500 4v5a2.500 2.500 0 0 0 5 0V4M16.500 20v-6.500c-2 0-3-1.500-3-4.500 0-3 1.500-5 3-5z"/>', meze: '<path d="M3.500 12c3-5 9-6 13-1.500L20.500 7v10L16.500 13.500C12.500 18 6.500 17 3.500 12z"/><path d="M8 11h.01"/>', day: '<path d="M5 9h11.500v5.500a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16.500 10.500H18a2 2 0 0 1 0 5h-1.700M8.500 3.500v2.500M12.500 3.500v2.500"/>', bar: '<path d="M4.500 5h15L12 13zM12 13v6.500M8.500 19.500h7"/>', beach: '<path d="M12 5v15M4 12a8 8 0 0 1 16 0zM8.500 20h7"/>', stay: '<path d="M3.500 19v-12M3.500 15.500h17V19M20.500 15.500V13a3 3 0 0 0-3-3H10v5.500"/><circle cx="6.800" cy="11.800" r="1.600"/>', see: '<path d="M4 9.500L12 4.500l8 5zM5.500 19.500h13M7 9.500v10M12 9.500v10M17 9.500v10"/>',
+    car: '<path d="M4 16.500v-4l2-5h12l2 5v4zM4 12.500h16M7 16.500v2M17 16.500v2"/>', boat: '<path d="M3.500 15h17l-2.500 4.500H6zM12 3.500V15M12 5l6 7.500h-6"/>', gift: '<rect x="4" y="9" width="16" height="11" rx="2"/><path d="M12 9v11M4 13h16M12 9C9 9 7.500 7.500 8.500 5.500S12 6 12 9c0-3 2.500-5.500 3.500-3.500S15 9 12 9z"/>', other: '<path d="M6 12h.01M12 12h.01M18 12h.01"/>', nights: '<path d="M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z"/>', card: '<rect x="3" y="5.500" width="18" height="13" rx="3"/><path d="M3 10h18"/>', me: '<circle cx="12" cy="8.500" r="3.800"/><path d="M4.500 20c1-3.800 3.900-5.700 7.500-5.700s6.500 1.900 7.500 5.700"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', check: '<path d="M4.500 12.500l5 5L20 7"/>', cal: '<rect x="4" y="5.500" width="16" height="15" rx="3"/><path d="M4 10.500h16M8.500 3.500v4M15.500 3.500v4"/>', way: '<path d="M20 4L3.500 11l7 2.500L13 20.500z"/>', tick: '<path d="M4 7h16v3.200a1.800 1.800 0 0 0 0 3.600V17H4v-3.200a1.800 1.800 0 0 0 0-3.600z"/><path d="M14 7.500v9"/>' };
   var ico = function (n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + IC[n] + '</svg>'; };
-  var shots = [3, 2, 7, 5, 8, 1], shot = function (e, k) { return e.image || '/img/photos/community-0' + shots[k % shots.length] + '.jpg'; }; // a night without its own picture gets one of ours
+  var shots = [5, 7, 2, 4, 6, 8], shot = function (e, k) { return e.image || '/img/photos/community-0' + shots[k % shots.length] + '.jpg'; }; // a night without its own picture gets one of ours
   var where = function (e) { return [e.venue, e.city].filter(Boolean).join(', '); };
   var lang = function (c) { return '<div class="lang ' + (c || '') + '" role="group" aria-label="Language"><button type="button" data-l="tr" aria-pressed="' + (L === 'tr') + '">TR</button><button type="button" data-l="en" aria-pressed="' + (L !== 'tr') + '">EN</button></div>'; };
   function chips(e) {
@@ -66,9 +72,173 @@
   }
   var hero = function (img, text, inner) { return '<div class="hero" style="background-image:url(' + img + ')">' + inner + '<div class="name hand' + (text.length > 9 ? ' long' : '') + '" aria-hidden="true">' + esc(text) + '</div></div>'; };
   function profile() {
-    return '<div class="me">' + hero('/img/photos/community-02.jpg', d.first, '<div class="bar"><a class="home" href="/">more life</a>' + lang() + '</div>') + '<div class="sheet"><div class="medal"><span>' + d.no + '</span></div><div class="who"><h1 style="font-size:36px">' + esc(d.name) + '</h1><p>' + (d.founding ? S('Founding member', 'Kurucu üye') : S('Member', 'Üye')) + '</p><p class="mute">' + S('Until ', 'Bitiş: ') + day(d.until) + '</p></div>' + told() +
-      (d.friend && !d.friend.used ? '<button class="act pale" type="button" id="friend">' + S('Propose one person', 'Bir kişi öner') + '</button>' : '') + pay() +
+    var ab = d.about || {}, saved = d.desk && G ? G.places.filter(function (p) { return d.desk.saved.indexOf(p.id) > -1; }) : [], sets = colls(saved), up = d.events.filter(function (e) { return e.pass; });
+    return '<div class="me">' + hero('/img/photos/community-02.jpg', d.first, '<div class="bar"><a class="home" href="/">more life</a>' + lang() + '</div>') + '<div class="sheet"><label class="medal pic">' + (d.photo ? '<img src="' + esc(d.photo) + '" alt="">' : '<span>' + d.no + '</span>') + '<i>' + ico('cam') + '</i><input class="sr" type="file" id="photo" accept="image/*" aria-label="' + S('Change your photo', 'Fotoğrafını değiştir') + '"></label>' +
+      '<div class="who"><h1 style="font-size:36px">' + esc(d.name) + '</h1>' + (ab.line ? '<p class="lead">' + esc(ab.line) + '</p>' : '') + '<p class="mute">' + no(d.no) + ' · ' + (d.founding ? S('Founding member', 'Kurucu üye') : S('Member', 'Üye')) + ' · ' + S('until ', 'bitiş ') + day(d.until, { day: 'numeric', month: 'short', year: 'numeric' }) + '</p></div>' + told() +
+      '<div class="pair">' + (d.desk ? '<button class="act pale" type="button" data-listed="saved">' + ico('save') + S('Saved', 'Kayıtlar') + (saved.length ? ' · ' + saved.length : '') + '</button><button class="act pale" type="button" data-tab="map">' + ico('map') + S('Map', 'Harita') + '</button>' : '') + '<button class="act pale" type="button" data-edit>' + ico('edit') + S('Edit profile', 'Profili düzenle') + '</button>' + (d.friend && !d.friend.used ? '<button class="act pale" type="button" id="friend">' + S('Propose one person', 'Bir kişi öner') + '</button>' : '') + '</div>' +
+      '<div class="count"><p><b>' + d.past.length + '</b>' + S('nights', 'gece') + '</p><p><b>' + saved.length + '</b>' + S('places saved', 'kayıtlı mekân') + '</p><p><b>' + (d.entries ? d.entries.left : 0) + '</b>' + S('nights left', 'gece hakkı') + '</p></div>' +
+      (d.desk && d.desk.plan.length || up.length ? '<section><h2 style="margin-bottom:12px">' + S('Coming up', 'Planın') + '</h2><ul class="plan">' + up.map(function (e) { return { d: e.date, h: '<button type="button" data-open="' + esc(e.id) + '">' + stub(e.date) + '<span><b>' + esc(e.title) + '</b><span class="mute">' + [e.time, e.venue].filter(Boolean).map(esc).join(' · ') + '</span></span></button>' }; }).concat(d.desk ? d.desk.plan.map(function (r) { return { d: r.date, h: '<button type="button" data-tab="desk">' + stub(r.date) + '<span><b>' + esc(r.placeName || KIND(r.kind)) + '</b><span class="mute">' + [r.time, r.party && S(r.party + ' people', r.party + ' kişi')].filter(Boolean).map(esc).join(' · ') + '</span></span></button>' }; }) : []).sort(function (a, b) { return a.d < b.d ? -1 : 1; }).map(function (x) { return '<li>' + x.h + '</li>'; }).join('') + '</ul></section>' : '') +
+      (sets.length ? '<section><h2 style="margin-bottom:12px">' + S('Your collections', 'Koleksiyonların') + '</h2>' + flowHtml(sets, 1) + '</section>' : '') +
+      (['city', 'music', 'drink', 'table'].some(function (k) { return ab[k]; }) ? '<section><h2 style="margin-bottom:4px">' + S('What we know', 'Seni tanıyoruz') + '</h2><ul class="rows">' + ASKS().map(function (x) { return ab[x[0]] && x[0] !== 'line' ? '<li><span class="mute">' + x[1] + '</span><span>' + esc(ab[x[0]]) + '</span></li>' : ''; }).join('') + '</ul></section>' : '') + pay() +
       '<section><h2 style="margin-bottom:12px">' + S('Nights you were at', 'Geldiğin geceler') + '</h2>' + (d.past.length ? '<div class="past">' + d.past.map(function (e, k) { return '<div><div class="pic"><img src="' + esc(shot(e, k + 2)) + '" alt=""><span class="hand">' + esc(e.title) + '</span></div><p class="mute">' + day(e.date) + '</p></div>'; }).join('') + '</div>' : '<p class="mute">' + S('Your first one will appear here.', 'İlk gecen burada görünecek.') + '</p>') + '</section>' + payments() + '</div></div>';
+  }
+  var stub = function (x) { return '<span class="stub"><b>' + (+x.slice(8)) + '</b>' + day(x, { month: 'short' }) + '</span>'; };
+  var ASKS = function () { return [['line', S('One line about you', 'Kendin için bir cümle')], ['city', S('Where you live', 'Yaşadığın yer')], ['music', S('Music you go out for', 'Uğruna çıktığın müzik')], ['drink', S('What you drink', 'Ne içersin')], ['table', S('How you like your table', 'Masan nasıl olsun')]]; };
+  function edit() {
+    ask.innerHTML = GRAB + '<h2 class="big" id="ask-t">' + S('Your profile', 'Profilin') + '</h2><form id="about">' + ASKS().map(function (x) { return '<div class="field"><label for="ab-' + x[0] + '">' + x[1] + '</label><input id="ab-' + x[0] + '" name="' + x[0] + '" maxlength="' + (x[0] === 'line' ? 120 : 160) + '" value="' + esc((d.about || {})[x[0]] || '') + '"></div>'; }).join('') + '<p class="small mute">' + S('Only you, the club and your concierge see this.', 'Bunları yalnızca sen, kulüp ve concierge’in görür.') + '</p><p class="msg" role="alert"></p><button class="act">' + S('Save', 'Kaydet') + '</button></form>'; ask.showModal();
+    ask.querySelector('form').onsubmit = function (e) { e.preventDefault(); var x = { action: 'about' }, f = e.target, b = f.querySelector('.act'); ASKS().forEach(function (k) { x[k[0]] = f.elements[k[0]].value; }); b.disabled = true; act(x).then(load).then(function () { away(ask); }).catch(function (err) { b.disabled = false; f.querySelector('.msg').textContent = err.message; }); };
+  }
+  function picture(file) { // cut to a square on the phone; only the small picture is sent
+    var u = URL.createObjectURL(file), im = new Image(); im.onload = function () { var c = document.createElement('canvas'), n = Math.min(im.width, im.height); c.width = c.height = 640; c.getContext('2d').drawImage(im, (im.width - n) / 2, (im.height - n) / 2, n, n, 0, 0, 640, 640); URL.revokeObjectURL(u); act({ action: 'photo', dataUrl: c.toDataURL('image/jpeg', .85) }).then(load).catch(function (err) { tell('bad', err.message); }); };
+    im.onerror = function () { tell('bad', S('This picture could not be used.', 'Bu fotoğraf kullanılamadı.')); }; im.src = u;
+  }
+
+  /* ---------- places: one card, one row, one list ---------- */
+  var norm = function (x) { return String(x || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i'); };
+  var cat = function (p) { return S(G.cats[p.cat].en, G.cats[p.cat].tr); }, coins = function (p) { return p.price ? new Array(p.price + 1).join('₺') : ''; }, kept = function (id) { return d.desk.saved.indexOf(id) > -1; }, placeOf = function (id) { return G.places.find(function (p) { return p.id === id; }); };
+  var keep = function (p, c) { return '<button class="keep ' + (c || '') + '" type="button" data-save="' + esc(p.id) + '" aria-pressed="' + kept(p.id) + '" aria-label="' + S('Save ', 'Kaydet: ') + esc(p.name) + '">' + ico('save') + '</button>'; };
+  var row = function (p) { return '<li class="row"><button type="button" data-place="' + esc(p.id) + '"><span class="tile c-' + p.cat + '">' + ico(p.cat) + '</span><span><b>' + esc(p.name) + '</b><span class="mute">' + [p.area, cat(p), coins(p)].filter(Boolean).map(esc).join(' · ') + '</span></span></button>' + keep(p) + '</li>'; };
+  var tcard = function (p) { return '<div class="pcard c-' + p.cat + '"><button type="button" data-place="' + esc(p.id) + '" aria-label="' + esc(p.name) + '"></button>' + ico(p.cat) + '<div><span class="serif">' + esc(p.name) + '</span><span class="mono">' + esc([p.area, coins(p)].filter(Boolean).join(' · ')) + '</span></div><span class="chip">' + esc(cat(p)) + '</span>' + keep(p, 'glass') + '</div>'; };
+  function colls(ps) { var out = []; Object.keys(G ? G.cities : {}).forEach(function (c) { Object.keys(G.cats).forEach(function (k) { var x = ps.filter(function (p) { return p.city === c && p.cat === k; }); if (x.length) out.push({ c: c, k: k, n: x.length }); }); }); return out; }
+  // collections: the one in the middle comes forward, its neighbours step back
+  function flowHtml(sets, mine) { return '<div class="flow" tabindex="0" role="group">' + sets.map(function (x) { return '<button type="button" data-listed="' + (mine ? 'mine/' : 'all/') + x.c + '/' + x.k + '"><span class="face c-' + x.k + '">' + ico(x.k) + '<span class="hand">' + esc(S(G.cats[x.k].en, G.cats[x.k].tr)) + '</span></span><b>' + esc(G.cities[x.c].name) + '</b><span class="mute">' + S(x.n + (x.n === 1 ? ' place' : ' places'), x.n + ' mekân') + '</span></button>'; }).join('') + '</div>'; }
+  function flow(root) {
+    root.querySelectorAll('.flow').forEach(function (f) {
+      var tick = 0, go = function () { tick = 0; var m = f.scrollLeft + f.clientWidth / 2; [].forEach.call(f.children, function (c) { var x = Math.min(1, Math.abs(c.offsetLeft + c.offsetWidth / 2 - m) / c.offsetWidth); c.style.setProperty('--off', x.toFixed(3)); }); };
+      f.onscroll = function () { if (!tick) tick = requestAnimationFrame(go); }; if (f.children.length > 2 && !f.scrollLeft) f.scrollLeft = f.children[1].offsetLeft - (f.clientWidth - f.children[1].offsetWidth) / 2; go();
+    });
+  }
+  var GRAB = '<div class="grab"><i></i></div>';
+  function listed(key) {
+    var p = key.split('/'), ps = G.places, name;
+    if (key === 'saved') { ps = ps.filter(function (x) { return kept(x.id); }); name = S('Saved', 'Kayıtların'); }
+    else if (p[0] === 'hood') { ps = inHood(p[1], p.slice(2).join('/')); name = p.slice(2).join('/'); }
+    else { ps = ps.filter(function (x) { return x.city === p[1] && x.cat === p[2] && (p[0] === 'all' || kept(x.id)); }); name = S(G.cats[p[2]].en, G.cats[p[2]].tr); }
+    list.setAttribute('data-key', key); list.innerHTML = GRAB + '<div class="top"><h2 class="hand" id="list-t">' + esc(name) + '</h2><button class="x" type="button" data-x aria-label="' + S('Close', 'Kapat') + '">' + ico('x') + '</button></div>' + (ps.length ? '<ul class="list">' + ps.map(row).join('') + '</ul>' : '<p class="lead">' + S('Nothing saved yet. Tap the ribbon on a place to keep it here.', 'Henüz kayıt yok. Bir mekânın kurdelesine dokun, burada dursun.') + '</p>'); if (!list.open) list.showModal(); list.scrollTop = 0;
+  }
+  function placeSheet() {
+    var p = placeOf(openPlace); if (!p) return; var q = p.name + ' ' + p.area + ' ' + G.cities[p.city].name;
+    one.innerHTML = '<div class="hero c-' + p.cat + '"><div class="bar"><button class="x" type="button" data-x aria-label="' + S('Close', 'Kapat') + '">' + ico('x') + '</button></div>' + ico(p.cat) + '<div class="name hand' + (p.name.length > 9 ? ' long' : '') + '" aria-hidden="true">' + esc(p.name) + '</div></div><div class="sheet"><div class="medal keys"><img src="/img/keys.svg" alt=""></div><h1 id="one-t" style="padding-right:76px">' + esc(p.name) + '</h1><p class="mute">' + [p.sub, p.area, G.cities[p.city].name].filter(Boolean).map(esc).join(', ') + '</p><div class="chips"><span class="chip">' + esc(cat(p)) + '</span>' + (p.price ? '<span class="chip">' + coins(p) + '</span>' : '') + '</div>' + (p.note ? '<p class="about">' + esc(p.note) + '</p>' : '') + '<p class="mute">' + S('Tell ' + d.desk.name + ' the day and the number of people. We check with the place and write back here.', d.desk.name + ' için günü ve kişi sayısını yaz. Mekânla konuşup sana buradan dönelim.') + '</p></div>' +
+      '<div class="dock"><div><button class="hot" type="button" data-want="' + esc(p.id) + '">' + ico('desk') + S('Ask for this', 'Ayırt') + '</button>' + keep(p, 'word').replace('</button>', '<span>' + (kept(p.id) ? S('Saved', 'Kayıtlı') : S('Save', 'Kaydet')) + '</span></button>') + '<a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) + '">' + ico('way') + S('Directions', 'Yol tarifi') + '</a></div></div>';
+    if (!one.open) one.showModal();
+  }
+  function save(id) {
+    var had = kept(id); d.desk.saved = had ? d.desk.saved.filter(function (x) { return x !== id; }) : d.desk.saved.concat(id); if (navigator.vibrate) navigator.vibrate(8);
+    var paint = function () { document.querySelectorAll('[data-save="' + id + '"]').forEach(function (b) { b.setAttribute('aria-pressed', kept(id)); b.classList.toggle('pop', kept(id)); var w = b.querySelector('span'); if (w) w.textContent = kept(id) ? S('Saved', 'Kayıtlı') : S('Save', 'Kaydet'); }); if (tab === 'map') pins(); };
+    paint(); act({ action: 'save', place: id }).catch(function () { d.desk.saved = had ? d.desk.saved.concat(id) : d.desk.saved.filter(function (x) { return x !== id; }); paint(); });
+  }
+
+  /* ---------- the city guide: a map, numbered neighbourhoods, and their cards ---------- */
+  var city = 'ist', kind = '', hood = '', map = null, marks = [], HOODS = [], HUE = ['#8fc9b4', '#b3a3dc', '#e3a3b4', '#bfd67f', '#96b6e0', '#d8cd84', '#d09fca'], quiet = 0;
+  var inHood = function (c, a) { return G.places.filter(function (p) { return p.city === c && p.area === a && (!kind || (kind === 'saved' ? kept(p.id) : p.cat === kind)); }); };
+  function mapRoom() { return '<div id="map-room"><div id="map" role="region" aria-label="' + S('Map', 'Harita') + '"></div><div class="veil"></div><div class="maptop"><div class="cities" id="cities"></div><div class="filter" id="kinds"></div></div><div class="hoods" id="hoods"></div></div>'; }
+  function hoods() {
+    if (!G) return; var top = document.getElementById('cities'), ks = document.getElementById('kinds'), box = document.getElementById('hoods'); if (!box) return;
+    top.innerHTML = Object.keys(G.cities).map(function (c) { return '<button class="hand" type="button" data-city="' + c + '" aria-pressed="' + (c === city) + '">' + esc(G.cities[c].name) + '</button>'; }).join('');
+    ks.innerHTML = [['', S('All', 'Hepsi')], ['saved', S('Saved', 'Kayıtlar')]].concat(Object.keys(G.cats).filter(function (k) { return G.places.some(function (p) { return p.city === city && p.cat === k; }); }).map(function (k) { return [k, S(G.cats[k].en, G.cats[k].tr)]; })).map(function (x) { return '<button type="button" data-kind="' + x[0] + '" aria-pressed="' + (kind === x[0]) + '">' + (x[0] ? ico(x[0] === 'saved' ? 'save' : x[0]) : '') + esc(x[1]) + '</button>'; }).join('');
+    var A = G.cities[city].areas; HOODS = Object.keys(A).map(function (a) { return { a: a, at: A[a], ps: inHood(city, a), ev: d.events.filter(function (e) { return e.area === city + '/' + a; }) }; }).filter(function (h) { return h.ps.length || (h.ev.length && !kind); }).sort(function (x, y) { return y.ps.length - x.ps.length || x.a.localeCompare(y.a, 'tr'); });
+    if (!HOODS.some(function (h) { return h.a === hood; })) hood = HOODS.length ? HOODS[0].a : '';
+    box.innerHTML = HOODS.length ? HOODS.map(function (h, n) { var by = {}; h.ps.forEach(function (p) { by[p.cat] = 1; }); return '<button class="hood" type="button" data-hood="' + esc(h.a) + '">' + '<span class="pic" style="--hue:' + HUE[n % HUE.length] + '">' + (h.ev.length ? '<img src="' + esc(shot(h.ev[0], d.events.indexOf(h.ev[0]))) + '" alt="">' : '<span class="icons">' + Object.keys(by).slice(0, 4).map(ico).join('') + '</span>') + '</span><span class="txt"><span class="nm"><i>' + (n + 1) + '</i>' + esc(h.a) + '</span><span class="mute">' + (h.ev.length ? esc(h.ev[0].title) + ' · ' + day(h.ev[0].date, { day: 'numeric', month: 'short' }) + '. ' : '') + esc(h.ps.slice(0, 3).map(function (p) { return p.name; }).join(', ')) + (h.ps.length > 3 ? S(' and ' + (h.ps.length - 3) + ' more', ' ve ' + (h.ps.length - 3) + ' yer daha') : '') + '</span></span></button>'; }).join('') : '<div class="hood"><span class="txt"><span class="nm">' + S('Nothing here yet', 'Burada henüz yok') + '</span><span class="mute">' + S('Choose another filter.', 'Başka bir filtre seç.') + '</span></span></div>';
+    var tick = 0; box.onscroll = function () { clearTimeout(tick); if (Date.now() < quiet) return; tick = setTimeout(function () { var m = box.scrollLeft + box.clientWidth / 2, best = null, bd = 1e9; [].forEach.call(box.children, function (c) { var x = Math.abs(c.offsetLeft + c.offsetWidth / 2 - m); if (x < bd) { bd = x; best = c; } }); var a = best && best.getAttribute('data-hood'); if (a && a !== hood) pick(a, 1); }, 90); };
+    pins(); lit();
+  }
+  function lit() { document.querySelectorAll('[data-hood]').forEach(function (b) { if (b.getAttribute('data-hood') === hood) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }); marks.forEach(function (m) { m.getElement().style.zIndex = m.hood === hood ? 5 : 1; }); }
+  function pick(a, fromCards) {
+    hood = a; lit(); var h = HOODS.find(function (x) { return x.a === a; }), box = document.getElementById('hoods'), c = box && [].find.call(box.children, function (x) { return x.getAttribute('data-hood') === a; });
+    if (!fromCards && c) { quiet = Date.now() + 900; box.scrollTo({ left: c.offsetLeft - (box.clientWidth - c.offsetWidth) / 2, behavior: still ? 'auto' : 'smooth' }); }
+    if (map && h) map[still ? 'jumpTo' : 'flyTo']({ center: h.at, zoom: Math.max(map.getZoom(), city === 'ist' ? 13.2 : 12.2), speed: .9, curve: 1.3, offset: [0, -40] });
+  }
+  function pins() {
+    marks.forEach(function (m) { m.remove(); }); marks = []; if (!map || !HOODS.length) return;
+    HOODS.forEach(function (h, n) { var b = document.createElement('button'); b.type = 'button'; b.className = 'pin'; b.setAttribute('data-hood', h.a); b.setAttribute('aria-label', h.a); b.innerHTML = '<i style="--d:' + (n * 28) + 'ms">' + (n + 1) + '</i>'; var m = new maplibregl.Marker({ element: b }).setLngLat(h.at).addTo(map); m.hood = h.a; marks.push(m); });
+    // a place whose exact point is known stands on its own once the map is close
+    HOODS.forEach(function (h) { h.ps.forEach(function (p) { if (!p.lat) return; var b = document.createElement('button'); b.type = 'button'; b.className = 'spot'; b.setAttribute('data-place', p.id); b.setAttribute('aria-label', p.name); b.innerHTML = ico(p.cat); marks.push(new maplibregl.Marker({ element: b }).setLngLat([p.lng, p.lat]).addTo(map)); }); });
+    lit(); rings();
+  }
+  // a soft disc around each neighbourhood's middle: it marks the area and does not claim its border
+  function rings() {
+    if (!map || !map.getSource('hoods')) return; var K = Math.cos(41 * Math.PI / 180), far = function (a, b) { return Math.hypot((a[0] - b[0]) * 111.32 * K, (a[1] - b[1]) * 110.57); };
+    map.getSource('hoods').setData({ type: 'FeatureCollection', features: HOODS.map(function (h, n) { var near = Math.min.apply(null, HOODS.filter(function (x) { return x !== h; }).map(function (x) { return far(x.at, h.at); }).concat(city === 'ist' ? 1.6 : 3)), r = Math.max(.42, near * .6), ring = []; for (var k = 0; k <= 48; k++) { var g = k / 48 * 2 * Math.PI; ring.push([h.at[0] + Math.cos(g) * r / (111.32 * K), h.at[1] + Math.sin(g) * r / 110.57]); } return { type: 'Feature', properties: { hue: HUE[n % HUE.length] }, geometry: { type: 'Polygon', coordinates: [ring] } }; }) });
+  }
+  function lib() { return window.maplibregl ? Promise.resolve() : new Promise(function (ok, no) { var c = document.createElement('link'); c.rel = 'stylesheet'; c.href = '/js/vendor/maplibre-gl.css'; document.head.appendChild(c); var j = document.createElement('script'); j.src = '/js/vendor/maplibre-gl.js'; j.onload = ok; j.onerror = no; document.head.appendChild(j); }); }
+  function look() { // our own drawing of the open map: bone land, grey-green water, white streets
+    var line = function (id, cls, color, w) { return { id: id, type: 'line', source: 'm', 'source-layer': 'transportation', filter: ['match', ['get', 'class'], cls, true, false], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 9, w * .3, 13, w, 17, w * 7] } }; };
+    var name = function (id, f, size, color, min) { return { id: id, type: 'symbol', source: 'm', 'source-layer': 'place', minzoom: min, filter: ['match', ['get', 'class'], f, true, false], layout: { 'text-field': ['coalesce', ['get', 'name:tr'], ['get', 'name']], 'text-font': ['Noto Sans Regular'], 'text-size': size, 'text-max-width': 7 }, paint: { 'text-color': color, 'text-halo-color': '#eeeae1', 'text-halo-width': 1.3 } }; };
+    return { version: 8, glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf', sources: { m: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' }, hoods: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } } }, layers: [
+      { id: 'bg', type: 'background', paint: { 'background-color': '#e6e1d7' } },
+      { id: 'green', type: 'fill', source: 'm', 'source-layer': 'landcover', filter: ['match', ['get', 'class'], ['wood', 'grass'], true, false], paint: { 'fill-color': '#d9d7c8', 'fill-opacity': .8 } }, { id: 'park', type: 'fill', source: 'm', 'source-layer': 'park', paint: { 'fill-color': '#d5d5c3', 'fill-opacity': .7 } },
+      { id: 'water', type: 'fill', source: 'm', 'source-layer': 'water', paint: { 'fill-color': '#c4cbca' } },
+      { id: 'house', type: 'fill', source: 'm', 'source-layer': 'building', minzoom: 14, paint: { 'fill-color': '#ddd7cb' } },
+      { id: 'hood', type: 'fill', source: 'hoods', paint: { 'fill-color': ['get', 'hue'], 'fill-opacity': .42 } },
+      line('lane', ['minor', 'service', 'track'], '#f1ede5', 1.1), line('street', ['tertiary', 'secondary'], '#f8f5ef', 1.9), line('road', ['primary', 'trunk', 'motorway'], '#ffffff', 2.7),
+      { id: 'edge', type: 'line', source: 'hoods', paint: { 'line-color': ['get', 'hue'], 'line-width': 1.4 } },
+      name('n1', ['suburb', 'neighbourhood', 'quarter', 'village', 'hamlet'], 11.5, '#8b8477', 11), name('n2', ['town', 'city'], 14, '#5f594f', 7)] };
+  }
+  function startMap() {
+    var at = document.getElementById('map'); guide().then(function () { hoods(); return lib(); }).then(function () {
+      if (!at.isConnected) return; stopMap(); var c = G.cities[city]; map = new maplibregl.Map({ container: at, style: look(), center: c.at, zoom: c.zoom - (innerWidth < 700 ? .75 : 0), minZoom: 8, maxZoom: 17, dragRotate: false, pitchWithRotate: false, touchPitch: false, attributionControl: false });
+      map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right'); map.touchZoomRotate.disableRotation(); map.on('error', function () {}); map.on('style.load', rings); map.on('zoom', function () { at.classList.toggle('near', map.getZoom() > 12.8); }); pins();
+    }).catch(function () { at.classList.add('off'); });
+  }
+  function stopMap() { if (map) { marks = []; map.remove(); map = null; } }
+  function guide() { return G ? Promise.resolve() : fetch('/api/public/club/guide?t=' + encodeURIComponent(t)).then(function (r) { if (!r.ok) throw new Error(); return r.json(); }).then(function (g) { G = g; }); }
+
+  /* ---------- the concierge ---------- */
+  var KINDS = function () { return [['table', 'eat', S('Table', 'Masa')], ['beach', 'beach', 'Beach'], ['boat', 'boat', S('Boat', 'Tekne')], ['car', 'car', 'Transfer'], ['hotel', 'stay', S('Hotel', 'Otel')], ['day', 'cal', S('Day plan', 'Gün planı')], ['gift', 'gift', S('Gift', 'Hediye')], ['other', 'other', S('Other', 'Diğer')]]; }, KIND = function (k) { var x = KINDS().find(function (y) { return y[0] === k; }); return x ? x[2] : ''; };
+  var beat = 0, typing = 0, seen = 0;
+  function deskRoom() {
+    return '<div class="room" id="desk-room"><div class="dhead"><img src="/img/keys.svg" alt=""><h1>' + esc(d.desk.name) + '</h1><p class="lead" id="dwho"></p></div><div class="finds" id="finds" aria-live="polite"></div><form class="askbox" id="askbox"><label class="sr" for="askt">' + S('Your message', 'Mesajın') + '</label><textarea id="askt" rows="2" maxlength="2000"></textarea><div><p class="small mute">' + S('Matching places appear as you type.', 'Yazdıkça uygun mekânlar gelir.') + '</p><button class="send" aria-label="' + S('Send', 'Gönder') + '">' + ico('up') + '</button></div><p class="msg" role="alert"></p></form>' +
+      '<div class="kinds">' + KINDS().map(function (x) { return '<button type="button" data-ask="' + x[0] + '"><span>' + ico(x[1]) + '</span>' + x[2] + '</button>'; }).join('') + '</div><div id="reqs"></div><section id="talk"></section><section id="colls"></section></div>';
+  }
+  var ST = function (r) { return { new: S('We have it', 'Bize ulaştı'), working: S('We are on it', 'İlgileniyoruz'), options: S('Choose one', 'Birini seç'), chosen: S('We are confirming', 'Onaylatıyoruz'), confirmed: S('Confirmed', 'Onaylandı'), declined: S('Not possible', 'Olmadı'), cancelled: S('Cancelled', 'İptal') }[r.status]; };
+  function deskBody() {
+    if (!D || !document.getElementById('desk-room')) return; document.getElementById('dwho').textContent = [D.person, D.hours].filter(Boolean).join(' · ') || S('Tables, boats, cars, whole days. Ask us.', 'Masa, tekne, araç, bütün bir gün. Bize söyle.');
+    var live = D.requests.filter(function (r) { return ['declined', 'cancelled'].indexOf(r.status) < 0 && (r.status !== 'confirmed' || r.date >= new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' })); });
+    live.sort(function (a, b) { return (b.status === 'options') - (a.status === 'options') || (a.date < b.date ? -1 : 1); });
+    document.getElementById('reqs').innerHTML = live.map(function (r) {
+      var step = { new: 1, working: 2, options: 3, chosen: 3, confirmed: 4 }[r.status];
+      return '<article class="req s-' + r.status + '"><header>' + stub(r.date) + '<div><h2>' + esc(r.placeName || KIND(r.kind)) + '</h2><p class="mute">' + [r.placeName ? KIND(r.kind) : '', r.time, r.party && S(r.party + ' people', r.party + ' kişi')].filter(Boolean).map(esc).join(' · ') + '</p></div><span class="chip ' + (r.status === 'confirmed' ? 'k' : '') + '">' + ST(r) + '</span></header><div class="steps" aria-hidden="true">' + [1, 2, 3, 4].map(function (n) { return '<i class="' + (n <= step ? 'on' : '') + '"></i>'; }).join('') + '</div>' +
+        (r.status === 'options' || r.status === 'chosen' ? '<div class="opts">' + r.options.filter(function (x) { return r.status === 'options' || x.id === r.chosen; }).map(function (x) { return '<div><b>' + esc(x.title) + '</b>' + (x.detail ? '<p class="mute">' + esc(x.detail) + '</p>' : '') + (x.price ? '<p class="mono">' + esc(x.price) + '</p>' : '') + (r.status === 'options' ? '<button class="act" type="button" data-choose="' + r.id + '/' + x.id + '">' + S('Choose', 'Bunu seç') + '</button>' : '') + '</div>'; }).join('') + '</div>' : '') +
+        (r.detail && r.status === 'confirmed' ? '<p class="about">' + esc(r.detail) + '</p>' : '') + '<footer>' + (r.pay ? '<a class="act" target="_blank" rel="noopener" href="' + esc(r.pay) + '">' + S('Go to payment', 'Ödemeye geç') + '</a>' : '') + '<button class="link" type="button" data-drop="' + r.id + '">' + S('Cancel this', 'İptal et') + '</button></footer></article>';
+    }).join('');
+    document.getElementById('talk').innerHTML = D.chat.length ? '<h2>' + S('Conversation', 'Yazışma') + '</h2><ol class="talk">' + D.chat.map(function (c, n) { return '<li class="' + c.by + (n >= seen && seen ? ' fresh' : '') + '">' + (c.by === 'hq' ? '<b>' + esc(c.who) + '</b>' : '') + '<p>' + esc(c.text) + '</p><time>' + new Date(c.at).toLocaleString(S('en-GB', 'tr-TR'), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '</time></li>'; }).join('') + '</ol>' : ''; seen = D.chat.length;
+  }
+  function fetchDesk() { return fetch('/api/public/club/desk?read=1&t=' + encodeURIComponent(t), { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(); return r.json(); }).then(function (j) { var same = D && JSON.stringify(D) === JSON.stringify(j); D = j; if (d.desk) d.desk.unread = false; if (!same || !document.querySelector('#talk ol')) deskBody(); }); }
+  function startDesk() {
+    var f = document.getElementById('askbox'), box = document.getElementById('askt'), finds = document.getElementById('finds'); if (!f) return; seen = 0; deskBody(); fetchDesk().catch(function () {}); clearInterval(beat);
+    beat = setInterval(function () { if (tab !== 'desk') return clearInterval(beat); if (!document.hidden) fetchDesk().catch(function () {}); }, 20000);
+    guide().then(function () { var c = document.getElementById('colls'); if (c) { c.innerHTML = '<h2>' + S('Collections', 'Koleksiyonlar') + '</h2>' + flowHtml(colls(G.places)); flow(c); } }).catch(function () {});
+    var W = [S('A table on the Bosphorus for two', 'Boğaz’da iki kişilik masa'), S('A boat in Bodrum on Saturday', 'Cumartesi Bodrum’da tekne'), S('A quiet breakfast on Sunday', 'Pazar sabahı sakin bir kahvaltı')], w = 0, n = 0, back = false; clearInterval(typing); box.placeholder = W[0];
+    if (!still) { n = W[0].length; typing = setInterval(function () { if (!box.isConnected) return clearInterval(typing); if (box.value) return; if (back) { n--; if (n <= 0) { back = false; w = (w + 1) % W.length; } } else if (n < W[w].length + 34) n++; else { n = W[w].length; back = true; } box.placeholder = W[w].slice(0, Math.max(0, n)) + (n <= W[w].length ? '|' : ''); }, 55); }
+    box.oninput = function () { var ps = match(box.value); f.classList.toggle('full', !!box.value.trim()); var ids = ps.map(function (p) { return p.id; }).join(); if (finds.getAttribute('data-ids') === ids) return; finds.setAttribute('data-ids', ids); finds.innerHTML = ps.map(tcard).join(''); finds.scrollLeft = 0; };
+    f.onsubmit = function (e) { e.preventDefault(); var x = box.value.trim(), b = f.querySelector('.send'), m = f.querySelector('.msg'); if (!x || busy) return; busy = true; b.disabled = true; b.classList.add('fly'); m.textContent = ''; act({ action: 'ask', text: x }).then(function () { box.value = ''; box.oninput(); return fetchDesk(); }).catch(function (err) { m.textContent = err.message; }).then(function () { busy = false; b.disabled = false; setTimeout(function () { b.classList.remove('fly'); }, 350); }); };
+  }
+  var WORDS = { eat: 'restoran restaurant yemek aksam yemegi dinner masa table', meze: 'meyhane balik fish raki meze', day: 'kahvalti breakfast kahve coffee brunch', bar: 'bar kokteyl cocktail icki drink', beach: 'beach plaj deniz sezlong', stay: 'otel hotel oda room konaklama', see: 'muze museum gezi sanat art tarih' };
+  function match(x) { // only the club's own guide answers here
+    var q = norm(x).split(/[^a-z0-9]+/).filter(function (y) { return y.length > 2; }); if (!G || !q.length) return [];
+    return G.places.map(function (p) { var name = norm(p.name).split(/[^a-z0-9]+/), at = norm(p.area + ' ' + p.sub).split(/[^a-z0-9]+/), c = norm(G.cities[p.city].name), n = 0; q.forEach(function (y) { var hit = function (z) { return z.length > 2 && (z.indexOf(y) === 0 || (z.length > 3 && y.indexOf(z) === 0)); }; if (name.some(hit)) n += 5; if (at.some(hit)) n += 4; if (hit(c)) n += 2; if (WORDS[p.cat].split(' ').some(hit)) n += 3; }); return { p: p, n: n }; }).filter(function (z) { return z.n > 2; }).sort(function (a, b) { return b.n - a.n; }).slice(0, 8).map(function (z) { return z.p; });
+  }
+  function want(k, p) {
+    var now0 = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
+    ask.innerHTML = GRAB + '<h2 class="big" id="ask-t">' + esc(p ? p.name : S('What would you like?', 'Ne istersin?')) + '</h2><form id="want"><div class="filter" role="group">' + KINDS().map(function (x) { return '<label><input class="sr" type="radio" name="kind" value="' + x[0] + '"' + (x[0] === k ? ' checked' : '') + '><span>' + ico(x[1]) + x[2] + '</span></label>'; }).join('') + '</div><div class="pair"><div class="field"><label for="wd">' + S('Day', 'Gün') + '</label><input id="wd" name="date" type="date" min="' + now0 + '" required></div><div class="field"><label for="wt">' + S('Time', 'Saat') + '</label><input id="wt" name="time" type="time"></div></div><div class="field"><label for="wp">' + S('People', 'Kişi sayısı') + '</label><div class="count2"><button type="button" data-n="-1" aria-label="' + S('Fewer', 'Azalt') + '">−</button><input id="wp" name="party" type="number" inputmode="numeric" min="1" max="100" value="2"><button type="button" data-n="1" aria-label="' + S('More', 'Artır') + '">+</button></div></div><div class="field"><label for="wn">' + (p ? S('Anything else', 'Eklemek istediğin') : S('Tell us', 'Anlat')) + '</label><textarea id="wn" name="note" maxlength="1000"></textarea></div><p class="msg" role="alert"></p><button class="act">' + S('Send to ', 'Gönder: ') + esc(d.desk.name) + '</button></form>'; ask.showModal();
+    var f = ask.querySelector('form'); f.onsubmit = function (e) { e.preventDefault(); if (busy) return; var b = f.querySelector('.act'), E = f.elements; busy = true; b.disabled = true; act({ action: 'request', kind: E.kind.value, place: p ? p.id : '', date: E.date.value, time: E.time.value, party: +E.party.value, note: E.note.value }).then(function () { away(ask); if (one.open) one.close(); if (list.open) list.close(); D = null; tab = 'desk'; draw(); scrollTo(0, 0); return fetchDesk(); }).catch(function (err) { b.disabled = false; f.querySelector('.msg').textContent = err.message; }).then(function () { busy = false; }); }; f.noValidate = true;
+  }
+
+  /* ---------- motion ---------- */
+  var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // the picture that was touched grows into the page it opens, and goes back the same way
+  function morph(from, to, change) {
+    if (still || !document.startViewTransition || !from) return change();
+    from.style.viewTransitionName = 'shot'; var v = document.startViewTransition(function () { from.style.viewTransitionName = ''; change(); var x = to(); if (x) x.style.viewTransitionName = 'shot'; }); v.finished.then(function () { var x = to(); if (x) x.style.viewTransitionName = ''; }, function () {});
+  }
+  function face() { return openPlace ? document.querySelector('dialog[open]:not(#one) [data-place="' + openPlace + '"] .tile') || app.querySelector('[data-place="' + openPlace + '"]') : app.querySelector('.night[data-open="' + openId + '"]'); }
+  function shut() { var f = face(); morph(f && one.querySelector('.hero'), function () { return f; }, function () { one.close(); }); }
+  function away(x) { if (!x.open) return; if (still) return x.close(); var a = x.animate([{ transform: getComputedStyle(x).transform }, { transform: 'translateY(100%)' }], { duration: 240, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }); a.onfinish = function () { x.close(); a.cancel(); x.style.transform = ''; }; }
+  // pull a page or a sheet down to put it away
+  function pull(x) {
+    var y0 = 0, dy = 0, on = false, t0 = 0; x.addEventListener('touchstart', function (e) { on = x.scrollTop <= 0 && e.touches.length === 1 && !e.target.closest('input,textarea,select,.filter'); y0 = e.touches[0].clientY; dy = 0; t0 = Date.now(); }, { passive: true });
+    x.addEventListener('touchmove', function (e) { if (!on) return; dy = e.touches[0].clientY - y0; if (dy <= 0) { if (!x.style.transform) on = false; dy = 0; } if (dy > 6) { e.preventDefault(); x.style.transition = 'none'; x.style.transform = 'translateY(' + (dy * .92) + 'px) scale(' + (1 - Math.min(.06, dy / 5000)) + ')'; x.classList.add('held'); } }, { passive: false });
+    x.addEventListener('touchend', function () { if (!on) return; on = false; x.classList.remove('held'); x.style.transition = ''; if (dy > 130 || (dy > 40 && dy / (Date.now() - t0) > .6)) away(x); else x.style.transform = ''; });
   }
   function payments() { return d.paid.length ? '<section><h2 style="margin-bottom:12px">' + S('Payments', 'Ödemeler') + '</h2><ul class="rows">' + d.paid.map(function (p) { return '<li><span>' + day(p.from, { day: 'numeric', month: 'short', year: 'numeric' }) + ' – ' + day(p.to, { day: 'numeric', month: 'short', year: 'numeric' }) + (p.refunded ? ' · ' + S('refunded', 'iade edildi') : '') + '</span><span>' + money(p.total) + p.invoices.map(function (v) { return ' · <a href="' + esc(v.url) + '" target="_blank" rel="noopener">' + S('Invoice', 'Fatura') + '</a>'; }).join('') + '</span></li>'; }).join('') + '</ul></section>' : ''; }
   // before and after the membership: one photograph, one sheet
@@ -76,15 +246,25 @@
     var H = { applied: [S('We are reading your application.', 'Başvurunu okuyoruz.'), S('You will hear from us by email.', 'Sonucu e-postayla haber vereceğiz.')], rejected: [S('Not this time.', 'Bu sefer olmadı.'), S('We keep the club small. We hope to see you on the dance floor.', 'Kulübü küçük tutuyoruz. Yine de pistte görüşmek isteriz.')], approved: [S('Your place is ready.', 'Yerin hazır.'), S('Choose three or twelve months and you are in.', 'Üç ya da on iki ay seç, içeridesin.')], ended: [S('Your membership has ended.', 'Üyeliğin bitti.'), S('Your number stays yours.', 'Üye numaran sende kalıyor.')], paused: [S('Your membership is on hold.', 'Üyeliğin donduruldu.'), S('The days on hold are added to the end. Write to us when you are back: ', 'Dondurulan günler sona eklenir. Dönünce bize yaz: ') + '<a href="mailto:info@morelife.events">info@morelife.events</a>'] }[d.state];
     return '<div class="split">' + hero('/img/photos/community-08.jpg', d.first, '<div class="bar"><a class="home" href="/">more life</a>' + lang() + '</div>') + '<div class="sheet"><div class="medal"><img src="/img/logo.svg" alt=""></div><div class="stack"><h1 style="padding-right:76px">' + H[0] + '</h1><p class="lead">' + H[1] + '</p></div>' + told() + pay() + payments() + '</div></div>';
   }
+  // one tab after another slides in; a page redrawn after a change stands still
   function draw() {
     document.documentElement.lang = L || 'en';
     if (!d) { bar.hidden = true; app.innerHTML = '<div class="room"><h1>' + S('This link is not valid.', 'Bu link geçerli değil.') + '</h1><p class="lead"><a href="/club">' + S('Send me my link again', 'Linkimi tekrar gönder') + '</a></p></div>'; return; }
-    var on = d.state === 'active'; bar.hidden = !on; if (!on) { tab = 'nights'; if (one.open) one.close(); }
-    bar.innerHTML = [['nights', S('Nights', 'Geceler')], ['card', S('Card', 'Kart')], ['me', S('Profile', 'Profil')]].map(function (x) { return '<button type="button" data-tab="' + x[0] + '"' + (tab === x[0] ? ' aria-current="page"' : '') + '>' + ico(x[0]) + x[1] + '</button>'; }).join('');
-    app.innerHTML = !on ? waiting() : tab === 'card' ? cardRoom() : tab === 'me' ? profile() : nights();
+    var on = d.state === 'active', T = [['nights', S('Nights', 'Geceler')]].concat(d.desk ? [['map', S('Map', 'Harita')], ['desk', d.desk.name]] : [], [['card', S('Card', 'Kart')], ['me', S('Profile', 'Profil')]]), at = T.findIndex(function (x) { return x[0] === tab; }), key = L + T.length + (d.desk ? d.desk.name : '');
+    if (at < 0) { at = 0; tab = 'nights'; }
+    bar.hidden = !on; if (!on) { tab = 'nights'; [one, list, ask].forEach(function (x) { if (x.open) x.close(); }); }
+    if (bar.getAttribute('data-key') !== key) { bar.setAttribute('data-key', key); bar.style.setProperty('--n', T.length); bar.innerHTML = '<i></i>' + T.map(function (x) { return '<button type="button" data-tab="' + x[0] + '">' + ico(x[0]) + '<span>' + esc(x[1]) + '</span></button>'; }).join(''); }
+    bar.style.setProperty('--at', at); T.forEach(function (x) { var b = bar.querySelector('[data-tab=' + x[0] + ']'); if (x[0] === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); b.classList.toggle('dot', x[0] === 'desk' && !!d.desk.unread && tab !== 'desk'); });
+    if (on && was === tab && (tab === 'map' || tab === 'desk') && document.getElementById(tab + '-room')) { if (tab === 'desk') deskBody(); else hoods(); if (one.open) sheet(); return; }
+    if (was === 'map' && tab !== 'map') stopMap();
+    document.body.className = on ? 'on-' + tab : '';
+    app.className = ''; app.innerHTML = !on ? waiting() : tab === 'card' ? cardRoom() : tab === 'me' ? profile() : tab === 'map' ? mapRoom() : tab === 'desk' ? deskRoom() : nights();
+    if (was !== tab) { var o0 = T.findIndex(function (x) { return x[0] === was; }); app.style.setProperty('--dir', o0 < 0 ? 0 : at > o0 ? 1 : -1); void app.offsetWidth; app.className = 'enter'; } was = tab;
     if (one.open) sheet(); wire();
   }
   function wire() {
+    if (tab === 'map' && d.state === 'active') startMap(); if (tab === 'desk') startDesk(); if (tab === 'me') { flow(app); var ph = document.getElementById('photo'); if (ph) ph.onchange = function () { if (ph.files[0]) picture(ph.files[0]); }; }
+    var mc = app.querySelector('.mcard'); if (mc) { mc.onpointermove = function (e) { var r = mc.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5; mc.style.setProperty('--rx', (-y * 14) + 'deg'); mc.style.setProperty('--ry', (x * 16) + 'deg'); mc.style.setProperty('--gx', (x * 100 + 50) + '%'); }; mc.onpointerleave = function () { mc.style.setProperty('--rx', '0deg'); mc.style.setProperty('--ry', '0deg'); }; }
     var f = document.getElementById('pay'), fr = document.getElementById('fr'), fn = document.getElementById('friend');
     if (fr) fr.onchange = function () { document.getElementById('tcw').hidden = fr.checked; };
     if (fn) fn.onclick = function () { act({ action: 'friend' }).then(function (j) { var u = location.origin + j.url; if (navigator.share) return navigator.share({ url: u }).catch(function () {}); return navigator.clipboard.writeText(u).then(function () { fn.textContent = S('Link copied, it works once', 'Link kopyalandı, tek kullanımlık'); }); }).catch(function (err) { tell('bad', err.message); }); };
@@ -99,6 +279,7 @@
     return URL.createObjectURL(new Blob([['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//More Life//Club//EN', 'BEGIN:VEVENT', 'UID:' + e.id + '@morelife.events', 'DTSTAMP:' + new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z', 'DTSTART;TZID=Europe/Istanbul:' + st, 'DTEND;TZID=Europe/Istanbul:' + en, 'SUMMARY:' + x(e.title), 'LOCATION:' + x(where(e)), 'END:VEVENT', 'END:VCALENDAR'].join('\r\n')], { type: 'text/calendar' }));
   }
   function sheet(err) {
+    if (openPlace) return placeSheet();
     var e = d.events.find(function (x) { return x.id === openId; }); if (!e) { if (one.open) one.close(); return; }
     var k = d.events.indexOf(e), w = where(e), facts = [day(e.date, { weekday: 'long', day: 'numeric', month: 'long' }), e.time && S('Starts ', 'Başlangıç ') + e.time, e.doors && S('Doors ', 'Kapı ') + e.doors, e.dress && S('Dress: ', 'Giyim: ') + e.dress].filter(Boolean);
     var main = e.in ? '<button class="hot" type="button" disabled>' + ico('check') + S('You are in', 'İçeridesin') + '</button>' : e.pass ? '<a class="hot" href="' + esc(e.pass) + '">' + ico('card') + S('My pass', 'Giriş kartım') + '</a>' : e.entry ? '<button class="hot" type="button" data-reserve="' + esc(e.id) + '"' + (e.why ? ' disabled' : '') + '>' + ico('check') + (e.why ? S('Not available', 'Ayrılamıyor') : S('Reserve my place', 'Yerimi ayır')) + '</button>' : '';
@@ -106,22 +287,39 @@
       '<div class="dock"><div>' + main + (e.url && !e.pass ? '<a href="' + esc(e.url) + '">' + ico('tick') + S('Tickets', 'Biletler') + '</a>' : '') + '<a id="ics" download="more-life.ics" href="#">' + ico('cal') + S('Calendar', 'Takvim') + '</a>' + (w ? '<a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(w) + '">' + ico('way') + S('Directions', 'Yol tarifi') + '</a>' : '') + '</div></div>';
     one.querySelector('#ics').href = ics(e); if (!one.open) one.showModal();
   }
+  function fresh() { Promise.all([load0(), guide()]).then(function () { if (tab === 'me') draw(); }).catch(function () {}); } // the profile shows the plan and the saved places as they are now
   function tell(k, text) { say = [k, text]; draw(); }
   function hold(on) { if (on && navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { wake = w; }).catch(function () {}); else if (wake) { wake.release(); wake = null; } } // the screen stays awake while the code is shown
-  one.addEventListener('close', function () { openId = ''; sure = ''; });
+  one.addEventListener('close', function () { openId = ''; openPlace = ''; sure = ''; }); [one, list, ask].forEach(pull);
   document.addEventListener('click', function (ev) {
     var c = function (k) { return ev.target.closest('[data-' + k + ']'); }, x;
-    if (ev.target === one || c('x')) return one.close();
+    if (ev.target === one || (c('x') && one.contains(ev.target))) return shut();
+    if (ev.target === list || ev.target === ask || c('x')) return away(ev.target.closest('dialog'));
+    if ((x = c('save'))) return save(x.getAttribute('data-save'));
+    if ((x = c('place'))) { var pf = x.querySelector('.tile') || x, pid = x.getAttribute('data-place'); return morph(pf, function () { return one.querySelector('.hero'); }, function () { openPlace = pid; placeSheet(); one.scrollTop = 0; }); }
+    if ((x = c('want'))) return want({ beach: 'beach', stay: 'hotel', see: 'day' }[placeOf(x.getAttribute('data-want')).cat] || 'table', placeOf(x.getAttribute('data-want')));
+    if ((x = c('ask'))) return want(x.getAttribute('data-ask'));
+    if ((x = c('n'))) { var ni = ask.querySelector('#wp'); ni.value = Math.max(1, Math.min(100, (+ni.value || 1) + +x.getAttribute('data-n'))); return; }
+    if (c('edit')) return edit();
+    if ((x = c('city'))) { if (city === x.getAttribute('data-city')) { if (map) map.flyTo({ center: G.cities[city].at, zoom: G.cities[city].zoom - .75 }); return; } city = x.getAttribute('data-city'); kind = ''; hood = ''; hoods(); document.getElementById('hoods').scrollLeft = 0; if (map) map[still ? 'jumpTo' : 'flyTo']({ center: G.cities[city].at, zoom: G.cities[city].zoom - (innerWidth < 700 ? .75 : 0), speed: 1.6 }); return; }
+    if ((x = c('kind'))) { kind = x.getAttribute('data-kind'); var kl = document.getElementById('kinds').scrollLeft; hoods(); document.getElementById('kinds').scrollLeft = kl; document.getElementById('hoods').scrollLeft = 0; return; }
+    if ((x = c('hood'))) { var ha = x.getAttribute('data-hood'); if (x.className === 'hood' && ha === hood) return listed('hood/' + city + '/' + ha); return pick(ha); }
+    if ((x = c('listed'))) { var lk = x.getAttribute('data-listed'); guide().then(function () { kind = ''; listed(lk); }).catch(function () {}); return; }
+    if ((x = c('choose') || c('drop'))) {
+      if (busy) return; var ch = x.getAttribute('data-choose'); if (!ch && !x.sure) { x.sure = 1; x.textContent = S('Tap again to cancel', 'İptal için tekrar dokun'); return; }
+      busy = true; x.disabled = true; act(ch ? { action: 'choose', req: ch.split('/')[0], option: ch.split('/')[1] } : { action: 'drop', req: x.getAttribute('data-drop') }).catch(function (err) { x.textContent = err.message; }).then(fetchDesk).catch(function () {}).then(function () { busy = false; }); return;
+    }
     if ((x = c('l'))) { L = x.getAttribute('data-l'); try { localStorage.setItem('ml-lang', L); } catch (e) {} return draw(); }
-    if ((x = c('tab'))) { tab = x.getAttribute('data-tab'); say = null; if (d.last) d.last = null; draw(); hold(tab === 'card'); return window.scrollTo(0, 0); }
+    if ((x = c('tab'))) { tab = x.getAttribute('data-tab'); say = null; if (d.last) d.last = null; [list, one].forEach(function (z) { if (z.open) z.close(); }); if (tab === 'me' && d.desk) fresh(); draw(); hold(tab === 'card'); return window.scrollTo(0, 0); }
     if ((x = c('show'))) { show = x.getAttribute('data-show'); return draw(); }
-    if ((x = c('open'))) { openId = x.getAttribute('data-open'); sheet(); one.scrollTop = 0; return; }
+    if ((x = c('open'))) { var oid = x.getAttribute('data-open'); morph(x.classList.contains('night') ? x : null, function () { return one.querySelector('.hero'); }, function () { openId = oid; openPlace = ''; sheet(); one.scrollTop = 0; }); return; }
     var r = c('reserve'), k = c('cancel'); if ((!r && !k) || busy) return;
     if (k && sure !== openId) { sure = openId; k.textContent = S('Tap again to give it back', 'Vermek için tekrar dokun'); return; }
     var id = openId; busy = true; (r || k).disabled = true; sure = '';
-    act({ action: r ? 'reserve' : 'cancel', event: id }).then(function () { o = ''; return load(); }).catch(function (err) { sheet(err.message); }).then(function () { busy = false; });
+    act({ action: r ? 'reserve' : 'cancel', event: id }).then(function () { o = ''; if (navigator.vibrate) navigator.vibrate(r ? [10, 40, 14] : 8); return load().then(function () { if (r) one.classList.add('done'); setTimeout(function () { one.classList.remove('done'); }, 900); }); }).catch(function (err) { sheet(err.message); }).then(function () { busy = false; });
   });
-  load().then(function () { if (o) history.replaceState(null, '', '/member?t=' + encodeURIComponent(t)); if (d && d.last && d.last.status === 'review') setTimeout(load, 60000); }).catch(function () { if (L !== 'tr') L = 'en'; app.innerHTML = '<div class="room"><h1>' + S('Connection error.', 'Bağlantı hatası.') + '</h1><p class="lead">' + S('Please try again.', 'Lütfen tekrar dene.') + '</p></div>'; });
+  if (q.get('go') === 'desk') tab = 'desk'; // from an e-mail about the conversation
+  load().then(function () { if (d && d.desk) guide().catch(function () {}); if (o) history.replaceState(null, '', '/member?t=' + encodeURIComponent(t)); if (d && d.last && d.last.status === 'review') setTimeout(load, 60000); }).catch(function () { if (L !== 'tr') L = 'en'; app.innerHTML = '<div class="room"><h1>' + S('Connection error.', 'Bağlantı hatası.') + '</h1><p class="lead">' + S('Please try again.', 'Lütfen tekrar dene.') + '</p></div>'; });
 })();
 </script>
 </body>

@@ -83,12 +83,13 @@ export function tableMail(e, r, origin) {
 export function sendTable(e, r, origin) { const m = tableMail(e, r, origin); return send(r.email, m.subject, m.html, m.text); }
 
 // The members club, in the language the member applied in. kind: approved (may pay now) | welcome (paid) | ending | link
-export function clubMail(kind, m, { origin, name, until, first: isNew }) {
-  const tr = m.lang === 'tr', S = (en, t) => (tr ? t : en), url = origin + '/member?t=' + m.token, hi = String(m.firstName || m.name).split(' ')[0], day = until ? (tr ? dateTr(until) : dateEn(until)) : '';
+export function clubMail(kind, m, { origin, name, until, first: isNew, desk }) {
+  const tr = m.lang === 'tr', S = (en, t) => (tr ? t : en), url = origin + '/member?t=' + m.token + (kind === 'desk' ? '&go=desk' : ''), hi = String(m.firstName || m.name).split(' ')[0], day = until ? (tr ? dateTr(until) : dateEn(until)) : '';
   const T = {
     approved: [S('Your place is ready', 'Yerin hazır'), S('Your application to ' + name + ' is approved. Choose three or twelve months to start your membership.', name + ' başvurun onaylandı. Üyeliğini başlatmak için üç ya da on iki ay seç.'), S('Start my membership', 'Üyeliğimi başlat')],
     welcome: isNew ? [S('Welcome in', 'Aramıza hoş geldin'), S('You are member № ' + m.no + '. Your card, your nights and your early tickets are all on your page.', '№ ' + m.no + ' numaralı üyesin. Kartın, gecelerin ve erken biletlerin sayfanda.'), S('Open my card', 'Kartımı aç')] : [S('Your membership is extended', 'Üyeliğin uzadı'), S('You are with us until ' + day + '.', day + ' tarihine kadar bizimlesin.'), S('Open my card', 'Kartımı aç')],
     ending: [S('Your membership ends soon', 'Üyeliğin bitiyor'), S('It ends on ' + day + '. Nothing renews by itself; if you want to stay, extend it on your page.', day + ' tarihinde bitiyor. Hiçbir şey kendiliğinden yenilenmez; devam etmek istersen sayfandan uzatabilirsin.'), S('Extend', 'Uzat')],
+    desk: [S('There is news for you', 'Sana haber var'), S(desk + ' has written to you. Open your page to read and answer.', desk + ' sana yazdı. Okumak ve yanıtlamak için sayfanı aç.'), S('Open', 'Aç')],
     link: [S('Your member page', 'Üye sayfan'), S('Here is the link to your page.', 'Sayfanın linki burada.'), S('Open my page', 'Sayfamı aç')] }[kind];
   return { subject: T[0] + ' · ' + name, html: shell(h1(esc(T[0])) + say(esc(S('Hi ', 'Merhaba ') + hi + '. ' + T[1])) + btn(url, esc(T[2])) + fine(S('This link is yours alone; please do not forward it.', 'Bu link yalnızca sana ait; lütfen başkasına iletme.')), { pre: T[1], lang: m.lang }), text: S('Hi ', 'Merhaba ') + hi + '. ' + T[1] + '\n\n' + url };
 }
