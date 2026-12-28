@@ -86,6 +86,8 @@ Alkol göndermesi var, kullanıcı içeriği var (fotoğraf, profil cümlesi), �
 >
 > The camera feature opens only during a night the member was let in to. The demo account has such a night open.
 
+**Göndermeden önce:** deneme üyesinin onaylı ve üyeliği süren bir hesabı olmalı, en az bir gecede yeri bulunmalı. Notun son cümlesi ancak inceleme günlerinde açık bir deneme gecesi varsa ve üye o geceye HQ'dan giriş yapmış görünüyorsa doğrudur; yoksa o cümleyi sil ve kamerayı kısa bir videoyla göster.
+
 Demo e-posta: `CLUB_REVIEW_EMAIL` değeri · Kod: `CLUB_REVIEW_CODE` değeri (Netlify'da belirlenir, bu dosyaya yazma)
 
 ## Netlify ortam değişkenleri (canlı)
