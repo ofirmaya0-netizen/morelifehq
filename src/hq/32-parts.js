@@ -42,6 +42,11 @@
       (capacity && c.expected > capacity ? '<p class="small" style="color:var(--bad)">Kapasiteden ' + (c.expected - capacity) + ' kişi fazla.</p>' : '') +
       (signed ? '<p class="small mute">Masa misafirlerinden ' + signed + ' kişi adını bıraktı; onlar masada sayılır, guestlist’te tekrar sayılmaz.</p>' : '') + '</div>';
   };
+  // The same for a card: how many are expected and what they are made of; `mix` is '' when there is only the guest list.
+  H.parts.total = function (x) {
+    var c = x.crowd, more = !!(c && (c.tablePeople || c.tickets));
+    return { n: more ? c.expected : x.counts.approved, label: more ? 'toplam' : 'onaylı', mix: more ? [c.list + ' guestlist', c.tablePeople ? c.tablePeople + ' masa misafiri (' + c.tables + ' masa)' : '', c.tickets ? c.tickets + ' bilet' : ''].filter(Boolean).join(' · ') : '' };
+  };
   H.parts.ratio = function (o, label) {
     var t = o.kadin + o.erkek + (o.diger || 0) + o.yok; if (!t) return '';
     var pc = function (n) { return Math.round(n * 1000 / t) / 10; }, known = o.kadin + o.erkek, kp = known ? Math.round(o.kadin * 100 / known) : 0;
@@ -190,7 +195,7 @@
         var ids = Object.keys(st.sel).filter(function (k) { return st.sel[k]; });
         try {
           var p = await H.api('rsvps/' + eventId + '/bulk', 'POST', { ids: ids, decision: 'approved', dryRun: true });
-          var okd = await H.modal({ title: p.count + ' başvuru onaylanacak', body: '<dl class="kv"><dt>Etkilenen başvuru</dt><dd>' + p.count + '</dd><dt>Misafir sayısı (+1 dahil)</dt><dd>' + p.guests + '</dd><dt>Onaylı misafir</dt><dd>' + p.approvedNow + ' → <b>' + p.approvedAfter + '</b>' + (p.capacity ? ' / ' + p.capacity + ' kapasite' : ' (kapasite tanımlı değil)') + '</dd></dl>' + (p.over ? H.note('warn', 'Bu onay kapasiteyi <b>' + (p.approvedAfter - p.capacity) + '</b> kişi aşar.') : ''), ok: p.over ? 'Kapasiteyi aşarak onayla' : 'Onayla' });
+          var okd = await H.modal({ title: p.count + ' başvuru onaylanacak', body: '<dl class="kv"><dt>Etkilenen başvuru</dt><dd>' + p.count + '</dd><dt>Misafir sayısı (+1 dahil)</dt><dd>' + p.guests + '</dd><dt>' + (p.crowd.tablePeople || p.crowd.tickets ? 'Toplam misafir (masa ve bilet dahil)' : 'Onaylı misafir') + '</dt><dd>' + p.approvedNow + ' → <b>' + p.approvedAfter + '</b>' + (p.capacity ? ' / ' + p.capacity + ' kapasite' : ' (kapasite tanımlı değil)') + '</dd></dl>' + (p.over ? H.note('warn', 'Bu onay kapasiteyi <b>' + (p.approvedAfter - p.capacity) + '</b> kişi aşar.') : ''), ok: p.over ? 'Kapasiteyi aşarak onayla' : 'Onayla' });
           if (okd) { await H.api('rsvps/' + eventId + '/bulk', 'POST', { ids: ids, decision: 'approved', force: true }); st.sel = {}; H.toast(p.count + ' başvuru onaylandı', 'ok'); await load(); }
         } catch (err) { H.toast(err.message, 'bad'); }
       }

@@ -180,6 +180,11 @@ async function detail(e0, enquiries, hq) {
 }
 // The event's table reservations as HQ lists them (with their keys), and the table requests they were read from.
 export async function hqTables(e0) { const enquiries = await all('enquiries/'); return { tables: (await detail(e0, enquiries, true)).tables, enquiries }; }
+// Everyone expected at an event: guest list, tables' people and tickets, nobody twice. Capacity is held against `expected`.
+export async function expectedAt(e0, enquiries) {
+  const { list, tables, tablePeople, tickets, expected } = (await detail(e0, enquiries || await all('enquiries/'), true)).counts;
+  return { list, tables, tablePeople, tickets, expected };
+}
 // numbered tables first (B2 before B10), then the ones without a number
 function byLabel(a, b) { return (a.label ? 0 : 1) - (b.label ? 0 : 1) || (a.label || '').localeCompare(b.label || '', 'tr', { numeric: true }); }
 const head = (e0) => { const e = live(e0); return { id: e0.id, title: e.title, artist: e.artist || '', date: e.date || '', time: e.time || '', doors: e.doors || '', city: e.city || '' }; };
