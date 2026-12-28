@@ -245,6 +245,7 @@ async function memberView(s, m, set) {
     }
   }
   if (events.length) { const who = await comingTo(s, m, events.map((x) => x.id)); for (const x of events) x.coming = who[x.id]; }
+  const archive = st === 'active' ? (await all('events/')).filter((e0) => isListed(e0) && (live(e0).endDate || live(e0).date || '9') < td && live(e0).eventStatus !== 'cancelled').map((e0) => live(e0)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 12).map((e) => ({ title: e.title, date: e.date, image: e.imageId ? '/api/public/image/' + e.imageId : '' })) : [];
   // the nights they came to, for their profile
   const past = []; for (const x of used.filter((y) => y.r.checkedInAt && !y.guest)) { const e0 = await s.get('events/' + x.eventId), e = e0 && (live(e0) || e0); if (e) past.push({ title: e.title, date: e.date || x.day, image: e.imageId ? '/api/public/image/' + e.imageId : '' }); }
   past.sort((a, b) => b.date.localeCompare(a.date));
@@ -252,7 +253,7 @@ async function memberView(s, m, set) {
   for (const p of (m.periods || []).slice().reverse()) { const o = await s.get('orders/' + CLUB + '/' + p.orderId); if (o) paid.push({ from: p.from, to: p.to, plan: p.plan, total: o.total, refunded: !!p.refunded, no: o.no, invoices: await invoiceLinks(s, o) }); }
   const inv = m.friend && await s.get('clubInv/' + m.friend);
   return { club: set.name, state: st, name: m.name, first: m.firstName || m.name.split(' ')[0], no: m.no || 0, founding: !!m.founding, band: bandOf(m), since: valid(m).length ? valid(m)[0].from : '', until: end, card: st === 'active' ? m.card : '', lang: m.lang || 'en',
-    entries: cur ? { left: leftIn(m, cur, used), total: cur.entries, to: cur.to } : null, events, past, paid, photo: m.photo ? '/api/public/image/' + m.photo : '', about: m.about || {}, seen: !!m.seen,
+    entries: cur ? { left: leftIn(m, cur, used), total: cur.entries, to: cur.to } : null, events, archive, past, paid, photo: m.photo ? '/api/public/image/' + m.photo : '', about: m.about || {}, seen: !!m.seen,
     desk: st === 'active' && set.desk.on ? { name: set.desk.name, unread: await deskUnread(s, m.id), saved: m.saved || [], plan: await planOf(m.id) } : null,
     offer: canPay ? { ready: !blk.why, test: !blk.why && blk.p.name === 'test', idNo: !blk.why && blk.p.name === 'iyzico', plans: Object.keys(PLANS).map((k) => ({ id: k, months: PLANS[k], price: priceOf(set, m, k), entries: set.entries[k] })), terms: set.terms, seller: blk.t ? blk.t.seller : '' } : null,
     friend: m.founding && st === 'active' ? { url: m.friend ? '/club?i=' + m.friend : '', used: !!(inv && inv.memberId) } : null };
