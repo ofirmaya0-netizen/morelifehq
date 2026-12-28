@@ -8,7 +8,7 @@
 // clubTable/<id>  a table HQ holds at a place { place, date, time, min, max, count, spend, cutoff, note } · clubSeat/<table>/<n> who took it (atomic)
 // clubWatch/<member>~<place>~<date>  tell this member when a table opens there that day
 // clubPlace/<id>  what HQ changed or added on top of the starting guide (club-guide.mjs)
-import { tellPhones } from './clubapp.mjs';
+import { tellPhones, apart } from './clubapp.mjs';
 import { all, pool } from './store.mjs';
 import { id, token } from './auth.mjs';
 import { json, fail, now, str, int, body, istToday, slugify } from './util.mjs';
@@ -26,8 +26,13 @@ export async function places(s, hidden) {
   const mine = Object.fromEntries((await all('clubPlace/')).map((p) => [p.id, p])), base = GUIDE.map((p) => ({ ...p, ...(mine[p.id] || {}) })), ids = new Set(GUIDE.map((p) => p.id));
   return base.concat(Object.values(mine).filter((p) => !ids.has(p.id)).map((p) => ({ ...p, added: true }))).filter((p) => hidden || !p.hidden).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
 }
-const placeView = (p) => ({ id: p.id, name: p.name, cat: p.cat, city: p.city, area: p.area, sub: p.sub || '', price: p.price || 0, note: p.note || '', photo: p.photo ? '/api/public/image/' + p.photo : '', ...(p.lat && p.lng ? { lat: p.lat, lng: p.lng } : {}) });
-export const guideView = async (s, m) => ({ cities: AREAS, cats: CATS, places: (await places(s)).map(placeView), tables: (await tablesOpen(s)).filter((t) => t.left > 0 && !past(t)).map(({ id: i, place, date, time, min, max, spend, note, cutoff }) => ({ id: i, place, date, time, min, max, spend, note, cutoff })), watching: (await all('clubWatch/' + m.id + '~')).filter((w) => w.date >= istToday()).map((w) => w.place + '/' + w.date) });
+export const placeView = (p) => ({ id: p.id, name: p.name, cat: p.cat, city: p.city, area: p.area, sub: p.sub || '', price: p.price || 0, note: p.note || '', photo: p.photo ? '/api/public/image/' + p.photo : '', fresh: !!p.freshAt && Date.now() - Date.parse(p.freshAt) < 60 * 864e5, ...(p.lat && p.lng ? { lat: p.lat, lng: p.lng } : {}) });
+// Who else saved a place: only between members who chose to be seen, like the list of a night.
+async function fansFor(m) {
+  if (!m.seen) return {}; const td = istToday(), out = {}; for (const x of await all('clubMember/')) if (x.id !== m.id && x.seen && !apart(m, x) && !x.erasedAt && x.status === 'approved' && (x.periods || []).some((p) => !p.refunded && p.from <= td && p.to >= td)) for (const p of x.saved || []) { const o = (out[p] = out[p] || { n: 0, who: [] }); o.n += 1; if (o.who.length < 3) o.who.push({ name: x.firstName || String(x.name).split(' ')[0], photo: x.photo ? '/api/public/image/' + x.photo : '' }); }
+  return out;
+}
+export const guideView = async (s, m) => ({ fans: await fansFor(m), cities: AREAS, cats: CATS, places: (await places(s)).map(placeView), tables: (await tablesOpen(s)).filter((t) => t.left > 0 && !past(t)).map(({ id: i, place, date, time, min, max, spend, note, cutoff }) => ({ id: i, place, date, time, min, max, spend, note, cutoff })), watching: (await all('clubWatch/' + m.id + '~')).filter((w) => w.date >= istToday()).map((w) => w.place + '/' + w.date) });
 
 /* ---------- tables the club holds: booked at once, first come first served ---------- */
 const whenOf = (t) => Date.parse(t.date + 'T' + (t.time || '23:59') + ':00+03:00'), past = (t) => Date.now() >= whenOf(t) - 30 * 60000; // the last half hour is for the phone
@@ -113,6 +118,7 @@ export async function deskAdmin(req, parts, url, s, set, me, member) { // /club/
     const b = await body(req), old = x ? (await places(s, true)).find((p) => p.id === x) : null; if (x && !old) return fail(404, 'Mekân bulunamadı.');
     if (m === 'DELETE') { if (!old.added) return fail(409, 'Başlangıç rehberindeki mekân silinmez; gizleyebilirsiniz.'); await s.del('clubPlace/' + x); return json({ ok: true, name: old.name }); }
     const n = { ...(old || {}), name: str(b.name, 120), city: AREAS[b.city] ? b.city : '', area: str(b.area, 60), cat: CATS[b.cat] ? b.cat : '', sub: str(b.sub, 80), note: str(b.note, 400), price: int(b.price, 0, 4, 0), hidden: b.hidden === true, photo: b.photo === undefined ? (old && old.photo) || '' : str(b.photo, 60).replace(/[^A-Za-z0-9_-]/g, '') };
+    if (b.fresh !== undefined) n.freshAt = b.fresh === true ? (old && old.freshAt) || now() : ''; // new in town: goes into the next monthly letter
     if (!n.name || !n.city || !n.cat || !AREAS[n.city].areas[n.area]) return fail(400, 'Ad, şehir, bölge ve tür gerekli.');
     const g = String(b.geo || '').trim(), c = /^(-?\d{1,2}(?:\.\d+)?)\s*[,;]\s*(-?\d{1,3}(?:\.\d+)?)$/.exec(g); delete n.lat; delete n.lng;
     if (g && !c) return fail(400, 'Konumu “41.0432, 29.0321” biçiminde girin (Google Haritalar’da noktaya sağ tıklayınca kopyalanır).');

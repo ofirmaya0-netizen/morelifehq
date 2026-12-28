@@ -5,6 +5,7 @@ import { id, token } from './auth.mjs';
 import { istToday, now } from './util.mjs';
 import { eventInput } from './model.mjs';
 import { endsAt } from './clubnight.mjs';
+import { GUIDE } from './club-guide.mjs';
 const add = (n) => new Date(Date.parse(istToday()) + n * 864e5).toISOString().slice(0, 10);
 export async function clubDemo(s, set) {
   await s.set('settings/club', { ...set, enabled: true, desk: { ...set.desk, on: true } });
@@ -22,6 +23,14 @@ export async function clubDemo(s, set) {
     await s.set('settings/clubDemo', { at: now(), v: 4 });
     for (const [place, n, times, spend, count] of [['mikla', 1, ['19:30', '21:00'], 4500, 2], ['arkestra', 1, ['20:00', '21:30', '22:00'], 5000, 1], ['bebek-balikci', 1, ['20:30'], 3000, 2], ['araka', 2, ['19:00', '20:30'], 4000, 1], ['octo', 2, ['21:00'], 3500, 2], ['neolokal', 4, ['19:30', '20:30'], 4500, 1], ['limon-gumusluk-bodrum', 6, ['19:00', '20:00'], 0, 3]]) for (const time of times) { const tid = id(); await s.set('clubTable/' + tid, { id: tid, place, date: add(n), time, min: 2, max: 4, count, spend, cutoff: 6, note: 'Örnek masa. Rezervasyon adı: More Life', at: now(), by: 'örnek' }); }
   }
+  if (((await s.get('settings/clubDemo')) || {}).letter !== 2) { // a sample letter for the month to come, with one invented place that is new
+    await s.set('clubPlace/ornek-yeni-mekan', { id: 'ornek-yeni-mekan', name: 'Örnek Yeni Mekân', city: 'ist', area: 'Karaköy', cat: 'eat', sub: '', price: 3, note: 'Örnek kayıt. Yeni açılan yerleri HQ’dan böyle eklersiniz.', hidden: false, photo: '', freshAt: now() });
+    const { issueMonth } = await import('./clubnews.mjs'), ml = issueMonth(), gp = GUIDE.filter((p) => ['mikla', 'pandeli'].includes(p.id)), pv = (p, isNew) => ({ id: p.id, name: p.name, cat: p.cat, city: p.city, area: p.area, sub: p.sub || '', price: p.price, note: p.note || '', photo: '', isNew });
+    const evd = (await all('events/')).filter((e, _, l) => /^Örnek (Gece|Akşam|Gün)/.test(e.title) && e.date.startsWith(ml) && !l.some((o) => o.title === e.title && o.createdAt > e.createdAt)).sort((a, b) => a.date.localeCompare(b.date)).map((e) => ({ id: e.id, title: e.title, date: e.date, time: e.time, venue: e.venue, city: e.city, image: '', members: true, note: '' }));
+    await s.set('clubNews/' + ml, { month: ml, title: '', titleEn: '', intro: 'Örnek bülten. Ayın gecelerini ve şehirde açılan yerleri burada bir arada bulursun.', introEn: 'A sample letter: the month’s nights and what has opened in town, in one place.', skip: [], drop: [], add: [], status: 'sent', sentAt: now(), at: now(), by: 'örnek', snap: { events: evd, places: [pv({ id: 'ornek-yeni-mekan', name: 'Örnek Yeni Mekân', cat: 'eat', city: 'ist', area: 'Karaköy', price: 3, note: 'Örnek kayıt.' }, true), ...gp.map((p) => pv(p, false))] } });
+    const seenNames = []; for (const m of (await all('clubMember/')).filter((x) => x.lastName === 'Örnek')) { const k = seenNames.push(m.firstName) - 1, again = seenNames.indexOf(m.firstName) !== k; await s.set('clubMember/' + m.id, { ...m, saved: again ? [] : ['mikla', 'octo', 'arkestra', 'gallada', 'feriye', 'zuma-bodrum', 'macakizi-bodrum'].filter((_, n) => (n + k) % 2 === 0 || n === 0) }); }
+    await s.set('settings/clubDemo', { ...((await s.get('settings/clubDemo')) || {}), letter: 2 });
+  }
   // two nights to walk through: one going on right now, and one that is over, with its album
   const crowd0 = (await all('clubMember/')).filter((m) => m.lastName === 'Örnek' && m.seen).filter((m, k, l) => l.findIndex((q) => q.firstName === m.firstName) === k), when = async (k, h0, h1, title) => {
     const st = (await s.get('settings/clubDemoNights2')) || {}, old = st[k] && await s.get('events/' + st[k]); if (old && (k === 'live' ? endsAt(old) - Date.now() > 36e5 : Date.now() - endsAt(old) < 9 * 864e5)) return old;
@@ -34,6 +43,7 @@ export async function clubDemo(s, set) {
   const liveN = await when('live', 1, 7, 'Örnek: Şu An'), pastN = await when('past', 46, -40, 'Örnek: Geçen Gece');
   // earlier visitors to the sample leave the two nights again, and a picture they reported comes back
   for (const e of [liveN, pastN]) for (const r of await all('rsvps/' + e.id + '/')) if (r.name === 'Örnek Üye' && Date.now() - Date.parse(r.createdAt) > 36e5) await s.del('rsvps/' + e.id + '/' + r.id);
+  for (const m of await all('clubMember/')) if (m.name === 'Örnek Üye' && m.seen && Date.now() - Date.parse(m.at) > 36e5) await s.set('clubMember/' + m.id, { ...m, seen: false });
   for (const q of await all('clubShot/' + pastN.id + '/')) if (q.url && q.hidden) await s.set('clubShot/' + pastN.id + '/' + q.id, { ...q, hidden: false, reported: null });
   const t = token(24), mid = id(), card = token(18), no = 7, mine = []; for (const e of [liveN, pastN]) { const rid = id(); await s.set('rsvps/' + e.id + '/' + rid, { id: rid, eventId: e.id, name: 'Örnek Üye', firstName: 'Örnek', lastName: 'Üye', email: '', phone: '', status: 'approved', via: 'club', guests: 1, note: '', createdAt: now(), passToken: token(24), checkedInAt: new Date(Date.parse(e.date + 'T' + e.time + ':00+03:00')).toISOString() }); mine.push({ eventId: e.id, rsvpId: rid, orderId: 'demo', day: e.date }); }
   for (const m of [70, 165]) { const at0 = new Date(Date.parse(pastN.date + 'T' + pastN.time + ':00+03:00') + m * 60000).toISOString(); await s.set('clubMark/' + pastN.id + '/' + mid + '/' + at0, { at: at0 }); }

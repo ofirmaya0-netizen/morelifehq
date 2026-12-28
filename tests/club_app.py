@@ -42,8 +42,9 @@ try:
     [act(t,action='seen',on=True) for t in (t1,t2)]; ev=lambda t: next(x for x in me(t)[1]['events'] if x['id']==e); names=lambda t: [p['name'] for p in ev(t)['coming']['people'] if 'k' in p]
     k=next(p['k'] for p in ev(t1)['coming']['people'] if 'k' in p); ok('they see each other', names(t1)==['Mert U.'] and names(t2)==['Ada U.'], (names(t1),names(t2)))
     ok('blocked: neither sees the other', act(t1,action='block',event=e,who=k)[0]==200 and names(t1)==[] and names(t2)==[] and ev(t2)['coming']['n']==2 and me(t1)[1]['blocked']==1 and me(t2)[1]['blocked']==0)
+    pl=g.req('/api/public/club/guide?t='+t2)[1]['places'][0]['id']; act(t2,action='save',place=pl); by=lambda: 'Mert' in json.dumps(g.req('/api/public/club/guide?t='+t1)[1]); ok('nor on a place the other saved', not by())
     ok('nor can wave', act(t1,action='wave',event=e,to=k)[0]==404); ok('a made-up person cannot be blocked', act(t1,action='block',event=e,who='x')[0]==404)
-    act(t1,action='unblock'); ok('unblocked: back', names(t1)==['Mert U.'])
+    act(t1,action='unblock'); ok('unblocked: back', names(t1)==['Mert U.'] and by())
 
     ok('leaving needs a clear yes', act(t1,action='leave')[0]==400 and me(t1)[0]==200)
     ok('gone: page, phone and place', act(t1,action='leave',sure=True)[0]==200 and me(t1)[0]==404 and files('clubDev/')==[] and ev(t2)['coming']['n']==1 and who('ada@x.com') is None)
