@@ -267,11 +267,13 @@ async function memberView(s, m, set) {
   // the nights they came to, for their profile
   const past = []; for (const x of await nightsOf(s, m)) { const e0 = allEvs.find((y) => y.id === x.eventId) || await s.get('events/' + x.eventId), e = e0 && (live(e0) || e0); if (e) past.push({ id: x.eventId, over: !!e.date && endsAt(e) <= Date.now(), title: e.title, date: e.date || x.day, image: e.imageId ? '/api/public/image/' + e.imageId : '' }); }
   past.sort((a, b) => b.date.localeCompare(a.date));
+  // tickets of nights that are over: the order page still has the invoice
+  const oldTix = (await pool(m.tix || [], 8, async (k) => { const e0 = allEvs.find((y) => y.id === k), e = e0 && (live(e0) || e0); if (!e || !e.date || endsAt(e) > Date.now()) return null; const ts = await tixIn(m, k); if (!ts.length) return null; const o = await s.get('orders/' + k + '/' + ts[0].orderId); return { title: e.title, date: e.date, n: ts.length, order: o && o.buyer && normEmail(o.buyer.email || '') === m.email ? '/order?t=' + o.token : '' }; })).filter(Boolean).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30);
   const paid = [];
   for (const p of (m.periods || []).slice().reverse()) { const o = await s.get('orders/' + CLUB + '/' + p.orderId); if (o) paid.push({ from: p.from, to: p.to, plan: p.plan, total: o.total, refunded: !!p.refunded, no: o.no, invoices: await invoiceLinks(s, o) }); }
   const inv = m.friend && await s.get('clubInv/' + m.friend);
   return { club: set.name, state: st, name: m.name, first: m.firstName || m.name.split(' ')[0], no: m.no || 0, founding: !!m.founding, band: bandOf(m), since: valid(m).length ? valid(m)[0].from : '', until: end, card: st === 'active' ? m.card : '', lang: m.lang || 'en',
-    entries: cur ? { left: leftIn(m, cur, used), total: cur.entries, to: cur.to } : null, events, archive, past, paid, photo: m.photo ? '/api/public/image/' + m.photo : '', me: { firstName: m.firstName || '', lastName: m.lastName || '', email: m.email || '' }, about: m.about || {}, seen: !!m.seen, news: letter,
+    entries: cur ? { left: leftIn(m, cur, used), total: cur.entries, to: cur.to } : null, events, archive, past, oldTix, paid, photo: m.photo ? '/api/public/image/' + m.photo : '', me: { firstName: m.firstName || '', lastName: m.lastName || '', email: m.email || '' }, about: m.about || {}, seen: !!m.seen, news: letter,
     desk: st === 'active' && set.desk.on ? { name: set.desk.name, unread, saved: m.saved || [], plan } : null,
     offer: canPay ? { ready: !blk.why, test: !blk.why && blk.p.name === 'test', idNo: !blk.why && blk.p.name === 'iyzico', plans: Object.keys(PLANS).map((k) => ({ id: k, months: PLANS[k], price: priceOf(set, m, k), entries: set.entries[k] })), terms: set.terms, seller: blk.t ? blk.t.seller : '' } : null,
     friend: m.founding && st === 'active' ? { url: m.friend ? '/club?i=' + m.friend : '', used: !!(inv && inv.memberId) } : null };

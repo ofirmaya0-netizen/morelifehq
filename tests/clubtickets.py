@@ -44,7 +44,7 @@ try:
     ok('a ticket not yet used: no camera', N('ada@x.com')[1]['in'] is False and act('ada@x.com',action='shot',event=e1,dataUrl=pic)[0]==409 and N('berk@x.com')[0]==404)
     r=a.req('/api/hq/checkin','POST',{'token':v['tix'][0]['url'].split('=')[1],'eventId':e1}); n=N('ada@x.com')[1]; ok('let in with a ticket: the camera opens', n['in'] and n['left']==12 and act('ada@x.com',action='shot',event=e1,dataUrl=pic)[0]==200 and ev('ada@x.com')[e1]['in'], r)
     q0,q1=ist(-40),ist(-32); stored('events/'+e1,fn); me=g.req('/api/public/club/me?t='+T['ada@x.com'])[1]; y=g.req('/api/public/club/year?t='+T['ada@x.com'])[1]
-    ok('the night stays in the profile and the year', any(p['id']==e1 for p in me['past']) and (y['nights']==1 or q0.year!=ist(0).year), y); ok('a ticket takes no included night', me['entries']['left']==6)
+    ok('the night stays in the profile and the year', any(p['id']==e1 for p in me['past']) and (y['nights']==1 or q0.year!=ist(0).year), y); ok('the used tickets move to the past ones, with their order', me['oldTix'][0]['n']==2 and me['oldTix'][0]['order'].startswith('/order?t=') and g.req('/api/public/club/me?t='+T['berk@x.com'])[1]['oldTix']==[], me['oldTix']); ok('a ticket takes no included night', me['entries']['left']==6)
 finally:
     srv.terminate()
 print('\n%d passed, %d failed' % (sum(R), len(R)-sum(R)))
