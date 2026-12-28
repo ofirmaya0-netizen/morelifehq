@@ -88,5 +88,5 @@ document.addEventListener('DOMContentLoaded', () => {
   if (path === '/member.html' && native && !__TOUR__) PushNotifications.checkPermissions().then((p) => p.receive === 'granted' && phone(qs.get('t'))).catch(() => {});
   if (path === '/pass.html') { const b = document.createElement('button'); b.type = 'button'; b.className = 'app-back'; b.textContent = tr() ? 'Kapat' : 'Close'; b.onclick = () => MLApp.open(); document.body.appendChild(b); }
   // only in the build that takes pictures of itself (ML_TOUR): one tab after another
-  if (__TOUR__ && path === '/member.html') { const tabs = ['card', 'desk', 'map', 'me']; let n = 0; const go = () => { const b = document.querySelector('[data-tab="' + tabs[n] + '"]'); if (b) { b.click(); n += 1; } if (n < tabs.length) setTimeout(go, 12000); }; setTimeout(go, 16000); }
+  if (__TOUR__ && path === '/member.html') { const tabs = ['card', 'desk', 'map', 'me', 'nights']; let n = 0; const go = () => { if (n === 10) { const k = Object.keys(localStorage).find((x) => x.includes('/club/me?')), e = k && JSON.parse(localStorage.getItem(k)).events.find((x) => x.pass); if (e) return location.assign(e.pass); } const b = document.querySelector('[data-tab="' + tabs[n % 5] + '"]'); if (b) { b.click(); n += 1; } setTimeout(go, 12000); }; setTimeout(go, 12000); }
 });
