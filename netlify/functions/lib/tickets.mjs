@@ -540,6 +540,12 @@ async function shopView(s, e, rawCode, t) {
     vat: { ticket: inv.ticketVat, fee: inv.feeVat }, // KDV rates of the invoice, so the summary before payment shows the KDV the invoice will show
     access: accessView(await accessOf(s, e, shop, t)) }; // sold on request (treq.mjs): ask first, or buy with one's own link
 }
+// The sale in one line for the members' app: what it costs, whether it is open, and whether it is open to members alone for now.
+export async function saleBrief(s, e) {
+  const v = await shopView(s, e, '', ''); if (!v.enabled || !v.ready) return null; const ts = v.types.filter((t) => !t.addon), on = ts.filter((t) => t.state === 'on'), soon = ts.filter((t) => t.state === 'soon' && t.opens).map((t) => t.opens).sort();
+  const state = on.length ? (v.access ? 'ask' : 'on') : ts.some((t) => t.state === 'soon') ? 'soon' : ts.some((t) => t.state === 'soldout') ? 'soldout' : ''; if (!state) return null;
+  return { state, currency: v.currency, from: on.length ? Math.min(...on.map((t) => r2(t.now + (v.feeIncluded ? 0 : t.fee || 0)))) : null, early: on.length && on.every((t) => t.early) ? on.map((t) => t.early).sort().pop() : '', opens: state === 'soon' ? soon[0] || '' : '', url: '/events/' + (live(e) || e).slug + '?utm_source=club&utm_medium=app' };
+}
 // The buyer's return, the provider's own notice, the order page and the scheduled run can all report the same payment at the
 // same moment. One at a time: whoever holds the lock works on the order as it is stored now; a lock left behind lapses in a minute.
 async function settle(s, e, o, res, origin) {
@@ -825,7 +831,7 @@ function salesOf(orders, tickets, types) {
   for (const o of paid) {
     const d = new Date(Date.parse(o.paidAt || o.createdAt) + 3 * 3600 * 1000).toISOString().slice(0, 10), net = r2(o.total - refunded(o)), n = o.items.reduce((a, i) => a + i.qty * i.admits, 0);
     byDay[d] = byDay[d] || { day: d, orders: 0, tickets: 0, revenue: 0 }; byDay[d].orders += 1; byDay[d].tickets += n; byDay[d].revenue = r2(byDay[d].revenue + net);
-    const src = o.channel !== 'online' ? (o.channel === 'comp' ? 'Davetiye' : 'Kapı satışı') : (o.utm && o.utm.source ? [o.utm.source, o.utm.medium, o.utm.campaign].filter(Boolean).join(' / ') : 'Doğrudan');
+    const src = o.channel !== 'online' ? (o.channel === 'comp' ? 'Davetiye' : 'Kapı satışı') : (o.utm && o.utm.source === 'club' ? 'Kulüp uygulaması' : o.utm && o.utm.source ? [o.utm.source, o.utm.medium, o.utm.campaign].filter(Boolean).join(' / ') : 'Doğrudan');
     bySource[src] = bySource[src] || { name: src, orders: 0, tickets: 0, revenue: 0 }; bySource[src].orders += 1; bySource[src].tickets += n; bySource[src].revenue = r2(bySource[src].revenue + net);
     if (o.code) { byCode[o.code] = byCode[o.code] || { code: o.code, orders: 0, discount: 0 }; byCode[o.code].orders += 1; byCode[o.code].discount = r2(byCode[o.code].discount + o.discount); }
   }
