@@ -210,7 +210,8 @@ async function comingTo(s, me, eids) {
       else if (x.seen && me.seen) o.people.push({ name: (x.firstName || x.name.split(' ')[0]) + (x.lastName ? ' ' + x.lastName[0].toLocaleUpperCase('tr') + '.' : ''), photo: x.photo ? '/api/public/image/' + x.photo : '', line: (x.about || {}).line || '' }); else o.hidden += 1;
     }
   });
-  for (const k of eids) out[k].people = out[k].people.sort((a, b) => !!b.me - !!a.me || !!b.photo - !!a.photo || a.name.localeCompare(b.name, 'tr')).slice(0, 60); // oneself, then the faces return out;
+  for (const k of eids) out[k].people = out[k].people.sort((a, b) => !!b.me - !!a.me || !!b.photo - !!a.photo || a.name.localeCompare(b.name, 'tr')).slice(0, 60); // oneself, then the faces
+  return out;
 }
 // The member card at the door of an event: opens the place the member reserved for that night. → { r } or { out }
 export async function clubDoor(s, ref, eventId) {
