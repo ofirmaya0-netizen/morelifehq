@@ -10,7 +10,7 @@ import { all, pool } from './store.mjs';
 import { id, token, hash } from './auth.mjs';
 import { json, fail, now, str, int, body } from './util.mjs';
 import { live } from './model.mjs';
-import { usedOf, ownOf, rsvpOf, stateOf } from './club.mjs';
+import { stateOf, placeOf, noteTix, nightsOf } from './club.mjs';
 import { say as write, tellMember } from './clubdesk.mjs';
 import { sendClub } from './email.mjs';
 import { tellPhones, apart } from './clubapp.mjs';
@@ -32,7 +32,7 @@ const played = (tr, iso) => { const c = clock(iso), n = (+c.slice(0, 2) < 12 ? 2
 const pic = (x) => x.url || '/api/public/image/' + x.img;
 
 async function mineAt(s, m, eid) { // → { e, r, in } for a night this member holds or held a place for
-  const k = str(eid, 40).replace(/[^A-Za-z0-9_-]/g, ''), y = k && ownOf(await usedOf(s, m), k), e0 = y && await s.get('events/' + k), e = e0 && (live(e0) || e0); return y && e && e.date ? { id: k, e, r: y.r, in: !!y.r.checkedInAt } : null;
+  const k = str(eid, 40).replace(/[^A-Za-z0-9_-]/g, ''), r = k && await placeOf(s, m, k), e0 = r && await s.get('events/' + k), e = e0 && (live(e0) || e0); if (r && r.ticket && e) await noteTix(s, m, [k]); return r && e && e.date ? { id: k, e, r, in: !!r.checkedInAt } : null;
 }
 async function wavesOf(s, m, eid, ms) { // who waved back, and how many wait for an answer
   const mine = (await s.list('clubHi/' + eid + '/')).map((k) => k.split('/')[2].split('~')), out = { sent: [], met: [], waiting: 0 };
@@ -51,7 +51,7 @@ export async function nightAct(s, m, b, set, tr) {
   const t = (en, y) => (tr ? y : en), x = await mineAt(s, m, b.event); if (!x) return fail(404, t('This night was not found.', 'Bu gece bulunamadı.')); const { e } = x, { pushClub } = await import('./push.mjs');
   if (b.action === 'wave') {
     if (!m.seen) return fail(409, t('Turn on “Be seen, and see” first.', 'Önce “Görün ve gör”ü aç.')); if (Date.now() > endsAt(e) + RATE_DAYS * 24 * H) return fail(409, t('This night is closed.', 'Bu gece kapandı.'));
-    const who = (await all('clubMember/')).find((q) => q.id !== m.id && !q.erasedAt && q.seen && !apart(m, q) && tag(x.id, q.id) === b.to), y = who && ownOf(await usedOf(s, who), x.id); if (!y || stateOf(who) !== 'active') return fail(404, t('This person is no longer on the list.', 'Bu kişi artık listede değil.'));
+    const who = (await all('clubMember/')).find((q) => q.id !== m.id && !q.erasedAt && q.seen && !apart(m, q) && tag(x.id, q.id) === b.to), y = who && await placeOf(s, who, x.id); if (!y || stateOf(who) !== 'active') return fail(404, t('This person is no longer on the list.', 'Bu kişi artık listede değil.'));
     const k = 'clubHi/' + x.id + '/' + m.id + '~' + who.id; if (await s.get(k)) { await s.del(k); return json({ ok: true, on: false }); } await s.set(k, { at: now() }); return json({ ok: true, on: true, met: !!(await s.get('clubHi/' + x.id + '/' + who.id + '~' + m.id)) });
   }
   if (!x.in) return fail(409, t('This opens once you are let in at the door.', 'Kapıdan girince açılır.'));
@@ -76,10 +76,10 @@ export async function nightAct(s, m, b, set, tr) {
 }
 // How the year went. "Most often together" names only a member who, like this one, chose to be seen.
 export async function yearView(s, m) {
-  const y = new Date(Date.now() + 3 * H).toISOString().slice(0, 4), ns = []; for (const q of await usedOf(s, m)) { if (q.guest || !q.r.checkedInAt) continue; const e0 = await s.get('events/' + q.eventId), e = e0 && (live(e0) || e0), date = (e && e.date) || q.day; if (date.startsWith(y)) ns.push({ ...q, title: e ? e.title : '', date }); } // the event's own date: HQ may have moved it
+  const y = new Date(Date.now() + 3 * H).toISOString().slice(0, 4), ns = []; for (const q of await nightsOf(s, m)) { const e0 = await s.get('events/' + q.eventId), e = e0 && (live(e0) || e0), date = (e && e.date) || q.day; if (date.startsWith(y)) ns.push({ ...q, title: e ? e.title : '', date }); } // the event's own date: HQ may have moved it
   ns.sort((a, b) => a.date.localeCompare(b.date)); const names = ns.map((q) => ({ title: q.title, date: q.date }));
   const with0 = {}; let marks = 0, shots = 0, hi = 0; for (const q of ns) { marks += (await s.list('clubMark/' + q.eventId + '/' + m.id + '/')).length; shots += (await s.list('clubFilm/' + q.eventId + '/' + m.id + '/')).length; hi += (await wavesOf(s, m, q.eventId)).met.length; }
-  if (m.seen) await pool((await all('clubMember/')).filter((q) => q.id !== m.id && q.seen && !q.erasedAt), 8, async (q) => { for (const z of (q.entries || []).filter((w) => !w.guest && ns.some((n) => n.eventId === w.eventId))) { const r = await rsvpOf(s, z); if (r && r.status === 'approved' && r.checkedInAt) with0[q.id] = { name: q.firstName || q.name, n: ((with0[q.id] || {}).n || 0) + 1 }; } });
+  if (m.seen) await pool((await all('clubMember/')).filter((q) => q.id !== m.id && q.seen && !q.erasedAt), 8, async (q) => { for (const z of await nightsOf(s, q)) if (ns.some((n) => n.eventId === z.eventId)) with0[q.id] = { name: q.firstName || q.name, n: ((with0[q.id] || {}).n || 0) + 1 }; });
   const top = Object.values(with0).sort((a, b) => b.n - a.n)[0]; // by person: two members can share a first name
   return json({ year: y, nights: ns.length, first: names[0] || null, last: names[names.length - 1] || null, with: top && top.n > 1 ? top : null, marks, shots, hi });
 }
@@ -112,7 +112,7 @@ export async function nightRun(s, set, origin) {
   let n = 0; for (const e0 of await all('events/')) {
     const e = live(e0); if (!e || !e.date || Date.now() < revealAt(e) || Date.now() > revealAt(e) + 24 * H) continue; const c = await nightOf(s, e.id); if (c.told || c.hold) continue; if (!(await s.create('clubTold/' + e.id, { at: now() }))) continue;
     const shots = (await all('clubShot/' + e.id + '/')).filter((q) => !q.hidden).length;
-    for (const m of (await all('clubMember/')).filter((q) => q.email && stateOf(q) === 'active' && (q.entries || []).some((z) => z.eventId === e.id && !z.guest))) { const y = ownOf(await usedOf(s, m), e.id); if (!y || !y.r.checkedInAt) continue; await tellPhones(s, m.id, { title: e.title, body: m.lang === 'tr' ? (shots ? 'Film çıktı.' : 'Nasıldı?') : shots ? 'The film is ready.' : 'How was it?', go: 'night', e: e.id }); const r = await sendClub('night', m, { origin, name: set.name, desk: e.title, night: e.id, shots }); if (r.status === 'sent') n += 1; }
+    for (const m of (await all('clubMember/')).filter((q) => q.email && stateOf(q) === 'active')) { const y = await placeOf(s, m, e.id); if (!y || !y.checkedInAt) continue; if (y.ticket) await noteTix(s, m, [e.id]); await tellPhones(s, m.id, { title: e.title, body: m.lang === 'tr' ? (shots ? 'Film çıktı.' : 'Nasıldı?') : shots ? 'The film is ready.' : 'How was it?', go: 'night', e: e.id }); const r = await sendClub('night', m, { origin, name: set.name, desk: e.title, night: e.id, shots }); if (r.status === 'sent') n += 1; }
   }
   return n;
 }

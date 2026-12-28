@@ -18,9 +18,9 @@ const tr = () => { try { const l = localStorage.getItem('ml-lang'); if (l) retur
 /* ---------- our server ---------- */
 const raw = window.fetch.bind(window), KEEP = /^\/api\/public\/(club\/(me|guide)|pass)\?/;
 // addresses in an answer: pictures and pages come from the server, an entry pass opens inside the app, nothing is sold here
-const fix = (v) => {
-  if (typeof v === 'string') return /^\/pass\?t=/.test(v) ? v.replace('/pass?', '/pass.html?') : /^\/(api|events)\//.test(v) ? HOME + v : v;
-  if (Array.isArray(v)) return v.map(fix); if (v && typeof v === 'object') { const o = {}; for (const k in v) o[k] = fix(v[k]); return o; } return v;
+const fix = (v, k0) => { // a ticket's own address stays as it is: it is what its QR code says
+  if (typeof v === 'string') return k0 === 'pass' && /^\/pass\?t=/.test(v) ? v.replace('/pass?', '/pass.html?') : /^\/(api|events)\//.test(v) ? HOME + v : v;
+  if (Array.isArray(v)) return v.map((x) => fix(x)); if (v && typeof v === 'object') { const o = {}; for (const k in v) o[k] = fix(v[k], k); return o; } return v;
 };
 const answer = (j, st) => new Response(JSON.stringify(j), { status: st, headers: { 'content-type': 'application/json' } });
 let bar = null;
@@ -47,9 +47,11 @@ async function shareFile(a) { // a file made on the page: the calendar entry
   const text = await (await raw(a.href)).text(), f = await Filesystem.writeFile({ path: a.getAttribute('download'), data: text, directory: Directory.Cache, encoding: Encoding.UTF8 });
   await Share.share({ files: [f.uri] });
 }
+let shopping = false;
 document.addEventListener('click', (e) => {
   const a = e.target.closest && e.target.closest('a[href]'); if (!a) return; const h = a.getAttribute('href');
   if (a.hasAttribute('download')) { if (native && h.startsWith('blob:')) { e.preventDefault(); shareFile(a).catch(() => {}); } return; }
+  if (a.hasAttribute('data-buy')) { e.preventDefault(); shopping = true; window.open(new URL(h, HOME).href, '_blank'); return; } // tickets to real nights are bought on our site, in the phone's browser
   if (h === '/' || h === '/club') { e.preventDefault(); if (path !== '/member.html') location.replace('/'); else if (h === '/club') MLApp.signOut(); else window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   if (/^\/(?!pass\.html)/.test(h)) { e.preventDefault(); window.open(HOME + h, '_blank'); }
 });
@@ -64,7 +66,7 @@ if (native) {
   PushNotifications.addListener('pushNotificationActionPerformed', async (x) => { const n = x.notification.data || {}, t = await get('token'); if (t && n.go) location.replace(page(t, '&go=' + encodeURIComponent(n.go) + (n.e ? '&e=' + encodeURIComponent(n.e) : ''))); });
   // a link from one of our mails
   App.addListener('appUrlOpen', async (x) => { let u; try { u = new URL(x.url); } catch { return; } const t = u.searchParams.get('t'); if (u.origin !== HOME || !/^\/member\/?$/.test(u.pathname) || !/^[A-Za-z0-9_-]{20,60}$/.test(t || '')) return; await set('token', t); location.replace(page(t, u.searchParams.get('go') ? '&go=' + encodeURIComponent(u.searchParams.get('go')) + '&e=' + encodeURIComponent(u.searchParams.get('e') || '') : '')); });
-  let left = 0; App.addListener('appStateChange', (x) => { if (!x.isActive) left = Date.now(); else if (left && Date.now() - left > 20 * 60000 && path === '/member.html' && !document.querySelector('dialog[open]')) location.reload(); });
+  let left = 0; App.addListener('appStateChange', (x) => { if (!x.isActive) left = Date.now(); else if (left && (shopping || Date.now() - left > 20 * 60000) && path === '/member.html' && (shopping || !document.querySelector('dialog[open]'))) location.reload(); });
 }
 
 const MLApp = window.MLApp = {

@@ -78,7 +78,7 @@ Alkol göndermesi var, kullanıcı içeriği var (fotoğraf, profil cümlesi), �
 >
 > Sign in: enter the demo email below, tap "Send the code", then enter the code below. For this account no email is sent and the code is always the same.
 >
-> The membership is for real-world events and a human concierge. Nothing is sold in the app and it unlocks no paid digital content.
+> The membership is for real-world events and a human concierge. The app has no in-app purchases and unlocks no paid digital content. Tickets to real events (guideline 3.1.3(e)) are bought on our website, which opens in the browser.
 >
 > User content: photographs are taken at an event and open the next day to people who were there. Every photograph has Report (hidden at once, then reviewed by our team) and Block. Members can also be blocked from the guest list. Contact: info@morelife.events
 >
