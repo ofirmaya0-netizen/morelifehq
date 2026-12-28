@@ -23,7 +23,7 @@ export async function places(s, hidden) {
   const mine = Object.fromEntries((await all('clubPlace/')).map((p) => [p.id, p])), base = GUIDE.map((p) => ({ ...p, ...(mine[p.id] || {}) })), ids = new Set(GUIDE.map((p) => p.id));
   return base.concat(Object.values(mine).filter((p) => !ids.has(p.id)).map((p) => ({ ...p, added: true }))).filter((p) => hidden || !p.hidden).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
 }
-const placeView = (p) => ({ id: p.id, name: p.name, cat: p.cat, city: p.city, area: p.area, sub: p.sub || '', price: p.price || 0, note: p.note || '', ...(p.lat && p.lng ? { lat: p.lat, lng: p.lng } : {}) });
+const placeView = (p) => ({ id: p.id, name: p.name, cat: p.cat, city: p.city, area: p.area, sub: p.sub || '', price: p.price || 0, note: p.note || '', photo: p.photo ? '/api/public/image/' + p.photo : '', ...(p.lat && p.lng ? { lat: p.lat, lng: p.lng } : {}) });
 export const guideView = async (s) => ({ cities: AREAS, cats: CATS, places: (await places(s)).map(placeView) });
 
 /* ---------- the conversation ---------- */
@@ -76,7 +76,7 @@ export async function deskAdmin(req, parts, url, s, set, me, member) { // /club/
     if (m === 'GET') return json({ places: await places(s, true), cities: AREAS, cats: CATS });
     const b = await body(req), old = x ? (await places(s, true)).find((p) => p.id === x) : null; if (x && !old) return fail(404, 'Mekân bulunamadı.');
     if (m === 'DELETE') { if (!old.added) return fail(409, 'Başlangıç rehberindeki mekân silinmez; gizleyebilirsiniz.'); await s.del('clubPlace/' + x); return json({ ok: true, name: old.name }); }
-    const n = { ...(old || {}), name: str(b.name, 120), city: AREAS[b.city] ? b.city : '', area: str(b.area, 60), cat: CATS[b.cat] ? b.cat : '', sub: str(b.sub, 80), note: str(b.note, 400), price: int(b.price, 0, 4, 0), hidden: b.hidden === true };
+    const n = { ...(old || {}), name: str(b.name, 120), city: AREAS[b.city] ? b.city : '', area: str(b.area, 60), cat: CATS[b.cat] ? b.cat : '', sub: str(b.sub, 80), note: str(b.note, 400), price: int(b.price, 0, 4, 0), hidden: b.hidden === true, photo: b.photo === undefined ? (old && old.photo) || '' : str(b.photo, 60).replace(/[^A-Za-z0-9_-]/g, '') };
     if (!n.name || !n.city || !n.cat || !AREAS[n.city].areas[n.area]) return fail(400, 'Ad, şehir, bölge ve tür gerekli.');
     const g = String(b.geo || '').trim(), c = /^(-?\d{1,2}(?:\.\d+)?)\s*[,;]\s*(-?\d{1,3}(?:\.\d+)?)$/.exec(g); delete n.lat; delete n.lng;
     if (g && !c) return fail(400, 'Konumu “41.0432, 29.0321” biçiminde girin (Google Haritalar’da noktaya sağ tıklayınca kopyalanır).');
