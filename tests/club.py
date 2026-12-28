@@ -1,0 +1,121 @@
+# The paid members club: invitation, application, approval, price by age, payment, card at the door, included entries, pause, refund, erasure (python3 tests/club.py)
+import sys, os, urllib.parse, datetime
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from harness import *
+srv=start()
+try:
+    a=C(); g=C(); a.req('/api/hq/login','POST',{'email':'admin@example.com','password':'test-password-123'})
+    td=(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(hours=3)).date(); D=lambda n:(td+datetime.timedelta(days=n)).isoformat()
+    young='%d-01-01'%(td.year-20); old='%d-01-01'%(td.year-31)
+    def form(path,data):
+        r=urllib.request.Request(B+path,data=urllib.parse.urlencode(data).encode(),method='POST',headers={'content-type':'application/x-www-form-urlencoded'})
+        class N(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self,*a,**k): return None
+        try: urllib.request.build_opener(urllib.request.ProxyHandler({}),N).open(r)
+        except urllib.error.HTTPError as e: return e.headers.get('location','')
+    def apply(email,i='',bd=old,**k):
+        return g.req('/api/public/club/apply','POST',{'i':i,'firstName':'Ada','lastName':email.split('@')[0].title(),'email':email,'phone':'+90532'+str(int(hashlib.md5(email.encode()).hexdigest(),16))[-7:],'birthDate':bd,'gender':'female','consent':True,**k})
+    club=lambda: a.req('/api/hq/club')[1]
+    who=lambda email: next(m for m in club()['members'] if m['email']==email)
+    tok=lambda email: who(email)['url'].split('=')[1]
+    me=lambda t: g.req('/api/public/club/me?t='+t)[1]
+    act=lambda t,**k: g.req('/api/public/club/me','POST',{'t':t,**k})
+    def pay(t,plan='m3',result='ok'):
+        st,j,_=act(t,action='pay',plan=plan,terms=True)
+        if st!=200: return st,j
+        return st,form('/api/public/pay/test?o='+j['url'].split('=')[1],{'result':result})
+    base={'enabled':True,'open':False,'name':'More Life Club','founding':1,'terms':'','prices':{'u25':{'m3':4500,'m12':15000},'std':{'m3':6000,'m12':20000}},'entries':{'m3':2,'m12':6}}
+    put=lambda **k: a.req('/api/hq/club/settings','PUT',{**base,**k})
+
+    ok('off by default: no application, no member page', g.req('/api/public/club/info')[1]['on'] is False and apply('x@x.com')[0]==409)
+    ok('a price cannot be zero', put(prices={'u25':{'m3':0,'m12':1},'std':{'m3':1,'m12':1}})[0]==400)
+    ok('switched on', put()[0]==200)
+    ok('invitation only: a stranger is turned away', apply('x@x.com')[0]==403)
+    inv=lambda n: a.req('/api/hq/club/invites','POST',{'name':n,'email':n.split()[0].lower()+'@x.com'})[1]['url'].split('=')[1]
+    i1=inv('Ada Bir'); ok('nobody gets two links', a.req('/api/hq/club/invites','POST',{'name':'Ada','email':'ada@x.com'})[0]==409)
+    ok('the invitation greets by first name only', g.req('/api/public/club/info?i='+i1)[1]['first']=='Ada')
+    ok('under 18 is refused', apply('ada@x.com',i1,'%d-01-01'%(td.year-16))[0]==400)
+    ok('privacy notice is needed', apply('ada@x.com',i1,consent=False)[0]==400)
+    ok('applied', apply('ada@x.com',i1)[0]==200 and who('ada@x.com')['state']=='applied')
+    ok('an invitation works once', apply('b@x.com',i1)[0]==403)
+    t=tok('ada@x.com'); ok('waiting: sees no price and cannot pay', me(t)['offer'] is None and act(t,action='pay',plan='m3',terms=True)[0]==404)
+    P=lambda e: '/api/hq/club/members/'+who(e)['id']+'/'
+    ok('approved by HQ', a.req(P('ada@x.com')+'decision','POST',{'decision':'approved'})[1]['member']['state']=='approved')
+    ok('payment closed while no provider is chosen', me(t)['offer']['ready'] is False and act(t,action='pay',plan='m3',terms=True)[0]==409)
+    a.req('/api/hq/tickets/settings','PUT',{'provider':'test'})
+    ok('25 and over pays the standard price', [p['price'] for p in me(t)['offer']['plans']]==[6000,20000])
+    ok('the agreement must be accepted', act(t,action='pay',plan='m3')[0]==400)
+    st,loc=pay(t,'m3','fail'); ok('a declined card changes nothing', me(t)['state']=='approved' and '/member?t='+t in loc)
+    st,loc=pay(t); v=me(t); ok('paid: active, number 1, founding, three months', v['state']=='active' and v['no']==1 and v['founding'] and v['entries']=={'left':2,'total':2,'to':v['until']} and 88<=(datetime.date.fromisoformat(v['until'])-td).days<=92, v)
+    oid=loc.split('&o=')[1]; ok('the return page says it was paid', g.req('/api/public/club/me?t='+t+'&o='+oid)[1]['last']['status']=='paid')
+    ok('cannot pay again months ahead', pay(t)[0]==409)
+    ok('the card is not the page key', v['card'] and v['card']!=t)
+
+    put(open=True,prices={'u25':{'m3':5000,'m12':15000},'std':{'m3':7000,'m12':20000}})
+    ok('open application without an invitation', apply('genc@x.com',bd=young)[0]==200)
+    ok('the same address again gets the same answer', apply('genc@x.com',bd=young)[0]==200 and len(club()['members'])==2)
+    a.req(P('genc@x.com')+'decision','POST',{'decision':'approved'}); t2=tok('genc@x.com')
+    ok('under 25 pays the under-25 price', me(t2)['offer']['plans'][0]['price']==5000)
+    pay(t2,'m12'); v2=me(t2); ok('second member: not founding, a year, six entries', v2['no']==2 and not v2['founding'] and v2['entries']['total']==6)
+    ok('only a founding member proposes someone', act(t2,action='friend')[0]==403 and act(t,action='friend')[1]['url'].startswith('/club?i='))
+
+    def event(title,day,vis='public',cap=''):
+        e=a.req('/api/hq/events','POST',{'title':title,'date':day,'time':'22:00','venue':'Alice','city':'Istanbul','visibility':vis,'capacity':cap})[1]['event']['id']; a.req('/api/hq/events/'+e+'/publish','POST',{}); return e
+    e1=event('Gece Bir',D(20)); e2=event('Gizli Gece',D(30),'private'); e3=event('Uzak Gece',D(200)); e4=event('Gece Dört',D(40)); quiet=event('Kapalı',D(25))
+    cfg=lambda e,q,**k: a.req('/api/hq/club/events/'+e,'PUT',{'on':True,'quota':q,**k}); [cfg(e,q) for e,q in ((e1,1),(e2,5),(e3,5),(e4,5))]
+    ev=lambda t: {x['id']:x for x in me(t)['events']}
+    ok('members see only the nights opened to them', set(ev(t))=={e1,e2,e3,e4} and ev(t)[e2]['members'] and ev(t)[e2]['url']=='')
+    ok('a night after the membership ends cannot be reserved', ev(t)[e3]['why']=='ends' and act(t,action='reserve',event=e3)[0]==409)
+    ok('a night not opened to members cannot be reserved', act(t,action='reserve',event=quiet)[0]==404)
+    st,r,_=act(t,action='reserve',event=e1); ok('reserved: a pass, one entry less', st==200 and me(t)['entries']['left']==1 and ev(t)[e1]['pass']==r['pass'], r)
+    ok('not twice for the same night', act(t,action='reserve',event=e1)[0]==409)
+    ok('the quota holds', ev(t2)[e1]['why']=='full' and act(t2,action='reserve',event=e1)[0]==409)
+    ok('the reservation is on the guest list', [x['via'] for x in a.req('/api/hq/rsvps/'+e1)[1]['rsvps']]==['club'])
+    ok('given back: the entry and the place are free again', act(t,action='cancel',event=e1)[0]==200 and me(t)['entries']['left']==2)
+    a.req('/api/hq/events/'+e1); import time as _t
+    stored('clubSlot/'+e1+'/1', lambda x: x.update(at=0))
+    ok('somebody else takes the freed place', act(t2,action='reserve',event=e1)[0]==200)
+    cfg(e1,3); act(t,action='reserve',event=e1); act(t,action='reserve',event=e2)
+    ok('entries used up', me(t)['entries']['left']==0 and ev(t)[e4]['why']=='used' and act(t,action='reserve',event=e4)[0]==409)
+    scan=lambda card,e: a.req('/api/hq/checkin','POST',{'eventId':e,'token':card})[1]
+    r=scan(v['card'],e1); ok('the card opens the reserved night', r['result']=='ok' and 'Ada' in r['rsvp']['name'], r)
+    ok('a second scan is a duplicate', scan(v['card'],e1)['result']=='duplicate')
+    r=scan(v['card'],e4); ok('without a reservation the card says so', r['result']=='not-approved' and 'yer ayırmamış' in r['message'], r)
+    ok('after entry the place cannot be given back', act(t,action='cancel',event=e1)[0]==409)
+
+    # early tickets for members
+    ty=a.req('/api/hq/tickets/'+e4+'/types','POST',{'name':'Early','price':100,'stock':9,'earlyFor':'club','earlyUntil':'2099-01-01T00:00'})[1]['type']['id']; a.req('/api/hq/tickets/'+e4+'/shop','PUT',{'enabled':True}); slug=a.req('/api/hq/events/'+e4)[1]['event']['slug']
+    buy=lambda em: g.req('/api/public/checkout','POST',{'slug':slug,'items':[{'typeId':ty,'qty':1}],'name':'Ada Bir','email':em,'terms':True})[0]
+    ok('early ticket: members only', buy('ada@x.com')==200 and buy('stranger@x.com')==403)
+
+    # pause
+    until=me(t)['until']; a.req(P('ada@x.com')+'pause','POST',{'on':True}); ok('paused: no card, no early ticket', me(t)['state']=='paused' and me(t)['card']=='' and buy('ada@x.com')==403 and 'dondurulmuş' in scan(v['card'],e1)['message'])
+    stored('clubMember/'+who('ada@x.com')['id'], lambda m: m.update(pausedAt=D(-10))); a.req(P('ada@x.com')+'pause','POST',{'on':False})
+    ok('resumed: the days on hold are added', (datetime.date.fromisoformat(me(t)['until'])-datetime.date.fromisoformat(until)).days==10, me(t)['until'])
+
+    # renewal at the founding price, after the current period
+    def shift(m):
+        for p in m['periods']: p['from']=D(-80); p['to']=D(10)
+    stored('clubMember/'+who('ada@x.com')['id'], shift); f=me(t)['offer']
+    ok('last 30 days: extension at the price they joined with', f and f['plans'][0]['price']==6000, f)
+    pay(t); w=me(t); ok('the new period starts the day after', w['paid'][0]['from']==D(11) and w['until']>D(95), w['paid'])
+
+    # refund
+    q=who('genc@x.com'); o=q['orders'][0]['id']; ok('no more than was paid', a.req(P('genc@x.com')+'refund','POST',{'orderId':o,'amount':99999})[0]==400)
+    r=a.req(P('genc@x.com')+'refund','POST',{'orderId':o,'amount':15000})[1]['member']; ok('refunded: ended, the night ahead is free', r['state']=='ended' and me(t2)['card']=='' and [x['status'] for x in a.req('/api/hq/rsvps/'+e1)[1]['rsvps'] if x['email']=='genc@x.com']==['cancelled'], r)
+    ok('not refunded twice', a.req(P('genc@x.com')+'refund','POST',{'orderId':o,'amount':1})[0]==409)
+    ok('money collected leaves the refund out', club()['collected']==12000, club()['collected'])
+
+    # who may look
+    ok('anonymous cannot read the members', C().req('/api/hq/club')[0]==401)
+    ok('a wrong page key opens nothing', g.req('/api/public/club/me?t=nope')[0]==404)
+    m=g.req('/api/public/club/manifest?t='+t)[1]; ok('installed on a phone it opens as this member', m['start_url']=='/member?t='+t)
+    ok('a lost link: same answer for everyone', g.req('/api/public/club/link','POST',{'email':'ada@x.com'})[:2]==g.req('/api/public/club/link','POST',{'email':'no@x.com'})[:2])
+    cid=who('ada@x.com')['contactId']; c=a.req('/api/hq/contacts/'+cid+'/export')
+    import subprocess
+    out=subprocess.run(['node','--input-type=module','-e',"process.env.HQ_LOCAL_STORE='.data';const {store}=await import('./netlify/functions/lib/store.mjs');const {personExport,personErase}=await import('./netlify/functions/lib/kvkk.mjs');const s=await store();const c=await s.get('contacts/%s');const x=await personExport(s,c);const r=await personErase(s,c,'test');console.log(x.club.length,r.done.club)"%cid],cwd=ROOT,capture_output=True,text=True)
+    ok('KVKK: the copy has the membership, erasure removes the person', out.stdout.strip()=='1 1' and g.req('/api/public/club/me?t='+t)[0]==404 and scan(v['card'],e1)['result']=='invalid', out.stdout+out.stderr[-300:])
+finally:
+    srv.terminate()
+print('\n%d passed, %d failed' % (sum(R), len(R)-sum(R)))
+sys.exit(0 if all(R) else 1)

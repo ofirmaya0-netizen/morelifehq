@@ -32,6 +32,8 @@ const OPEN = ['manual', 'queued', 'failed', 'check']; // not issued yet
 const LIVE = OPEN.concat(['working', 'issued']); // neither cancelled nor void
 const tagOf = (inv) => inv.orderId + '~' + inv.kind;
 const keyOf = (inv) => 'invoices/' + tagOf(inv);
+// a membership order has no event: the club stands in its place
+const evOf = async (s, eid) => (eid === 'club' ? (await import('./club.mjs')).clubEvent(s) : s.get('events/' + eid));
 const refundedOf = (o) => r2((o.refunds || []).reduce((n, x) => n + (x.amount || 0), 0));
 const dayOf = (iso) => new Date(Date.parse(iso || now()) + 3 * 3600 * 1000).toISOString().slice(0, 10); // the Istanbul date
 const total = (lines) => r2(lines.reduce((n, l) => n + r2(l.gross * l.qty), 0));
@@ -187,7 +189,7 @@ export async function invoiceRefunded(s, e, o) {
 // nothing is left to send this way (it became void, or needs checking).
 async function reshapeFromOrder(s, set, inv) {
   inv.refundAfter = false;
-  const o = await s.get('orders/' + inv.eventId + '/' + inv.orderId), e = await s.get('events/' + inv.eventId), base = inv.kind.startsWith('sale') ? 'sale' : 'rest';
+  const o = await s.get('orders/' + inv.eventId + '/' + inv.orderId), e = await evOf(s, inv.eventId), base = inv.kind.startsWith('sale') ? 'sale' : 'rest';
   if (o && e) shape(inv, linesOf(o, base === 'sale' ? await ticketsOfOrder(s, o) : [], base, set, (live(e) || e).title), inv.provider);
   if (inv.status !== 'queued') { await save(s, inv); return false; }
   return true;
@@ -198,7 +200,7 @@ async function done(s, inv) {
   await save(s, inv); await mailBuyer(s, inv);
   if (inv.refundAfter) {
     inv.refundAfter = false; await save(s, inv);
-    const o = await s.get('orders/' + inv.eventId + '/' + inv.orderId), e = await s.get('events/' + inv.eventId);
+    const o = await s.get('orders/' + inv.eventId + '/' + inv.orderId), e = await evOf(s, inv.eventId);
     if (o && e) await invoiceRefunded(s, e, o);
   }
 }
@@ -574,7 +576,7 @@ export async function invoicesAdmin(req, parts, url, s, me) {
     if (set.mode === 'off') return fail(409, 'Önce bir fatura yöntemi seçin.');
     const b = await body(req), from = /^\d{4}-\d{2}-\d{2}$/.test(b.from || '') ? b.from : ''; if (!from) return fail(400, 'Başlangıç tarihi seçin.');
     let added = 0, seen = 0;
-    for (const e of await all('events/')) for (const o of await all('orders/' + e.id + '/')) {
+    for (const e of (await all('events/')).concat(await evOf(s, 'club'))) for (const o of await all('orders/' + e.id + '/')) {
       if (!['paid', 'partial'].includes(o.status) || dayOf(o.paidAt || o.createdAt) < from) continue; seen += 1;
       if (await invoiceQueue(s, e, o, 'sale', { by: me.name })) added += 1;
       if (o.collected && dayOf(o.collected.at) >= from && await invoiceQueue(s, e, o, 'rest', { by: me.name })) added += 1;
@@ -597,7 +599,7 @@ export async function invoicesAdmin(req, parts, url, s, me) {
   }
   if (parts[2] === 'retry' && m === 'POST') {
     if (!['failed', 'check'].includes(inv.status) || !AUTO.includes(inv.provider)) return fail(409, 'Bu fatura yeniden denenemez.');
-    if (inv.status === 'check') { const o = await s.get('orders/' + inv.eventId + '/' + inv.orderId), e = await s.get('events/' + inv.eventId); if (o && e) { shape(inv, linesOf(o, await ticketsOfOrder(s, o), 'sale', set, (live(e) || e).title), inv.provider); if (inv.status === 'check') return fail(409, 'Tutar hâlâ tutmuyor; faturayı elle kesip numarasını girin.'); } }
+    if (inv.status === 'check') { const o = await s.get('orders/' + inv.eventId + '/' + inv.orderId), e = await evOf(s, inv.eventId); if (o && e) { shape(inv, linesOf(o, await ticketsOfOrder(s, o), 'sale', set, (live(e) || e).title), inv.provider); if (inv.status === 'check') return fail(409, 'Tutar hâlâ tutmuyor; faturayı elle kesip numarasını girin.'); } }
     if (inv.p && inv.p.invoice && !inv.p.edoc) inv.p.stale = true; // made again from the current details
     uyLeftover(inv);
     inv.status = 'queued'; inv.attempts = 0; inv.error = ''; await save(s, inv); return json({ invoice: view(inv) });
@@ -621,7 +623,7 @@ export async function invoicesAdmin(req, parts, url, s, me) {
   // Cancelled in the accountant's program within the window: a new record takes what was kept.
   if (parts[2] === 'reissue' && m === 'POST') {
     if (inv.status !== 'issued' || inv.provider !== 'manual') return fail(409, 'Yalnızca elle kesilmiş bir fatura bu yolla yeniden kesilir.');
-    const o = await s.get('orders/' + inv.eventId + '/' + inv.orderId), e = await s.get('events/' + inv.eventId); if (!o || !e) return fail(404, 'Sipariş bulunamadı.');
+    const o = await s.get('orders/' + inv.eventId + '/' + inv.orderId), e = await evOf(s, inv.eventId); if (!o || !e) return fail(404, 'Sipariş bulunamadı.');
     inv.status = 'cancelled'; inv.cancelledAt = now(); inv.note = 'Muhasebe programında iptal edildi (' + me.name + ').'; for (const r of inv.returns || []) if (!r.done) Object.assign(r, { done: true, doneAt: now(), by: me.name }); await save(s, inv);
     const n = r2(o.total - refundedOf(o)) > 0 ? await invoiceQueue(s, e, o, nextKind(await invoicesOf(o.id)), { force: true, replaces: inv.kind, by: me.name }) : null;
     return json({ invoice: view(inv), next: n ? view(n) : null });

@@ -40,6 +40,20 @@
     Cache-Control = "no-store"
 
 [[headers]]
+  for = "/club"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+    Referrer-Policy = "no-referrer"
+    Cache-Control = "no-store"
+
+[[headers]]
+  for = "/member"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+    Referrer-Policy = "no-referrer"
+    Cache-Control = "no-store"
+
+[[headers]]
   for = "/tables"
   [headers.values]
     X-Robots-Tag = "noindex"

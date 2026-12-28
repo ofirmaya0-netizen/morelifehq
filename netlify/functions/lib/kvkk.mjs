@@ -142,6 +142,7 @@ export async function personExport(s, c) {
     enquiries: f.enquiries.map((q) => omit(q, ['id', 'contactId', 'notify', 'idNo', 'offer'])),
     whatsapp: f.threads.map((x) => ({ line: x.line, phone: x.t.phone, profileName: x.t.name || '', messages: x.msgs.sort((a, b) => a.at.localeCompare(b.at)).map((m) => ({ dir: m.dir, at: m.at, kind: m.kind, text: m.text })) })),
     invitations: f.links.map(({ e, l }) => ({ event: e.title, personalLinkSince: l.createdAt })),
+    club: await (await import('./club.mjs')).clubExport(s, c),
     lists: f.audiences.map((a) => a.name),
     recipients: RECIPIENTS
   };
@@ -187,6 +188,7 @@ export async function personErase(s, c, by) {
     await s.set('treq/' + e.id + '/' + r.id, r); done.ticketRequests += 1;
   }
   await pool(f.events, 4, async (e) => { for (const r of await all('treq/' + e.id + '/')) if (r.forwardedBy === c.id && r.forwardedByName) { r.forwardedByName = GONE; await s.set('treq/' + e.id + '/' + r.id, r); } });
+  done.club = await (await import('./club.mjs')).clubErase(s, c, GONE); // the membership card, page and invitation
   await s.del('loyalty/index'); // nights are counted again without them
   // The record of actions keeps what the team did, without the person's name (a full name only: one word could be anybody's).
   const nm = String(c.name || '').trim(); done.audit = 0;

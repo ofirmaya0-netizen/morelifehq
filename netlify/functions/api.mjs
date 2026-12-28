@@ -37,6 +37,7 @@ import { LEGACY_EVENTS } from './lib/legacy-events.mjs';
 import { venuePublic, venueAdmin, inviteOk, venueOfInvite, pickState, expectedAt } from './lib/venue.mjs';
 import { tableGuestsPublic, tableGuestsAdmin, tableQr, doorTable, doorTables, passTable } from './lib/tableguests.mjs';
 import { bottlesPublic, bottlesAdmin } from './lib/bottles.mjs';
+import { clubPublic, clubAdmin, clubDoor } from './lib/club.mjs';
 import { formConsent, optoutRoute, NOTICE_VERSION } from './lib/kvkk.mjs';
 import { invoicesAdmin, invoicePublic } from './lib/invoices.mjs';
 import { afterRequest } from './lib/birdsync.mjs';
@@ -134,6 +135,7 @@ async function publicPage(req, url, parts) {
 /* ---------- guest API ---------- */
 async function publicApi(req, ctx, parts, url) {
   const s = await store();
+  if (parts[0] === 'club') return clubPublic(req, s, parts, url, { limited, ip: ipOf(req, ctx) }); // the members club: application, member page, payment
   if (parts[0] === 'wa-hook') return waHook(req, s, url); // Bird → HQ: incoming WhatsApp messages, signed
   if (parts[0] === 'events' && req.method === 'GET') {
     const evs = (await all('events/')).filter(isListed).map(live).filter((e) => url.searchParams.get('scope') === 'all' || !e.date || (e.endDate || e.date) >= istToday());
@@ -397,7 +399,7 @@ async function checkInRaw(s, r, undo, by, when) {
 }
 async function findPass(s, b, eventId) {
   let r = null;
-  if (b.token) { const ref = await s.get('passes/' + str(b.token, 60)); r = ref && (ref.ticketId ? await findTicket(s, ref.eventId, ref.ticketId) : await s.get('rsvps/' + ref.eventId + '/' + ref.rsvpId)); if (r && ref.ticketId) r.ticket = r.typeName; }
+  if (b.token) { const ref = await s.get('passes/' + str(b.token, 60)); if (ref && ref.club) return clubDoor(s, ref, eventId); r = ref && (ref.ticketId ? await findTicket(s, ref.eventId, ref.ticketId) : await s.get('rsvps/' + ref.eventId + '/' + ref.rsvpId)); if (r && ref.ticketId) r.ticket = r.typeName; }
   else if (eventId && /^tk-/.test(b.rsvpId || '')) { r = await findTicket(s, eventId, str(b.rsvpId, 44).slice(3)); if (r) r.ticket = r.typeName; }
   else if (eventId && b.rsvpId) r = await s.get('rsvps/' + eventId + '/' + str(b.rsvpId, 40));
   if (!r && b.token) { const t = await doorTable(s, b.token, eventId); if (t) return { out: t }; } // the QR of a table, not of a person
@@ -547,6 +549,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
   if (parts[0] === 'tickets') return ticketsAdmin(req, parts, url, s, me, ipOf(req, ctx));
   if (parts[0] === 'invoices') return invoicesAdmin(req, parts, url, s, me);
   if (parts[0] === 'loyalty') { const { loyaltyAdmin } = await import('./lib/loyalty.mjs'); return loyaltyAdmin(req, parts, s, me); }
+  if (parts[0] === 'club') return clubAdmin(req, parts, url, s);
   if (parts[0] === 'books') return booksRoute(req, parts, url, s, me);
   if (parts[0] === 'pnl') return pnlRoute(req, parts, s, me);
   if (parts[0] === 'pastsales') return pastSalesRoute(req, parts, s, me);

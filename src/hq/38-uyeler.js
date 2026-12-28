@@ -4,7 +4,7 @@
   var PERKS = [['early', 'Erken bilet erişimi', 'Erken erişimdeki bilet türlerini davetlilerle birlikte alabilir.'], ['priority', 'Bekleme listesi ve kapı önceliği', 'Bilet açıldığında önce bu üyelere haber gider; kapıda okutunca “öncelikli” yazar.'], ['plusOne', 'Yılda bir ücretsiz giriş ya da +1', 'Hak edenler aşağıdaki listede işaretlenir; bileti siz tanımlarsınız.'], ['extras', 'Merch ve masa ayrıcalığı', 'Bilgi amaçlıdır; kimin hak ettiği listede görünür.']];
   H.views.uyeler = async function (main) {
     var d = await H.api('loyalty'), s = d.settings, ro = H.me.readOnly || ['owner', 'manager'].indexOf(H.me.role) < 0;
-    main.innerHTML = H.head({ title: 'Üyeler', sub: 'Kapıdan girilen her gece sayılır; seviyeler erişim açar' }) +
+    main.innerHTML = H.head({ title: 'Sadakat', sub: 'Kapıdan girilen her gece sayılır; seviyeler erişim açar' }) +
       (s.enabled ? H.note('ok', 'Program <b>açık</b>. Son ' + s.months + ' ayda kapıdan giren ' + d.members.length + ' üye var.') : H.note('warn', 'Program <b>kapalı</b>: misafirler seviyelerini görmez, ayrıcalıklar uygulanmaz. Aşağıdaki liste, açtığınızda kimin hangi seviyede olacağını gösterir.')) +
       '<form id="lyf" style="margin-top:16px"><div class="card"><h2 class="h2" style="margin-bottom:14px">Program</h2><div class="form">' + F({ name: 'enabled', type: 'check', label: 'Sadakat programı açık', value: s.enabled, full: 1, hint: 'İlk biletini alan ya da davetle gelen herkes otomatik üyedir; ayrıca kayıt yoktur.' }) + F({ name: 'months', label: 'Geceler kaç ay geriye sayılsın', type: 'number', value: s.months, attrs: ' min="1" max="60" step="1"' }) + '</div></div>' +
       '<div class="grid g2" style="margin-top:16px">' + s.levels.map(function (l, i) {

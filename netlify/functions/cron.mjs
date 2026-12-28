@@ -4,6 +4,7 @@
 import { store, setDeployContext, storeName, flushDirty } from './lib/store.mjs';
 import { dailyBackup, mailBackup } from './lib/backup.mjs';
 import { sweep, notifyAllWaiting, splitLapse } from './lib/tickets.mjs';
+import { clubRun } from './lib/club.mjs';
 import { offerLapse } from './lib/tableoffer.mjs';
 import { migrate } from './lib/migrations.mjs';
 import { runSchedule } from './lib/guestflow.mjs';
@@ -24,6 +25,7 @@ export default async (req, ctx) => {
   await step('baskets', () => sweep(s, '', { reconcile: true }));
   await step('splits', () => splitLapse(s));
   await step('tableOffers', () => offerLapse(s));
+  await step('club', () => clubRun(s, SITE_URL()));
   await step('waitlist', () => notifyAllWaiting(s, SITE_URL()));
   await step('rate', () => sweepRate(s));
   await step('deliveries', () => deliveryRun(s, new Date(Date.parse(istToday()) - 864e5).toISOString().slice(0, 10)));

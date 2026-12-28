@@ -11,6 +11,7 @@ import { live, isListed, SITE_URL } from './model.mjs';
 import { provider, providerStatus, iyzicoCheck, identityOf } from './payments.mjs';
 import { LEGAL_DEFAULTS } from './legal-defaults.mjs';
 import { memberOf, priorityOf } from './loyalty.mjs';
+import { CLUB, clubActive, clubOrder, clubSettle, clubBack, clubTestPage } from './club.mjs';
 import { inScope } from './team.mjs';
 import { formConsent } from './kvkk.mjs';
 import { sendOrder, sendRefund, sendWaitlist, sendWaitJoined, sendCart, sendNotice, sendMyTickets, orderMail, emailStatus } from './email.mjs';
@@ -616,7 +617,7 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
     for (const { t } of lines.filter((x) => isEarly(x.t))) {
       const { audienceMembers } = await import('./admin2.mjs'), au = await s.get('audiences/' + t.earlyFor);
       const mem = await memberOf(s, buyer.email); // members whose level carries early access get in with the invited guests
-      if (!(mem && mem.early) && (!au || !(await audienceMembers(au)).some((c) => c.email === buyer.email))) return fail(403, t.name + say(' is in early access for invited guests until ' + t.earlyUntil.replace('T', ' ') + '. Use the email address we invited you on.', ' şu an yalnızca davetli misafirlere açık (' + t.earlyUntil.replace('T', ' ') + ' tarihine kadar). Sizi davet ettiğimiz e-posta adresini kullanın.'));
+      if (!(mem && mem.early) && !(await clubActive(s, buyer.email)) && (!au || !(await audienceMembers(au)).some((c) => c.email === buyer.email))) return fail(403, t.name + say(' is in early access for invited guests until ' + t.earlyUntil.replace('T', ' ') + '. Use the email address we invited you on.', ' şu an yalnızca davetli misafirlere açık (' + t.earlyUntil.replace('T', ' ') + ' tarihine kadar). Sizi davet ettiğimiz e-posta adresini kullanın.'));
     }
     // sold on request: only a confirmed private link (within what was confirmed) or a personal invitation's owner buys
     const gate = await buyGate(s, e, shop, b, buyer, lines, L); if (gate.error) return fail(gate.status, gate.error, gate.extra);
@@ -722,6 +723,11 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
   if (parts[0] === 'pay' && parts[1] === 'iyzico-notice') {
     if (m !== 'POST') return json({ ok: true });
     const b = await body(req).catch(() => ({})), tk = str(b && b.token, 200), r = tk && await s.get('paySession/' + hash(tk));
+    if (r && r.eventId === CLUB) { // a membership payment
+      const o = await clubOrder(s, r), p = provider('iyzico'); if (!o || o.provider !== 'iyzico' || ['paid', 'refunded'].includes(o.status)) return json({ ok: true });
+      if (p.error) return fail(503, 'Not ready'); const res = await p.confirm(o, { token: tk }); if (res.unknown) return fail(503, 'Try again');
+      await clubSettle(s, o, res, url.origin); return json({ ok: true });
+    }
     const o = r && await s.get('orders/' + r.eventId + '/' + r.id), e = o && await s.get('events/' + r.eventId);
     if (!o || !e || o.provider !== 'iyzico' || !['pending', 'expired', 'cancelled'].includes(o.status)) return json({ ok: true });
     const p = provider('iyzico'); if (p.error) return fail(503, 'Not ready');
@@ -730,7 +736,12 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
     return (await settle(s, e, o, res, url.origin)) ? json({ ok: true }) : fail(503, 'Try again');
   }
   if (parts[0] === 'pay') { // the provider (or the test page) reports back; the buyer always lands on their order page
-    const o = await ref(url.searchParams.get('o')), e = o && await s.get('events/' + o.eventId); if (!o || !e) return fail(404, 'Order not found');
+    const o = await ref(url.searchParams.get('o'));
+    if (o && o.eventId === CLUB) { // a membership payment: back to the member's own page
+      const back = new Response(null, { status: 303, headers: { location: await clubBack(s, o) } }); if (m !== 'POST' || o.status === 'paid' || o.provider !== parts[1]) return back;
+      const form = Object.fromEntries(new URLSearchParams(await req.text())), p = provider(o.provider); if (!p.error) await clubSettle(s, o, await p.confirm(o, form), url.origin); return back;
+    }
+    const e = o && await s.get('events/' + o.eventId); if (!o || !e) return fail(404, 'Order not found');
     const back = new Response(null, { status: 303, headers: { location: '/order?t=' + o.token } });
     if (m !== 'POST' || o.status === 'paid' || o.provider !== parts[1]) return back;
     const form = Object.fromEntries(new URLSearchParams(await req.text())), p = provider(o.provider);
@@ -795,7 +806,7 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
   }
   return fail(404, 'Not found');
 }
-export const testPayPage = async (s, url) => { const r = await s.get('orderTok/' + str(url.searchParams.get('o'), 60)), o = r && await s.get('orders/' + r.eventId + '/' + r.id), e = o && await s.get('events/' + o.eventId); return o && e && o.status === 'pending' && o.provider === 'test' && !provider('test').error ? payPage(o, live(e) || e) : null; };
+export const testPayPage = async (s, url) => { const r = await s.get('orderTok/' + str(url.searchParams.get('o'), 60)); if (r && r.eventId === CLUB) { const c = await clubOrder(s, r); return c && c.status === 'pending' && c.provider === 'test' && !provider('test').error ? clubTestPage(s, c) : null; } const o = r && await s.get('orders/' + r.eventId + '/' + r.id), e = o && await s.get('events/' + o.eventId); return o && e && o.status === 'pending' && o.provider === 'test' && !provider('test').error ? payPage(o, live(e) || e) : null; };
 
 /* ---------- admin ---------- */
 // A promoter's sales: paid online orders that came through their link. Commission is on the ticket price after discounts,

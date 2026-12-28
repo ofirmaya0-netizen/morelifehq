@@ -38,7 +38,7 @@ export async function findMember(s, email) {
 }
 
 // What a role may reach. Every admin route passes through here after the session check.
-const HIDDEN_FROM_VIEWER = ['bookings', 'audit', 'pnl', 'pastsales', 'invoices']; // invoices carry buyers' tax numbers and payments; past sales are revenue
+const HIDDEN_FROM_VIEWER = ['bookings', 'audit', 'pnl', 'pastsales', 'invoices', 'club']; // invoices carry buyers' tax numbers and payments; past sales are revenue
 export function allowed(u, m, parts) {
   const a = parts[0], r = u.role;
   if (a === 'session' || a === 'me') return true;
@@ -59,8 +59,8 @@ export function allowed(u, m, parts) {
 const SCOPED_SCREENS = { manager: ['ozet', 'etkinlikler', 'satislar', 'rsvp', 'kapi', 'talepler'], viewer: ['ozet', 'etkinlikler', 'satislar', 'rsvp', 'talepler'], rsvp: ['ozet', 'rsvp', 'kapi'], door: ['ozet', 'kapi'] };
 export function screens(role, scoped) {
   if (scoped) return SCOPED_SCREENS[role] || ['ozet'];
-  if (role === 'owner') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'gidenler', 'talepler', 'muhasebe', 'gorevler', 'mekanlar', 'uyeler', 'website', 'seo', 'marketing', 'ekip', 'yedekler', 'ayarlar'];
-  if (role === 'manager') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'gidenler', 'talepler', 'muhasebe', 'gorevler', 'mekanlar', 'uyeler', 'website', 'seo', 'marketing', 'ekip', 'ayarlar'];
+  if (role === 'owner') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'gidenler', 'talepler', 'muhasebe', 'gorevler', 'mekanlar', 'kulup', 'uyeler', 'website', 'seo', 'marketing', 'ekip', 'yedekler', 'ayarlar'];
+  if (role === 'manager') return ['ozet', 'etkinlikler', 'satislar', 'booking', 'rsvp', 'kapi', 'crm', 'mesajlar', 'gidenler', 'talepler', 'muhasebe', 'gorevler', 'mekanlar', 'kulup', 'uyeler', 'website', 'seo', 'marketing', 'ekip', 'ayarlar'];
   if (role === 'viewer') return ['ozet', 'etkinlikler', 'satislar', 'rsvp', 'crm', 'mesajlar', 'gidenler', 'talepler', 'gorevler', 'mekanlar', 'uyeler', 'website', 'seo', 'marketing', 'ayarlar'];
   if (role === 'rsvp') return ['ozet', 'rsvp', 'kapi'];
   return ['ozet', 'kapi'];
@@ -171,6 +171,13 @@ export async function describe(s, parts, m, b, j) {
     return null;
   }
   if (a === 'checkin') return b.undo && j.rsvp ? ['Girişi geri aldı', j.rsvp.name, await title(j.rsvp.eventId)] : null; // each entry is kept on the guest's own record
+  if (a === 'club') {
+    const who = (j.member && j.member.name) || '';
+    if (p1 === 'settings') return ['Kulüp ayarlarını kaydetti', '', j.settings.enabled ? 'açık' : 'kapalı'];
+    if (p1 === 'invites') return m === 'DELETE' ? ['Kulüp davetini sildi', j.name || ''] : ['Kulübe davet linki oluşturdu', '', (j.added || 0) + ' kişi'];
+    if (p1 === 'events') return ['Etkinliğin kulüp ayarını kaydetti', j.event.title, j.event.on ? 'açık · ' + j.event.quota + ' üye yeri' : 'kapalı'];
+    return { decision: [b.decision === 'approved' ? 'Kulüp başvurusunu onayladı' : 'Kulüp başvurusunu reddetti', who], mail: ['Üye linkini gönderdi', who], pause: [b.on ? 'Üyeliği dondurdu' : 'Üyeliği yeniden açtı', who], details: ['Üyenin doğum tarihini düzeltti', who], refund: ['Üyelik ödemesini iade etti', who, b.amount + ' ₺'] }[p3] || null;
+  }
   if (a === 'contacts') {
     if (p1 === 'duplicates') return null;
     if (p1 === 'bird') return p2 === 'run' ? ['Bird kişi kontrolünü elle çalıştırdı', '', (j.total || 0) + ' kişi kontrol edildi · ' + (j.added || 0) + ' eklendi' + (j.failed ? ' · ' + j.failed + ' eklenemedi' : '')] : p2 === 'retry' ? ['Bird’e eklenemeyenleri yeniden denedi', '', (j.added || 0) + ' / ' + (j.tried || 0) + ' eklendi'] : p2 === 'dismiss' ? ['Bird ekleme uyarısını kapattı', ''] : null;

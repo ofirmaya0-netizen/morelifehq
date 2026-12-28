@@ -19,6 +19,7 @@ export const KINDS = {
   ticket: { label: 'Bilet satışları', text: 'Ödenen her sipariş', screen: 'satislar', event: true },
   request: { label: 'Bilet talepleri', text: 'Talep ile satışta yeni talep, bekleme listesine yazılanlar', screen: 'satislar', event: true },
   table: { label: 'Masalar', text: 'Masa talebi, ödenen masa, masa önerisine yanıt, süresi dolan ödeme linki, şişe seçimi', screen: 'talepler', event: true },
+  club: { label: 'Kulüp', text: 'Yeni başvuru, ödenen üyelik', screen: 'kulup' },
   enquiry: { label: 'Site talepleri', text: 'İletişim, partnerlik, community kaydı, KVKK başvurusu', screen: 'talepler' },
   message: { label: 'WhatsApp mesajları', text: 'Gelen kutusuna düşen her mesaj', screen: 'mesajlar' },
   team: { label: 'Ekibin yaptıkları', text: 'Ekipten biri HQ’da bir şeyi değiştirdiğinde', screen: 'ekip' },
@@ -190,6 +191,7 @@ export const pushSplitLate = (q) => splitPush(q, 'Masa ödemesi tamamlanmadı', 
 export const pushTableOffer = (q, what) => splitPush(q, what === 'accepted' ? 'Masa önerisi kabul edildi' : what === 'late' ? 'Masa linkinin süresi doldu' : q.offer.suggested ? 'Masa önerisi reddedildi' : 'Misafir masadan vazgeçti', q.name + ' · ' + (q.pickLabel || q.offer.table || 'Masa') + ' · ' + q.party + ' kişi');
 export const pushBottles = (e, tbl, o, first) => pushQueue({ kind: 'table', eventId: e.id, title: (first ? 'Şişe seçimi' : 'Şişe seçimi değişti') + ' · ' + e.title, body: (tbl.name || tbl.label || 'Masa') + ' · ' + o.bottles + ' şişe', url: '/hq?view=etkinlik&id=' + e.id });
 export const pushTableGuest = (e, tbl, who, n, gone) => pushQueue({ kind: 'table', eventId: e.id, title: (tbl.label || 'Masa') + ' · ' + tbl.name + ' · ' + n + '/' + tbl.limit, body: who + (gone ? ' masadan çıkarıldı' : ' masaya eklendi') + ' · ' + e.title, url: '/hq?view=etkinlik&id=' + e.id + '&tab=masalar' });
+export const pushClub = (title, body0) => pushQueue({ kind: 'club', title, body: body0, url: '/hq?view=kulup' });
 export const pushMessage = (t, text) => pushQueue({ kind: 'message', title: t.name || t.phone, body: text, url: '/hq?view=mesajlar' });
 export const pushTeam = (who, line) => pushQueue({ kind: 'team', by: who.id || '', title: (who.name || 'Ekip') + ' · ' + line[0], body: [line[1], line[2]].filter(Boolean).join(' · '), url: '/hq?view=ekip' });
 export const pushSystem = (list) => pushQueue({ kind: 'system', title: 'HQ uyarısı', body: list.map((p) => p.title || p.text || p.code).join(' · '), url: '/hq?view=ozet' });
