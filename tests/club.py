@@ -151,6 +151,11 @@ try:
     ok('removing the guest returns the night', act(t2,action='cancel',guest=True,event=e6)[0]==200 and me(t2)['entries']['left']==l6 and ev(t2)[e6]['pass']!='')
     ok('and the link works for somebody else', join(email='e@x.com')[0]==200); act(t2,action='cancel',event=e6); z6=ev(t2)[e6]; ok('giving the place back takes the guest with it', z6['pass']=='' and me(t2)['entries']['left']==l6+1 and [q['status'] for q in a.req('/api/hq/rsvps/'+e6)[1]['rsvps']].count('approved')==0 and join(email='f@x.com')[0]==409)
     cfg(e6,3,guests=False); act(t2,action='reserve',event=e6); ok('HQ can close guests for a night', ev(t2)[e6]['guest'] is None and act(t2,action='guest',event=e6)[0]==409); act(t2,action='cancel',event=e6)
+    # a night published to everybody shows by itself; a private one waits for HQ
+    pub=event('Kendiliginden',D(50)); prv=event('Gizli Kalan',D(51),'private'); dk={'on':True,'name':'The Keys','person':'','hours':''}
+    ok('automatic off: a new night stays out until HQ opens it', pub not in ev(t)); put(desk=dk,auto=True); z=ev(t)
+    ok('automatic on: public shows with its tickets and no member place, private stays hidden', pub in z and z[pub]['entry'] is False and z[pub]['url']!='' and prv not in z and act(t,action='reserve',event=pub)[0]==404)
+    a.req('/api/hq/club/events/'+pub,'PUT',{'on':False,'quota':0}); ok('HQ can still take one out', pub not in ev(t)); put(desk=dk)
     # tables the club holds: booked at once, watched, changed, given back
     TB='/api/hq/club/tables'; gd=lambda t: g.req('/api/public/club/guide?t='+t)[1]; tb={'place':'arkestra','date':D(5),'times':'20:00, 21.30','min':2,'max':4,'count':1,'spend':2500,'cutoff':6}
     ok('a wrong hour or a day gone by is refused', a.req(TB,'POST',{**tb,'times':'25:00'})[0]==400 and a.req(TB,'POST',{**tb,'date':D(-1)})[0]==400)

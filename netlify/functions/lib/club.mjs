@@ -21,7 +21,7 @@ import crypto from 'node:crypto';
 
 export const CLUB = 'club'; // stands where an event id stands on an order
 const PLANS = { m3: 3, m12: 12 }, AGE = 25, ADULT = 18, PAY_MIN = 20, GRACE_MIN = 10, RENEW_DAYS = 30, REMIND_DAYS = 14;
-const DEFAULTS = { enabled: false, open: false, name: 'More Life Club', prices: { u25: { m3: 4500, m12: 15000 }, std: { m3: 6000, m12: 20000 } }, entries: { m3: 2, m12: 6 }, founding: 100, terms: '', desk: { on: true, name: 'The Keys', person: '', hours: '' } };
+const DEFAULTS = { enabled: false, open: false, name: 'More Life Club', prices: { u25: { m3: 4500, m12: 15000 }, std: { m3: 6000, m12: 20000 } }, entries: { m3: 2, m12: 6 }, founding: 100, auto: true, terms: '', desk: { on: true, name: 'The Keys', person: '', hours: '' } };
 const r2 = (n) => Math.round(n * 100) / 100;
 export async function clubSettings(s) {
   const x = (await s.get('settings/club')) || {}, p = x.prices || {};
@@ -136,7 +136,9 @@ export async function clubRun(s, origin) {
 }
 
 /* ---------- entries ---------- */
-const evCfg = async (s, eid) => ({ on: false, quota: 0, note: '', area: '', guests: true, perk: '', program: '', ...((await s.get('clubEvent/' + eid)) || {}) });
+// What HQ said about a night for members. Nothing said yet: a night published to everybody shows by itself (announced, with its
+// tickets, no member places); a private one never does until HQ opens it.
+const evCfg = async (s, eid, e0) => { const x = await s.get('clubEvent/' + eid), d = { on: false, quota: 0, note: '', area: '', guests: true, perk: '', program: '' }; if (x) return { ...d, ...x }; const e = e0 || await s.get('events/' + eid); return { ...d, on: !!e && isListed(e) && (await clubSettings(s)).auto !== false, auto: true }; };
 const rsvpOf = (s, x) => s.get('rsvps/' + x.eventId + '/' + x.rsvpId);
 // The entries that count: a place given back (by the guest or by HQ) is the member's again.
 const usedOf = async (s, m) => (await pool(m.entries || [], 8, async (x) => { const r = await rsvpOf(s, x); return r && r.status === 'approved' ? { ...x, r } : null; })).filter(Boolean);
@@ -186,7 +188,7 @@ async function seat(s, m, p, e0, e, cfg, who, origin, err, guest) {
 const gKey = (t) => 'clubGuest/' + str(t, 60).replace(/[^A-Za-z0-9_-]/g, '');
 async function guestAt(s, t) { // → { g, m, e0, e, cfg, open }
   const g = t && await s.get(gKey(t)), m = g && await s.get(mKey(g.by)), e0 = g && await s.get('events/' + g.eventId), e = e0 && live(e0); if (!m || !e || (m.guestLinks || {})[g.eventId] !== g.token) return null;
-  const cfg = await evCfg(s, e0.id), used = await usedOf(s, m), p = periodOn(m, e.date), taken = !!guestOf(used, e0.id);
+  const cfg = await evCfg(s, e0.id, e0), used = await usedOf(s, m), p = periodOn(m, e.date), taken = !!guestOf(used, e0.id);
   return { g, m, e0, e, cfg, used, p, taken, open: stateOf(m) === 'active' && cfg.on && cfg.guests && cfg.quota > 0 && !taken && !!ownOf(used, e0.id) && !!p && leftIn(m, p, used) > 0 && !started(e) && e.eventStatus !== 'cancelled' && (await quotaLeft(s, e0.id, cfg.quota)) > 0 };
 }
 async function guestJoin(s, t, b, L, origin, say) {
@@ -236,7 +238,7 @@ async function memberView(s, m, set) {
   if (st === 'active') {
     const evs = (await all('events/')).map((e0) => ({ e0, e: live(e0) })).filter((x) => x.e && x.e.date && (x.e.endDate || x.e.date) >= td && x.e.eventStatus !== 'cancelled').sort((a, b) => a.e.date.localeCompare(b.e.date));
     for (const { e0, e } of evs) {
-      const cfg = await evCfg(s, e0.id); if (!cfg.on) continue;
+      const cfg = await evCfg(s, e0.id, e0); if (!cfg.on) continue;
       const mine = ownOf(used, e0.id), gst = guestOf(used, e0.id), free = cfg.quota > 0 ? await quotaLeft(s, e0.id, cfg.quota) : 0, p = periodOn(m, e.date), pub = isListed(e0), shown = mine ? e : noVenue(e);
       const why = mine || !(cfg.quota > 0) ? '' : started(e) ? 'started' : !p ? 'ends' : !leftIn(m, p, used) ? 'used' : !free ? 'full' : '';
       events.push({ id: e0.id, title: e.title, date: e.date, time: e.time || '', venue: shown.venue || '', city: shown.city || '', image: e.imageId ? '/api/public/image/' + e.imageId : '', note: cfg.note, about: str(e.description, 2500), support: e.support || '', end: e.endTime || '', age: ageLimitOf(e, true) || 0, listen: https(e.listenUrl), free, perk: cfg.perk, guests: cfg.guests, program: programOf(cfg.program),
@@ -385,7 +387,7 @@ export async function clubAdmin(req, parts, url, s, me) {
     const members = await pool(ms.filter((x) => !x.erasedAt), 8, (x) => adminView(s, x, os)), up = evs.filter((e) => e.status === 'published' && e.live && e.date && (e.endDate || e.date) >= td).sort((x, y) => x.date.localeCompare(y.date));
     const { audiencesBrief } = await import('./admin2.mjs');
     return json({ settings: set, pay: { ready: !blk.why, why: blk.why || '', test: !blk.why && blk.p.name === 'test' }, members: members.sort((x, y) => y.at.localeCompare(x.at)), invites: invs.sort((x, y) => y.at.localeCompare(x.at)).map((i) => ({ token: i.token, name: i.name, email: i.email, by: i.byName || '', at: i.at, opened: !!i.openedAt, used: !!i.memberId, url: '/club?i=' + i.token })),
-      events: await pool(up, 6, async (e) => { const c = await evCfg(s, e.id); return { id: e.id, title: e.title, date: e.date, visibility: e.visibility, ...c, left: c.on && c.quota ? await quotaLeft(s, e.id, c.quota) : 0 }; }),
+      events: await pool(up, 6, async (e) => { const c = await evCfg(s, e.id, e); return { id: e.id, title: e.title, date: e.date, visibility: e.visibility, ...c, left: c.on && c.quota ? await quotaLeft(s, e.id, c.quota) : 0 }; }),
       collected: r2(os.filter((o) => ['paid', 'refunded'].includes(o.status)).reduce((n, o) => n + o.total - refundedOf(o), 0)), audiences: await audiencesBrief(), mail: emailStatus().connected });
   }
   if (a === 'desk' || a === 'places' || a === 'tables') return deskAdmin(req, parts, url, s, set, me, async (x) => { const u = await s.get(mKey(str(x, 40))); return u && !u.erasedAt ? u : null; });
@@ -394,7 +396,7 @@ export async function clubAdmin(req, parts, url, s, me) {
     n.name = str(b.name, 40); n.enabled = b.enabled === true; n.open = b.open === true; n.terms = str(b.terms, 40000); n.founding = int(b.founding, 0, 10000, set.founding);
     for (const g of ['u25', 'std']) for (const k of Object.keys(PLANS)) if (!(n.prices[g][k] = num(b.prices && b.prices[g] && b.prices[g][k]))) return fail(400, 'Dört fiyatın da sıfırdan büyük olması gerekir.');
     for (const k of Object.keys(PLANS)) n.entries[k] = int(b.entries && b.entries[k], 0, 60, set.entries[k]);
-    const dk = b.desk || {}; n.desk = { on: dk.on === true, name: str(dk.name, 30) || 'The Keys', person: str(dk.person, 60), hours: str(dk.hours, 80) };
+    const dk = b.desk || {}; n.auto = b.auto === true; n.desk = { on: dk.on === true, name: str(dk.name, 30) || 'The Keys', person: str(dk.person, 60), hours: str(dk.hours, 80) };
     if (!n.name) return fail(400, 'Kulübe bir ad verin.');
     await s.set('settings/club', n); return json({ settings: n });
   }
