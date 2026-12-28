@@ -288,7 +288,7 @@ export async function clubPublic(req, s, parts, url, h) { // h: { limited, ip }
   // the guide and the member's own desk; both are for active members
   if ((what === 'guide' || what === 'desk') && m === 'GET') {
     const x = await memberByToken(s, url.searchParams.get('t')); if (!x || !set.enabled || !set.desk.on || stateOf(x) !== 'active') return fail(404, 'Not found');
-    return json(what === 'guide' ? await guideView(s) : await deskView(s, x, set, url.searchParams.get('read') === '1'));
+    return json(what === 'guide' ? await guideView(s, x) : await deskView(s, x, set, url.searchParams.get('read') === '1'));
   }
   if (what === 'guest' && m === 'GET') { // what the guest sees before registering; the venue as the public page would show it
     const x = set.enabled ? await guestAt(s, url.searchParams.get('g')) : null; if (!x) return fail(404, 'This link is not valid.'); const v = isListed(x.e0) ? x.e : noVenue(x.e);
@@ -324,7 +324,7 @@ export async function clubPublic(req, s, parts, url, h) { // h: { limited, ip }
   if (what !== 'me') return fail(404, 'Not found');
   const x = await memberByToken(s, b.t); if (!x || x.status !== 'approved') return fail(404, say('This link is not valid.', 'Bu link geçerli değil.'));
   if (await h.limited('clubme/' + hash(h.ip), 240, 3600)) return many();
-  if (['ask', 'request', 'choose', 'drop', 'save', 'about', 'photo'].includes(b.action)) {
+  if (['ask', 'request', 'book', 'watch', 'change', 'choose', 'drop', 'save', 'about', 'photo'].includes(b.action)) {
     if (stateOf(x) !== 'active') return fail(403, say('Your membership is not active.', 'Üyeliğin şu an aktif değil.'));
     if (b.action === 'about') { const a = {}; for (const k of ['line', 'city', 'music', 'drink', 'table']) a[k] = str(b[k], k === 'line' ? 120 : 160); await locked(s, x.id, async () => { const c = await s.get(mKey(x.id)); c.about = a; await save(s, c); }); return json({ ok: true }); }
     if (b.action === 'photo') { // their own picture: a small JPEG made on the phone, or none
@@ -333,7 +333,7 @@ export async function clubPublic(req, s, parts, url, h) { // h: { limited, ip }
     }
     if (!set.desk.on) return fail(404, 'Not found');
     if (b.action === 'save') { if (!(await places(s)).some((p) => p.id === b.place)) return fail(404, 'Not found'); const on = await locked(s, x.id, async () => { const c = await s.get(mKey(x.id)), had = (c.saved || []).includes(b.place); c.saved = had ? c.saved.filter((p) => p !== b.place) : (c.saved || []).concat(b.place).slice(-300); await save(s, c); return !had; }); return json({ ok: true, on }); }
-    return deskAct(s, x, b, set, L === 'tr');
+    return deskAct(s, x, b, set, L === 'tr', url.origin);
   }
   if (b.action === 'reserve') { const r = await reserve(s, x.id, str(b.event, 40).replace(/[^A-Za-z0-9_-]/g, '') || '-', url.origin, say); return r.error || json(r); }
   if (b.action === 'cancel') {
@@ -387,7 +387,7 @@ export async function clubAdmin(req, parts, url, s, me) {
       events: await pool(up, 6, async (e) => { const c = await evCfg(s, e.id); return { id: e.id, title: e.title, date: e.date, visibility: e.visibility, ...c, left: c.on && c.quota ? await quotaLeft(s, e.id, c.quota) : 0 }; }),
       collected: r2(os.filter((o) => ['paid', 'refunded'].includes(o.status)).reduce((n, o) => n + o.total - refundedOf(o), 0)), audiences: await audiencesBrief(), mail: emailStatus().connected });
   }
-  if (a === 'desk' || a === 'places') return deskAdmin(req, parts, url, s, set, me, async (x) => { const u = await s.get(mKey(str(x, 40))); return u && !u.erasedAt ? u : null; });
+  if (a === 'desk' || a === 'places' || a === 'tables') return deskAdmin(req, parts, url, s, set, me, async (x) => { const u = await s.get(mKey(str(x, 40))); return u && !u.erasedAt ? u : null; });
   if (a === 'settings' && m === 'PUT') {
     const b = await body(req), n = { ...set, prices: { u25: {}, std: {} }, entries: {} }, num = (v) => { const x = Math.round(+v); return Number.isFinite(x) && x > 0 && x < 1e7 ? x : 0; };
     n.name = str(b.name, 40); n.enabled = b.enabled === true; n.open = b.open === true; n.terms = str(b.terms, 40000); n.founding = int(b.founding, 0, 10000, set.founding);

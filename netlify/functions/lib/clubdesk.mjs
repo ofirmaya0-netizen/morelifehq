@@ -5,6 +5,8 @@
 // clubChat/<member>/<iso>~<id> { by: 'me' | 'hq', who, text, req? }     the conversation
 // clubReq/<member>/<id>  { kind, place, placeName, date, time, party, note, status, options, chosen, detail, pay }
 //   status: new → working → options → chosen → confirmed · declined (HQ) · cancelled (member)
+// clubTable/<id>  a table HQ holds at a place { place, date, time, min, max, count, spend, cutoff, note } · clubSeat/<table>/<n> who took it (atomic)
+// clubWatch/<member>~<place>~<date>  tell this member when a table opens there that day
 // clubPlace/<id>  what HQ changed or added on top of the starting guide (club-guide.mjs)
 import { all, pool } from './store.mjs';
 import { id, token } from './auth.mjs';
@@ -24,7 +26,21 @@ export async function places(s, hidden) {
   return base.concat(Object.values(mine).filter((p) => !ids.has(p.id)).map((p) => ({ ...p, added: true }))).filter((p) => hidden || !p.hidden).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
 }
 const placeView = (p) => ({ id: p.id, name: p.name, cat: p.cat, city: p.city, area: p.area, sub: p.sub || '', price: p.price || 0, note: p.note || '', photo: p.photo ? '/api/public/image/' + p.photo : '', ...(p.lat && p.lng ? { lat: p.lat, lng: p.lng } : {}) });
-export const guideView = async (s) => ({ cities: AREAS, cats: CATS, places: (await places(s)).map(placeView) });
+export const guideView = async (s, m) => ({ cities: AREAS, cats: CATS, places: (await places(s)).map(placeView), tables: (await tablesOpen(s)).filter((t) => t.left > 0 && !past(t)).map(({ id: i, place, date, time, min, max, spend, note, cutoff }) => ({ id: i, place, date, time, min, max, spend, note, cutoff })), watching: (await all('clubWatch/' + m.id + '~')).filter((w) => w.date >= istToday()).map((w) => w.place + '/' + w.date) });
+
+/* ---------- tables the club holds: booked at once, first come first served ---------- */
+const whenOf = (t) => Date.parse(t.date + 'T' + (t.time || '23:59') + ':00+03:00'), past = (t) => Date.now() >= whenOf(t) - 30 * 60000; // the last half hour is for the phone
+const seatsOf = (s, tid) => all('clubSeat/' + tid + '/');
+export async function tablesOpen(s) { const ts = (await all('clubTable/')).filter((t) => t.date >= istToday()); return (await pool(ts, 12, async (t) => { const seats = await seatsOf(s, t.id); return { ...t, seats, left: Math.max(0, t.count - seats.length) }; })).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)); }
+async function tellWatchers(s, t, set, origin) { // a table opened: everyone waiting for that place on that day hears once
+  const p = (await places(s)).find((x) => x.id === t.place); if (!p) return 0; let n = 0;
+  for (const w of (await all('clubWatch/')).filter((x) => x.place === t.place && x.date === t.date && !(x.party && (x.party < t.min || x.party > t.max)))) {
+    const m = await s.get('clubMember/' + w.memberId); await s.del('clubWatch/' + w.memberId + '~' + w.place + '~' + w.date); if (!m || m.erasedAt) continue;
+    await say(s, m.id, 'hq', m.concierge || set.desk.person || set.desk.name, (m.lang === 'tr' ? 'Masa açıldı: ' : 'A table has opened: ') + [p.name, t.date.split('-').reverse().slice(0, 2).join('.'), t.time].join(' · ')); await tellMember(s, m, set, origin, true); n += 1;
+  }
+  return n;
+}
+async function freeSeat(s, r) { if (!r.table) return null; const t = await s.get('clubTable/' + r.table); for (const k of await s.list('clubSeat/' + r.table + '/')) { const x = await s.get(k); if (x && x.req === r.id) await s.del(k); } return t; }
 
 /* ---------- the conversation ---------- */
 async function say(s, mid, by, who, text, extra) {
@@ -39,7 +55,7 @@ async function tellMember(s, m, set, origin, at_once) {
   const r = await sendClub('desk', m, { origin, name: set.name, desk: set.desk.name }); if (r.status === 'sent') { d.mailAt = now(); await s.set(dKey(m.id), d); }
 }
 const label = (r) => [KINDS[r.kind], r.placeName, r.date && r.date.split('-').reverse().slice(0, 2).join('.'), r.time, r.party ? r.party + ' kişi' : ''].filter(Boolean).join(' · ');
-const reqView = (r) => ({ id: r.id, kind: r.kind, place: r.place, placeName: r.placeName, date: r.date, time: r.time, party: r.party, note: r.note, status: r.status, options: r.options || [], chosen: r.chosen || '', detail: r.detail || '', pay: r.status === 'confirmed' ? r.pay || '' : '', at: r.at });
+const reqView = (r) => ({ id: r.id, kind: r.kind, place: r.place, placeName: r.placeName, date: r.date, time: r.time, party: r.party, note: r.note, status: r.status, options: r.options || [], chosen: r.chosen || '', detail: r.detail || '', pay: r.status === 'confirmed' ? r.pay || '' : '', at: r.at, table: !!r.table, spend: r.spend || 0, cutoff: r.cutoff || 0, change: r.change || null });
 
 /* ---------- the member ---------- */
 export async function deskView(s, m, set, read) {
@@ -50,7 +66,7 @@ export async function deskView(s, m, set, read) {
 export const deskUnread = async (s, mid) => { const d = await s.get(dKey(mid)); return !!d && d.lastBy === 'hq' && d.meAt < d.lastAt; };
 export const planOf = async (mid) => (await reqsOf(mid)).filter((r) => r.status === 'confirmed' && r.date && r.date >= istToday()).map(reqView);
 // → a Response, or null when the action is not the concierge's
-export async function deskAct(s, m, b, set, tr) {
+export async function deskAct(s, m, b, set, tr, origin) {
   const t = (en, x) => (tr ? x : en), { pushClub } = await import('./push.mjs');
   if (b.action === 'ask') { const text = str(b.text, 2000); if (!text) return fail(400, t('Please write a message.', 'Lütfen bir mesaj yaz.')); await say(s, m.id, 'me', m.name, text); pushClub(set.desk.name + ' · ' + m.name, text); return json({ ok: true }); }
   if (b.action === 'request') {
@@ -60,10 +76,28 @@ export async function deskAct(s, m, b, set, tr) {
     if ((await reqsOf(m.id)).filter((x) => OPEN.includes(x.status)).length >= 20) return fail(409, t('You have many open requests. Please close one first.', 'Çok sayıda açık isteğin var. Önce birini kapat.'));
     await s.set(rKey(m.id, r.id), r); await say(s, m.id, 'me', m.name, label(r) + (r.note ? '\n' + r.note : ''), { req: r.id }); pushClub('Yeni istek · ' + m.name, label(r)); return json({ ok: true, id: r.id });
   }
+  if (b.action === 'book') {
+    const tb = await s.get('clubTable/' + (str(b.table, 40).replace(/[^A-Za-z0-9_-]/g, '') || '-')), p = tb && (await places(s)).find((x) => x.id === tb.place), n = int(b.party, 0, 100, 0); if (!tb || !p || past(tb)) return fail(404, t('This table is no longer available.', 'Bu masa artık açık değil.'));
+    if (n < tb.min || n > tb.max) return fail(400, t('This table is for ' + tb.min + ' to ' + tb.max + ' people.', 'Bu masa ' + tb.min + '-' + tb.max + ' kişilik.'));
+    const mine = (await reqsOf(m.id)).filter((x) => x.status === 'confirmed' && x.date === tb.date); if (mine.some((x) => x.table === tb.id)) return fail(409, t('You already have this table.', 'Bu masa zaten senin.')); if (mine.filter((x) => x.table).length >= 2) return fail(409, t('You can hold two tables a day.', 'Bir gün için en fazla iki masa tutabilirsin.'));
+    const rid = id(); let got = ''; for (let k = 1; k <= tb.count && !got; k++) if (await s.create('clubSeat/' + tb.id + '/' + k, { memberId: m.id, name: m.name, req: rid, party: n, at: now() })) got = k; if (!got) return fail(409, t('Somebody was faster. This table has just gone.', 'Biri senden hızlıydı. Bu masa az önce gitti.'));
+    const r = { id: rid, memberId: m.id, kind: p.cat === 'beach' ? 'beach' : 'table', place: p.id, placeName: p.name, date: tb.date, time: tb.time, party: n, note: str(b.note, 1000), status: 'confirmed', options: [], table: tb.id, spend: tb.spend, cutoff: tb.cutoff, detail: tb.note, at: now(), updatedAt: now() };
+    await s.set(rKey(m.id, rid), r); await s.del('clubWatch/' + m.id + '~' + p.id + '~' + tb.date); await say(s, m.id, 'me', m.name, t('Table booked: ', 'Masa ayırttım: ') + label(r) + (r.note ? '\n' + r.note : ''), { req: rid }); pushClub('Masa ayrıldı · ' + m.name, label(r)); return json({ ok: true, id: rid });
+  }
+  if (b.action === 'watch') {
+    const p = (await places(s)).find((x) => x.id === b.place); if (!p || !isDay(b.date) || b.date < istToday()) return fail(400, 'Bad request'); const k = 'clubWatch/' + m.id + '~' + p.id + '~' + b.date;
+    if (await s.get(k)) { await s.del(k); return json({ ok: true, on: false }); } if ((await all('clubWatch/' + m.id + '~')).length >= 30) return fail(409, t('You are waiting for many tables already.', 'Zaten çok sayıda masa bekliyorsun.'));
+    await s.set(k, { memberId: m.id, place: p.id, date: b.date, party: int(b.party, 0, 100, 0), at: now() }); return json({ ok: true, on: true });
+  }
+  if (b.action === 'change') { // another day, hour or number of people for something confirmed: the concierge answers, the old one stands until then
+    const r = await s.get(rKey(m.id, str(b.req, 40).replace(/[^A-Za-z0-9_-]/g, '') || '-')); if (!r || r.status !== 'confirmed' || r.date < istToday()) return fail(404, t('Request not found.', 'İstek bulunamadı.'));
+    const x = { date: isDay(b.date) ? b.date : r.date, time: isTime(b.time) ? b.time : r.time, party: int(b.party, 1, 100, r.party || 1), note: str(b.note, 600) }; if (x.date < istToday()) return fail(400, t('Please choose a day from today on.', 'Lütfen bugün ya da sonrası için bir gün seç.')); if (x.date === r.date && x.time === r.time && x.party === r.party && !x.note) return fail(400, t('Nothing has changed.', 'Bir şey değişmedi.'));
+    r.change = { ...x, at: now() }; r.updatedAt = now(); await s.set(rKey(m.id, r.id), r); await say(s, m.id, 'me', m.name, t('Can we change it: ', 'Değiştirebilir miyiz: ') + r.placeName + ' → ' + label({ ...r, ...x, placeName: '' }) + (x.note ? '\n' + x.note : ''), { req: r.id }); pushClub('Değişiklik isteği · ' + m.name, label({ ...r, ...x })); return json({ ok: true });
+  }
   if (b.action === 'choose' || b.action === 'drop') {
     const r = await s.get(rKey(m.id, str(b.req, 40).replace(/[^A-Za-z0-9_-]/g, '') || '-')); if (!r) return fail(404, t('Request not found.', 'İstek bulunamadı.'));
     if (b.action === 'choose') { const o = r.status === 'options' && r.options.find((x) => x.id === b.option); if (!o) return fail(409, t('This option is no longer open.', 'Bu seçenek artık açık değil.')); r.status = 'chosen'; r.chosen = o.id; await say(s, m.id, 'me', m.name, t('I choose: ', 'Seçimim: ') + o.title, { req: r.id }); pushClub('Seçenek seçildi · ' + m.name, o.title); }
-    else { if (!OPEN.concat('confirmed').includes(r.status)) return fail(409, t('This request is already closed.', 'Bu istek zaten kapalı.')); r.status = 'cancelled'; await say(s, m.id, 'me', m.name, t('Please cancel: ', 'İptal: ') + label(r), { req: r.id }); pushClub('İstek iptal edildi · ' + m.name, label(r)); }
+    else { if (!OPEN.concat('confirmed').includes(r.status)) return fail(409, t('This request is already closed.', 'Bu istek zaten kapalı.')); if (r.table && Date.now() > whenOf(r) - (r.cutoff || 0) * 36e5) return fail(409, t('It is too late to cancel here. Please write to us.', 'Buradan iptal için geç oldu. Lütfen bize yaz.')); r.status = 'cancelled'; delete r.change; const tb = await freeSeat(s, r); if (tb && !past(tb)) await tellWatchers(s, tb, set, origin); await say(s, m.id, 'me', m.name, t('Please cancel: ', 'İptal: ') + label(r), { req: r.id }); pushClub('İstek iptal edildi · ' + m.name, label(r)); }
     r.updatedAt = now(); await s.set(rKey(m.id, r.id), r); return json({ ok: true });
   }
   return null;
@@ -84,6 +118,14 @@ export async function deskAdmin(req, parts, url, s, set, me, member) { // /club/
     if (!old) { n.id = slugify(n.name).slice(0, 50) + '-' + token(4).toLowerCase().replace(/[^a-z0-9]/g, 'x'); }
     delete n.added; await s.set('clubPlace/' + n.id, n); return json({ place: n }, old ? 200 : 201);
   }
+  if (a === 'tables') {
+    if (m === 'GET') return json({ tables: (await tablesOpen(s)).map((t) => ({ ...t, seats: t.seats.map((q) => ({ name: q.name, party: q.party, memberId: q.memberId })) })), waiting: (await all('clubWatch/')).filter((w) => w.date >= istToday()).map((w) => ({ place: w.place, date: w.date })) });
+    if (m === 'DELETE') { const t = await s.get('clubTable/' + str(x, 40)); if (!t) return fail(404, 'Masa bulunamadı.'); if ((await seatsOf(s, t.id)).length) return fail(409, 'Bu masayı ayırtan üye var. Önce üyenin isteğinden değiştirin.'); await s.del('clubTable/' + t.id); return json({ ok: true }); }
+    const b = await body(req), p = (await places(s, true)).find((q) => q.id === b.place), ts = [...new Set(String(b.times || '').split(/[,\s]+/).filter(Boolean).map((q) => q.replace('.', ':').padStart(5, '0')))], lo = int(b.min, 1, 50, 2), hi = int(b.max, 1, 50, 4);
+    if (!p) return fail(400, 'Mekân seçin.'); if (!isDay(b.date) || b.date < istToday()) return fail(400, 'Bugün ya da sonrası için bir gün seçin.'); if (!ts.length || ts.length > 12 || !ts.every(isTime)) return fail(400, 'Saatleri 20:00, 21:30 biçiminde yazın.'); if (hi < lo) return fail(400, 'En çok kişi, en az kişiden küçük olamaz.');
+    let told = 0; for (const time of ts) { const t = { id: id(), place: p.id, date: b.date, time, min: lo, max: hi, count: int(b.count, 1, 50, 1), spend: int(b.spend, 0, 10000000, 0), cutoff: int(b.cutoff, 0, 168, 6), note: str(b.note, 300), at: now(), by: me.name }; await s.set('clubTable/' + t.id, t); told += await tellWatchers(s, t, set, url.origin); }
+    return json({ ok: true, added: ts.length, told, name: p.name }, 201);
+  }
   if (!x && m === 'GET') {
     const [ds, rs, ms] = await Promise.all([all('clubDesk/'), all('clubReq/'), all('clubMember/')]), names = Object.fromEntries(ms.map((u) => [u.id, u]));
     return json({ threads: ds.filter((d) => names[d.memberId] && !names[d.memberId].erasedAt).map((d) => ({ id: d.memberId, name: names[d.memberId].name, no: names[d.memberId].no, lastAt: d.lastAt, lastText: d.lastText, unread: d.lastBy === 'me' && d.hqAt < d.lastAt, open: rs.filter((r) => r.memberId === d.memberId && OPEN.includes(r.status)).length })).sort((p, q) => q.lastAt.localeCompare(p.lastAt)) });
@@ -100,12 +142,13 @@ export async function deskAdmin(req, parts, url, s, set, me, member) { // /club/
     if (b.status === 'working') { r.status = 'working'; }
     else if (b.status === 'options') {
       const os = (Array.isArray(b.options) ? b.options : []).slice(0, 5).map((o) => ({ id: token(6), title: str(o && o.title, 120), detail: str(o && o.detail, 400), price: str(o && o.price, 60) })).filter((o) => o.title); if (!os.length) return fail(400, 'En az bir seçenek yazın.');
-      r.status = 'options'; r.options = os; r.chosen = ''; await say(s, u.id, 'hq', who, t('Your options are ready: ', 'Seçeneklerin hazır: ') + os.map((o) => o.title).join(', '), { req: r.id });
+      const o0 = await freeSeat(s, r); if (o0) { delete r.table; delete r.spend; } delete r.change; r.status = 'options'; r.options = os; r.chosen = ''; await say(s, u.id, 'hq', who, t('Your options are ready: ', 'Seçeneklerin hazır: ') + os.map((o) => o.title).join(', '), { req: r.id });
     } else if (b.status === 'confirmed') {
       const pay = b.pay ? https(b.pay) : ''; if (b.pay && !pay) return fail(400, 'Ödeme linki https:// ile başlamalı.'); if (b.date && !isDay(b.date)) return fail(400, 'Tarih geçersiz.'); if (b.time && !isTime(b.time)) return fail(400, 'Saat geçersiz.');
+      if (r.table && ((b.date && b.date !== r.date) || (b.time && b.time !== r.time))) { await freeSeat(s, r); delete r.table; } delete r.change; if (int(b.party, 0, 100, 0)) r.party = int(b.party, 0, 100, 0); // moved to another hour: the held table is free again
       Object.assign(r, { status: 'confirmed', detail: str(b.detail, 600), pay, date: b.date || r.date, time: b.time || r.time }); if (b.placeName) r.placeName = str(b.placeName, 120);
       await say(s, u.id, 'hq', who, t('Confirmed: ', 'Onaylandı: ') + [r.placeName, r.date.split('-').reverse().join('.'), r.time].filter(Boolean).join(' · ') + (r.detail ? '\n' + r.detail : ''), { req: r.id });
-    } else if (b.status === 'declined') { r.status = 'declined'; r.detail = str(b.detail, 600); await say(s, u.id, 'hq', who, r.detail || t('We could not arrange this one.', 'Bunu ayarlayamadık.'), { req: r.id }); }
+    } else if (b.status === 'declined') { if (r.change && b.keep === true) { delete r.change; r.updatedAt = now(); await s.set(rKey(u.id, r.id), r); await say(s, u.id, 'hq', who, str(b.detail, 600) || t('We could not change it. The first one stands.', 'Değiştiremedik. İlk hali geçerli.'), { req: r.id }); await tellMember(s, u, set, url.origin, true); return full(); } await freeSeat(s, r); delete r.table; delete r.change; r.status = 'declined'; r.detail = str(b.detail, 600); await say(s, u.id, 'hq', who, r.detail || t('We could not arrange this one.', 'Bunu ayarlayamadık.'), { req: r.id }); }
     else return fail(400, 'Geçersiz durum.');
     r.updatedAt = now(); await s.set(rKey(u.id, r.id), r); if (b.status !== 'working') await tellMember(s, u, set, url.origin, true); return full();
   }
@@ -114,4 +157,4 @@ export async function deskAdmin(req, parts, url, s, set, me, member) { // /club/
 
 /* ---------- KVKK ---------- */
 export const deskExport = async (s, mid) => ({ conversation: (await chatOf(s, mid)).map((c) => ({ at: c.at, by: c.by === 'me' ? 'member' : 'concierge', text: c.text })), requests: (await reqsOf(mid)).map(reqView) });
-export async function deskErase(s, mid) { for (const p of ['clubChat/', 'clubReq/']) await pool(await s.list(p + mid + '/'), 16, (k) => s.del(k)); await s.del(dKey(mid)); }
+export async function deskErase(s, mid) { for (const r of await reqsOf(mid)) if (r.table) await freeSeat(s, r); for (const k of await s.list('clubWatch/' + mid + '~')) await s.del(k); for (const p of ['clubChat/', 'clubReq/']) await pool(await s.list(p + mid + '/'), 16, (k) => s.del(k)); await s.del(dKey(mid)); }

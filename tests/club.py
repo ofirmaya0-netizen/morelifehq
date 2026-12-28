@@ -151,6 +151,21 @@ try:
     ok('removing the guest returns the night', act(t2,action='cancel',guest=True,event=e6)[0]==200 and me(t2)['entries']['left']==l6 and ev(t2)[e6]['pass']!='')
     ok('and the link works for somebody else', join(email='e@x.com')[0]==200); act(t2,action='cancel',event=e6); z6=ev(t2)[e6]; ok('giving the place back takes the guest with it', z6['pass']=='' and me(t2)['entries']['left']==l6+1 and [q['status'] for q in a.req('/api/hq/rsvps/'+e6)[1]['rsvps']].count('approved')==0 and join(email='f@x.com')[0]==409)
     cfg(e6,3,guests=False); act(t2,action='reserve',event=e6); ok('HQ can close guests for a night', ev(t2)[e6]['guest'] is None and act(t2,action='guest',event=e6)[0]==409); act(t2,action='cancel',event=e6)
+    # tables the club holds: booked at once, watched, changed, given back
+    TB='/api/hq/club/tables'; gd=lambda t: g.req('/api/public/club/guide?t='+t)[1]; tb={'place':'arkestra','date':D(5),'times':'20:00, 21.30','min':2,'max':4,'count':1,'spend':2500,'cutoff':6}
+    ok('a wrong hour or a day gone by is refused', a.req(TB,'POST',{**tb,'times':'25:00'})[0]==400 and a.req(TB,'POST',{**tb,'date':D(-1)})[0]==400)
+    act(t2,action='watch',place='arkestra',date=D(5),party=2); ok('waiting for a table', gd(t2)['watching']==['arkestra/'+D(5)])
+    ra=a.req(TB,'POST',tb); ok('HQ opens two hours; the member waiting is told once', ra[0]==201 and ra[1]['added']==2 and ra[1]['told']==1 and gd(t2)['watching']==[] and 'arkestra' in desk(t2)[1]['chat'][-1]['text'].lower(), ra)
+    T=gd(t)['tables']; ok('members see the hours and the minimum', [(z['time'],z['spend'],z['max']) for z in T]==[('20:00',2500,4),('21:30',2500,4)]); t8=T[0]['id']
+    ok('too many people for the table', act(t,action='book',table=t8,party=6)[0]==400); bk=act(t,action='book',table=t8,party=2); q=desk(t)[1]['requests'][0]
+    ok('booked at once and on the plan', bk[0]==200 and q['status']=='confirmed' and q['table'] and any(z['placeName']=='Arkestra' for z in me(t)['desk']['plan']))
+    ok('one table, one member', act(t2,action='book',table=t8,party=2)[0]==409 and act(t,action='book',table=t8,party=2)[0]==409 and len(gd(t2)['tables'])==1)
+    ok('HQ cannot remove a table somebody has', a.req(TB+'/'+t8,'DELETE')[0]==409)
+    ok('a change is asked, the booking stands meanwhile', act(t,action='change',req=q['id'],time='22:00',party=3)[0]==200 and desk(t)[1]['requests'][0]['change']['party']==3 and desk(t)[1]['requests'][0]['time']=='20:00' and act(t,action='change',req=q['id'])[0]==400)
+    a.req(H+mid+'/requests/'+q['id'],'PUT',{'status':'declined','keep':True}); z=desk(t)[1]['requests'][0]; ok('not possible: the first one stands', z['status']=='confirmed' and z['change'] is None and z['table'])
+    act(t2,action='watch',place='arkestra',date=D(5),party=2); ok('given back: free again, and the one waiting hears', act(t,action='drop',req=q['id'])[0]==200 and len(gd(t2)['tables'])==2 and gd(t2)['watching']==[])
+    a.req(TB,'POST',{**tb,'date':D(1),'times':'00:30','cutoff':168}); t0=next(z for z in gd(t)['tables'] if z['date']==D(1)); act(t,action='book',table=t0['id'],party=2); q0=next(z for z in desk(t)[1]['requests'] if z['date']==D(1)); ok('past the cancellation hour only the concierge can cancel', act(t,action='drop',req=q0['id'])[0]==409)
+    act(t,action='change',req=q0['id'],time='21:00'); a.req(H+mid+'/requests/'+q0['id'],'PUT',{'status':'confirmed','date':D(1),'time':'21:00','party':2}); z=next(y for y in desk(t)[1]['requests'] if y['id']==q0['id']); ok('moved by HQ: new hour, the held table is free', z['time']=='21:00' and not z['table'] and z['change'] is None and t0['id'] in [y['id'] for y in gd(t2)['tables']])
     r=a.req(P('genc@x.com')+'refund','POST',{'orderId':o,'amount':15000})[1]['member']; ok('refunded: ended, the night ahead is free', r['state']=='ended' and me(t2)['card']=='' and [x['status'] for x in a.req('/api/hq/rsvps/'+e1)[1]['rsvps'] if x['email']=='genc@x.com']==['cancelled'], r)
     ok('not refunded twice', a.req(P('genc@x.com')+'refund','POST',{'orderId':o,'amount':1})[0]==409)
     ok('money collected leaves the refund out', club()['collected']==12000, club()['collected'])
