@@ -3,12 +3,12 @@
   var H = HQ, e = H.esc;
   H.views.marketing = async function (main) {
     var tab = H.q().get('tab') || (H.q().get('yeni') ? 'linkler' : 'performans'), ev0 = H.q().get('event') || '', from = H.q().get('from') || '', to = H.q().get('to') || '', F = H.field;
-    var evs = (await H.api('events')).events.filter(function (x) { return x.status !== 'archived'; });
+    var all = (await H.api('events')).events, evs = all.filter(function (x) { return x.status !== 'archived'; });
     var tabs = [['performans', 'Performans'], ['linkler', 'Kampanya linkleri'], ['gsc', 'Search Console'], ['ga4', 'GA4']];
     var html = H.head({ title: 'Marketing', sub: 'Kampanya linkleri ve sonuçları. Yalnızca gerçekten ölçülen sayılar gösterilir; bağlı olmayan kaynaklar için tahmin yapılmaz.' }) +
       '<div class="tabs" role="tablist">' + tabs.map(function (t) { return '<button type="button" role="tab" aria-selected="' + (t[0] === tab) + '" data-nav="view=marketing&tab=' + t[0] + (ev0 ? '&event=' + ev0 : '') + '">' + t[1] + '</button>'; }).join('') + '</div>';
     var range = function () { return '<form class="row" id="rf" style="margin-bottom:16px;align-items:flex-end">' + '<div class="f" style="flex:0 1 170px"><label for="r-from">Başlangıç</label><input id="r-from" name="from" type="date" value="' + e(from) + '"></div><div class="f" style="flex:0 1 170px"><label for="r-to">Bitiş</label><input id="r-to" name="to" type="date" value="' + e(to) + '"></div>' +
-      (tab === 'performans' ? '<div class="f" style="flex:1 1 220px;max-width:320px"><label for="r-ev">Etkinlik</label><select id="r-ev" name="event"><option value="">Tüm etkinlikler</option>' + evs.map(function (x) { return '<option value="' + x.id + '"' + (x.id === ev0 ? ' selected' : '') + '>' + e(x.title) + '</option>'; }).join('') + '</select></div>' : '') + '<button class="btn" type="submit">Uygula</button></form>'; };
+      (tab === 'performans' ? '<div class="f" style="flex:1 1 220px;max-width:320px"><label for="r-ev">Etkinlik</label><select id="r-ev" name="event"><option value="">Tüm etkinlikler</option>' + H.eventOptions(all, ev0) + '</select></div>' : '') + '<button class="btn" type="submit">Uygula</button></form>'; };
     var qs = (from ? '&from=' + from : '') + (to ? '&to=' + to : '');
     var num = function (n) { return '<td class="r">' + n + '</td>'; };
 

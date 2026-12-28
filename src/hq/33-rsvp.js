@@ -1,12 +1,13 @@
 /* Davetler & RSVP (etkinlik seçerek) ve Check-in ekranı */
 (function () {
   var H = HQ, e = H.esc;
-  function picker(evs, cur, view) { return '<label class="sr" for="evp">Etkinlik</label><select id="evp" style="width:auto;max-width:min(340px,100%)">' + evs.map(function (x) { return '<option value="' + x.id + '"' + (x.id === cur ? ' selected' : '') + '>' + e(x.title) + ' · ' + H.fmtDate(x.date) + '</option>'; }).join('') + '</select>'; }
+  function picker(evs, cur, view) { return '<label class="sr" for="evp">Etkinlik</label><select id="evp" style="width:auto;max-width:min(340px,100%)">' + H.eventOptions(evs, cur) + '</select>'; }
   H.views.rsvp = async function (main) {
-    var d = await H.api('events'), evs = d.events.filter(function (x) { return x.status !== 'archived'; }), want = H.q().get('event'), f = H.q().get('durum');
-    if (!evs.length) { main.innerHTML = H.head({ title: 'Başvurular' }) + (H.me.scoped ? H.empty('mail', 'Size açık etkinlik yok.', 'Erişiminiz olan etkinlikleri HQ sahibi Ekip ekranından belirler.') : H.empty('mail', 'Önce bir etkinlik oluşturun.', 'Davet linki ve başvurular etkinliğe bağlıdır.', H.can('etkinlikler') && !H.me.readOnly ? '<button class="btn pri" type="button" data-nav="view=etkinlikler&yeni=1">Yeni etkinlik</button>' : '')); return; }
-    var ev = evs.filter(function (x) { return x.id === want; })[0] || evs.filter(function (x) { return x.counts.pending; })[0] || evs.filter(function (x) { return x.status === 'published'; })[0] || evs[0];
-    main.innerHTML = H.head({ title: 'Başvurular', sub: 'Başvuruları onaylayın, bekleme listesine alın, giriş kartlarını paylaşın.', acts: picker(evs, ev.id, 'rsvp') + '<button class="btn" type="button" data-nav="view=etkinlik&id=' + ev.id + '&tab=davet">Davet ayarları</button>' }) + '<div id="apps"></div>';
+    var d = await H.api('events'), all = d.events, live = all.filter(function (x) { return x.status !== 'archived'; }), evs = live.length ? live : all, want = H.q().get('event'), f = H.q().get('durum');
+    if (!all.length) { main.innerHTML = H.head({ title: 'Başvurular' }) + (H.me.scoped ? H.empty('mail', 'Size açık etkinlik yok.', 'Erişiminiz olan etkinlikleri HQ sahibi Ekip ekranından belirler.') : H.empty('mail', 'Önce bir etkinlik oluşturun.', 'Davet linki ve başvurular etkinliğe bağlıdır.', H.can('etkinlikler') && !H.me.readOnly ? '<button class="btn pri" type="button" data-nav="view=etkinlikler&yeni=1">Yeni etkinlik</button>' : '')); return; }
+    // an archived event opens when it is picked; the screen never starts on one while there are others
+    var ev = all.filter(function (x) { return x.id === want; })[0] || evs.filter(function (x) { return x.counts.pending; })[0] || evs.filter(function (x) { return x.status === 'published'; })[0] || evs[0];
+    main.innerHTML = H.head({ title: 'Başvurular', sub: 'Başvuruları onaylayın, bekleme listesine alın, giriş kartlarını paylaşın.', acts: picker(all, ev.id, 'rsvp') + '<button class="btn" type="button" data-nav="view=etkinlik&id=' + ev.id + '&tab=davet">Davet ayarları</button>' }) + '<div id="apps"></div>';
     main.querySelector('#evp').onchange = function () { H.go('view=rsvp&event=' + this.value); };
     await H.parts.apps(main.querySelector('#apps'), ev.id, { f: f || (ev.counts.pending ? 'pending' : 'all') });
   };
