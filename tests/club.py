@@ -75,7 +75,7 @@ try:
     a.req('/api/hq/events/'+e1); import time as _t
     stored('clubSlot/'+e1+'/1', lambda x: x.update(at=0))
     ok('somebody else takes the freed place', act(t2,action='reserve',event=e1)[0]==200)
-    cfg(e1,3); act(t,action='reserve',event=e1); act(t,action='reserve',event=e2)
+    cfg(e1,3); act(t,action='reserve',event=e1); ok('the same night given back and reserved again costs one entry', me(t)['entries']['left']==1); ok('so the second entry is still there to use', act(t,action='reserve',event=e2)[0]==200)
     ok('entries used up', me(t)['entries']['left']==0 and ev(t)[e4]['why']=='used' and act(t,action='reserve',event=e4)[0]==409)
     scan=lambda card,e: a.req('/api/hq/checkin','POST',{'eventId':e,'token':card})[1]
     r=scan(v['card'],e1); ok('the card opens the reserved night', r['result']=='ok' and 'Ada' in r['rsvp']['name'], r)

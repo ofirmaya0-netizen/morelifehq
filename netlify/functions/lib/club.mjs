@@ -169,7 +169,7 @@ async function reserve(s, mid, eid, origin, say) {
     if (!old && !(await s.create(ek, { id: rid }))) await s.set(ek, { id: rid });
     const r = { ...(old || { id: rid, eventId: eid, note: '', createdAt: now(), passToken: '', checkedInAt: '', scanCount: 0, showName: false, referredBy: '', utm: {}, notice: NOTICE_VERSION, marketing: false }), name: m.name, firstName: m.firstName, lastName: m.lastName, email: m.email, phone: m.phone, birthDate: m.birthDate, gender: m.gender, contactId: m.contactId || '', guests: 1, via: 'club' };
     delete r.mail; delete r.wa; delete r.cancelledBy;
-    m.entries = (m.entries || []).concat({ eventId: eid, rsvpId: rid, orderId: p.orderId, day: e.date, at: now() }); await save(s, m);
+    m.entries = (m.entries || []).filter((x) => x.rsvpId !== rid).concat({ eventId: eid, rsvpId: rid, orderId: p.orderId, day: e.date, at: now() }); await save(s, m);
     const { approve } = await import('./guestflow.mjs'); await approve(s, e0, r, origin);
     return { ok: true, pass: '/pass?t=' + r.passToken };
   });
