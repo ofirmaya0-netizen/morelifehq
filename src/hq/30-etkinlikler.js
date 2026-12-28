@@ -7,7 +7,7 @@
   var WD = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
   function hue(s) { var h = 0, i; s = String(s || ''); for (i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; } // an event without a poster gets its own colours, always the same ones
   function card(x, past) {
-    var nav = 'view=etkinlik&id=' + x.id, link = 'href="/hq?' + nav + '" data-nav="' + nav + '"', c = x.counts, tr = x.tableRevenue, ps = x.pastSales, h = hue(x.id);
+    var nav = 'view=etkinlik&id=' + x.id, link = 'href="/hq?' + nav + '" data-nav="' + nav + '"', c = x.counts, all = H.parts.total(x), tr = x.tableRevenue, ps = x.pastSales, h = hue(x.id);
     var d = past ? null : H.daysTo(x.date), soon = d == null || d < 0 || d > 30 ? '' : d === 0 ? 'Bugün' : d === 1 ? 'Yarın' : d + ' gün kaldı';
     var st = past && x.status === 'published' ? ['archived', x.listed ? 'Geçmiş · sitede' : 'Geçmiş'] : [x.status, H.STATUS[x.status] || x.status];
     var day = x.date ? H.fmtDate(x.date).split(' ') : null, pct = function (a, b) { return Math.min(100, Math.round(a / b * 100)); };
@@ -20,7 +20,7 @@
       '<div class="evc-info"><span class="evc-when">' + (x.date ? WD[new Date(x.date + 'T12:00:00Z').getUTCDay()] + ' ' + H.fmtDate(x.date) : 'Tarih yok') + (x.time ? ' · ' + e(x.time) : '') + '</span>' +
         '<a class="evc-t" ' + link + '>' + e(x.title) + '</a><span class="evc-where">' + e(x.venue || 'Mekân yok') + (x.artist ? ' · ' + e(x.artist) : '') + '</span>' +
         '<div class="evc-pills">' + H.pill(x.visibility) + (x.sale === 'request' ? H.pill('info', 'Talep ile satış') : x.sale === 'tickets' ? H.pill('info', 'Biletli') : x.useRsvp !== false ? H.pill('plain', 'RSVP') : '') + (x.dirty ? H.pill('warn', 'Yayınlanmamış değişiklik') : '') + '</div></div>' +
-      '<div class="evc-sec"><div class="evc-nums">' + num(c.approved, 'onaylı', x.capacity) + num(c.pending, 'bekleyen', 0, c.pending > 0) + num(c.waitlist, 'bekleme listesi') + num(c.checkedIn, 'giriş') + '</div>' + (x.capacity ? H.meter(c.approved, x.capacity) : '') + '</div>' +
+      '<div class="evc-sec"><div class="evc-nums">' + num(all.n, all.label, x.capacity) + num(c.pending, 'bekleyen', 0, c.pending > 0) + num(c.waitlist, 'bekleme listesi') + num(c.checkedIn, 'giriş') + '</div>' + (x.capacity ? H.meter(all.n, x.capacity) : '') + (all.mix ? '<p class="small mute" style="margin:0">' + all.mix + '</p>' : '') + '</div>' +
       // what the priced tables add up to, and tickets sold before HQ sold tickets: only there for the roles that see money
       (tr ? '<div class="evc-sec"><div class="evc-row"><span class="eye">Masalar</span><b>' + H.tablesLine(tr.approved, tr.waiting, tr.tables) + '</b></div>' + row('Onaylı masaların değeri', H.money(tr.expected, tr.currency)) + (tr.pending ? row('Onay bekleyenler', H.money(tr.pending, tr.currency)) : '') + row('Tüm masalar dolarsa', H.money(tr.potential, tr.currency)) + (tr.paid ? row('Online tahsil edildi', H.money(tr.paid, tr.currency)) : '') +
         (tr.potential ? '<div class="meter" role="img" aria-label="Onaylı masaların değeri: tüm masaların yüzde ' + pct(tr.expected, tr.potential) + '’i"><i style="width:' + pct(tr.expected, tr.potential) + '%"></i></div>' : '') + '</div>' : '') +

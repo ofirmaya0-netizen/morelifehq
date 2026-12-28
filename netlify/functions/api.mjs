@@ -34,7 +34,7 @@ import { personIn, plusIn, fillCard, upsertContactFromRsvp } from './lib/person.
 import { problems } from './lib/health.mjs';
 import { APP_HTML, LOGIN_HTML, DOOR_HTML } from './lib/hq-html.mjs';
 import { LEGACY_EVENTS } from './lib/legacy-events.mjs';
-import { venuePublic, venueAdmin, inviteOk, venueOfInvite, pickState } from './lib/venue.mjs';
+import { venuePublic, venueAdmin, inviteOk, venueOfInvite, pickState, expectedAt } from './lib/venue.mjs';
 import { tableGuestsPublic, tableGuestsAdmin, tableQr, doorTable, doorTables, passTable } from './lib/tableguests.mjs';
 import { bottlesPublic, bottlesAdmin } from './lib/bottles.mjs';
 import { formConsent, optoutRoute, NOTICE_VERSION } from './lib/kvkk.mjs';
@@ -426,6 +426,8 @@ async function doorApi(req, ctx, parts, url) {
 }
 
 /* ---------- admin API: events, RSVP, check-in ---------- */
+// What a capacity check says when tables or tickets are part of the number: where it comes from.
+const crowdText = (c) => (c.tablePeople || c.tickets ? ' Şu an ' + [c.list + ' guestlist', c.tablePeople ? c.tablePeople + ' masa misafiri' : '', c.tickets ? c.tickets + ' bilet' : ''].filter(Boolean).join(' + ') + ' = ' + c.expected + ' kişi.' : '');
 const adminEvent = (e, rs) => ({ ...e, doorUrl: e.door && e.door.token ? '/door?k=' + e.door.token : '', counts: counts(rs), dirty: isDirty(e), formState: formState(e), inviteUrl: inviteUrl(e), publicUrl: '/events/' + (e.live ? e.live.slug : e.slug), listed: isListed(e) });
 async function uniqueSlug(s, slug, eventId) {
   let cand = slug, n = 1;
@@ -564,12 +566,14 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
       return json({ pendingRsvps: lists.reduce((n, l) => n + counts(l).pending, 0), newEnquiries: enq.filter((x) => x.status === 'new').length, unreadMessages: unread });
     }
     const wide = full && !scoped, bg = Promise.all([wide ? all('tasks/') : [], wide ? all('enquiries/') : [], wide ? unreadThreads() : 0, money ? bookingAlerts(14) : null, me.role === 'owner' && !scoped ? taxDue(s).catch((err) => { console.error('tax', err); return null; }) : null]);
+    const enqAll = open.length ? await all('enquiries/') : [];
     const per = await pool(open, 8, async (e) => {
       const soon = !(e.date && (e.endDate || e.date) < td), [rs, week, sales, tr] = await Promise.all([rsvpsOf(e.id), soon && full ? hitsWeek(s, e.id, day) : { views: 0, tickets: 0 }, soon && full ? eventSales(s, e.id) : null, soon && full ? all('treq/' + e.id + '/') : []]);
-      return { e, rs, week, sales, treq: tr.filter((r) => r.status === 'pending') }; // ticket requests waiting (tickets sold on request)
+      const crowd = soon ? await expectedAt(e, enqAll).catch(() => null) : null;
+      return { e, rs, week, sales, crowd, treq: tr.filter((r) => r.status === 'pending') }; // ticket requests waiting (tickets sold on request)
     });
     const [tasks0, enq0, unread0, alerts0, tax0] = await bg;
-    for (const { e, rs, week, sales, treq } of per) {
+    for (const { e, rs, week, sales, crowd, treq } of per) {
       const c = counts(rs);
       pending += c.pending;
       if (c.pending) waiting.push({ id: e.id, title: e.title, date: e.date, pending: c.pending, oldest: rs.filter((r) => r.status === 'pending').map((r) => r.createdAt).sort()[0] || '' });
@@ -580,6 +584,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
       v.daysLeft = e.date ? Math.round((Date.parse(e.date) - Date.parse(td)) / 864e5) : null;
       // requests in the last 7 days against the 7 before, plus page visits and ticket-link clicks of the last 7 days (clicks are not sales)
       v.pace = { last7: rs.filter((r) => Date.parse(r.createdAt) >= w1).length, prev7: rs.filter((r) => Date.parse(r.createdAt) < w1 && Date.parse(r.createdAt) >= w2).length, views7: week.views, clicks7: week.tickets };
+      v.crowd = crowd; // guest list, tables and tickets together
       v.sales = sales; // tickets sold here: count, net revenue and the 7-day pace
       up.push(v);
     }
@@ -601,9 +606,11 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
   if (parts[0] === 'events') {
     if (!parts[1] && m === 'GET') {
       const seeMoney = ['owner', 'manager'].includes(me.role);
+      const enqAll = await all('enquiries/');
       const out = await pool((await all('events/')).filter((e) => inScope(me, e.id)), 6, async (e) => {
         const v = adminEvent(e, await rsvpsOf(e.id)), sh = await shopOf(s, e.id);
         v.sale = sh.enabled ? (sh.request ? 'request' : 'tickets') : ''; // how the event takes its guests: tickets, tickets on request, or (empty) its RSVP
+        if (e.status !== 'archived' && (!e.date || (e.endDate || e.date) >= istToday())) v.crowd = await expectedAt(e, enqAll).catch(() => null); // guest list, tables and tickets together
         // what the priced tables of a coming event add up to; only for the roles that see money
         if (seeMoney && e.status !== 'archived' && (!e.date || (e.endDate || e.date) >= istToday())) { if (sh.tablePrices && Object.keys(sh.tablePrices).length) { const { tableRevenue } = await import('./lib/venue.mjs'); v.tableRevenue = await tableRevenue(s, e, sh).catch(() => null); } }
         // tickets the event sold before HQ sold tickets (Weeztix, another platform), entered by hand; money, so the same roles as Kâr/Zarar
@@ -726,11 +733,11 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     if (parts[2] === 'bulk' && m === 'POST') {
       const b = await body(req), dec = b.decision, ids = Array.isArray(b.ids) ? b.ids.map(String) : [];
       if (!RSVP_STATUS.includes(dec) || dec === 'pending') return fail(400, 'Geçersiz karar.');
-      const pick = rs.filter((r) => ids.includes(r.id) && r.status !== dec), used = guestsOf(rs, 'approved');
+      const pick = rs.filter((r) => ids.includes(r.id) && r.status !== dec), crowd = await expectedAt(e), used = crowd.expected;
       const add = dec === 'approved' ? pick.reduce((n, r) => n + (r.guests || 1), 0) : -pick.filter((r) => r.status === 'approved').reduce((n, r) => n + (r.guests || 1), 0);
-      const info = { count: pick.length, guests: pick.reduce((n, r) => n + (r.guests || 1), 0), capacity: e.capacity || 0, approvedNow: used, approvedAfter: used + add, over: !!e.capacity && used + add > e.capacity };
+      const info = { count: pick.length, guests: pick.reduce((n, r) => n + (r.guests || 1), 0), capacity: e.capacity || 0, approvedNow: used, approvedAfter: used + add, crowd, over: !!e.capacity && used + add > e.capacity };
       if (b.dryRun) return json(info);
-      if (info.over && dec === 'approved' && !b.force) return fail(409, 'Kapasite aşılıyor (' + info.approvedAfter + ' / ' + e.capacity + ').', { overCapacity: true, ...info });
+      if (info.over && dec === 'approved' && !b.force) return fail(409, 'Kapasite aşılıyor (' + info.approvedAfter + ' / ' + e.capacity + ').' + crowdText(crowd), { overCapacity: true, ...info });
       for (const r of pick) await decide(r, dec);
       if (freed) await offerNext(s, e, url.origin);
       return json({ ok: true, ...info });
@@ -770,7 +777,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
       const b = await body(req), plus = parseInt(b.plus, 10);
       if (!(plus >= 0 && plus <= 50)) return fail(400, 'Misafir sayısı 0 ile 50 arasında olmalı.');
       const was = r.guests || 1, now2 = plus + 1;
-      if (r.status === 'approved' && now2 > was && e.capacity && guestsOf(rs, 'approved') - was + now2 > e.capacity && !b.force) return fail(409, 'Kapasite aşılıyor (' + (guestsOf(rs, 'approved') - was + now2) + ' / ' + e.capacity + ').', { overCapacity: true });
+      if (r.status === 'approved' && now2 > was && e.capacity && !b.force) { const c = await expectedAt(e), n = c.expected - was + now2; if (n > e.capacity) return fail(409, 'Kapasite aşılıyor (' + n + ' / ' + e.capacity + ').' + crowdText(c), { overCapacity: true }); }
       r.guests = now2; r.guestsSetAt = now(); r.guestsWas = was; await s.set('rsvps/' + e.id + '/' + r.id, r);
       // On request, the guest is told by WhatsApp (its own approved template). Only an approved guest has a pass to speak of.
       let told = '';
@@ -831,7 +838,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     if (parts[3] === 'decision' && m === 'POST') {
       const b = await body(req), dec = b.decision;
       if (!RSVP_STATUS.includes(dec)) return fail(400, 'Geçersiz karar.');
-      if (dec === 'approved' && r.status !== 'approved' && e.capacity && guestsOf(rs, 'approved') + r.guests > e.capacity && !b.force) return fail(409, 'Kapasite doldu (' + guestsOf(rs, 'approved') + ' / ' + e.capacity + ').', { overCapacity: true });
+      if (dec === 'approved' && r.status !== 'approved' && e.capacity && !b.force) { const c = await expectedAt(e); if (c.expected + (r.guests || 1) > e.capacity) return fail(409, 'Kapasite doldu (' + c.expected + ' / ' + e.capacity + ').' + crowdText(c), { overCapacity: true }); }
       await decide(r, dec);
       if (freed) await offerNext(s, e, url.origin);
       return json({ rsvp: r });

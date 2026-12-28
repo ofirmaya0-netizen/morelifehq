@@ -28,6 +28,25 @@
     rs.forEach(function (r) { put(r.gender); var pp = r.plusPeople || []; pp.forEach(function (p) { put(p.gender); }); o.extra += Math.max(0, (r.guests || 1) - 1 - pp.length); });
     return o;
   };
+  // Everyone expected at an event: the guest list, the tables' people and the tickets, then all of them against the capacity.
+  // `c` is what the server counted (venue-links/notes): somebody who signed up for a table is in the table's number only.
+  // '' when there is nothing besides the guest list (or the role cannot see tables); the caller then shows the list alone.
+  H.parts.crowd = function (c, tables, capacity) {
+    if (!c || !(c.tablePeople || c.tickets)) return '';
+    var signed = (tables || []).reduce(function (n, t) { return n + (t.signed || 0); }, 0);
+    var cell = function (cls, label, n, sub) { return '<div class="crowd-n ' + cls + '"><p class="eye">' + label + '</p><p class="num-t"><b>' + n + '</b>' + (sub ? '<span class="dim">' + sub + '</span>' : '') + '</p></div>'; };
+    var bar = function (cls, n) { return n ? '<i class="' + cls + '" style="width:' + n * 100 / Math.max(capacity || 0, c.expected) + '%"></i>' : ''; };
+    return '<div class="crowd"><div class="crowd-row">' + cell('g', 'Guestlist', c.list) + (c.tablePeople ? cell('m', 'Masa misafiri', c.tablePeople, c.tables + ' masa') : '') + (c.tickets ? cell('b', 'Bilet', c.tickets) : '') +
+      cell('t', 'Toplam', c.expected, capacity ? '/ ' + capacity : '') + '</div>' +
+      '<div class="crowd-bar" aria-hidden="true">' + bar('g', c.list) + bar('m', c.tablePeople) + bar('b', c.tickets) + '</div>' +
+      (capacity && c.expected > capacity ? '<p class="small" style="color:var(--bad)">Kapasiteden ' + (c.expected - capacity) + ' kişi fazla.</p>' : '') +
+      (signed ? '<p class="small mute">Masa misafirlerinden ' + signed + ' kişi adını bıraktı; onlar masada sayılır, guestlist’te tekrar sayılmaz.</p>' : '') + '</div>';
+  };
+  // The same for a card: how many are expected and what they are made of; `mix` is '' when there is only the guest list.
+  H.parts.total = function (x) {
+    var c = x.crowd, more = !!(c && (c.tablePeople || c.tickets));
+    return { n: more ? c.expected : x.counts.approved, label: more ? 'toplam' : 'onaylı', mix: more ? [c.list + ' guestlist', c.tablePeople ? c.tablePeople + ' masa misafiri (' + c.tables + ' masa)' : '', c.tickets ? c.tickets + ' bilet' : ''].filter(Boolean).join(' · ') : '' };
+  };
   H.parts.ratio = function (o, label) {
     var t = o.kadin + o.erkek + (o.diger || 0) + o.yok; if (!t) return '';
     var pc = function (n) { return Math.round(n * 1000 / t) / 10; }, known = o.kadin + o.erkek, kp = known ? Math.round(o.kadin * 100 / known) : 0;
@@ -44,17 +63,18 @@
     var inG = function (r) { return !st.g || (st.g === 'yok' ? ['kadin', 'erkek', 'diger'].indexOf(r.gender) < 0 : r.gender === st.g); };
     var first = true;
     // The event's tables (bought, confirmed requests, added by hand) sit next to the requests; roles that cannot see them get none.
-    var tables = null;
-    async function load() { data = await H.api('rsvps/' + eventId); try { tables = (await H.api('venue-links/notes?event=' + eventId)).tables; } catch (err) { tables = null; } draw(); if (!first) H.refreshBadge(); first = false; }
+    var tables = null, sums = null;
+    async function load() { data = await H.api('rsvps/' + eventId); try { var vt = await H.api('venue-links/notes?event=' + eventId); tables = vt.tables; sums = vt.counts; } catch (err) { tables = null; sums = null; } draw(); if (!first) H.refreshBadge(); first = false; }
     function draw() {
       var ev = data.event, rs = data.rsvps, t = st.q.trim().toLocaleLowerCase('tr');
       var rows = rs.filter(function (r) { return inF(r, st.f) && inG(r) && (!t || (r.name + ' ' + r.email + ' ' + r.phone + (r.via === 'venue' ? ' mekân daveti ' + (r.invitedBy || '') : r.via === 'forward' ? ' iletildi ' + (r.forwardedByName || '') : '')).toLocaleLowerCase('tr').indexOf(t) > -1); });
       var ids = rows.filter(function (r) { return st.sel[r.id]; }).map(function (r) { return r.id; });
       var canNames = data.whatsapp.connected && data.whatsapp.guestNames, plusN = rs.filter(function (r) { return r.status === 'approved' && r.guests > 1 && r.phone; }).length;
       var canTable = data.email.connected || data.whatsapp.connected, nAppr = rs.filter(function (r) { return r.status === 'approved'; }).length;
-      root.innerHTML = '<div class="card" style="margin-bottom:16px"><div class="row between"><div><p class="eye">Onaylanan misafir</p><p style="font-size:26px;font-weight:600" class="num-t">' + ev.counts.approved + (ev.capacity ? '<span class="dim" style="font-size:16px"> / ' + ev.capacity + '</span>' : '') + '</p></div>' +
+      var crowd = H.parts.crowd(sums, tables, ev.capacity);
+      root.innerHTML = '<div class="card" style="margin-bottom:16px">' + crowd + '<div class="row between">' + (crowd ? '' : '<div><p class="eye">Onaylanan misafir</p><p style="font-size:26px;font-weight:600" class="num-t">' + ev.counts.approved + (ev.capacity ? '<span class="dim" style="font-size:16px"> / ' + ev.capacity + '</span>' : '') + '</p></div>') +
         '<div class="row"><a class="btn sm" href="/api/hq/rsvps.csv?event=' + ev.id + (st.f !== 'all' ? '&status=' + st.f : '') + (t ? '&q=' + encodeURIComponent(st.q) : '') + '">' + H.ico('down') + 'CSV (' + rows.length + ')</a><button class="btn sm" type="button" data-nav="view=kapi&event=' + ev.id + '">' + H.ico('qr') + 'Kapı</button>' + (canTable && nAppr ? '<button class="btn sm" type="button" id="ap-table-all">' + H.ico('link') + 'Onaylılara masa linki gönder</button>' : '') + (data.whatsapp.connected && nAppr && H.me.role !== 'viewer' ? '<button class="btn sm" type="button" id="ap-notice-all">' + H.ico('chat') + 'Onaylılara duyuru gönder</button>' : '') + (canNames && plusN ? '<button class="btn sm" type="button" id="ap-names-all">' + H.ico('chat') + 'Misafiri olanlara isim sor (' + plusN + ')</button>' : '') +
-        (ev.status === 'published' && ev.invite.enabled !== false ? '<button class="btn sm" type="button" data-copy="' + e(ev.inviteUrl) + '" data-copied="Davet linki kopyalandı">' + H.ico('copy') + 'Davet linki</button>' : '') + '</div></div>' + (ev.capacity ? '<div style="margin-top:12px">' + H.meter(ev.counts.approved, ev.capacity) + '</div>' : '') +
+        (ev.status === 'published' && ev.invite.enabled !== false ? '<button class="btn sm" type="button" data-copy="' + e(ev.inviteUrl) + '" data-copied="Davet linki kopyalandı">' + H.ico('copy') + 'Davet linki</button>' : '') + '</div></div>' + (ev.capacity && !crowd ? '<div style="margin-top:12px">' + H.meter(ev.counts.approved, ev.capacity) + '</div>' : '') +
         (function () { var appr = rs.filter(function (r) { return r.status === 'approved'; }), wc = H.parts.waCounts(appr), out = '';
           if (appr.length) out += '<div style="margin-top:14px">' + H.parts.ratio(H.parts.genders(appr), 'Onaylılarda kapı oranı') + '</div>';
           if (data.whatsapp.connected && (wc.sent || wc.failed)) out += '<div class="row between wa-sum"><span class="small"><span class="eye" style="margin-right:8px">Giriş kartı WhatsApp</span>' + wc.sent + ' gönderildi · <span style="color:var(--ok)">' + wc.delivered + ' ulaştı</span> · ' + wc.read + ' okundu' + (wc.failed ? ' · <span style="color:var(--bad)">' + wc.failed + ' ulaşmadı</span>' : '') + '</span><span class="row" style="gap:8px">' + (data.delivery && data.delivery.checkedAt ? '<span class="small dim">Son kontrol ' + H.ago(data.delivery.checkedAt) + '</span>' : '') + '<button class="btn sm ghost" type="button" id="ap-wa-sync">' + H.ico('refresh') + 'Durumları güncelle</button></span></div>';
@@ -175,7 +195,7 @@
         var ids = Object.keys(st.sel).filter(function (k) { return st.sel[k]; });
         try {
           var p = await H.api('rsvps/' + eventId + '/bulk', 'POST', { ids: ids, decision: 'approved', dryRun: true });
-          var okd = await H.modal({ title: p.count + ' başvuru onaylanacak', body: '<dl class="kv"><dt>Etkilenen başvuru</dt><dd>' + p.count + '</dd><dt>Misafir sayısı (+1 dahil)</dt><dd>' + p.guests + '</dd><dt>Onaylı misafir</dt><dd>' + p.approvedNow + ' → <b>' + p.approvedAfter + '</b>' + (p.capacity ? ' / ' + p.capacity + ' kapasite' : ' (kapasite tanımlı değil)') + '</dd></dl>' + (p.over ? H.note('warn', 'Bu onay kapasiteyi <b>' + (p.approvedAfter - p.capacity) + '</b> kişi aşar.') : ''), ok: p.over ? 'Kapasiteyi aşarak onayla' : 'Onayla' });
+          var okd = await H.modal({ title: p.count + ' başvuru onaylanacak', body: '<dl class="kv"><dt>Etkilenen başvuru</dt><dd>' + p.count + '</dd><dt>Misafir sayısı (+1 dahil)</dt><dd>' + p.guests + '</dd><dt>' + (p.crowd.tablePeople || p.crowd.tickets ? 'Toplam misafir (masa ve bilet dahil)' : 'Onaylı misafir') + '</dt><dd>' + p.approvedNow + ' → <b>' + p.approvedAfter + '</b>' + (p.capacity ? ' / ' + p.capacity + ' kapasite' : ' (kapasite tanımlı değil)') + '</dd></dl>' + (p.over ? H.note('warn', 'Bu onay kapasiteyi <b>' + (p.approvedAfter - p.capacity) + '</b> kişi aşar.') : ''), ok: p.over ? 'Kapasiteyi aşarak onayla' : 'Onayla' });
           if (okd) { await H.api('rsvps/' + eventId + '/bulk', 'POST', { ids: ids, decision: 'approved', force: true }); st.sel = {}; H.toast(p.count + ' başvuru onaylandı', 'ok'); await load(); }
         } catch (err) { H.toast(err.message, 'bad'); }
       }
