@@ -78,8 +78,9 @@ export async function yearView(s, m) {
   const y = new Date(Date.now() + 3 * H).toISOString().slice(0, 4), ns = []; for (const q of await usedOf(s, m)) { if (q.guest || !q.r.checkedInAt) continue; const e0 = await s.get('events/' + q.eventId), e = e0 && (live(e0) || e0), date = (e && e.date) || q.day; if (date.startsWith(y)) ns.push({ ...q, title: e ? e.title : '', date }); } // the event's own date: HQ may have moved it
   ns.sort((a, b) => a.date.localeCompare(b.date)); const names = ns.map((q) => ({ title: q.title, date: q.date }));
   const with0 = {}; let marks = 0, shots = 0, hi = 0; for (const q of ns) { marks += (await s.list('clubMark/' + q.eventId + '/' + m.id + '/')).length; shots += (await s.list('clubFilm/' + q.eventId + '/' + m.id + '/')).length; hi += (await wavesOf(s, m, q.eventId)).met.length; }
-  if (m.seen) await pool((await all('clubMember/')).filter((q) => q.id !== m.id && q.seen && !q.erasedAt), 8, async (q) => { for (const z of (q.entries || []).filter((w) => !w.guest && ns.some((n) => n.eventId === w.eventId))) { const r = await rsvpOf(s, z); if (r && r.status === 'approved' && r.checkedInAt) with0[q.firstName || q.name] = (with0[q.firstName || q.name] || 0) + 1; } });
-  const top = Object.entries(with0).sort((a, b) => b[1] - a[1])[0]; return json({ year: y, nights: ns.length, first: names[0] || null, last: names[names.length - 1] || null, with: top && top[1] > 1 ? { name: top[0], n: top[1] } : null, marks, shots, hi });
+  if (m.seen) await pool((await all('clubMember/')).filter((q) => q.id !== m.id && q.seen && !q.erasedAt), 8, async (q) => { for (const z of (q.entries || []).filter((w) => !w.guest && ns.some((n) => n.eventId === w.eventId))) { const r = await rsvpOf(s, z); if (r && r.status === 'approved' && r.checkedInAt) with0[q.id] = { name: q.firstName || q.name, n: ((with0[q.id] || {}).n || 0) + 1 }; } });
+  const top = Object.values(with0).sort((a, b) => b.n - a.n)[0]; // by person: two members can share a first name
+  return json({ year: y, nights: ns.length, first: names[0] || null, last: names[names.length - 1] || null, with: top && top.n > 1 ? top : null, marks, shots, hi });
 }
 
 /* ---------- HQ: /club/nights[/<event>[/shots/<id> | /lost/<id>]] ---------- */
