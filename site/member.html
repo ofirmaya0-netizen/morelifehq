@@ -223,7 +223,7 @@
   }
   // the hours of the card in front: a green dot can be taken at once, the last one asks the concierge
   function hours0() {
-    var c = CARDS.find(function (x) { return x.k === sel; }), box = document.getElementById('mslots'); if (!box) return; var p = c && c.p, sl = p ? slots(p.id, M.d, M.n) : []; box.scrollLeft = 0;
+    var c = CARDS.find(function (x) { return x.k === sel; }), box = document.getElementById('mslots'); if (!box) return; var p = c && c.p, sl = p ? slots(p.id, M.d, M.n).filter(function (x, n, l) { return l.findIndex(function (y) { return y.time === x.time; }) === n; }) : []; box.scrollLeft = 0;
     box.innerHTML = sl.map(function (x) { return '<button type="button" data-mslot="' + x.id + '"><i></i>' + x.time + '</button>'; }).join('') + (p && !sl.length && p.cat !== 'see' ? '<button type="button" class="ask0" data-place="' + esc(p.id) + '">' + (p.cat === 'stay' ? S('Ask for a room', 'Oda iste') : S('Ask for a table', 'Masa iste')) + '</button>' : '');
   }
   function lit() { document.querySelectorAll('[data-card],[data-spot]').forEach(function (b) { if ((b.getAttribute('data-card') || b.getAttribute('data-spot')) === sel) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }); hours0(); room(); }
@@ -267,7 +267,7 @@
   function startMap() {
     var at = document.getElementById('map'); guide().then(function () { hoods(); return lib(); }).then(function () {
       if (!at.isConnected) return; stopMap(); map = new maplibregl.Map(Object.assign({ container: at, style: look(), minZoom: 8, maxZoom: 17, dragRotate: false, pitchWithRotate: false, touchPitch: false, attributionControl: false }, home0()));
-      map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right'); map.touchZoomRotate.disableRotation(); map.setPadding({ top: 90, bottom: innerWidth < 700 ? 400 : 380, left: 0, right: 0 }); map.jumpTo(home0()); map.on('error', function () {}); var tk = 0; map.on('move', function () { if (!tk) tk = setTimeout(function () { tk = 0; room(); }, 120); }); map.on('moveend', room); pins();
+      map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right'); setTimeout(function () { var ab = at.querySelector('.maplibregl-ctrl-attrib'); if (ab) { ab.classList.remove('maplibregl-compact-show'); ab.removeAttribute('open'); } }, 5000); map.touchZoomRotate.disableRotation(); map.setPadding({ top: 90, bottom: innerWidth < 700 ? 400 : 380, left: 0, right: 0 }); map.jumpTo(home0()); map.on('error', function () {}); var tk = 0; map.on('move', function () { if (!tk) tk = setTimeout(function () { tk = 0; room(); }, 120); }); map.on('moveend', room); pins();
     }).catch(function () { if (at.isConnected && !map) { at.className = 'off'; at.innerHTML = '<p class="lead">' + S('This device cannot draw the map. The places are below.', 'Bu cihaz haritayı çizemiyor. Mekânlar aşağıda.') + '</p>'; } });
   }
   function stopMap() { if (map) { marks = []; map.remove(); map = null; } }
