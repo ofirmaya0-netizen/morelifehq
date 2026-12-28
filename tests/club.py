@@ -108,7 +108,7 @@ try:
     ok('concierge switched off: no guide, no desk', me(t)['desk'] is None and g.req('/api/public/club/guide?t='+t)[0]==404 and act(t,action='ask',text='x')[0]==404)
     put(desk={'on':True,'name':'The Keys','person':'Ece','hours':'11-23'}); G=g.req('/api/public/club/guide?t='+t)[1]
     ok('the guide opens for a member and for nobody else', len(G['places'])>50 and g.req('/api/public/club/guide?t=yok')[0]==404 and all(p['area'] in G['cities'][p['city']]['areas'] for p in G['places']))
-    ok('no place claims an exact point nobody gave', not any('lat' in p for p in G['places']))
+    ok('a point is in its own city, and a place without one says nothing', all('lat' not in p or (abs(p['lat']-G['cities'][p['city']]['at'][1])<.25 and abs(p['lng']-G['cities'][p['city']]['at'][0])<.35) for p in G['places']) and any('lat' not in p for p in G['places']))
     ok('saving a place, and letting it go', act(t,action='save',place='mikla')[1]['on'] is True and me(t)['desk']['saved']==['mikla'] and act(t,action='save',place='mikla')[1]['on'] is False and act(t,action='save',place='yok')[0]==404)
     ok('a request needs a day ahead and something to do', act(t,action='request',kind='table',place='mikla',date=D(-1))[0]==400 and act(t,action='request',kind='table',date=D(3))[0]==400)
     q=act(t,action='request',kind='table',place='mikla',date=D(3),time='20:30',party=2,note='<b>cam</b> kenari')[1]['id']; mid=who('ada@x.com')['id']

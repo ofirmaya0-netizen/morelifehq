@@ -174,6 +174,7 @@ export async function describe(s, parts, m, b, j) {
   if (a === 'club') {
     const who = (j.member && j.member.name) || '';
     if (p1 === 'nights') return p3 === 'shots' ? [m === 'DELETE' ? 'Gece albümünden fotoğraf sildi' : b.hidden ? 'Gece albümünden fotoğraf gizledi' : 'Bildirilen fotoğrafı geri açtı', j.title || ''] : p3 === 'lost' ? ['Kayıp eşya kaydını güncelledi', j.title || '', { found: 'bulundu', none: 'bulunamadı' }[b.status] || ''] : ['Gece albümü ve set listesi ayarını kaydetti', j.title || ''];
+    if (p1 === 'news') return p3 === 'test' ? ['Bülten denemesi gönderdi', j.name || '', j.to || ''] : p3 === 'send' ? (j.sent || !b.more ? ['Bülteni üyelere gönderdi', j.name || '', j.sent ? j.sent + ' e-posta' : ''] : null) : ['Bülten taslağını kaydetti', j.name || ''];
     if (p1 === 'tables') return [m === 'DELETE' ? 'Üyelere açık masayı kaldırdı' : 'Üyelere masa açtı', j.name || ''];
     if (p1 === 'places') return [m === 'DELETE' ? 'Rehberden mekân sildi' : 'Rehberde mekân kaydetti', j.name || (j.place && j.place.name) || ''];
     if (p1 === 'desk') return p3 === 'message' ? ['Üyeye concierge mesajı yazdı', who] : p3 === 'person' ? ['Üyenin concierge’ini belirledi', who, b.person || ''] : ['Concierge isteğini güncelledi', who, { working: 'ilgileniliyor', options: 'seçenek gönderildi', confirmed: 'onaylandı', declined: 'yapılamadı' }[b.status] || ''];
