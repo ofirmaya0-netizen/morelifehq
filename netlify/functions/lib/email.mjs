@@ -83,8 +83,12 @@ export function tableMail(e, r, origin) {
 export function sendTable(e, r, origin) { const m = tableMail(e, r, origin); return send(r.email, m.subject, m.html, m.text); }
 
 // The members club, in the language the member applied in. kind: approved (may pay now) | welcome (paid) | ending | link
-export function clubMail(kind, m, { origin, name, until, first: isNew, desk, night, shots }) {
+export function clubMail(kind, m, { origin, name, until, first: isNew, desk, night, shots, code }) {
   const tr = m.lang === 'tr', S = (en, t) => (tr ? t : en), url = origin + '/member?t=' + m.token + (kind === 'desk' ? '&go=desk' : kind === 'night' ? '&go=night&e=' + night : ''), hi = String(m.firstName || m.name).split(' ')[0], day = until ? (tr ? dateTr(until) : dateEn(until)) : '';
+  if (kind === 'code') { // signing in to the app: no link and no name of the page key, only the number
+    const h0 = S('Your code', 'Giriş kodun'), t0 = S('Enter it in the app. It works for ten minutes.', 'App’e bu kodu gir. On dakika geçerli.'), f0 = S('If you did not ask for it, you can ignore this email.', 'Sen istemediysen bu e-postayı dikkate alma.');
+    return { subject: code + ' · ' + name, html: shell(h1(esc(h0)) + say(esc(t0)) + '<p style="margin:22px 0;font-size:38px;font-weight:600;letter-spacing:.18em">' + code + '</p>' + fine(f0), { pre: t0, lang: m.lang }), text: h0 + ': ' + code + '\n\n' + t0 + '\n' + f0 };
+  }
   const T = {
     approved: [S('Your place is ready', 'Yerin hazır'), S('Your application to ' + name + ' is approved. Choose three or twelve months to start your membership.', name + ' başvurun onaylandı. Üyeliğini başlatmak için üç ya da on iki ay seç.'), S('Start my membership', 'Üyeliğimi başlat')],
     welcome: isNew ? [S('Welcome in', 'Aramıza hoş geldin'), S('You are member № ' + m.no + '. Your card, your nights and your early tickets are all on your page.', '№ ' + m.no + ' numaralı üyesin. Kartın, gecelerin ve erken biletlerin sayfanda.'), S('Open my card', 'Kartımı aç')] : [S('Your membership is extended', 'Üyeliğin uzadı'), S('You are with us until ' + day + '.', day + ' tarihine kadar bizimlesin.'), S('Open my card', 'Kartımı aç')],

@@ -18,6 +18,7 @@ import { emailStatus, sendClub } from './email.mjs';
 import { NOTICE_VERSION } from './kvkk.mjs';
 import { guideView, deskView, deskAct, deskUnread, planOf, deskAdmin, deskExport, deskErase, places } from './clubdesk.mjs';
 import { nightView, nightAct, nightAdmin, nightRun, nightExport, nightErase, yearView, endsAt, opensAt, hiTag, NIGHT_ACTS } from './clubnight.mjs';
+import { clubSignIn, clubDevice, clubAppErase, apart } from './clubapp.mjs';
 import crypto from 'node:crypto';
 
 export const CLUB = 'club'; // stands where an event id stands on an order
@@ -212,7 +213,7 @@ async function comingTo(s, me, eids) {
     for (const y of (x.entries || []).filter((z) => !z.guest && out[z.eventId])) {
       const r = await rsvpOf(s, y); if (!r || r.status !== 'approved') continue; const o = out[y.eventId]; o.n += 1;
       if (x.id === me.id) o.people.unshift({ me: true, name: x.firstName || x.name, photo: x.photo ? '/api/public/image/' + x.photo : '' });
-      else if (x.seen && me.seen) o.people.push({ k: hiTag(y.eventId, x.id), name: (x.firstName || x.name.split(' ')[0]) + (x.lastName ? ' ' + x.lastName[0].toLocaleUpperCase('tr') + '.' : ''), photo: x.photo ? '/api/public/image/' + x.photo : '', line: (x.about || {}).line || '' }); else o.hidden += 1;
+      else if (x.seen && me.seen && !apart(me, x)) o.people.push({ k: hiTag(y.eventId, x.id), name: (x.firstName || x.name.split(' ')[0]) + (x.lastName ? ' ' + x.lastName[0].toLocaleUpperCase('tr') + '.' : ''), photo: x.photo ? '/api/public/image/' + x.photo : '', line: (x.about || {}).line || '' }); else o.hidden += 1;
     }
   });
   for (const k of eids) out[k].people = out[k].people.sort((a, b) => !!b.me - !!a.me || !!b.photo - !!a.photo || a.name.localeCompare(b.name, 'tr')).slice(0, 60); // oneself, then the faces
@@ -258,7 +259,7 @@ async function memberView(s, m, set) {
   for (const p of (m.periods || []).slice().reverse()) { const o = await s.get('orders/' + CLUB + '/' + p.orderId); if (o) paid.push({ from: p.from, to: p.to, plan: p.plan, total: o.total, refunded: !!p.refunded, no: o.no, invoices: await invoiceLinks(s, o) }); }
   const inv = m.friend && await s.get('clubInv/' + m.friend);
   return { club: set.name, state: st, name: m.name, first: m.firstName || m.name.split(' ')[0], no: m.no || 0, founding: !!m.founding, band: bandOf(m), since: valid(m).length ? valid(m)[0].from : '', until: end, card: st === 'active' ? m.card : '', lang: m.lang || 'en',
-    entries: cur ? { left: leftIn(m, cur, used), total: cur.entries, to: cur.to } : null, events, archive, past, paid, photo: m.photo ? '/api/public/image/' + m.photo : '', about: m.about || {}, seen: !!m.seen,
+    entries: cur ? { left: leftIn(m, cur, used), total: cur.entries, to: cur.to } : null, events, archive, past, paid, photo: m.photo ? '/api/public/image/' + m.photo : '', about: m.about || {}, seen: !!m.seen, blocked: (m.blocked || []).length,
     desk: st === 'active' && set.desk.on ? { name: set.desk.name, unread: await deskUnread(s, m.id), saved: m.saved || [], plan: await planOf(m.id) } : null,
     offer: canPay ? { ready: !blk.why, test: !blk.why && blk.p.name === 'test', idNo: !blk.why && blk.p.name === 'iyzico', plans: Object.keys(PLANS).map((k) => ({ id: k, months: PLANS[k], price: priceOf(set, m, k), entries: set.entries[k] })), terms: set.terms, seller: blk.t ? blk.t.seller : '' } : null,
     friend: m.founding && st === 'active' ? { url: m.friend ? '/club?i=' + m.friend : '', used: !!(inv && inv.memberId) } : null };
@@ -328,6 +329,7 @@ export async function clubPublic(req, s, parts, url, h) { // h: { limited, ip }
     const x = await memberByEmail(s, email); if (x && x.status === 'approved') await sendClub('link', x, { origin: url.origin, name: set.name });
     return json({ ok: true });
   }
+  if (what === 'code' || what === 'login') return clubSignIn(what, b, s, set, h, say, memberByEmail, url.origin); // the app
   if (what !== 'me') return fail(404, 'Not found');
   const x = await memberByToken(s, b.t); if (!x || x.status !== 'approved') return fail(404, say('This link is not valid.', 'Bu link geçerli değil.'));
   if (await h.limited('clubme/' + hash(h.ip), 240, 3600)) return many();
@@ -349,6 +351,23 @@ export async function clubPublic(req, s, parts, url, h) { // h: { limited, ip }
     if (y.r.checkedInAt || started(live(e0) || e0)) return fail(409, say('This night has already started.', 'Bu gece başladı.'));
     const { cancelByGuest } = await import('./guestflow.mjs'); if (plus && plus.r.checkedInAt) return fail(409, say('Your guest is already inside.', 'Misafirin içeride.'));
     if (plus) await cancelByGuest(s, e0, plus.r, url.origin); await cancelByGuest(s, e0, y.r, url.origin); return json({ ok: true }); // the guest comes with the member
+  }
+  if (b.action === 'device') return clubDevice(s, x, b);
+  if (b.action === 'unblock') { await locked(s, x.id, async () => { const c = await s.get(mKey(x.id)); c.blocked = []; await save(s, c); }); return json({ ok: true }); }
+  if (b.action === 'block') { // from the guest list (who: their key on that night) or from a photograph (shot)
+    const eid = str(b.event, 40).replace(/[^A-Za-z0-9_-]/g, '') || '-', q = b.shot ? await s.get('clubShot/' + eid + '/' + (str(b.shot, 40).replace(/[^A-Za-z0-9_-]/g, '') || '-')) : null;
+    const who = q ? q.memberId : b.who ? ((await all('clubMember/')).find((y) => !y.erasedAt && hiTag(eid, y.id) === b.who) || {}).id : ''; if (!who || who === x.id) return fail(404, 'Not found');
+    await locked(s, x.id, async () => { const c = await s.get(mKey(x.id)); if (!(c.blocked || []).includes(who)) c.blocked = (c.blocked || []).concat(who).slice(-500); await save(s, c); });
+    for (const [f, t] of [[x.id, who], [who, x.id]]) await s.del('clubHi/' + eid + '/' + f + '~' + t);
+    const { pushClub } = await import('./push.mjs'); pushClub('Bir üye engellendi', x.name + ' bir üyeyi engelledi' + (q ? ' (fotoğraftan)' : '') + '.'); return json({ ok: true });
+  }
+  if (b.action === 'leave') { // the account goes at once, whatever is left of the membership with it; payments stay as the law asks
+    if (b.sure !== true) return fail(400, 'Bad request');
+    if ((await all('orders/' + CLUB + '/')).some((o) => o.memberId === x.id && o.status === 'pending' && o.payment && (o.payment.review || Date.parse(o.expiresAt) > Date.now()))) return fail(409, say('A payment is still being checked. Please try again in half an hour.', 'Bir ödeme hâlâ kontrol ediliyor. Yarım saat sonra tekrar dene.'));
+    const { cancelByGuest } = await import('./guestflow.mjs'); // places ahead go back to the others
+    for (const y of await usedOf(s, x)) { const e0 = await s.get('events/' + y.eventId); if (e0 && !y.r.checkedInAt && !started(live(e0) || e0)) await cancelByGuest(s, e0, y.r, url.origin); }
+    await clubErase(s, { id: '', email: x.email }, 'Silinen üye');
+    const { pushClub } = await import('./push.mjs'); pushClub('Bir üye hesabını sildi', '№ ' + (x.no || '-') + (stateOf(x) === 'active' ? ' · üyeliği ' + lastDay(x) + ' gününe kadar sürüyordu' : '')); return json({ ok: true });
   }
   if (b.action === 'seen') { await locked(s, x.id, async () => { const c = await s.get(mKey(x.id)); c.seen = b.on === true; await save(s, c); }); return json({ ok: true }); }
   if (b.action === 'guest') { // a link for one person to one night
@@ -478,7 +497,7 @@ export const clubExport = async (s, c) => Promise.all((await mineOf(s, c)).map(a
 export async function clubErase(s, c, gone) {
   let n = 0; const mail = normEmail(c.email || '');
   for (const m of await mineOf(s, c)) {
-    for (const k of Object.values(m.guestLinks || {})) await s.del(gKey(k)); await deskErase(s, m.id); await nightErase(s, m.id); if (m.photo) await s.delBin('images/' + m.photo);
+    for (const k of Object.values(m.guestLinks || {})) await s.del(gKey(k)); await deskErase(s, m.id); await nightErase(s, m.id); await clubAppErase(s, m); if (m.photo) await s.delBin('images/' + m.photo);
     await s.del('clubEmail/' + hash(m.email)); await s.del('clubTok/' + m.token); if (m.card) await s.del('passes/' + m.card); if (m.friend) { const f = await s.get('clubInv/' + m.friend); if (f && !f.memberId) await s.del('clubInv/' + m.friend); }
     await s.set(mKey(m.id), { id: m.id, name: gone, email: '', phone: '', birthDate: '', gender: '', status: 'rejected', no: m.no, periods: m.periods, entries: [], token: '', card: '', at: m.at, erasedAt: now() }); n += 1;
   }

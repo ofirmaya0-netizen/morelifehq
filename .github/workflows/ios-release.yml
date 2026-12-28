@@ -1,0 +1,39 @@
+# Sends a build to App Store Connect (TestFlight). Runs only when started by hand or by a tag such as ios-1.0.0; it never submits for review.
+# Repository secrets: APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY (the text of the .p8 file; an App Store Connect key with the Admin role).
+name: iPhone app to TestFlight
+on:
+  workflow_dispatch:
+  push:
+    tags: ['ios-*']
+permissions:
+  contents: read
+jobs:
+  upload:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env: { TEAM: "${{ secrets.APPLE_TEAM_ID }}", KID: "${{ secrets.ASC_KEY_ID }}", ISS: "${{ secrets.ASC_ISSUER_ID }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - name: The key
+        env: { KEY: "${{ secrets.ASC_KEY }}" }
+        run: |
+          for v in TEAM KID ISS KEY; do test -n "${!v}" || { echo "::error::Eksik secret: $v"; exit 1; }; done
+          umask 077; printf '%s\n' "$KEY" > "$RUNNER_TEMP/asc.p8"
+      - working-directory: app
+        run: npm ci && npm run sync
+      - name: Archive
+        working-directory: app/ios/App
+        run: |
+          set -o pipefail
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" archive \
+            DEVELOPMENT_TEAM="$TEAM" CURRENT_PROJECT_VERSION="${{ github.run_number }}" -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc.p8" -authenticationKeyID "$KID" -authenticationKeyIssuerID "$ISS" 2>&1 | grep -E 'error:|ARCHIVE' 
+      - name: Upload
+        run: |
+          printf '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>destination</key><string>upload</string><key>teamID</key><string>%s</string><key>signingStyle</key><string>automatic</string></dict></plist>' "$TEAM" > "$RUNNER_TEMP/export.plist"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/out" -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc.p8" -authenticationKeyID "$KID" -authenticationKeyIssuerID "$ISS"
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/asc.p8"

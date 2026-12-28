@@ -13,6 +13,7 @@ import { live } from './model.mjs';
 import { usedOf, ownOf, rsvpOf, stateOf } from './club.mjs';
 import { say as write, tellMember } from './clubdesk.mjs';
 import { sendClub } from './email.mjs';
+import { tellPhones, apart } from './clubapp.mjs';
 
 export const FILM = 12;
 const H = 36e5, RATE_DAYS = 14, LOST_DAYS = 30, MARKS = 40, isT = (v) => /^\d{2}:\d{2}$/.test(v || '');
@@ -41,8 +42,8 @@ async function wavesOf(s, m, eid, ms) { // who waved back, and how many wait for
 export async function nightView(s, m, eid) {
   const x = await mineAt(s, m, eid); if (!x) return fail(404, 'Not found'); const { e } = x, n = await nightOf(s, x.id), t = Date.now(), over = t >= endsAt(e), out = { id: x.id, title: e.title, date: e.date, venue: e.venue || '', image: e.imageId ? '/api/public/image/' + e.imageId : '', in: x.in, now: onNow(e), over, pass: '/pass?t=' + x.r.passToken, waves: await wavesOf(s, m, x.id) };
   if (!x.in) return json(out);
-  const [film, marks, shots, rate, lost] = await Promise.all([s.list('clubFilm/' + x.id + '/' + m.id + '/'), all('clubMark/' + x.id + '/' + m.id + '/'), all('clubShot/' + x.id + '/'), s.get('clubRate/' + x.id + '/' + m.id), all('clubLost/' + x.id + '/')]), tr = over ? tracksOf(n.tracks) : [], open = !n.hold && t >= revealAt(e);
-  return json({ ...out, left: Math.max(0, FILM - film.length), opens: new Date(revealAt(e)).toISOString(), open, taken: shots.length, album: open ? shots.filter((q) => !q.hidden).sort((a, b) => a.at.localeCompare(b.at)).map((q) => ({ id: q.id, url: pic(q), by: q.by, at: clock(q.at), mine: q.memberId === m.id })) : [],
+  const [film, marks, shots, rate, lost] = await Promise.all([s.list('clubFilm/' + x.id + '/' + m.id + '/'), all('clubMark/' + x.id + '/' + m.id + '/'), all('clubShot/' + x.id + '/'), s.get('clubRate/' + x.id + '/' + m.id), all('clubLost/' + x.id + '/')]), tr = over ? tracksOf(n.tracks) : [], open = !n.hold && t >= revealAt(e), far = new Set(open ? (await all('clubMember/')).filter((q) => apart(m, q)).map((q) => q.id) : []);
+  return json({ ...out, left: Math.max(0, FILM - film.length), opens: new Date(revealAt(e)).toISOString(), open, taken: shots.length, album: open ? shots.filter((q) => !q.hidden && !(q.memberId && far.has(q.memberId))).sort((a, b) => a.at.localeCompare(b.at)).map((q) => ({ id: q.id, url: pic(q), by: q.by, at: clock(q.at), mine: q.memberId === m.id })) : [],
     marks: marks.sort((a, b) => a.at.localeCompare(b.at)).map((q) => ({ at: clock(q.at), what: played(tr, q.at) })), tracks: tr.length > 0, rate: rate ? { stars: rate.stars, text: rate.text } : null, canRate: over && t < endsAt(e) + RATE_DAYS * 24 * H, lost: lost.filter((q) => q.memberId === m.id).map((q) => ({ text: q.text, status: q.status, note: q.note || '' })), canLose: t < endsAt(e) + LOST_DAYS * 24 * H });
 }
 export const NIGHT_ACTS = ['shot', 'shotdel', 'report', 'mark', 'wave', 'rate', 'lost'];
@@ -50,7 +51,7 @@ export async function nightAct(s, m, b, set, tr) {
   const t = (en, y) => (tr ? y : en), x = await mineAt(s, m, b.event); if (!x) return fail(404, t('This night was not found.', 'Bu gece bulunamadı.')); const { e } = x, { pushClub } = await import('./push.mjs');
   if (b.action === 'wave') {
     if (!m.seen) return fail(409, t('Turn on “Be seen, and see” first.', 'Önce “Görün ve gör”ü aç.')); if (Date.now() > endsAt(e) + RATE_DAYS * 24 * H) return fail(409, t('This night is closed.', 'Bu gece kapandı.'));
-    const who = (await all('clubMember/')).find((q) => q.id !== m.id && !q.erasedAt && q.seen && tag(x.id, q.id) === b.to), y = who && ownOf(await usedOf(s, who), x.id); if (!y || stateOf(who) !== 'active') return fail(404, t('This person is no longer on the list.', 'Bu kişi artık listede değil.'));
+    const who = (await all('clubMember/')).find((q) => q.id !== m.id && !q.erasedAt && q.seen && !apart(m, q) && tag(x.id, q.id) === b.to), y = who && ownOf(await usedOf(s, who), x.id); if (!y || stateOf(who) !== 'active') return fail(404, t('This person is no longer on the list.', 'Bu kişi artık listede değil.'));
     const k = 'clubHi/' + x.id + '/' + m.id + '~' + who.id; if (await s.get(k)) { await s.del(k); return json({ ok: true, on: false }); } await s.set(k, { at: now() }); return json({ ok: true, on: true, met: !!(await s.get('clubHi/' + x.id + '/' + who.id + '~' + m.id)) });
   }
   if (!x.in) return fail(409, t('This opens once you are let in at the door.', 'Kapıdan girince açılır.'));
@@ -111,7 +112,7 @@ export async function nightRun(s, set, origin) {
   let n = 0; for (const e0 of await all('events/')) {
     const e = live(e0); if (!e || !e.date || Date.now() < revealAt(e) || Date.now() > revealAt(e) + 24 * H) continue; const c = await nightOf(s, e.id); if (c.told || c.hold) continue; if (!(await s.create('clubTold/' + e.id, { at: now() }))) continue;
     const shots = (await all('clubShot/' + e.id + '/')).filter((q) => !q.hidden).length;
-    for (const m of (await all('clubMember/')).filter((q) => q.email && stateOf(q) === 'active' && (q.entries || []).some((z) => z.eventId === e.id && !z.guest))) { const y = ownOf(await usedOf(s, m), e.id); if (!y || !y.r.checkedInAt) continue; const r = await sendClub('night', m, { origin, name: set.name, desk: e.title, night: e.id, shots }); if (r.status === 'sent') n += 1; }
+    for (const m of (await all('clubMember/')).filter((q) => q.email && stateOf(q) === 'active' && (q.entries || []).some((z) => z.eventId === e.id && !z.guest))) { const y = ownOf(await usedOf(s, m), e.id); if (!y || !y.r.checkedInAt) continue; await tellPhones(s, m.id, { title: e.title, body: m.lang === 'tr' ? (shots ? 'Film çıktı.' : 'Nasıldı?') : shots ? 'The film is ready.' : 'How was it?', go: 'night', e: e.id }); const r = await sendClub('night', m, { origin, name: set.name, desk: e.title, night: e.id, shots }); if (r.status === 'sent') n += 1; }
   }
   return n;
 }

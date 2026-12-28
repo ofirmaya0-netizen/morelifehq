@@ -8,6 +8,7 @@
 // clubTable/<id>  a table HQ holds at a place { place, date, time, min, max, count, spend, cutoff, note } · clubSeat/<table>/<n> who took it (atomic)
 // clubWatch/<member>~<place>~<date>  tell this member when a table opens there that day
 // clubPlace/<id>  what HQ changed or added on top of the starting guide (club-guide.mjs)
+import { tellPhones } from './clubapp.mjs';
 import { all, pool } from './store.mjs';
 import { id, token } from './auth.mjs';
 import { json, fail, now, str, int, body, istToday, slugify } from './util.mjs';
@@ -51,6 +52,7 @@ const chatOf = async (s, mid) => { const ks = (await s.list('clubChat/' + mid + 
 const reqsOf = async (mid) => (await all('clubReq/' + mid + '/')).sort((a, b) => b.at.localeCompare(a.at));
 // The member hears by e-mail when something waits for them: at once for options and a confirmation, at most twice an hour for messages.
 export async function tellMember(s, m, set, origin, at_once) {
+  const tr = m.lang === 'tr'; await tellPhones(s, m.id, { title: set.desk.name, body: at_once ? (tr ? 'Sana haber var.' : 'There is news for you.') : tr ? 'Sana yazdı.' : 'Wrote to you.', go: 'desk' }); // no names or places on a locked screen
   const d = await deskOf(s, m.id); if (!at_once && d.mailAt && Date.now() - Date.parse(d.mailAt) < 30 * 60000) return;
   const r = await sendClub('desk', m, { origin, name: set.name, desk: set.desk.name }); if (r.status === 'sent') { d.mailAt = now(); await s.set(dKey(m.id), d); }
 }

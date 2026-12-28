@@ -38,12 +38,13 @@ import { venuePublic, venueAdmin, inviteOk, venueOfInvite, pickState, expectedAt
 import { tableGuestsPublic, tableGuestsAdmin, tableQr, doorTable, doorTables, passTable } from './lib/tableguests.mjs';
 import { bottlesPublic, bottlesAdmin } from './lib/bottles.mjs';
 import { clubPublic, clubAdmin, clubDoor } from './lib/club.mjs';
+import { appLinks } from './lib/clubapp.mjs';
 import { formConsent, optoutRoute, NOTICE_VERSION } from './lib/kvkk.mjs';
 import { invoicesAdmin, invoicePublic } from './lib/invoices.mjs';
 import { afterRequest } from './lib/birdsync.mjs';
 import { pushRoute, flushPush, pushRsvp, pushRsvpCancel, pushRsvpOffer, pushEnquiry, pushTeam } from './lib/push.mjs';
 
-export const config = { path: ['/', '/hakkimizda', '/gizlilik', '/kvkk', '/acik-riza', '/cerez-politikasi', '/kvkk-basvuru', '/teslimat-iade', '/mesafeli-satis', '/on-bilgilendirme', '/urun-ve-hizmetler', '/events', '/gallery', '/artists', '/references', '/shop', '/about', '/contact', '/book', '/community', '/partnerships', '/guide', '/events/*', '/invite', '/sitemap.xml', '/robots.txt', '/door', '/pay/*', '/tickets', '/tickets/*', '/hq', '/hq/*', '/api/hq/*', '/api/public/*', '/api/door/*'] };
+export const config = { path: ['/', '/hakkimizda', '/gizlilik', '/kvkk', '/acik-riza', '/cerez-politikasi', '/kvkk-basvuru', '/teslimat-iade', '/mesafeli-satis', '/on-bilgilendirme', '/urun-ve-hizmetler', '/events', '/gallery', '/artists', '/references', '/shop', '/about', '/contact', '/book', '/community', '/partnerships', '/guide', '/events/*', '/invite', '/sitemap.xml', '/robots.txt', '/.well-known/apple-app-site-association', '/door', '/pay/*', '/tickets', '/tickets/*', '/hq', '/hq/*', '/api/hq/*', '/api/public/*', '/api/door/*'] };
 
 // Abuse limits count requests per network address without keeping the address: a record is named by a keyed hash that
 // changes every day, so it cannot be turned back into an address or linked across days, and the scheduled run deletes
@@ -890,6 +891,7 @@ async function route(req, ctx) {
   const url = new URL(req.url), parts = url.pathname.split('/').filter(Boolean);
   setDeployContext((ctx && ctx.deploy && ctx.deploy.context) || process.env.CONTEXT);
   try {
+    if (parts[0] === '.well-known') return appLinks();
     const s = await store();
     await migrate(s, storeName());
     const miss = missingConfig();
