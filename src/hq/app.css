@@ -457,6 +457,11 @@ input.otp{font-size:22px;letter-spacing:.3em;text-align:center;font-variant-nume
 .ev-funnel{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}.ev-funnel div{padding:12px 14px;border-radius:12px;background:rgba(243,238,230,.04);border:1px solid var(--line)}.ev-funnel b{display:block;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}.ev-funnel span{font-size:13px;color:var(--mute)}.ev-funnel i{font-style:normal;font-size:12px;color:var(--dim);margin-left:4px}
 .tools{position:relative}.tools>summary{list-style:none}.tools>summary::-webkit-details-marker{display:none}.tools .menu-p{position:absolute;right:0;top:calc(100% + 6px);z-index:20;display:flex;flex-direction:column;gap:4px;min-width:220px;padding:8px;border-radius:14px;background:#17110F;border:1px solid var(--line2);box-shadow:0 20px 50px -20px rgba(0,0,0,.8)}.tools .menu-p .btn{justify-content:flex-start;width:100%}
 /* door ratio (gender) and WhatsApp delivery line */
+.crowd{display:grid;gap:10px;margin-bottom:18px}.crowd-row{display:flex;flex-wrap:wrap;gap:12px 36px}.crowd-n.t{margin-left:auto}
+.crowd-n p{margin:0}.crowd-n b{font-size:26px;font-weight:600}.crowd-n .num-t span{font-size:15px;margin-left:6px}
+.crowd-n .eye::before{content:"";display:inline-block;width:8px;height:8px;border-radius:99px;margin-right:7px;background:var(--ok)}.crowd-n.m .eye::before{background:var(--warn)}.crowd-n.b .eye::before{background:var(--info)}.crowd-n.t .eye::before{display:none}
+.crowd-bar{display:flex;height:8px;border-radius:99px;overflow:hidden;background:rgba(243,238,230,.1)}.crowd-bar i{display:block;height:100%}.crowd-bar .g{background:var(--ok)}.crowd-bar .m{background:var(--warn)}.crowd-bar .b{background:var(--info)}
+@media(max-width:560px){.crowd-row{gap:12px 24px}.crowd-n.t{margin-left:0}}
 .ratio{display:grid;gap:7px}.ratio .eye{margin:0}
 .ratio-bar{display:flex;height:8px;border-radius:99px;overflow:hidden;background:var(--line)}
 .ratio-bar i{display:block;height:100%;transition:width .4s ease}.ratio-bar .k{background:var(--acc)}.ratio-bar .e{background:var(--info)}.ratio-bar .d{background:var(--warn)}.ratio-bar .u{background:var(--line2)}
