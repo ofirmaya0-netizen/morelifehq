@@ -93,7 +93,7 @@ input:hover,select:hover,textarea:hover{border-color:rgba(243,238,230,.34)}
 input:focus,select:focus,textarea:focus{outline:0;border-color:var(--acc);background:rgba(0,0,0,.4)}
 input::placeholder,textarea::placeholder{color:var(--dim)}
 select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23B9B0A6' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:34px}
-select option{background:#181413}
+select option,select optgroup{background:#181413}
 textarea{min-height:100px;resize:vertical;line-height:1.5}
 input[type=checkbox]{width:18px;height:18px;min-height:0;padding:0;accent-color:var(--acc);flex:none}
 input[type=file]{padding:8px;font-size:13px}

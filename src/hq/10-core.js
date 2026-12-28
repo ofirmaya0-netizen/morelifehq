@@ -74,6 +74,13 @@ var HQ = (function () {
     return layer.querySelector('.drawer');
   }
   /* small builders */
+  // <option>s of an event picker in three groups: ahead (nearest first), over, and put in the archive (both newest first).
+  function eventOptions(evs, cur) {
+    var td = today(), G = [['Yaklaşan', []], ['Geçmiş', []], ['Arşiv', []]];
+    evs.forEach(function (x) { G[x.status === 'archived' ? 2 : x.date && (x.endDate || x.date) < td ? 1 : 0][1].push(x); });
+    G.forEach(function (g, i) { g[1].sort(function (a, b) { return i ? (b.date || '').localeCompare(a.date || '') : (a.date || '9').localeCompare(b.date || '9'); }); });
+    return G.map(function (g) { return g[1].length ? '<optgroup label="' + g[0] + '">' + g[1].map(function (x) { return '<option value="' + x.id + '"' + (x.id === cur ? ' selected' : '') + '>' + esc(x.title) + ' · ' + fmtDate(x.date) + '</option>'; }).join('') + '</optgroup>' : ''; }).join('');
+  }
   function field(o) {
     var id = o.id || 'f-' + o.name, a = ' id="' + id + '" name="' + o.name + '"' + (o.required ? ' required' : '') + (o.max ? ' maxlength="' + o.max + '"' : '') + (o.attrs || ''), v = o.value == null ? '' : o.value, c;
     if (o.type === 'select') c = '<select' + a + '>' + o.options.map(function (x) { return '<option value="' + esc(x[0]) + '"' + (String(x[0]) === String(v) ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select>';
@@ -155,5 +162,5 @@ var HQ = (function () {
       if (HQ.phoneStart) HQ.phoneStart();
     }).catch(function (err) { main.innerHTML = empty('warn', 'HQ açılamadı', err.message, '<button class="btn" type="button" onclick="location.reload()">Tekrar dene</button>'); });
   }
-  return { age: age, views: views, me: me, can: can, money: money, tablesLine: tablesLine, sums: sums, daysTo: daysTo, inDays: inDays, readFile: readFile, api: api, go: go, q: q, esc: esc, ico: ico, pill: pill, STATUS: STATUS, fmtDate: fmtDate, fmtTime: fmtTime, today: today, toast: toast, modal: modal, drawer: drawer, closeLayer: closeLayer, field: field, vals: vals, counters: counters, empty: empty, note: note, meter: meter, seg: seg, head: head, cover: cover, busy: busy, upload: upload, initials: initials, copy: copy, render: render, boot: boot, refreshBadge: refreshBadge };
+  return { eventOptions: eventOptions, age: age, views: views, me: me, can: can, money: money, tablesLine: tablesLine, sums: sums, daysTo: daysTo, inDays: inDays, readFile: readFile, api: api, go: go, q: q, esc: esc, ico: ico, pill: pill, STATUS: STATUS, fmtDate: fmtDate, fmtTime: fmtTime, today: today, toast: toast, modal: modal, drawer: drawer, closeLayer: closeLayer, field: field, vals: vals, counters: counters, empty: empty, note: note, meter: meter, seg: seg, head: head, cover: cover, busy: busy, upload: upload, initials: initials, copy: copy, render: render, boot: boot, refreshBadge: refreshBadge };
 })();
