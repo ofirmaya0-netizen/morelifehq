@@ -32,7 +32,7 @@
     function confirmTable(x, other) {
       var tb = x.table, F = H.field, P = 'enquiries/' + x.id + '/confirm', of = offerOf(x), open1 = of && !of.dead, asked = x.asked || (x.pick ? { id: x.pick, label: x.pickLabel || x.pick } : null);
       var dr = H.drawer({ title: (other ? 'Başka masa öner · ' : 'Masayı onayla · ') + x.name, body: '<form class="form" id="tf">' +
-        (tb ? '' : '<div class="f" id="pk-w" style="grid-column:1/-1" hidden><label for="f-pick">Masa</label><select id="f-pick" name="pick"><option value="' + e(other ? '' : x.pick || '') + '">' + e(other ? 'Masa seçin' : x.pickLabel || 'Masa seçilmedi') + '</option></select><span class="hint">' + (asked ? 'Misafirin istediği: ' + e(asked.label) + (other ? '. Seçtiğiniz masa misafire öneri olarak gider.' : '. Başka bir masa seçerseniz misafire öneri olarak gider.') : 'Misafir plandan masa seçmedi; dilerseniz bir masa verin.') + '</span></div>') +
+        (tb ? '' : '<div class="f" id="pk-w" style="grid-column:1/-1" hidden><label for="f-pick">Masa</label><select id="f-pick" name="pick"><option value="' + e(other ? '' : x.pick || '') + '">' + e(other ? 'Masa seçin' : x.pickLabel || 'Masa seçilmedi') + '</option></select><span class="hint">' + (asked ? 'Misafirin istediği: ' + e(asked.label) + (other ? '. Seçtiğiniz masa misafire öneri olarak gider.' : '. Başka bir masa seçerseniz misafire öneri olarak gider.') : 'Misafir plandan masa seçmedi; dilerseniz bir masa verin.') + '</span><div id="pk-plan" hidden></div></div>') +
         F({ name: 'area', label: 'Onaylanan alan', type: 'select', value: tb ? tb.area : x.offer ? x.offer.area : x.area === 'backstage' ? 'backstage' : 'standard', options: [['backstage', 'Backstage'], ['standard', 'Normal masa']] }) + F({ name: 'party', label: 'Kişi sayısı', type: 'number', value: tb ? tb.party : x.party || 1, attrs: ' min="1" max="200"' }) +
         (tb ? '' : F({ name: 'pay', label: 'Ödeme', type: 'select', value: 'link', options: [['link', 'Ödeme linki gönder'], ['none', 'Ödeme istemeden onayla']] }) + F({ name: 'hours', label: 'Link ne kadar geçerli', type: 'select', value: '24', options: [['24', '24 saat'], ['48', '48 saat'], ['0', 'Etkinliğe kadar']] })) + '</form>' +
         '<div id="tn"></div>' + (tb ? '<div style="margin-top:14px">' + H.note('warn', 'Bu talep için onay mesajı ' + H.fmtTime(tb.at) + ' tarihinde gönderildi. Yeniden gönderirseniz misafir ikinci bir mesaj alır.') + '</div>' : open1 ? '<div style="margin-top:14px">' + H.note('warn', 'Bu misafire ' + H.fmtTime(x.offer.at) + ' tarihinde link gönderildi. Yeniden gönderirseniz aynı link yeni süreyle geçerli olur.') + '</div>' : '') +
@@ -57,7 +57,8 @@
           if (none) msg.textContent = p.offer ? 'Mesaj gönderecek bir kanal yok. Devam ederseniz linki kopyalayıp kendiniz iletebilirsiniz.' : 'Mesajı gönderecek bir kanal yok; talebi WhatsApp ya da e-posta düğmesiyle elle yanıtlayabilirsiniz.';
         } catch (err) { if (n === seq) { wait('Bu seçimle mesaj gönderilemez.'); msg.textContent = err.message; } } // never the message of the choice before
       }
-      form.oninput = form.onchange = preview; form.onsubmit = function (ev) { ev.preventDefault(); };
+      var paint = function () {}; // marks the chosen table on the floor plan, once that is drawn
+      form.oninput = form.onchange = function () { paint(); preview(); }; form.onsubmit = function (ev) { ev.preventDefault(); };
       dr.querySelector('#tb-back').onclick = function () { open(x); };
       send.onclick = async function () {
         H.busy(send, 1, 'Gönderiliyor…'); msg.textContent = '';
@@ -75,7 +76,22 @@
         var free = pd.plan.shapes.filter(function (t) { return t.k === 'table' && (t.id === x.pick || !((pd.assign[t.id] || []).length || (pd.holds[t.id] || []).filter(function (h) { return h.id !== x.id; }).length)); }).sort(function (a, b) { return a.label.localeCompare(b.label, 'tr', { numeric: true }); });
         if (other) free = free.filter(function (t) { return t.id !== x.pick && !(asked && t.id === asked.id); }); // the guest's own table, or the one already suggested, is not another table
         pk.innerHTML = other ? '<option value="">' + (free.length ? 'Masa seçin' : 'Boş masa yok') + '</option>' + free.map(function (t) { return '<option value="' + e(t.id) + '">' + e(t.label) + '</option>'; }).join('') : (x.pick ? '' : '<option value="">Masa seçilmedi</option>') + free.map(function (t) { return '<option value="' + e(t.id) + '"' + (t.id === x.pick ? ' selected' : '') + '>' + e(t.label) + (asked && t.id === asked.id ? ' · misafirin istediği' : '') + '</option>'; }).join('');
-        dr.querySelector('#pk-w').hidden = false; if (other) pk.focus();
+        dr.querySelector('#pk-w').hidden = false;
+        // the same choice on the floor plan: a click on a free table picks it, a taken one says whose it is
+        var box = dr.querySelector('#pk-plan'), party = form.elements.party, seats = pd.limits || {}, can = {}; Array.prototype.forEach.call(pk.options, function (o) { if (o.value) can[o.value] = 1; });
+        box.innerHTML = '<div class="fplan-wrap">' + H.planSvg(pd) + '</div><div class="row small mute" style="gap:14px;margin-top:10px"><span><i class="fp-key"></i>Boş</span><span><i class="fp-key sel"></i>Seçtiğiniz</span><span><i class="fp-key on"></i>Dolu</span><span><i class="fp-key hold"></i>Onay bekliyor</span><span>Soluk masa bu grup için küçük</span></div>';
+        box.hidden = false; dr.classList.add('wide');
+        paint = function () { box.querySelectorAll('.fp-table').forEach(function (g) { var id = g.getAttribute('data-t'), on = !!id && id === pk.value; g.classList.toggle('sel', on); g.classList.toggle('small-t', !!(can[id] && seats[id] && +party.value > seats[id])); g.setAttribute('aria-pressed', on); }); };
+        box.querySelectorAll('.fp-table').forEach(function (g) {
+          var id = g.getAttribute('data-t'); if (!can[id]) g.classList.add('no');
+          var go = function () {
+            if (can[id]) { if (pk.value !== id) { pk.value = id; paint(); preview(); } return; }
+            var who = (pd.assign[id] || []).concat((pd.holds[id] || []).filter(function (h) { return h.id !== x.id; })), s = pd.plan.shapes.filter(function (t) { return t.id === id; })[0];
+            H.toast(s.label + (who.length ? ' dolu: ' + who.map(function (o) { return o.name; }).join(', ') : asked && asked.id === id ? ' misafirin zaten istediği masa' : ' misafire zaten önerildi'), 'bad');
+          };
+          g.onclick = go; g.onkeydown = function (k) { if (k.key === 'Enter' || k.key === ' ') { k.preventDefault(); go(); } };
+        });
+        paint();
       }).catch(function (err) { if (other) { wait('Masalar yüklenemedi.'); msg.textContent = err.message; } });
       preview();
     }
