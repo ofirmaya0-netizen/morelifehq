@@ -45,7 +45,16 @@ async function find(s, t) {
 /* ---------- putting people at a table ---------- */
 // p: { name, email?, phone, gender, birthDate? }. Answers { r } or { error, code }. Somebody who is on the event's list
 // already keeps their record and pass and is only tied to the table; somebody new becomes an approved guest and gets a pass.
+// One person at a time per table, so the last place is given once; a lock left behind lapses in 20 seconds.
 async function seat(s, e0, tbl, p, o, origin) {
+  const k = 'splitLock/tg-' + e0.id + '-' + tbl.key;
+  for (let n = 0; n < 60; n++) {
+    if (await s.create(k, { at: Date.now() })) { try { return await seat1(s, e0, tbl, p, o, origin); } finally { await s.del(k); } }
+    const was = await s.get(k); if (was && Date.now() - was.at > 20000) await s.del(k); else await new Promise((r) => setTimeout(r, 60 + Math.random() * 120));
+  }
+  return { error: 'busy' };
+}
+async function seat1(s, e0, tbl, p, o, origin) {
   const rs = await rsvps(e0.id), e = live(e0) || e0, mine = at(rs, tbl.key), tel = normPhone(p.phone);
   const same = (r) => r.phone && normPhone(r.phone) === tel;
   let r = p.email ? rs.find((x) => x.email === p.email) : null;
