@@ -45,6 +45,7 @@ export const GUIDE = [
   ["fahri-konsolos", "Fahri Konsolos", "bar", "ist", "Kadıköy", 3, ""],
   ["geyik", "Geyik", "bar", "ist", "Cihangir", 3, ""],
   ["arkaoda", "Arkaoda", "bar", "ist", "Kadıköy", 2, ""],
+  ["upperist", "Upperist", "bar", "ist", "Beyoğlu", 4, "The Marmara Taksim"],
   ["mikla-bar", "Mikla Bar", "bar", "ist", "Beyoğlu", 4, "The Marmara Pera"],
   ["four-seasons-hotel-istanbul-at-the-bosphorus", "Four Seasons Hotel Istanbul at the Bosphorus", "stay", "ist", "Beşiktaş", 4, ""],
   ["ciragan-palace-kempinski", "Çırağan Palace Kempinski", "stay", "ist", "Beşiktaş", 4, ""],
@@ -908,3 +909,6 @@ export const GUIDE = [
   ["byzantine-and-christian-museum-athens", "Byzantine and Christian Museum", "see", "ath", "Kolonaki", 1, ""],
   ["philopappos-hill-athens", "Philopappos Hill", "see", "ath", "Makrygianni", 1, ""]
 ].map(([id, name, cat, city, area, price, sub]) => ({ id, name, cat, city, area, price, sub, ...(GEO[id] ? { lat: GEO[id][0], lng: GEO[id][1] } : {}) }));
+// A night at a place of the guide stands in that place's neighbourhood without HQ having to say so.
+const plain = (x) => String(x || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').replace(/[^a-z0-9]+/g, ' ').replace(/\b(istanbul|bodrum|mykonos|athens)\b/g, '').trim();
+export const venueArea = (v) => { const n = plain(v), p = n && GUIDE.find((x) => plain(x.name) === n); return p ? p.city + '/' + p.area : ''; };
