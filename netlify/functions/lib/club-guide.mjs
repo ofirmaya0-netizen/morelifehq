@@ -1,7 +1,7 @@
 // The guide the members' concierge starts with: Ofir's own Istanbul, Bodrum, Mykonos and Athens selection from The Keys. HQ → Kulüp → Rehber
 // edits, hides and adds on top of it. A place without an exact point has a card and no pin, and
 // the page says so. [lng, lat] everywhere, the order the map uses.
-export const AREAS = {"ist": {"name": "İstanbul", "at": [29.012, 41.045], "zoom": 11.2, "areas": {"Bebek": [29.0434, 41.077], "Arnavutköy": [29.043, 41.068], "Kuruçeşme": [29.036, 41.059], "Ortaköy": [29.0265, 41.0475], "Beşiktaş": [29.0075, 41.0425], "Nişantaşı": [28.9925, 41.052], "Beyoğlu": [28.976, 41.033], "Karaköy": [28.9785, 41.0243], "Cihangir": [28.984, 41.031], "Galata": [28.9738, 41.0268], "Sultanahmet": [28.977, 41.0065], "Eminönü": [28.9705, 41.017], "Balat": [28.9485, 41.0295], "Kadıköy": [29.025, 40.9905], "Moda": [29.0255, 40.979], "Levent": [29.0115, 41.079], "Rumelihisarı": [29.056, 41.085], "Beylerbeyi": [29.043, 41.0435], "Emirgan": [29.0555, 41.1045], "İstinye": [29.056, 41.113], "Yeniköy": [29.069, 41.1215], "Tarabya": [29.056, 41.1385], "Kandilli": [29.059, 41.0735], "Çengelköy": [29.052, 41.05], "Kuzguncuk": [29.03, 41.0365], "Adalar": [29.1275, 40.8745]}}, "bod": {"name": "Bodrum", "at": [27.385, 37.07], "zoom": 10.4, "areas": {"Bodrum": [27.4305, 37.0344], "Türkbükü": [27.38, 37.129], "Yalıkavak": [27.287, 37.105], "Gümüşlük": [27.234, 37.054], "Bitez": [27.38, 37.027], "Torba": [27.457, 37.083], "Gündoğan": [27.342, 37.129], "Ortakent": [27.345, 37.019], "Akyarlar": [27.293, 36.97], "Güvercinlik": [27.583, 37.137], "Yalıçiftlik": [27.53, 37.01], "Turgutreis": [27.257, 37.006], "Kaplankaya": [27.479, 37.245]}}, "myk": {"name": "Mykonos", "at": [25.352, 37.438], "zoom": 11.6, "coin": "€", "zone": "Europe/Athens", "cats": {"meze": {"tr": "Taverna ve balık", "en": "Tavernas & fish"}}, "areas": {"Mykonos Town": [25.3287, 37.4458], "Tagoo": [25.3292, 37.4577], "Little Venice": [25.3259, 37.4455], "Megali Ammos": [25.3266, 37.439], "Ornos": [25.323, 37.4236], "Agios Ioannis": [25.3112, 37.4216], "Psarou": [25.337, 37.4154], "Platis Gialos": [25.3448, 37.4149], "Paraga": [25.3502, 37.4084], "Paradise": [25.3557, 37.4101], "Super Paradise": [25.3685, 37.4148], "Elia": [25.3909, 37.4223], "Kalo Livadi": [25.4049, 37.4332], "Kalafatis": [25.4204, 37.4351], "Ftelia": [25.3775, 37.4614], "Panormos": [25.3605, 37.4756], "Agios Sostis": [25.3577, 37.4855], "Fokos": [25.4101, 37.481], "Tourlos": [25.3299, 37.464], "Agios Stefanos": [25.3197, 37.4703], "Agia Anna": [25.351, 37.409], "Ano Mera": [25.387, 37.446], "Armenistis": [25.313, 37.487], "Delos": [25.2685, 37.3965]}}, "ath": {"name": "Atina", "en": "Athens", "at": [23.735, 37.972], "zoom": 12.4, "coin": "€", "zone": "Europe/Athens", "cats": {"meze": {"tr": "Taverna ve balık", "en": "Tavernas & fish"}}, "areas": {"Syntagma": [23.7345, 37.9762], "Monastiraki": [23.7259, 37.9764], "Plaka": [23.7301, 37.9729], "Psyrri": [23.7249, 37.9784], "Kolonaki": [23.742, 37.978], "Makrygianni": [23.7302, 37.9682], "Koukaki": [23.722, 37.9635], "Neos Kosmos": [23.7275, 37.958], "Thiseio": [23.7203, 37.9768], "Kerameikos": [23.714, 37.979], "Gazi": [23.7125, 37.978], "Petralona": [23.707, 37.968], "Exarchia": [23.7349, 37.9867], "Pangrati": [23.7464, 37.969], "Ilisia": [23.7515, 37.9765], "Kifisia": [23.8082, 38.0736], "Chalandri": [23.7937, 38.0235], "Piraeus": [23.6585, 37.9373], "Kallithea": [23.6925, 37.9395], "Alimos": [23.7147, 37.9085], "Palaio Faliro": [23.7, 37.92], "Glyfada": [23.7546, 37.8616], "Vouliagmeni": [23.7775, 37.812], "Varkiza": [23.79, 37.813], "Sounio": [24.0266, 37.6508]}}};
+export const AREAS = {"ist": {"name": "İstanbul", "at": [29.012, 41.045], "zoom": 11.2, "areas": {"Bebek": [29.0434, 41.077], "Arnavutköy": [29.043, 41.068], "Kuruçeşme": [29.036, 41.059], "Ortaköy": [29.0265, 41.0475], "Beşiktaş": [29.0075, 41.0425], "Nişantaşı": [28.9925, 41.052], "Beyoğlu": [28.976, 41.033], "Karaköy": [28.9785, 41.0243], "Cihangir": [28.984, 41.031], "Galata": [28.9738, 41.0268], "Sultanahmet": [28.977, 41.0065], "Eminönü": [28.9705, 41.017], "Balat": [28.9485, 41.0295], "Caddebostan": [29.0629, 40.967], "Bostancı": [29.0949, 40.9539], "Kadıköy": [29.025, 40.9905], "Moda": [29.0255, 40.979], "Levent": [29.0115, 41.079], "Rumelihisarı": [29.056, 41.085], "Beylerbeyi": [29.043, 41.0435], "Emirgan": [29.0555, 41.1045], "İstinye": [29.056, 41.113], "Yeniköy": [29.069, 41.1215], "Tarabya": [29.056, 41.1385], "Kandilli": [29.059, 41.0735], "Çengelköy": [29.052, 41.05], "Kuzguncuk": [29.03, 41.0365], "Adalar": [29.1275, 40.8745]}}, "bod": {"name": "Bodrum", "at": [27.385, 37.07], "zoom": 10.4, "areas": {"Bodrum": [27.4305, 37.0344], "Türkbükü": [27.38, 37.129], "Yalıkavak": [27.287, 37.105], "Gümüşlük": [27.234, 37.054], "Bitez": [27.38, 37.027], "Torba": [27.457, 37.083], "Gündoğan": [27.342, 37.129], "Ortakent": [27.345, 37.019], "Akyarlar": [27.293, 36.97], "Güvercinlik": [27.583, 37.137], "Yalıçiftlik": [27.53, 37.01], "Turgutreis": [27.257, 37.006], "Kaplankaya": [27.412, 37.312]}}, "myk": {"name": "Mykonos", "at": [25.352, 37.438], "zoom": 11.6, "coin": "€", "zone": "Europe/Athens", "cats": {"meze": {"tr": "Taverna ve balık", "en": "Tavernas & fish"}}, "areas": {"Mykonos Town": [25.3287, 37.4458], "Tagoo": [25.3292, 37.4577], "Little Venice": [25.3259, 37.4455], "Megali Ammos": [25.3266, 37.439], "Ornos": [25.323, 37.4236], "Agios Ioannis": [25.3112, 37.4216], "Psarou": [25.337, 37.4154], "Platis Gialos": [25.3448, 37.4149], "Paraga": [25.3502, 37.4084], "Paradise": [25.3557, 37.4101], "Super Paradise": [25.3685, 37.4148], "Elia": [25.3909, 37.4223], "Kalo Livadi": [25.4049, 37.4332], "Kalafatis": [25.4204, 37.4351], "Ftelia": [25.3775, 37.4614], "Panormos": [25.3605, 37.4756], "Agios Sostis": [25.3577, 37.4855], "Fokos": [25.4101, 37.481], "Tourlos": [25.3299, 37.464], "Agios Stefanos": [25.3197, 37.4703], "Agia Anna": [25.351, 37.409], "Ano Mera": [25.387, 37.446], "Armenistis": [25.313, 37.487], "Delos": [25.2685, 37.3965]}}, "ath": {"name": "Atina", "en": "Athens", "at": [23.735, 37.972], "zoom": 12.4, "coin": "€", "zone": "Europe/Athens", "cats": {"meze": {"tr": "Taverna ve balık", "en": "Tavernas & fish"}}, "areas": {"Syntagma": [23.7345, 37.9762], "Monastiraki": [23.7259, 37.9764], "Plaka": [23.7301, 37.9729], "Psyrri": [23.7249, 37.9784], "Kolonaki": [23.742, 37.978], "Makrygianni": [23.7302, 37.9682], "Koukaki": [23.722, 37.9635], "Neos Kosmos": [23.7275, 37.958], "Thiseio": [23.7203, 37.9768], "Kerameikos": [23.714, 37.979], "Gazi": [23.7125, 37.978], "Petralona": [23.707, 37.968], "Exarchia": [23.7349, 37.9867], "Pangrati": [23.7464, 37.969], "Ilisia": [23.7515, 37.9765], "Peristeri": [23.6955, 38.0128], "Kifisia": [23.8082, 38.0736], "Chalandri": [23.7937, 38.0235], "Piraeus": [23.6585, 37.9373], "Kallithea": [23.6925, 37.9395], "Alimos": [23.7147, 37.9085], "Palaio Faliro": [23.7, 37.92], "Glyfada": [23.7546, 37.8616], "Vouliagmeni": [23.7775, 37.812], "Varkiza": [23.79, 37.813], "Sounio": [24.0266, 37.6508]}}};
 export const CATS = {"eat": {"tr": "Restoran", "en": "Restaurants"}, "meze": {"tr": "Meyhane ve balık", "en": "Meyhane & fish"}, "day": {"tr": "Kahvaltı ve kahve", "en": "Breakfast & coffee"}, "bar": {"tr": "Bar", "en": "Bars"}, "beach": {"tr": "Beach", "en": "Beach clubs"}, "stay": {"tr": "Otel", "en": "Hotels"}, "see": {"tr": "Kültür", "en": "Culture"}};
 // A city may have its own English name (en), currency sign (coin), time zone (zone) and words for a category (cats).
 // id, name, category, city, neighbourhood, price level (1-4), where in it
@@ -318,17 +318,17 @@ export const GUIDE = [
   ["deraliye", "Deraliye", "eat", "ist", "Sultanahmet", 2, ""],
   ["khorasani", "Khorasani", "eat", "ist", "Sultanahmet", 2, ""],
   ["bitlisli", "Bitlisli", "eat", "ist", "Sultanahmet", 2, ""],
-  ["araf-istanbul", "Araf İstanbul", "eat", "ist", "Kadıköy", 4, ""],
+  ["araf-istanbul", "Araf İstanbul", "eat", "ist", "Caddebostan", 4, ""],
   ["develi", "Develi", "eat", "ist", "Moda", 2, "Kalamış"],
-  ["mutfakkoz", "mutfakkoz", "eat", "ist", "Kadıköy", 2, ""],
-  ["tavaci-recep-usta-bostanci", "Tavacı Recep Usta Bostancı", "eat", "ist", "Kadıköy", 2, ""],
+  ["mutfakkoz", "mutfakkoz", "eat", "ist", "Caddebostan", 2, ""],
+  ["tavaci-recep-usta-bostanci", "Tavacı Recep Usta Bostancı", "eat", "ist", "Bostancı", 2, ""],
   ["parvus-kalamis", "Parvus Kalamış", "eat", "ist", "Moda", 2, ""],
   ["yanyali-fehmi-lokantasi", "Yanyalı Fehmi Lokantası", "eat", "ist", "Kadıköy", 2, ""],
-  ["nazende-cadde", "Nazende Cadde", "eat", "ist", "Kadıköy", 2, ""],
+  ["nazende-cadde", "Nazende Cadde", "eat", "ist", "Caddebostan", 2, ""],
   ["basta-street-food-bar", "Basta Street Food Bar", "eat", "ist", "Kadıköy", 2, ""],
   ["halil-lahmacun", "Halil Lahmacun", "eat", "ist", "Kadıköy", 2, ""],
   ["kadi-nimet", "Kadı Nimet", "eat", "ist", "Kadıköy", 2, ""],
-  ["durumcu-emmi", "Dürümcü Emmi", "eat", "ist", "Kadıköy", 2, ""],
+  ["durumcu-emmi", "Dürümcü Emmi", "eat", "ist", "Bostancı", 2, ""],
   ["borsam-tasfirin", "Borsam Taşfırın", "eat", "ist", "Kadıköy", 2, ""],
   ["kuff", "Küff", "eat", "ist", "Kadıköy", 2, ""],
   ["aida-vino-e-cucina", "Aida Vino e Cucina", "eat", "ist", "Kadıköy", 2, ""],
@@ -362,7 +362,6 @@ export const GUIDE = [
   ["ismet-baba", "İsmet Baba", "meze", "ist", "Kuzguncuk", 3, ""],
   ["cibalikapi-moda", "Cibalikapı Moda", "meze", "ist", "Kadıköy", 2, ""],
   ["milto", "Milto", "meze", "ist", "Adalar", 3, ""],
-  ["calipso-fish", "Calipso Fish", "meze", "ist", "Adalar", 3, ""],
   ["uskumru", "Uskumru", "meze", "ist", "Rumelihisarı", 3, ""],
   ["oba-restaurant", "Oba Restaurant", "meze", "ist", "Emirgan", 3, ""],
   ["namli-gurme-karakoy", "Namlı Gurme Karaköy", "day", "ist", "Karaköy", 2, ""],
@@ -418,7 +417,7 @@ export const GUIDE = [
   ["pano-wine-house", "Pano Wine House", "bar", "ist", "Beyoğlu", 3, ""],
   ["arsen-lupen", "Arsen Lüpen", "bar", "ist", "Beyoğlu", 3, ""],
   ["peyote", "Peyote", "bar", "ist", "Beyoğlu", 3, ""],
-  ["bar-gabriel", "Bar Gabriel", "bar", "ist", "Kadıköy", 3, ""],
+  ["bar-gabriel", "Bar Gabriel", "bar", "ist", "Caddebostan", 3, ""],
   ["karga", "Karga", "bar", "ist", "Kadıköy", 3, ""],
   ["zeplin-pub", "Zeplin Pub", "bar", "ist", "Moda", 3, ""],
   ["dorock-xl", "Dorock XL", "bar", "ist", "Kadıköy", 3, ""],
@@ -823,7 +822,7 @@ export const GUIDE = [
   ["melina-cafe-athens", "Melina Cafe", "day", "ath", "Plaka", 2, ""],
   ["dioskouroi-cafe-athens", "Dioskouroi Cafe", "day", "ath", "Plaka", 2, ""],
   ["foyer-espresso-bar-athens", "Foyer Espresso Bar", "day", "ath", "Pangrati", 2, ""],
-  ["mind-the-cup-athens", "Mind the Cup", "day", "ath", "Pangrati", 2, ""],
+  ["mind-the-cup-athens", "Mind the Cup", "day", "ath", "Peristeri", 2, ""],
   ["chelsea-hotel-athens", "Chelsea Hotel", "bar", "ath", "Pangrati", 2, ""],
   ["blue-bird-coffee-athens", "Blue Bird Coffee", "bar", "ath", "Plaka", 2, ""],
   ["heteroclito-athens", "Heteroclito", "bar", "ath", "Syntagma", 3, ""],
