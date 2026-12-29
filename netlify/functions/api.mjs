@@ -37,7 +37,6 @@ import { LEGACY_EVENTS } from './lib/legacy-events.mjs';
 import { venuePublic, venueAdmin, inviteOk, venueOfInvite, pickState, expectedAt } from './lib/venue.mjs';
 import { tableGuestsPublic, tableGuestsAdmin, tableQr, doorTable, doorTables, passTable } from './lib/tableguests.mjs';
 import { bottlesPublic, bottlesAdmin } from './lib/bottles.mjs';
-import { barPublic } from './lib/clubbar.mjs';
 import { clubPublic, clubAdmin, clubDoor } from './lib/club.mjs';
 import { appLinks } from './lib/clubapp.mjs';
 import { formConsent, optoutRoute, NOTICE_VERSION } from './lib/kvkk.mjs';
@@ -322,7 +321,6 @@ async function publicApi(req, ctx, parts, url) {
   // The venue's own page: who is coming and who has a table, for the events at that venue only.
   if (parts[0] === 'venue') return venuePublic(req, s, url, () => limited('venue/' + hash(ipOf(req, ctx)), 900, 3600));
   // Who sits at a table: the holder's page and the one its QR opens (lib/tableguests.mjs), and that QR as a picture.
-  if (parts[0] === 'bar') return barPublic(req, s, url, { limited, ipHash: hash(ipOf(req, ctx)) }); // drinks members buy each other, for the bar
   if (parts[0] === 'table-guests') return tableGuestsPublic(req, s, url, { limited, ip: ipOf(req, ctx), origin: url.origin });
   if (parts[0] === 'table-qr' && req.method === 'GET') {
     const t = str(parts[1], 70).replace(/\.png$/, '').replace(/[^A-Za-z0-9_-]/g, ''), png = t && !(await limited('tableqr/' + hash(ipOf(req, ctx)), 300, 3600)) ? await tableQr(s, t, url.origin) : null;

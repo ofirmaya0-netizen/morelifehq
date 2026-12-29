@@ -175,7 +175,6 @@ export async function describe(s, parts, m, b, j) {
     const who = (j.member && j.member.name) || '';
     if (p1 === 'nights') return p3 === 'shots' ? [m === 'DELETE' ? 'Gece albümünden fotoğraf sildi' : b.hidden ? 'Gece albümünden fotoğraf gizledi' : 'Bildirilen fotoğrafı geri açtı', j.title || ''] : p3 === 'lost' ? ['Kayıp eşya kaydını güncelledi', j.title || '', { found: 'bulundu', none: 'bulunamadı' }[b.status] || ''] : ['Gece albümü ve set listesi ayarını kaydetti', j.title || ''];
     if (p1 === 'polls') return [m === 'DELETE' ? 'Oylamayı sildi' : m === 'POST' ? 'Oylama açtı' : b.on === false ? 'Oylamayı kapattı' : b.on === true && !b.q ? 'Oylamayı yeniden açtı' : 'Oylamayı düzenledi', j.name || ''];
-    if (p1 === 'bar') return [b.renew ? 'Bar linkini yeniledi' : 'Gecenin içki listesini kaydetti', j.name || '', b.renew ? '' : b.on ? 'açık' : 'kapalı'];
     if (p1 === 'sets') return [m === 'DELETE' ? 'Set kaydını sildi' : m === 'POST' ? 'Set kaydı ekledi' : 'Set kaydını düzenledi', j.name || ''];
     if (p1 === 'news') return p3 === 'test' ? ['Bülten denemesi gönderdi', j.name || '', j.to || ''] : p3 === 'send' ? (j.sent || !b.more ? ['Bülteni üyelere gönderdi', j.name || '', j.sent ? j.sent + ' e-posta' : ''] : null) : ['Bülten taslağını kaydetti', j.name || ''];
     if (p1 === 'tables') return [m === 'DELETE' ? 'Üyelere açık masayı kaldırdı' : 'Üyelere masa açtı', j.name || ''];
