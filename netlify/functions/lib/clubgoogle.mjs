@@ -40,6 +40,7 @@ async function ask(path, mask, body) {
   const r = await fetch(HOST() + path, { method: body ? 'POST' : 'GET', headers: { 'X-Goog-Api-Key': KEY(), ...(mask ? { 'X-Goog-FieldMask': mask } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(5000) });
   if (!r.ok) { const e = new Error('google places ' + r.status); e.status = r.status; throw e; } return r.json();
 }
+const asked = (p) => { const c = AREAS[p.city]; return [p.name, p.area, c && (c.en || c.name)].filter(Boolean).join(', ') + ' · ' + (c && c.zone ? 'en' : 'tr'); };
 async function gidOf(s, p) {
   const c = AREAS[p.city], q = [p.name, p.area, c && (c.en || c.name)].filter(Boolean).join(', '), k = 'clubGid/' + p.id, was = await s.get(k), langs = c && c.zone ? ['en', 'tr'] : ['tr', 'en'], as = q + ' · ' + langs[0];
   if (was && (was.q === as || (was.q === q && langs[0] === 'tr')) && was.v === 3 && (was.gid || Date.now() - Date.parse(was.at) < 30 * DAY)) return was.gid;
@@ -55,7 +56,7 @@ async function gidOf(s, p) {
 }
 // Positions for places we have none for, a few at a time so that opening the map never waits long. g: 1 — only for a Google map.
 export async function pinsFrom(s, list) {
-  if (!placesOn()) return list; let left = 24; const until = Date.now() + 3000, jobs = [], bare = list.filter((p) => !p.lat), geo = await pool(bare, 32, (p) => s.get('clubGeo/' + p.id)), gone = await pool(bare, 32, async (p, n) => { if (geo[n]) return false; const w = await s.get('clubGid/' + p.id); return !!w && w.v === 3 && !w.gid && Date.now() - Date.parse(w.at) < 30 * DAY; }); // looked for lately and not found: not again today
+  if (!placesOn()) return list; let left = 24; const until = Date.now() + 3000, jobs = [], bare = list.filter((p) => !p.lat), geo = await pool(bare, 32, (p) => s.get('clubGeo/' + p.id)), gone = await pool(bare, 32, async (p, n) => { if (geo[n]) return false; const w = await s.get('clubGid/' + p.id); return !!w && w.v === 3 && !w.gid && w.q === asked(p) && Date.now() - Date.parse(w.at) < 30 * DAY; }); // looked for lately and not found: not again today
   for (const [n, p] of bare.entries()) {
     const g = geo[n]; if (g && g.v === 3 && Date.now() - Date.parse(g.at) < 29 * DAY) { Object.assign(p, { lat: g.lat, lng: g.lng, g: 1 }); continue; } if (g && left > 0) await s.del('clubGeo/' + p.id);
     if (gone[n]) continue; if (left-- > 0) jobs.push((async () => { try { const gid = await gidOf(s, p); let x = gid && await s.get('clubGeo/' + p.id); if (gid && !x && await spend(s, 'geo')) { const j = await ask('/v1/places/' + encodeURIComponent(gid), 'location'); if (j.location) { x = { gid, lat: j.location.latitude, lng: j.location.longitude, v: 3, at: now() }; await s.set('clubGeo/' + p.id, x); } } if (x && Date.now() < until) Object.assign(p, { lat: x.lat, lng: x.lng, g: 1 }); } catch (err) { console.error('clubgoogle', err.message); } })());
