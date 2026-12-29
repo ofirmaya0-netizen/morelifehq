@@ -8,7 +8,7 @@ Bundle ID: `events.morelife.club` · SKU: `morelife-club-ios` · Yalnızca iPhon
 |---|---|---|
 | İsim (30) | More Life Club | More Life Club |
 | Alt başlık (30) | Üyelere özel geceler | Nights for members |
-| Anahtar kelimeler (100) | gece,kulüp,etkinlik,üyelik,concierge,istanbul,bodrum,müzik,misafir listesi,parti | nightlife,club,events,membership,concierge,istanbul,bodrum,music,guest list,party |
+| Anahtar kelimeler (100) | gece,kulüp,etkinlik,üyelik,concierge,istanbul,bodrum,mykonos,atina,müzik,misafir listesi,parti | nightlife,club,events,membership,concierge,istanbul,bodrum,mykonos,athens,music,guest list,party |
 | Kategori | Yaşam Tarzı, ikinci: Eğlence | Lifestyle, second: Entertainment |
 | Destek adresi | https://morelife.events/contact | aynı |
 | Gizlilik politikası | https://morelife.events/gizlilik | aynı |
@@ -32,7 +32,7 @@ THE KEYS
 Masa, tekne, transfer ya da bütün bir gün. Yaz, concierge'in seçenekleriyle dönsün.
 
 HARİTA
-İstanbul ve Bodrum'da sevdiğimiz yerler.
+İstanbul, Bodrum, Mykonos ve Atina'da sevdiğimiz yerler.
 
 FİLM
 Gece boyunca on iki poz. Kimse bakamaz, ertesi gün öğlen hep birlikte açılır.
@@ -55,7 +55,7 @@ THE KEYS
 A table, a boat, a transfer or a whole day. Write to your concierge and choose from what comes back.
 
 MAP
-The places we love in Istanbul and Bodrum.
+The places we love in Istanbul, Bodrum, Mykonos and Athens.
 
 FILM
 Twelve shots a night. Nobody can look until noon the next day, when they open for everyone who was there.

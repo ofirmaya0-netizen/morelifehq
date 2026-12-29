@@ -36,7 +36,9 @@ async function fansFor(m) {
 export const guideView = async (s, m) => ({ fans: await fansFor(m), cities: AREAS, cats: CATS, places: await pinsFrom(s, (await places(s)).map(placeView)), google: mapKey(), tables: (await tablesOpen(s)).filter((t) => t.left > 0 && !past(t)).map(({ id: i, place, date, time, min, max, spend, note, cutoff }) => ({ id: i, place, date, time, min, max, spend, note, cutoff })), watching: (await all('clubWatch/' + m.id + '~')).filter((w) => w.date >= istToday()).map((w) => w.place + '/' + w.date) });
 
 /* ---------- tables the club holds: booked at once, first come first served ---------- */
-const whenOf = (t) => Date.parse(t.date + 'T' + (t.time || '23:59') + ':00+03:00'), past = (t) => Date.now() >= whenOf(t) - 30 * 60000; // the last half hour is for the phone
+// the clock on the wall where the table is: Greece is an hour behind in winter and level in summer
+const clock = (d, h, zone) => { const u = Date.parse(d + 'T' + h + ':00Z'); if (!zone) return u - 3 * 36e5; const seen = Date.parse(new Date(u).toLocaleString('sv-SE', { timeZone: zone }).replace(' ', 'T') + 'Z'); return u - (seen - u); };
+const whenOf = (t) => clock(t.date, t.time || '23:59', t.zone), past = (t) => Date.now() >= whenOf(t) - 30 * 60000; // the last half hour is for the phone
 const seatsOf = (s, tid) => all('clubSeat/' + tid + '/');
 export async function tablesOpen(s) { const ts = (await all('clubTable/')).filter((t) => t.date >= istToday()); return (await pool(ts, 12, async (t) => { const seats = await seatsOf(s, t.id); return { ...t, seats, left: Math.max(0, t.count - seats.length) }; })).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)); }
 async function tellWatchers(s, t, set, origin) { // a table opened: everyone waiting for that place on that day hears once
@@ -89,7 +91,7 @@ export async function deskAct(s, m, b, set, tr, origin) {
     if (n < tb.min || n > tb.max) return fail(400, t('This table is for ' + tb.min + ' to ' + tb.max + ' people.', 'Bu masa ' + tb.min + '-' + tb.max + ' kişilik.'));
     const mine = (await reqsOf(m.id)).filter((x) => x.status === 'confirmed' && x.date === tb.date); if (mine.some((x) => x.table === tb.id)) return fail(409, t('You already have this table.', 'Bu masa zaten senin.')); if (mine.filter((x) => x.table).length >= 2) return fail(409, t('You can hold two tables a day.', 'Bir gün için en fazla iki masa tutabilirsin.'));
     const rid = id(); let got = ''; for (let k = 1; k <= tb.count && !got; k++) if (await s.create('clubSeat/' + tb.id + '/' + k, { memberId: m.id, name: m.name, req: rid, party: n, at: now() })) got = k; if (!got) return fail(409, t('Somebody was faster. This table has just gone.', 'Biri senden hızlıydı. Bu masa az önce gitti.'));
-    const r = { id: rid, memberId: m.id, kind: p.cat === 'beach' ? 'beach' : 'table', place: p.id, placeName: p.name, date: tb.date, time: tb.time, party: n, note: str(b.note, 1000), status: 'confirmed', options: [], table: tb.id, spend: tb.spend, cutoff: tb.cutoff, detail: tb.note, at: now(), updatedAt: now() };
+    const r = { id: rid, memberId: m.id, kind: p.cat === 'beach' ? 'beach' : 'table', place: p.id, placeName: p.name, date: tb.date, time: tb.time, party: n, note: str(b.note, 1000), status: 'confirmed', options: [], table: tb.id, ...(tb.zone ? { zone: tb.zone } : {}), spend: tb.spend, cutoff: tb.cutoff, detail: tb.note, at: now(), updatedAt: now() };
     await s.set(rKey(m.id, rid), r); await s.del('clubWatch/' + m.id + '~' + p.id + '~' + tb.date); await say(s, m.id, 'me', m.name, t('Table booked: ', 'Masa ayırttım: ') + label(r) + (r.note ? '\n' + r.note : ''), { req: rid }); pushClub('Masa ayrıldı · ' + m.name, label(r)); return json({ ok: true, id: rid });
   }
   if (b.action === 'watch') {
@@ -132,7 +134,7 @@ export async function deskAdmin(req, parts, url, s, set, me, member) { // /club/
     if (m === 'DELETE') { const t = await s.get('clubTable/' + str(x, 40)); if (!t) return fail(404, 'Masa bulunamadı.'); if ((await seatsOf(s, t.id)).length) return fail(409, 'Bu masayı ayırtan üye var. Önce üyenin isteğinden değiştirin.'); await s.del('clubTable/' + t.id); return json({ ok: true }); }
     const b = await body(req), p = (await places(s, true)).find((q) => q.id === b.place), ts = [...new Set(String(b.times || '').split(/[,\s]+/).filter(Boolean).map((q) => q.replace('.', ':').padStart(5, '0')))], lo = int(b.min, 1, 50, 2), hi = int(b.max, 1, 50, 4);
     if (!p) return fail(400, 'Mekân seçin.'); if (!isDay(b.date) || b.date < istToday()) return fail(400, 'Bugün ya da sonrası için bir gün seçin.'); if (!ts.length || ts.length > 12 || !ts.every(isTime)) return fail(400, 'Saatleri 20:00, 21:30 biçiminde yazın.'); if (hi < lo) return fail(400, 'En çok kişi, en az kişiden küçük olamaz.');
-    let told = 0; for (const time of ts) { const t = { id: id(), place: p.id, date: b.date, time, min: lo, max: hi, count: int(b.count, 1, 50, 1), spend: int(b.spend, 0, 10000000, 0), cutoff: int(b.cutoff, 0, 168, 6), note: str(b.note, 300), at: now(), by: me.name }; await s.set('clubTable/' + t.id, t); told += await tellWatchers(s, t, set, url.origin); }
+    let told = 0; for (const time of ts) { const t = { id: id(), place: p.id, ...(AREAS[p.city].zone ? { zone: AREAS[p.city].zone } : {}), date: b.date, time, min: lo, max: hi, count: int(b.count, 1, 50, 1), spend: int(b.spend, 0, 10000000, 0), cutoff: int(b.cutoff, 0, 168, 6), note: str(b.note, 300), at: now(), by: me.name }; await s.set('clubTable/' + t.id, t); told += await tellWatchers(s, t, set, url.origin); }
     return json({ ok: true, added: ts.length, told, name: p.name }, 201);
   }
   if (!x && m === 'GET') {

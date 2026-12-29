@@ -24,8 +24,8 @@ try:
     g.req('/api/public/club/apply','POST',{'firstName':'Ada','lastName':'Uye','email':'ada@x.com','phone':'+905321112233','birthDate':'1990-01-01','gender':'female','consent':True}); m=a.req('/api/hq/club')[1]['members'][0]; a.req('/api/hq/club/members/'+m['id']+'/decision','POST',{'decision':'approved'}); t=a.req('/api/hq/club')[1]['members'][0]['url'].split('=')[1]
     stored('clubMember/'+m['id'], lambda x: x.update(periods=[{'from':D(0),'to':D(300),'plan':'m12','orderId':'x','entries':6,'paid':0}],no=1,card='c1'))
     guide=lambda: g.req('/api/public/club/guide?t='+t)[1]; info=lambda i,l='tr': g.req('/api/public/club/place?id=%s&lang=%s&t=%s'%(i,l,t))
-    j=guide(); pin=[p for p in j['places'] if p.get('g')]; ok('the map key goes to members, the other one never', j['google']=='pubkey' and 'secretkey' not in json.dumps(j)); ok('missing positions are filled a few at a time', 0<len(pin)<=6 and pin[0]['lat']==41.1, len(pin))
-    for _ in range(12): j=guide()
+    j=guide(); pin=[p for p in j['places'] if p.get('g')]; ok('the map key goes to members, the other one never', j['google']=='pubkey' and 'secretkey' not in json.dumps(j)); ok('missing positions are filled a few at a time', 0<len(pin)<=12 and pin[0]['lat']==41.1, len(pin))
+    for _ in range(20): j=guide()
     n=len(ASK); j=guide(); ok('all of them in the end, and then Google is left alone', len(ASK)==n and all(p.get('lat') for p in j['places'] if p['id']!='araka'), [p['id'] for p in j['places'] if not p.get('lat')]); ok('a place Google does not know stays without a point', not next(p for p in j['places'] if p['id']=='araka').get('lat'))
     ok('a place known by its English name is found too', next(p for p in j['places'] if p['name']=='Basilica Cistern').get('lat') and sum(q[1].startswith('Basilica') for q in ASK if q[0]=='find')<=2)
     ok('our own points are kept', next(p for p in j['places'] if p['id']=='mikla')['lat']==41.03109)

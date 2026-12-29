@@ -20,7 +20,7 @@ export const mapKey = () => process.env.GOOGLE_MAPS_KEY || '';
 export const placesOn = () => !!(KEY() && mapKey()); // what Google says about places belongs beside a Google map
 const DAY = 864e5, CAP = { detail: 950, photo: 950, find: 900, geo: 900 };
 const flat = (x) => String(x || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').replace(/[^a-z0-9]+/g, ' ').trim();
-const COMMON = new Set(['the', 'and', 've', 'hotel', 'otel', 'istanbul', 'bodrum', 'restaurant', 'restoran', 'bar', 'beach', 'club', 'cafe', 'lokanta', 'lokantasi', 'balik', 'meyhane', 'at', 'by', 'on', 'museum', 'muze', 'muzesi']);
+const COMMON = new Set(['the', 'and', 've', 'hotel', 'otel', 'istanbul', 'bodrum', 'mykonos', 'athens', 'taverna', 'tavern', 'restaurant', 'restoran', 'bar', 'beach', 'club', 'cafe', 'lokanta', 'lokantasi', 'balik', 'meyhane', 'at', 'by', 'on', 'museum', 'muze', 'muzesi']);
 // the same place, or merely one nearby? Every telling word of our name has to be in theirs
 export const sameName = (ours, theirs) => { const b = new Set(flat(theirs).split(' ')), all = flat(ours).split(' '), w = all.filter((x) => x.length > 1 && !COMMON.has(x)), need = w.length ? w : all; const hit = need.filter((x) => b.has(x) || flat(theirs).replace(/ /g, '').includes(x)).length; return hit >= Math.ceil(need.length * .6); };
 
@@ -32,7 +32,7 @@ async function ask(path, mask, body) {
   if (!r.ok) { const e = new Error('google places ' + r.status); e.status = r.status; throw e; } return r.json();
 }
 async function gidOf(s, p) {
-  const c = AREAS[p.city], q = [p.name, p.area, c && c.name].filter(Boolean).join(', '), k = 'clubGid/' + p.id, was = await s.get(k);
+  const c = AREAS[p.city], q = [p.name, p.area, c && (c.en || c.name)].filter(Boolean).join(', '), k = 'clubGid/' + p.id, was = await s.get(k);
   if (was && was.q === q && (was.gid || (was.v === 2 && Date.now() - Date.parse(was.at) < 30 * DAY))) return was.gid;
   if (!(await spend(s, 'find'))) return '';
   const at = p.lat ? [p.lng, p.lat] : c && (c.areas[p.area] || c.at); let x = null;
@@ -46,7 +46,7 @@ async function gidOf(s, p) {
 }
 // Positions for places we have none for, a few at a time so that opening the map never waits long. g: 1 — only for a Google map.
 export async function pinsFrom(s, list) {
-  if (!placesOn()) return list; let left = 6; const until = Date.now() + 3000, jobs = [];
+  if (!placesOn()) return list; let left = 12; const until = Date.now() + 3000, jobs = [];
   for (const p of list) {
     if (p.lat) continue; const g = await s.get('clubGeo/' + p.id); if (g && Date.now() - Date.parse(g.at) < 29 * DAY) { Object.assign(p, { lat: g.lat, lng: g.lng, g: 1 }); continue; } if (g) await s.del('clubGeo/' + p.id);
     if (left-- > 0) jobs.push((async () => { try { const gid = await gidOf(s, p); let x = gid && await s.get('clubGeo/' + p.id); if (gid && !x && await spend(s, 'geo')) { const j = await ask('/v1/places/' + encodeURIComponent(gid), 'location'); if (j.location) { x = { gid, lat: j.location.latitude, lng: j.location.longitude, at: now() }; await s.set('clubGeo/' + p.id, x); } } if (x && Date.now() < until) Object.assign(p, { lat: x.lat, lng: x.lng, g: 1 }); } catch (err) { console.error('clubgoogle', err.message); } })());
