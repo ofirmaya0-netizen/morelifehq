@@ -3,7 +3,7 @@
 import fs from 'node:fs'; import path from 'node:path'; import { build } from 'esbuild';
 const here = import.meta.dirname, site = path.join(here, '../site'), www = path.join(here, 'www'), HOME = process.env.ML_HOME || 'https://morelife.events', TOUR = process.env.ML_TOUR || '';
 fs.rmSync(www, { recursive: true, force: true }); fs.mkdirSync(www, { recursive: true });
-for (const p of ['css/fonts.css', 'css/club.css', 'css/club-app.css', 'css/site.css', 'css/guest.css', 'fonts', 'js/guests.js', 'js/vendor', 'img/logo.svg', 'img/keys.svg', 'img/photos', 'favicon.svg']) if (fs.existsSync(path.join(site, p))) fs.cpSync(path.join(site, p), path.join(www, p), { recursive: true });
+for (const p of ['css/fonts.css', 'css/club.css', 'css/club-app.css', 'css/site.css', 'css/guest.css', 'fonts', 'js/guests.js', 'js/gmap.js', 'js/vendor', 'img/logo.svg', 'img/keys.svg', 'img/photos', 'favicon.svg']) if (fs.existsSync(path.join(site, p))) fs.cpSync(path.join(site, p), path.join(www, p), { recursive: true });
 fs.rmSync(path.join(www, 'js/vendor/jsQR.js'), { force: true });
 const HEAD = '<link rel="stylesheet" href="/app.css">\n<script src="/native.js"></script>\n</head>';
 const page = (from, to, edits) => {

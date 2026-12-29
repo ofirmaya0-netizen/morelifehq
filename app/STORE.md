@@ -98,6 +98,18 @@ Demo e-posta: `CLUB_REVIEW_EMAIL` değeri · Kod: `CLUB_REVIEW_CODE` değeri (Ne
 | `APNS_KEY_ID`, `APNS_KEY` | developer.apple.com → Keys → Apple Push Notifications service; `.p8` dosyasının metni |
 | `CLUB_REVIEW_EMAIL`, `CLUB_REVIEW_CODE` | Kendin belirle: HQ'dan onaylı bir deneme üyesinin e-postası ve altı haneli bir kod. Yayından sonra sil. |
 
+## Google Maps (Netlify ortam değişkenleri)
+
+console.cloud.google.com → proje → faturalandırma → **Maps JavaScript API** ve **Places API (New)** aç → iki ayrı anahtar:
+
+| Değişken | Kısıtlama |
+|---|---|
+| `GOOGLE_MAPS_KEY` | Yalnızca Maps JavaScript API. Web sitesi kısıtlaması koyma: üye sayfası adresini Google'a söylemez, iPhone app'inin web adresi yok. Kota: günde 300 harita yükleme. |
+| `GOOGLE_PLACES_KEY` | Yalnızca Places API (New). Üyelerin telefonuna gitmez. |
+
+Önizleme için "Deploy Previews", canlı için "Production" kapsamına gir. İkisi de yoksa app kendi haritasını kullanır; mekân saatleri, puan, telefon ve gerçek fotoğraf görünmez.
+Sunucu kendi tavanını tutar: ayda 950 mekân bilgisi, 950 fotoğraf. Google, Google Maps kullanan app'lerden gizlilik metninde bunun yazmasını ister: aydınlatma metnine eklet.
+
 ## GitHub secrets (TestFlight'a yükleme)
 
 `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY`: App Store Connect → Users and Access → Integrations → App Store Connect API, Admin yetkili anahtar.
