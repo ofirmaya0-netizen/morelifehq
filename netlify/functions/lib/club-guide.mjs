@@ -230,7 +230,7 @@ export const GUIDE = [
   ["four-seasons-astir-palace-hotel-athens", "Four Seasons Astir Palace Hotel Athens", "stay", "ath", "Vouliagmeni", 4, ""],
   ["the-margi-athens", "The Margi", "stay", "ath", "Vouliagmeni", 4, ""],
   ["one-only-aesthesis-athens", "One&Only Aesthesis", "stay", "ath", "Glyfada", 4, ""],
-  ["acropolis-athens", "Acropolis", "see", "ath", "Makrygianni", 1, ""],
+  ["acropolis-athens", "Acropolis of Athens", "see", "ath", "Makrygianni", 1, ""],
   ["acropolis-museum-athens", "Acropolis Museum", "see", "ath", "Makrygianni", 1, ""],
   ["odeon-of-herodes-atticus-athens", "Odeon of Herodes Atticus", "see", "ath", "Makrygianni", 1, ""],
   ["ancient-agora-of-athens", "Ancient Agora of Athens", "see", "ath", "Thiseio", 1, ""],

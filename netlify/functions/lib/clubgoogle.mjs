@@ -24,6 +24,13 @@ const COMMON = new Set(['the', 'and', 've', 'hotel', 'otel', 'istanbul', 'bodrum
 // the same place, or merely one nearby? Every telling word of our name has to be in theirs
 export const sameName = (ours, theirs) => { const b = new Set(flat(theirs).split(' ')), all = flat(ours).split(' '), w = all.filter((x) => x.length > 1 && !COMMON.has(x)), need = w.length ? w : all; const hit = need.filter((x) => b.has(x) || flat(theirs).replace(/ /g, '').includes(x)).length; return hit >= Math.ceil(need.length * .6); };
 
+// of those that carry the name: the one nearby whose own name adds least, so that Acropolis is the hill and not the hotel with a view of it
+const pick = (name, list, at) => {
+  const ours = new Set(flat(name).split(' ')), more = (y) => flat(y.displayName.text).split(' ').filter((w) => w.length > 1 && !COMMON.has(w) && !ours.has(w)).length;
+  const near = (y) => !at || !y.location || Math.hypot((y.location.longitude - at[0]) * 88, (y.location.latitude - at[1]) * 111) < 6;
+  return list.filter((y) => y.displayName && sameName(name, y.displayName.text) && near(y)).map((y, n) => [more(y), n, y]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((z) => z[2])[0] || null;
+};
+
 async function spend(s, kind) { // counted before the call; a lost count under load only means a few calls more
   const k = 'clubGuse/' + now().slice(0, 7) + '~' + kind, c = (await s.get(k)) || { n: 0 }; if (c.n >= CAP[kind]) return false; await s.set(k, { n: c.n + 1 }); return true;
 }
@@ -33,23 +40,23 @@ async function ask(path, mask, body) {
 }
 async function gidOf(s, p) {
   const c = AREAS[p.city], q = [p.name, p.area, c && (c.en || c.name)].filter(Boolean).join(', '), k = 'clubGid/' + p.id, was = await s.get(k);
-  if (was && was.q === q && (was.gid || (was.v === 2 && Date.now() - Date.parse(was.at) < 30 * DAY))) return was.gid;
+  if (was && was.q === q && was.v === 3 && (was.gid || Date.now() - Date.parse(was.at) < 30 * DAY)) return was.gid;
   if (!(await spend(s, 'find'))) return '';
   const at = p.lat ? [p.lng, p.lat] : c && (c.areas[p.area] || c.at); let x = null;
   for (const lang of ['tr', 'en']) { // the guide says Basilica Cistern, Google in Turkish says Yerebatan Sarnıcı: a name not met in one language is tried in the other
     if (lang === 'en' && !(await spend(s, 'find'))) return ''; // not looked up properly, so nothing is written down
-    const j = await ask('/v1/places:searchText', 'places.id,places.displayName,places.location', { textQuery: q, languageCode: lang, pageSize: 5, ...(at ? { locationBias: { circle: { center: { latitude: at[1], longitude: at[0] }, radius: 4000 } } } : {}) });
-    x = (j.places || []).find((y) => sameName(p.name, (y.displayName || {}).text)); if (x) break;
+    const j = await ask('/v1/places:searchText', 'places.id,places.displayName,places.location', { textQuery: q, languageCode: lang, pageSize: 10, ...(at ? { locationBias: { circle: { center: { latitude: at[1], longitude: at[0] }, radius: 4000 } } } : {}) });
+    x = pick(p.name, j.places || [], at); if (x) break;
   }
-  await s.set(k, { q, gid: x ? x.id : '', v: 2, at: now() });
-  if (x && x.location) await s.set('clubGeo/' + p.id, { gid: x.id, lat: x.location.latitude, lng: x.location.longitude, at: now() }); return x ? x.id : '';
+  await s.set(k, { q, gid: x ? x.id : '', v: 3, at: now() });
+  if (x && x.location) await s.set('clubGeo/' + p.id, { gid: x.id, lat: x.location.latitude, lng: x.location.longitude, v: 3, at: now() }); return x ? x.id : '';
 }
 // Positions for places we have none for, a few at a time so that opening the map never waits long. g: 1 — only for a Google map.
 export async function pinsFrom(s, list) {
   if (!placesOn()) return list; let left = 12; const until = Date.now() + 3000, jobs = [];
   for (const p of list) {
-    if (p.lat) continue; const g = await s.get('clubGeo/' + p.id); if (g && Date.now() - Date.parse(g.at) < 29 * DAY) { Object.assign(p, { lat: g.lat, lng: g.lng, g: 1 }); continue; } if (g) await s.del('clubGeo/' + p.id);
-    if (left-- > 0) jobs.push((async () => { try { const gid = await gidOf(s, p); let x = gid && await s.get('clubGeo/' + p.id); if (gid && !x && await spend(s, 'geo')) { const j = await ask('/v1/places/' + encodeURIComponent(gid), 'location'); if (j.location) { x = { gid, lat: j.location.latitude, lng: j.location.longitude, at: now() }; await s.set('clubGeo/' + p.id, x); } } if (x && Date.now() < until) Object.assign(p, { lat: x.lat, lng: x.lng, g: 1 }); } catch (err) { console.error('clubgoogle', err.message); } })());
+    if (p.lat) continue; const g = await s.get('clubGeo/' + p.id); if (g && g.v === 3 && Date.now() - Date.parse(g.at) < 29 * DAY) { Object.assign(p, { lat: g.lat, lng: g.lng, g: 1 }); continue; } if (g) await s.del('clubGeo/' + p.id);
+    if (left-- > 0) jobs.push((async () => { try { const gid = await gidOf(s, p); let x = gid && await s.get('clubGeo/' + p.id); if (gid && !x && await spend(s, 'geo')) { const j = await ask('/v1/places/' + encodeURIComponent(gid), 'location'); if (j.location) { x = { gid, lat: j.location.latitude, lng: j.location.longitude, v: 3, at: now() }; await s.set('clubGeo/' + p.id, x); } } if (x && Date.now() < until) Object.assign(p, { lat: x.lat, lng: x.lng, g: 1 }); } catch (err) { console.error('clubgoogle', err.message); } })());
   }
   await Promise.race([Promise.all(jobs), new Promise((r) => setTimeout(r, 3000))]); return list;
 }
