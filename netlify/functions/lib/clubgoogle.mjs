@@ -8,7 +8,7 @@
 // Google's rules, kept here: only its place id is stored for good; a position at most thirty days, and only for a Google map;
 // hours, ratings and photographs are asked fresh every time and never written down; the source is named beside them.
 //
-// clubGid/<place>    { q, gid, at }          q: what was searched, so a renamed place is looked up again. gid '': not found
+// clubGid/<place>    { q, gid, at }          q: what was searched, so a renamed place is looked up again. gid '': not found in Turkish nor in English
 // clubGeo/<place>    { gid, lat, lng, at }
 // clubGuse/<month>~<kind>  { n }             a ceiling of our own, inside the free allowance
 import { json, fail, now, str } from './util.mjs';
@@ -33,10 +33,15 @@ async function ask(path, mask, body) {
 }
 async function gidOf(s, p) {
   const c = AREAS[p.city], q = [p.name, p.area, c && c.name].filter(Boolean).join(', '), k = 'clubGid/' + p.id, was = await s.get(k);
-  if (was && was.q === q && (was.gid || Date.now() - Date.parse(was.at) < 30 * DAY)) return was.gid;
+  if (was && was.q === q && (was.gid || (was.v === 2 && Date.now() - Date.parse(was.at) < 30 * DAY))) return was.gid;
   if (!(await spend(s, 'find'))) return '';
-  const at = p.lat ? [p.lng, p.lat] : c && (c.areas[p.area] || c.at), j = await ask('/v1/places:searchText', 'places.id,places.displayName,places.location', { textQuery: q, languageCode: 'tr', pageSize: 5, ...(at ? { locationBias: { circle: { center: { latitude: at[1], longitude: at[0] }, radius: 4000 } } } : {}) });
-  const x = (j.places || []).find((y) => sameName(p.name, (y.displayName || {}).text)); await s.set(k, { q, gid: x ? x.id : '', at: now() });
+  const at = p.lat ? [p.lng, p.lat] : c && (c.areas[p.area] || c.at); let x = null;
+  for (const lang of ['tr', 'en']) { // the guide says Basilica Cistern, Google in Turkish says Yerebatan Sarnıcı: a name not met in one language is tried in the other
+    if (lang === 'en' && !(await spend(s, 'find'))) return ''; // not looked up properly, so nothing is written down
+    const j = await ask('/v1/places:searchText', 'places.id,places.displayName,places.location', { textQuery: q, languageCode: lang, pageSize: 5, ...(at ? { locationBias: { circle: { center: { latitude: at[1], longitude: at[0] }, radius: 4000 } } } : {}) });
+    x = (j.places || []).find((y) => sameName(p.name, (y.displayName || {}).text)); if (x) break;
+  }
+  await s.set(k, { q, gid: x ? x.id : '', v: 2, at: now() });
   if (x && x.location) await s.set('clubGeo/' + p.id, { gid: x.id, lat: x.location.latitude, lng: x.location.longitude, at: now() }); return x ? x.id : '';
 }
 // Positions for places we have none for, a few at a time so that opening the map never waits long. g: 1 — only for a Google map.
