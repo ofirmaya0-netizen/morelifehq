@@ -32,7 +32,7 @@
     function confirmTable(x, other) {
       var tb = x.table, F = H.field, P = 'enquiries/' + x.id + '/confirm', of = offerOf(x), open1 = of && !of.dead, asked = x.asked || (x.pick ? { id: x.pick, label: x.pickLabel || x.pick } : null);
       var dr = H.drawer({ title: (other ? 'Başka masa öner · ' : 'Masayı onayla · ') + x.name, body: '<form class="form" id="tf">' +
-        (tb ? '' : '<div class="f" id="pk-w" style="grid-column:1/-1" hidden><label for="f-pick">Masa</label><select id="f-pick" name="pick"><option value="' + e(x.pick || '') + '">' + e(x.pickLabel || 'Masa seçilmedi') + '</option></select><span class="hint">' + (asked ? 'Misafirin istediği: ' + e(asked.label) + '. Başka bir masa seçerseniz misafire öneri olarak gider.' : 'Misafir plandan masa seçmedi; dilerseniz bir masa verin.') + '</span></div>') +
+        (tb ? '' : '<div class="f" id="pk-w" style="grid-column:1/-1" hidden><label for="f-pick">Masa</label><select id="f-pick" name="pick"><option value="' + e(other ? '' : x.pick || '') + '">' + e(other ? 'Masa seçin' : x.pickLabel || 'Masa seçilmedi') + '</option></select><span class="hint">' + (asked ? 'Misafirin istediği: ' + e(asked.label) + (other ? '. Seçtiğiniz masa misafire öneri olarak gider.' : '. Başka bir masa seçerseniz misafire öneri olarak gider.') : 'Misafir plandan masa seçmedi; dilerseniz bir masa verin.') + '</span></div>') +
         F({ name: 'area', label: 'Onaylanan alan', type: 'select', value: tb ? tb.area : x.offer ? x.offer.area : x.area === 'backstage' ? 'backstage' : 'standard', options: [['backstage', 'Backstage'], ['standard', 'Normal masa']] }) + F({ name: 'party', label: 'Kişi sayısı', type: 'number', value: tb ? tb.party : x.party || 1, attrs: ' min="1" max="200"' }) +
         (tb ? '' : F({ name: 'pay', label: 'Ödeme', type: 'select', value: 'link', options: [['link', 'Ödeme linki gönder'], ['none', 'Ödeme istemeden onayla']] }) + F({ name: 'hours', label: 'Link ne kadar geçerli', type: 'select', value: '24', options: [['24', '24 saat'], ['48', '48 saat'], ['0', 'Etkinliğe kadar']] })) + '</form>' +
         '<div id="tn"></div>' + (tb ? '<div style="margin-top:14px">' + H.note('warn', 'Bu talep için onay mesajı ' + H.fmtTime(tb.at) + ' tarihinde gönderildi. Yeniden gönderirseniz misafir ikinci bir mesaj alır.') + '</div>' : open1 ? '<div style="margin-top:14px">' + H.note('warn', 'Bu misafire ' + H.fmtTime(x.offer.at) + ' tarihinde link gönderildi. Yeniden gönderirseniz aynı link yeni süreyle geçerli olur.') + '</div>' : '') +
@@ -41,8 +41,11 @@
       var form = dr.querySelector('#tf'), send = dr.querySelector('#tb-send'), msg = dr.querySelector('#tm'), seq = 0, shown = null;
       var field = function (n) { var el = form.elements[n]; return el && el.closest('.f'); };
       var line = function (label, c) { return '<div class="item"><div class="main"><span class="t">' + label + '</span><span class="mute small">' + (c.on ? e(c.to) : e(c.why)) + '</span></div><div class="acts">' + H.pill(c.on ? 'ok' : 'plain', c.on ? 'Gidecek' : 'Gitmeyecek') + '</div></div>'; };
+      var wait = function (text) { dr.querySelector('#tp').textContent = text; dr.querySelector('#tn').innerHTML = dr.querySelector('#tc').innerHTML = ''; };
       async function preview() {
         var n = ++seq; send.disabled = true; msg.textContent = '';
+        // suggesting: no table is chosen yet, so there is no message to show and nothing to send
+        if (other && !form.elements.pick.value) { wait('Önereceğiniz masayı seçin; mesaj burada görünecek.'); return; }
         try {
           var p = (await H.api(P, 'POST', Object.assign(H.vals(form), { dryRun: true }))).preview; if (n !== seq) return; shown = p;
           if (!tb) { field('pay').hidden = !p.price; field('hours').hidden = !p.offer; }
@@ -52,7 +55,7 @@
           if (!tb) send.textContent = !p.offer ? 'Onayla ve gönder' : (p.suggested ? 'Masayı öner' : 'Onayla, ödeme linkini gönder');
           var none = !(p.mail.on || p.wa.on); send.disabled = none && !p.offer;
           if (none) msg.textContent = p.offer ? 'Mesaj gönderecek bir kanal yok. Devam ederseniz linki kopyalayıp kendiniz iletebilirsiniz.' : 'Mesajı gönderecek bir kanal yok; talebi WhatsApp ya da e-posta düğmesiyle elle yanıtlayabilirsiniz.';
-        } catch (err) { if (n === seq) msg.textContent = err.message; }
+        } catch (err) { if (n === seq) { wait('Bu seçimle mesaj gönderilemez.'); msg.textContent = err.message; } } // never the message of the choice before
       }
       form.oninput = form.onchange = preview; form.onsubmit = function (ev) { ev.preventDefault(); };
       dr.querySelector('#tb-back').onclick = function () { open(x); };
@@ -67,11 +70,13 @@
       };
       // the free tables of the plan, with their prices left to the preview; the guest's own pick first
       var pk = dr.querySelector('#f-pick'); if (pk && x.eventId) H.api('venue-links/plan?event=' + x.eventId).then(function (pd) {
-        if (!pd.plan || !document.body.contains(pk)) return;
+        if (!document.body.contains(pk)) return;
+        if (!pd.plan) { if (other) wait('Bu etkinliğin masa planı yok; başka masa önerilemez.'); return; }
         var free = pd.plan.shapes.filter(function (t) { return t.k === 'table' && (t.id === x.pick || !((pd.assign[t.id] || []).length || (pd.holds[t.id] || []).filter(function (h) { return h.id !== x.id; }).length)); }).sort(function (a, b) { return a.label.localeCompare(b.label, 'tr', { numeric: true }); });
-        pk.innerHTML = (x.pick ? '' : '<option value="">Masa seçilmedi</option>') + free.map(function (t) { return '<option value="' + e(t.id) + '"' + (t.id === x.pick ? ' selected' : '') + '>' + e(t.label) + (asked && t.id === asked.id ? ' · misafirin istediği' : '') + '</option>'; }).join('');
+        if (other) free = free.filter(function (t) { return t.id !== x.pick && !(asked && t.id === asked.id); }); // the guest's own table, or the one already suggested, is not another table
+        pk.innerHTML = other ? '<option value="">' + (free.length ? 'Masa seçin' : 'Boş masa yok') + '</option>' + free.map(function (t) { return '<option value="' + e(t.id) + '">' + e(t.label) + '</option>'; }).join('') : (x.pick ? '' : '<option value="">Masa seçilmedi</option>') + free.map(function (t) { return '<option value="' + e(t.id) + '"' + (t.id === x.pick ? ' selected' : '') + '>' + e(t.label) + (asked && t.id === asked.id ? ' · misafirin istediği' : '') + '</option>'; }).join('');
         dr.querySelector('#pk-w').hidden = false; if (other) pk.focus();
-      }).catch(function () {});
+      }).catch(function (err) { if (other) { wait('Masalar yüklenemedi.'); msg.textContent = err.message; } });
       preview();
     }
     function sentTo(t) { return [t.mail && t.mail.status === 'sent' ? 'e-posta' : '', t.wa && t.wa.status === 'sent' ? 'WhatsApp' : ''].filter(Boolean).join(' + '); }
