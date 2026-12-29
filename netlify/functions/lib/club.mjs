@@ -247,7 +247,7 @@ const https = (v) => { try { return new URL(String(v || '')).protocol === 'https
 // "23:00 Name" on each line → the evening in steps
 const programOf = (x) => String(x || '').split('\n').map((l) => /^\s*(\d{1,2}[:.]\d{2})\s*[-–]?\s*(.+)$/.exec(l)).filter(Boolean).map((g) => ({ at: g[1].replace('.', ':').padStart(5, '0'), what: g[2].trim() })).slice(0, 12);
 async function memberView(s, m, set) {
-  const st = stateOf(m), td = istToday(), [used, blk, allEvs] = await Promise.all([usedOf(s, m), payBlock(s, set), st === 'active' ? all('events/') : []]), cur = periodOn(m, td), end = lastDay(m);
+  const st = stateOf(m), td = istToday(), [used, blk, allEvs] = await Promise.all([usedOf(s, m), payBlock(s, set), st === 'active' ? all('events/').then((l) => (m.preview ? l.filter((e) => e.mirror) : l)) : []]), cur = periodOn(m, td), end = lastDay(m);
   const canPay = ['approved', 'ended'].includes(st) || (st === 'active' && dayDiff(td, end) <= RENEW_DAYS);
   const events = [], tixAt = {}, noted = [];
   if (st === 'active') {
