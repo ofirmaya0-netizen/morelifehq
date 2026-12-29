@@ -150,7 +150,7 @@ function mergedCard(k, rs) {
   const P = phoneOf(k) || all.map(phoneOf).find(Boolean) || '';
   if (P) { const same = all.filter((c) => phoneOf(c) === P).map((c) => String(c.phone).trim()); m.phone = same.find((x) => x.startsWith('+')) || (/^\+\d{8,15}$/.test(P) ? P : same[0]); } // written in full (+90…) when any card or the number itself allows
   if (!mailOf(k)) m.email = all.map(mailOf).find(Boolean) || '';
-  for (const f of ['instagram', 'company', 'city', 'gender']) if (!m[f]) m[f] = (all.find((c) => c[f]) || {})[f] || '';
+  for (const f of ['instagram', 'company', 'city', 'gender', 'birthDate']) if (!m[f]) m[f] = (all.find((c) => c[f]) || {})[f] || '';
   const notes = [], add = (t) => { t = String(t || '').trim(); if (t && !notes.includes(t)) notes.push(t); };
   for (const c of all) add(c.notes);
   const mf = fold(m.name);
