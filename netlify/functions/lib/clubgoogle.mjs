@@ -18,7 +18,7 @@ import { AREAS } from './club-guide.mjs';
 const HOST = () => process.env.GOOGLE_PLACES_HOST || 'https://places.googleapis.com', KEY = () => process.env.GOOGLE_PLACES_KEY || '';
 export const mapKey = () => process.env.GOOGLE_MAPS_KEY || '';
 export const placesOn = () => !!(KEY() && mapKey()); // what Google says about places belongs beside a Google map
-const DAY = 864e5, CAP = { detail: 950, photo: 950, find: 900, geo: 900 };
+const DAY = 864e5, CAP = { check: 900, detail: 950, photo: 950, find: 900, geo: 900 };
 const flat = (x) => String(x || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').replace(/[^a-z0-9]+/g, ' ').trim();
 const COMMON = new Set(['the', 'and', 've', 'hotel', 'otel', 'istanbul', 'bodrum', 'mykonos', 'athens', 'taverna', 'tavern', 'restaurant', 'restoran', 'bar', 'beach', 'club', 'cafe', 'lokanta', 'lokantasi', 'balik', 'meyhane', 'at', 'by', 'on', 'museum', 'muze', 'muzesi']);
 // the same place, or merely one nearby? Every telling word of our name has to be in theirs
@@ -69,4 +69,16 @@ export async function placeInfo(s, m, p, lang, h) {
     if (f && !p.photo && await spend(s, 'photo')) try { const u = await ask('/v1/' + f.name.split('/').map(encodeURIComponent).join('/') + '/media?maxWidthPx=1200&skipHttpRedirect=true'); const a = (f.authorAttributions || [])[0] || {}; photo = { url: web(u.photoUri), by: str(a.displayName, 80), link: web(String(a.uri || '').replace(/^\/\//, 'https://')) }; } catch (err) { console.error('clubgoogle photo', err.message); }
     return json({ on: true, gid, rating: j.rating || 0, count: j.userRatingCount || 0, open: typeof H.openNow === 'boolean' ? H.openNow : null, week: H.weekdayDescriptions || (j.regularOpeningHours || {}).weekdayDescriptions || [], closed: j.businessStatus === 'CLOSED_PERMANENTLY' ? 'for good' : j.businessStatus === 'CLOSED_TEMPORARILY' ? 'for now' : '', phone: str(j.internationalPhoneNumber, 30), web: web(j.websiteUri), maps: web(j.googleMapsUri), photo: photo && photo.url ? photo : null });
   } catch (err) { console.error('clubgoogle', err.message); if (err.status === 404) await s.del('clubGid/' + p.id); return json({ on: false }); } // an old id: looked up again next time
+}
+
+// TEMPORARY, preview only: checks a list of names before they enter the guide
+export async function check(s, url) {
+  const list = JSON.parse(url.searchParams.get('list') || '[]').slice(0, 12);
+  return json(await Promise.all(list.map(async ([name, city, area]) => {
+    const c = AREAS[city], at = c.areas[area] || c.at; if (!(await spend(s, 'check'))) return [name, 'cap'];
+    try {
+      const j = await ask('/v1/places:searchText', 'places.id,places.displayName,places.location,places.businessStatus,places.rating,places.userRatingCount,places.primaryType', { textQuery: [name, area, c.en || c.name].join(', '), languageCode: c.zone ? 'en' : 'tr', pageSize: 10, locationBias: { circle: { center: { latitude: at[1], longitude: at[0] }, radius: 5000 } } });
+      return [name, ...(j.places || []).filter((y) => y.location && Math.hypot((y.location.longitude - at[0]) * 88, (y.location.latitude - at[1]) * 111) < 12).slice(0, 3).map((y) => [y.displayName.text, y.primaryType || '', y.rating || 0, y.userRatingCount || 0, (y.businessStatus || '').replace('OPERATIONAL', ''), y.location.latitude, y.location.longitude, sameName(name, y.displayName.text) ? 1 : 0])];
+    } catch (err) { return [name, 'err ' + err.message]; }
+  })));
 }

@@ -308,8 +308,9 @@ export async function clubPublic(req, s, parts, url, h) { // h: { limited, ip }
     return json({ ...(await memberView(s, (await s.get(mKey(x.id))) || x, set)), last });
   }
   // the guide and the member's own desk; both are for active members
-  if ((what === 'guide' || what === 'desk' || what === 'place') && m === 'GET') {
+  if ((what === 'guide' || what === 'desk' || what === 'place' || what === 'check') && m === 'GET') {
     const x = await memberByToken(s, url.searchParams.get('t')); if (!x || !set.enabled || !set.desk.on || stateOf(x) !== 'active') return fail(404, 'Not found');
+    if (what === 'check') { if (deployCtx() !== 'deploy-preview') return fail(404, 'Not found'); return (await import('./clubgoogle.mjs')).check(s, url); }
     if (what === 'place') { const { placeInfo } = await import('./clubgoogle.mjs'); return placeInfo(s, x, (await places(s)).find((p) => p.id === url.searchParams.get('id')), url.searchParams.get('lang'), h); }
     return json(what === 'guide' ? await guideView(s, x) : await deskView(s, x, set, url.searchParams.get('read') === '1'));
   }
