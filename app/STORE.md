@@ -66,6 +66,7 @@ Membership starts with a personal invitation. Sign in with the email of your mem
 
 Takip: yok. Hepsi "kimliğe bağlı", amaç "uygulama işlevi":
 isim, e-posta, telefon, kullanıcı kimliği, cihaz kimliği (bildirim adresi), fotoğraflar, diğer kullanıcı içeriği (profil, geceye verilen not), müşteri desteği (concierge yazışması), satın alma geçmişi (üyelik ödemeleri).
+Yaklaşık konum: yalnızca üye “Kim yakında?”yı açarsa, yaklaşık 1 km'ye yuvarlanmış olarak ve süre bitince silinerek. Kesin konum toplanmaz.
 Başvuruda alınan doğum tarihi ve cinsiyet de sunucuda durur: "Diğer veri türleri" altında bildir.
 
 ## Yaş sınırı
