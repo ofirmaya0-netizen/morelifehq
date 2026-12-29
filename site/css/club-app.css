@@ -139,3 +139,6 @@ dialog.cam { border: 0; padding: 0; margin: 0; width: 100%; max-width: none; hei
 /* Google: its map ends above the cards, so that its name and the makers of the map stay in sight */
 #map.goog { bottom: calc(334px + env(safe-area-inset-bottom)); overflow: hidden; } #map.goog ~ .deck .pcards { margin-top: 20px; } #map.goog .spot, #map.goog .here0 { will-change: transform; }
 .goog .gline { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; } .goog .open { color: #1e7a4c; } .goog .closed { color: #a3342b; } .goog .pair { margin-top: 12px; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); } .goog .pair .act { padding-inline: 8px; } .goog .rows li { font-variant-numeric: tabular-nums; } .goog .gm { margin-top: 10px; font: 400 12px Roboto, Arial, sans-serif; color: #5e5e5e; letter-spacing: 0; white-space: nowrap; }
+
+/* a drawn cover needs no dark veil: only photographs do */
+.pmap > img[src^="data:"] + .all0 { background: linear-gradient(180deg, transparent 40%, rgba(12,10,8,.28)); } .pcard > button:has(img[src^="data:"])::after { background: linear-gradient(180deg, transparent 50%, rgba(12,10,8,.24)); } .face:has(img[src^="data:"])::after { background: none; } #mood:empty { display: none; }
