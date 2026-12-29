@@ -16,6 +16,11 @@ import { json, fail, now, str, int, body, istToday, slugify } from './util.mjs';
 import { GUIDE, AREAS, CATS } from './club-guide.mjs';
 import { sendClub } from './email.mjs';
 
+// what each kind asks beyond day, hour, people and place: key → [Turkish, English]
+const ASKED = { city: ['Şehir', 'City'], seat: ['Masa', 'The table'], occasion: ['Vesile', 'Occasion'], diet: ['Alerji, yemediği', 'Allergies, diet'], spot: ['Yer', 'Spot'], lunch: ['Öğle masası', 'Lunch table'], stay: ['Gün batımına kalıyor', 'Staying for sunset'], pier: ['Biniş', 'Boarding at'], length: ['Süre', 'How long'], craft: ['Tekne', 'The boat'], aboard: ['Teknede', 'On board'], trip: ['Yolculuk', 'The ride'], airport: ['Havalimanı', 'Airport'], flight: ['Uçuş no', 'Flight'], from: ['Nereden', 'From'], to: ['Nereye', 'To'], hours: ['Süre', 'For how long'], bags: ['Bavul', 'Suitcases'], car: ['Araç', 'The car'], child: ['Çocuk koltuğu', 'Child seat'], back: ['Dönüş de', 'The way back too'], nights: ['Gece', 'Nights'], rooms: ['Oda sayısı', 'Rooms'], room: ['Oda', 'The room'], budget: ['Bütçe', 'Budget'], late: ['Geç çıkış', 'Late check-out'], start: ['Başlangıç', 'It starts'], with: ['Kiminle', 'Who with'], like: ['Günde olsun', 'In the day'], pace: ['Tempo', 'Pace'], who: ['Kime', 'Who for'], what: ['Ne', 'What'], card: ['Kartta', 'On the card'], secret: ['Adı yazılmasın', 'Without a name'], speed: ['Aciliyet', 'Urgency'] };
+const ON = ['lunch', 'stay', 'child', 'back', 'late', 'secret'];
+const infoOf = (o) => { const out = {}; if (o && typeof o === 'object' && !Array.isArray(o)) for (const k of Object.keys(ASKED)) { const v = str(o[k], k === 'card' ? 800 : 200); if (v) out[k] = v; } return out; };
+const infoRows = (r, en) => Object.entries(r.info || {}).filter(([k]) => ASKED[k]).map(([k, v]) => [ASKED[k][en ? 1 : 0], ON.includes(k) ? (en ? 'Yes' : 'Evet') : v]);
 export const KINDS = { table: 'Masa', beach: 'Beach', hotel: 'Otel', car: 'Transfer', boat: 'Tekne', day: 'Gün planı', gift: 'Hediye', other: 'Diğer' };
 const OPEN = ['new', 'working', 'options', 'chosen'], isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)), isTime = (v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 const https = (v) => { const u = str(v, 500); try { return new URL(u).protocol === 'https:' ? u : ''; } catch { return ''; } };
@@ -27,7 +32,7 @@ export async function places(s, hidden) {
   const mine = Object.fromEntries((await all('clubPlace/')).map((p) => [p.id, p])), base = GUIDE.map((p) => ({ ...p, ...(mine[p.id] || {}) })), ids = new Set(GUIDE.map((p) => p.id));
   return base.concat(Object.values(mine).filter((p) => !ids.has(p.id)).map((p) => ({ ...p, added: true }))).filter((p) => hidden || !p.hidden).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
 }
-export const placeView = (p) => ({ id: p.id, name: p.name, cat: p.cat, city: p.city, area: p.area, sub: p.sub || '', price: p.price || 0, note: p.note || '', photo: p.photo ? '/api/public/image/' + p.photo : '', fresh: !!p.freshAt && Date.now() - Date.parse(p.freshAt) < 60 * 864e5, ...(p.lat && p.lng ? { lat: p.lat, lng: p.lng } : {}) });
+export const placeView = (p) => ({ id: p.id, name: p.name, cat: p.cat, city: p.city, area: p.area, sub: p.sub || '', price: p.price || 0, note: p.note || '', photo: p.photo ? '/api/public/image/' + p.photo : '', ...(p.top ? { top: 1 } : {}), fresh: !!p.freshAt && Date.now() - Date.parse(p.freshAt) < 60 * 864e5, ...(p.lat && p.lng ? { lat: p.lat, lng: p.lng } : {}) });
 // Who else saved a place: only between members who chose to be seen, like the list of a night.
 async function fansFor(m) {
   if (!m.seen) return {}; const td = istToday(), out = {}; for (const x of await all('clubMember/')) if (x.id !== m.id && x.seen && !apart(m, x) && !x.erasedAt && x.status === 'approved' && (x.periods || []).some((p) => !p.refunded && p.from <= td && p.to >= td)) for (const p of x.saved || []) { const o = (out[p] = out[p] || { n: 0, who: [] }); o.n += 1; if (o.who.length < 3) o.who.push({ name: x.firstName || String(x.name).split(' ')[0], photo: x.photo ? '/api/public/image/' + x.photo : '' }); }
@@ -65,26 +70,26 @@ export async function tellMember(s, m, set, origin, at_once) {
   const r = await sendClub('desk', m, { origin, name: set.name, desk: set.desk.name }); if (r.status === 'sent') { d.mailAt = now(); await s.set(dKey(m.id), d); }
 }
 const label = (r) => [KINDS[r.kind], r.placeName, r.date && r.date.split('-').reverse().slice(0, 2).join('.'), r.time, r.party ? r.party + ' kişi' : ''].filter(Boolean).join(' · ');
-const reqView = (r) => ({ id: r.id, kind: r.kind, place: r.place, placeName: r.placeName, date: r.date, time: r.time, party: r.party, note: r.note, status: r.status, options: r.options || [], chosen: r.chosen || '', detail: r.detail || '', pay: r.status === 'confirmed' ? r.pay || '' : '', at: r.at, table: !!r.table, spend: r.spend || 0, cutoff: r.cutoff || 0, change: r.change || null });
+const reqView = (r, en) => ({ info: infoRows(r, en === true), id: r.id, kind: r.kind, place: r.place, placeName: r.placeName, date: r.date, time: r.time, party: r.party, note: r.note, status: r.status, options: r.options || [], chosen: r.chosen || '', detail: r.detail || '', pay: r.status === 'confirmed' ? r.pay || '' : '', at: r.at, table: !!r.table, spend: r.spend || 0, cutoff: r.cutoff || 0, change: r.change || null });
 
 /* ---------- the member ---------- */
 export async function deskView(s, m, set, read) {
   const [chat, reqs, d] = await Promise.all([chatOf(s, m.id), reqsOf(m.id), deskOf(s, m.id)]);
   if (read && d.meAt < d.lastAt) { d.meAt = now(); await s.set(dKey(m.id), d); }
-  return { name: set.desk.name, person: m.concierge || set.desk.person, hours: set.desk.hours, chat: chat.map((c) => ({ by: c.by, who: c.who, text: c.text, at: c.at })), requests: reqs.map(reqView) };
+  return { name: set.desk.name, person: m.concierge || set.desk.person, hours: set.desk.hours, chat: chat.map((c) => ({ by: c.by, who: c.who, text: c.text, at: c.at })), requests: reqs.map((r) => reqView(r, m.lang !== 'tr')) };
 }
 export const deskUnread = async (s, mid) => { const d = await s.get(dKey(mid)); return !!d && d.lastBy === 'hq' && d.meAt < d.lastAt; };
-export const planOf = async (mid) => (await reqsOf(mid)).filter((r) => r.status === 'confirmed' && r.date && r.date >= istToday()).map(reqView);
+export const planOf = async (mid) => (await reqsOf(mid)).filter((r) => r.status === 'confirmed' && r.date && r.date >= istToday()).map((r) => reqView(r));
 // → a Response, or null when the action is not the concierge's
 export async function deskAct(s, m, b, set, tr, origin) {
   const t = (en, x) => (tr ? x : en), { pushClub } = await import('./push.mjs');
   if (b.action === 'ask') { const text = str(b.text, 2000); if (!text) return fail(400, t('Please write a message.', 'Lütfen bir mesaj yaz.')); await say(s, m.id, 'me', m.name, text); pushClub(set.desk.name + ' · ' + m.name, text); return json({ ok: true }); }
   if (b.action === 'request') {
-    const p = b.place ? (await places(s)).find((x) => x.id === b.place) : null, r = { id: id(), memberId: m.id, kind: KINDS[b.kind] ? b.kind : 'other', place: p ? p.id : '', placeName: p ? p.name : str(b.placeName, 120), date: isDay(b.date) ? b.date : '', time: isTime(b.time) ? b.time : '', party: int(b.party, 0, 100, 0), note: str(b.note, 1000), status: 'new', options: [], at: now(), updatedAt: now() };
+    const p = b.place ? (await places(s)).find((x) => x.id === b.place) : null, r = { id: id(), memberId: m.id, kind: KINDS[b.kind] ? b.kind : 'other', place: p ? p.id : '', placeName: p ? p.name : str(b.placeName, 120), date: isDay(b.date) ? b.date : '', time: isTime(b.time) ? b.time : '', party: int(b.party, 0, 100, 0), note: str(b.note, 1000), info: infoOf(b.info), status: 'new', options: [], at: now(), updatedAt: now() };
     if (!r.date || r.date < istToday()) return fail(400, t('Please choose a day from today on.', 'Lütfen bugün ya da sonrası için bir gün seç.'));
-    if (!r.placeName && !r.note) return fail(400, t('Please tell us what you would like.', 'Lütfen ne istediğini yaz.'));
+    if (!r.placeName && !r.note && !Object.keys(r.info).length) return fail(400, t('Please tell us what you would like.', 'Lütfen ne istediğini yaz.'));
     if ((await reqsOf(m.id)).filter((x) => OPEN.includes(x.status)).length >= 20) return fail(409, t('You have many open requests. Please close one first.', 'Çok sayıda açık isteğin var. Önce birini kapat.'));
-    await s.set(rKey(m.id, r.id), r); await say(s, m.id, 'me', m.name, label(r) + (r.note ? '\n' + r.note : ''), { req: r.id }); pushClub('Yeni istek · ' + m.name, label(r)); return json({ ok: true, id: r.id });
+    await s.set(rKey(m.id, r.id), r); await say(s, m.id, 'me', m.name, [label(r), ...infoRows(r, !tr).filter(([, v]) => v !== r.placeName).map(([k, v]) => k + ': ' + v), r.note].filter(Boolean).join('\n'), { req: r.id }); pushClub('Yeni istek · ' + m.name, label(r)); return json({ ok: true, id: r.id });
   }
   if (b.action === 'book') {
     const tb = await s.get('clubTable/' + (str(b.table, 40).replace(/[^A-Za-z0-9_-]/g, '') || '-')), p = tb && (await places(s)).find((x) => x.id === tb.place), n = int(b.party, 0, 100, 0); if (!tb || !p || past(tb)) return fail(404, t('This table is no longer available.', 'Bu masa artık açık değil.'));
@@ -142,7 +147,7 @@ export async function deskAdmin(req, parts, url, s, set, me, member) { // /club/
     return json({ threads: ds.filter((d) => names[d.memberId] && !names[d.memberId].erasedAt).map((d) => ({ id: d.memberId, name: names[d.memberId].name, no: names[d.memberId].no, lastAt: d.lastAt, lastText: d.lastText, unread: d.lastBy === 'me' && d.hqAt < d.lastAt, open: rs.filter((r) => r.memberId === d.memberId && OPEN.includes(r.status)).length })).sort((p, q) => q.lastAt.localeCompare(p.lastAt)) });
   }
   const u = await member(x); if (!u) return fail(404, 'Üye bulunamadı.');
-  const full = async () => { const [chat, reqs] = await Promise.all([chatOf(s, u.id), reqsOf(u.id)]); return json({ member: { id: u.id, name: u.name, no: u.no, phone: u.phone, email: u.email, about: u.about || {}, saved: (await places(s, true)).filter((p) => (u.saved || []).includes(p.id)).map((p) => p.name), concierge: u.concierge || '' }, chat, requests: reqs, kinds: KINDS }); };
+  const full = async () => { const [chat, reqs] = await Promise.all([chatOf(s, u.id), reqsOf(u.id)]); return json({ member: { id: u.id, name: u.name, no: u.no, phone: u.phone, email: u.email, about: u.about || {}, saved: (await places(s, true)).filter((p) => (u.saved || []).includes(p.id)).map((p) => p.name), concierge: u.concierge || '' }, chat, requests: reqs.map((r) => ({ ...r, info: infoRows(r) })), kinds: KINDS }); };
   if (!y && m === 'GET') { const d = await deskOf(s, u.id); if (d.lastBy === 'me' && d.hqAt < d.lastAt) { d.hqAt = now(); await s.set(dKey(u.id), d); } return full(); }
   const b = await body(req), who = u.concierge || set.desk.person || me.name;
   if (y === 'person' && m === 'PUT') { const c = await member(u.id); c.concierge = str(b.person, 60); await s.set('clubMember/' + c.id, c); u.concierge = c.concierge; return full(); }
@@ -167,5 +172,5 @@ export async function deskAdmin(req, parts, url, s, set, me, member) { // /club/
 }
 
 /* ---------- KVKK ---------- */
-export const deskExport = async (s, mid) => ({ conversation: (await chatOf(s, mid)).map((c) => ({ at: c.at, by: c.by === 'me' ? 'member' : 'concierge', text: c.text })), requests: (await reqsOf(mid)).map(reqView) });
+export const deskExport = async (s, mid) => ({ conversation: (await chatOf(s, mid)).map((c) => ({ at: c.at, by: c.by === 'me' ? 'member' : 'concierge', text: c.text })), requests: (await reqsOf(mid)).map((r) => reqView(r)) });
 export async function deskErase(s, mid) { for (const r of await reqsOf(mid)) if (r.table) await freeSeat(s, r); for (const k of await s.list('clubWatch/' + mid + '~')) await s.del(k); for (const p of ['clubChat/', 'clubReq/']) await pool(await s.list(p + mid + '/'), 16, (k) => s.del(k)); await s.del(dKey(mid)); }

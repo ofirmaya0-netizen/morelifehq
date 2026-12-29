@@ -111,6 +111,9 @@ try:
     ok('a point is in its own city, and a place without one says nothing', all('lat' not in p or (abs(p['lat']-G['cities'][p['city']]['at'][1])<.35 and abs(p['lng']-G['cities'][p['city']]['at'][0])<.35) for p in G['places']) and any('lat' not in p for p in G['places']))
     ok('saving a place, and letting it go', act(t,action='save',place='mikla')[1]['on'] is True and me(t)['desk']['saved']==['mikla'] and act(t,action='save',place='mikla')[1]['on'] is False and act(t,action='save',place='yok')[0]==404)
     ok('a request needs a day ahead and something to do', act(t,action='request',kind='table',place='mikla',date=D(-1))[0]==400 and act(t,action='request',kind='table',date=D(3))[0]==400)
+    act(t,action='request',kind='car',date=D(4),time='15:00',party=3,placeName='IST → Bebek',info={'trip':'Havalimanından','flight':'TK 1988','child':'1','bogus':'x','bags':'2'}); q9=desk(t)[1]['requests'][0]
+    ok('a car keeps its own answers, and only known ones', ['Flight','TK 1988'] in q9['info'] or ['Uçuş no','TK 1988'] in q9['info'], q9['info']); ok('nothing unknown is stored', 'bogus' not in json.dumps(q9) and len(q9['info'])==4)
+    ok('a gift needs no place, its answers are enough', act(t,action='request',kind='gift',date=D(4),info={'who':'Ada'})[0]==200); [act(t,action='drop',req=z['id']) for z in desk(t)[1]['requests']]
     q=act(t,action='request',kind='table',place='mikla',date=D(3),time='20:30',party=2,note='<b>cam</b> kenari')[1]['id']; mid=who('ada@x.com')['id']
     th=a.req('/api/hq/club/desk')[1]['threads']; ok('HQ sees it as unread', th[0]['id']==mid and th[0]['unread'] and th[0]['open']==1, th)
     ok('reading it marks it read', a.req(H+mid)[1]['requests'][0]['placeName']=='Mikla' and not a.req('/api/hq/club/desk')[1]['threads'][0]['unread'])
