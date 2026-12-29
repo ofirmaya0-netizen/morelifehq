@@ -13,13 +13,15 @@
 // clubGuse/<month>~<kind>  { n }             a ceiling of our own, inside the free allowance
 import { json, fail, now, str } from './util.mjs';
 import { hash } from './auth.mjs';
+import { pool } from './store.mjs';
 import { AREAS } from './club-guide.mjs';
 
 const HOST = () => process.env.GOOGLE_PLACES_HOST || 'https://places.googleapis.com', KEY = () => process.env.GOOGLE_PLACES_KEY || '';
 export const mapKey = () => process.env.GOOGLE_MAPS_KEY || '';
 export const placesOn = () => !!(KEY() && mapKey()); // what Google says about places belongs beside a Google map
-const DAY = 864e5, CAP = { check: 900, detail: 950, photo: 950, find: 900, geo: 900 };
-const flat = (x) => String(x || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').replace(/[^a-z0-9]+/g, ' ').trim();
+const DAY = 864e5, CAP = { detail: 950, photo: 950, find: 4000, geo: 4000 };
+const EL = Object.fromEntries('α a β v γ g δ d ε e ζ z η i θ th ι i κ k λ l μ m ν n ξ x ο o π p ρ r σ s ς s τ t υ y φ f χ ch ψ ps ω o'.split(' ').map((x, i, l) => [x, l[i + 1]]).filter((_, i) => i % 2 === 0)); // Google keeps some names in Greek letters
+const flat = (x) => String(x || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ου/g, 'ou').replace(/[α-ω]/g, (c) => EL[c] || c).replace(/ı/g, 'i').replace(/[^a-z0-9]+/g, ' ').trim();
 const COMMON = new Set(['the', 'and', 've', 'hotel', 'otel', 'istanbul', 'bodrum', 'mykonos', 'athens', 'taverna', 'tavern', 'restaurant', 'restoran', 'bar', 'beach', 'club', 'cafe', 'lokanta', 'lokantasi', 'balik', 'meyhane', 'at', 'by', 'on', 'museum', 'muze', 'muzesi']);
 // the same place, or merely one nearby? Every telling word of our name has to be in theirs
 export const sameName = (ours, theirs) => { const b = new Set(flat(theirs).split(' ')), all = flat(ours).split(' '), w = all.filter((x) => x.length > 1 && !COMMON.has(x)), need = w.length ? w : all; const hit = need.filter((x) => b.has(x) || flat(theirs).replace(/ /g, '').includes(x)).length; return hit >= Math.ceil(need.length * .6); };
@@ -53,10 +55,10 @@ async function gidOf(s, p) {
 }
 // Positions for places we have none for, a few at a time so that opening the map never waits long. g: 1 — only for a Google map.
 export async function pinsFrom(s, list) {
-  if (!placesOn()) return list; let left = 12; const until = Date.now() + 3000, jobs = [];
-  for (const p of list) {
-    if (p.lat) continue; const g = await s.get('clubGeo/' + p.id); if (g && g.v === 3 && Date.now() - Date.parse(g.at) < 29 * DAY) { Object.assign(p, { lat: g.lat, lng: g.lng, g: 1 }); continue; } if (g) await s.del('clubGeo/' + p.id);
-    if (left-- > 0) jobs.push((async () => { try { const gid = await gidOf(s, p); let x = gid && await s.get('clubGeo/' + p.id); if (gid && !x && await spend(s, 'geo')) { const j = await ask('/v1/places/' + encodeURIComponent(gid), 'location'); if (j.location) { x = { gid, lat: j.location.latitude, lng: j.location.longitude, v: 3, at: now() }; await s.set('clubGeo/' + p.id, x); } } if (x && Date.now() < until) Object.assign(p, { lat: x.lat, lng: x.lng, g: 1 }); } catch (err) { console.error('clubgoogle', err.message); } })());
+  if (!placesOn()) return list; let left = 24; const until = Date.now() + 3000, jobs = [], bare = list.filter((p) => !p.lat), geo = await pool(bare, 32, (p) => s.get('clubGeo/' + p.id)), gone = await pool(bare, 32, async (p, n) => { if (geo[n]) return false; const w = await s.get('clubGid/' + p.id); return !!w && w.v === 3 && !w.gid && Date.now() - Date.parse(w.at) < 30 * DAY; }); // looked for lately and not found: not again today
+  for (const [n, p] of bare.entries()) {
+    const g = geo[n]; if (g && g.v === 3 && Date.now() - Date.parse(g.at) < 29 * DAY) { Object.assign(p, { lat: g.lat, lng: g.lng, g: 1 }); continue; } if (g && left > 0) await s.del('clubGeo/' + p.id);
+    if (gone[n]) continue; if (left-- > 0) jobs.push((async () => { try { const gid = await gidOf(s, p); let x = gid && await s.get('clubGeo/' + p.id); if (gid && !x && await spend(s, 'geo')) { const j = await ask('/v1/places/' + encodeURIComponent(gid), 'location'); if (j.location) { x = { gid, lat: j.location.latitude, lng: j.location.longitude, v: 3, at: now() }; await s.set('clubGeo/' + p.id, x); } } if (x && Date.now() < until) Object.assign(p, { lat: x.lat, lng: x.lng, g: 1 }); } catch (err) { console.error('clubgoogle', err.message); } })());
   }
   await Promise.race([Promise.all(jobs), new Promise((r) => setTimeout(r, 3000))]); return list;
 }
@@ -71,14 +73,3 @@ export async function placeInfo(s, m, p, lang, h) {
   } catch (err) { console.error('clubgoogle', err.message); if (err.status === 404) await s.del('clubGid/' + p.id); return json({ on: false }); } // an old id: looked up again next time
 }
 
-// TEMPORARY, preview only: checks a list of names before they enter the guide
-export async function check(s, url) {
-  const list = JSON.parse(url.searchParams.get('list') || '[]').slice(0, 12);
-  return json(await Promise.all(list.map(async ([name, city, area]) => {
-    const c = AREAS[city], at = c.areas[area] || c.at; if (!(await spend(s, 'check'))) return [name, 'cap'];
-    try {
-      const j = await ask('/v1/places:searchText', 'places.id,places.displayName,places.location,places.businessStatus,places.rating,places.userRatingCount,places.primaryType', { textQuery: [name, area, c.en || c.name].join(', '), languageCode: c.zone ? 'en' : 'tr', pageSize: 10, locationBias: { circle: { center: { latitude: at[1], longitude: at[0] }, radius: 5000 } } });
-      return [name, ...(j.places || []).filter((y) => y.location && Math.hypot((y.location.longitude - at[0]) * 88, (y.location.latitude - at[1]) * 111) < 12).slice(0, 3).map((y) => [y.displayName.text, y.primaryType || '', y.rating || 0, y.userRatingCount || 0, (y.businessStatus || '').replace('OPERATIONAL', ''), y.location.latitude, y.location.longitude, sameName(name, y.displayName.text) ? 1 : 0])];
-    } catch (err) { return [name, 'err ' + err.message]; }
-  })));
-}
