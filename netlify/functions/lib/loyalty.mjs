@@ -40,6 +40,11 @@ export async function memberOf(s, email) {
   const set = await loyaltySettings(s); if (!set.enabled || !norm(email)) return null;
   return view(set, (await index(s, set))[norm(email)]);
 }
+// For the member's page: where they stand and what every level opens. `anyway`: also while the programme is off (a preview).
+export async function levelOf(s, email, anyway) {
+  const set = await loyaltySettings(s); if (!(set.enabled || anyway) || !norm(email)) return null;
+  return { ...view(set, (await index(s, set))[norm(email)]), months: set.months, levels: set.levels.map((l) => ({ name: l.name, nights: l.nights, early: !!l.early, priority: !!l.priority, plusOne: !!l.plusOne, extras: !!l.extras })) };
+}
 // For sorting a waitlist: the level of each e-mail whose level gives priority, 0 for everyone else.
 export async function priorityOf(s) {
   const set = await loyaltySettings(s); if (!set.enabled) return () => 0;

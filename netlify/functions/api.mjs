@@ -136,7 +136,7 @@ async function publicPage(req, url, parts) {
 /* ---------- guest API ---------- */
 async function publicApi(req, ctx, parts, url) {
   const s = await store();
-  if (parts[0] === 'club') return clubPublic(req, s, parts, url, { limited, ip: ipOf(req, ctx) }); // the members club: application, member page, payment
+  if (parts[0] === 'club') return clubPublic(req, s, parts, url, { limited, ip: ipOf(req, ctx), again: (p, b) => { const u = new URL('/api/public/' + p, url.origin), h = new Headers(req.headers); h.set('content-type', 'application/json'); h.delete('content-length'); return publicApi(new Request(u, { method: 'POST', headers: h, body: JSON.stringify(b) }), ctx, p.split('/'), u); } }); // the members club: application, member page, payment
   if (parts[0] === 'wa-hook') return waHook(req, s, url); // Bird → HQ: incoming WhatsApp messages, signed
   if (parts[0] === 'events' && req.method === 'GET') {
     const evs = (await all('events/')).filter(isListed).map(live).filter((e) => url.searchParams.get('scope') === 'all' || !e.date || (e.endDate || e.date) >= istToday());

@@ -16,7 +16,7 @@ const page = (t, x) => '/member.html?t=' + encodeURIComponent(t) + (x || '');
 const tr = () => { try { const l = localStorage.getItem('ml-lang'); if (l) return l === 'tr'; } catch {} return /^tr/i.test(navigator.language); };
 
 /* ---------- our server ---------- */
-const raw = window.fetch.bind(window), KEEP = /^\/api\/public\/(club\/(me|guide)|pass)\?/;
+const raw = window.fetch.bind(window), KEEP = /^\/api\/public\/(club\/(me|guide|plus)|pass)\?/;
 // addresses in an answer: pictures and pages come from the server, an entry pass opens inside the app, nothing is sold here
 const fix = (v, k0) => { // a ticket's own address stays as it is: it is what its QR code says
   if (typeof v === 'string') return k0 === 'pass' && /^\/pass\?t=/.test(v) ? v.replace('/pass?', '/pass.html?') : /^\/(api|events)\//.test(v) ? HOME + v : v;
