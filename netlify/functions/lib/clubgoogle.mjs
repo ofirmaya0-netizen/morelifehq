@@ -39,16 +39,16 @@ async function ask(path, mask, body) {
   if (!r.ok) { const e = new Error('google places ' + r.status); e.status = r.status; throw e; } return r.json();
 }
 async function gidOf(s, p) {
-  const c = AREAS[p.city], q = [p.name, p.area, c && (c.en || c.name)].filter(Boolean).join(', '), k = 'clubGid/' + p.id, was = await s.get(k);
-  if (was && was.q === q && was.v === 3 && (was.gid || Date.now() - Date.parse(was.at) < 30 * DAY)) return was.gid;
+  const c = AREAS[p.city], q = [p.name, p.area, c && (c.en || c.name)].filter(Boolean).join(', '), k = 'clubGid/' + p.id, was = await s.get(k), langs = c && c.zone ? ['en', 'tr'] : ['tr', 'en'], as = q + ' · ' + langs[0];
+  if (was && (was.q === as || (was.q === q && langs[0] === 'tr')) && was.v === 3 && (was.gid || Date.now() - Date.parse(was.at) < 30 * DAY)) return was.gid;
   if (!(await spend(s, 'find'))) return '';
   const at = p.lat ? [p.lng, p.lat] : c && (c.areas[p.area] || c.at); let x = null;
-  for (const lang of ['tr', 'en']) { // the guide says Basilica Cistern, Google in Turkish says Yerebatan Sarnıcı: a name not met in one language is tried in the other
-    if (lang === 'en' && !(await spend(s, 'find'))) return ''; // not looked up properly, so nothing is written down
+  for (const lang of langs) { // the guide says Basilica Cistern, Google in Turkish says Yerebatan Sarnıcı: a name not met in one language is tried in the other
+    if (lang === langs[1] && !(await spend(s, 'find'))) return ''; // not looked up properly, so nothing is written down
     const j = await ask('/v1/places:searchText', 'places.id,places.displayName,places.location', { textQuery: q, languageCode: lang, pageSize: 10, ...(at ? { locationBias: { circle: { center: { latitude: at[1], longitude: at[0] }, radius: 4000 } } } : {}) });
     x = pick(p.name, j.places || [], at); if (x) break;
   }
-  await s.set(k, { q, gid: x ? x.id : '', v: 3, at: now() });
+  await s.set(k, { q: as, gid: x ? x.id : '', v: 3, at: now() });
   if (x && x.location) await s.set('clubGeo/' + p.id, { gid: x.id, lat: x.location.latitude, lng: x.location.longitude, v: 3, at: now() }); return x ? x.id : '';
 }
 // Positions for places we have none for, a few at a time so that opening the map never waits long. g: 1 — only for a Google map.

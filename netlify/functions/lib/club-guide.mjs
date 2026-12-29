@@ -221,7 +221,7 @@ export const GUIDE = [
   ["balux-seaside-athens", "Balux House Project", "beach", "ath", "Glyfada", 3, ""],
   ["bolivar-beach-bar-athens", "Bolivar Beach Bar", "beach", "ath", "Alimos", 3, ""],
   ["hotel-grande-bretagne-athens", "Hotel Grande Bretagne", "stay", "ath", "Syntagma", 4, ""],
-  ["king-george-athens", "King George", "stay", "ath", "Syntagma", 4, ""],
+  ["king-george-athens", "King George, a Luxury Collection Hotel", "stay", "ath", "Syntagma", 4, ""],
   ["xenodocheio-milos-athens", "Xenodocheio Milos", "stay", "ath", "Syntagma", 4, ""],
   ["electra-metropolis-athens", "Electra Metropolis", "stay", "ath", "Syntagma", 3, ""],
   ["the-dolli-at-acropolis-athens", "The Dolli at Acropolis", "stay", "ath", "Plaka", 4, ""],
