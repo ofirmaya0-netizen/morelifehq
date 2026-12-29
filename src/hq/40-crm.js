@@ -245,7 +245,7 @@
       if (id) wireConsent(dr, c, det.consent || {});
       dr.querySelector('#cf').onsubmit = async function (ev) {
         ev.preventDefault(); var btn = dr.querySelector('button[type=submit]'); H.busy(btn, 1);
-        try { await H.api(id ? 'contacts/' + id : 'contacts', id ? 'PUT' : 'POST', H.vals(this)); H.closeLayer(); H.toast('Kişi kaydedildi', 'ok'); H.render(); } catch (err) { dr.querySelector('#cf-msg').textContent = err.message; H.busy(btn, 0); }
+        try { var sv = await H.api(id ? 'contacts/' + id : 'contacts', id ? 'PUT' : 'POST', H.vals(this)); H.closeLayer(); H.toast(sv.tables ? 'Kişi kaydedildi, masa talebindeki numara da düzeltildi' : 'Kişi kaydedildi', 'ok'); H.render(); } catch (err) { var cm = dr.querySelector('#cf-msg'); cm.textContent = err.message; cm.scrollIntoView({ block: 'center' }); H.toast(err.message, 'bad'); H.busy(btn, 0); } // the line is at the end of a long form
       };
     }
     function importCsv(input) { var file = input.files[0]; input.value = ''; if (file) H.csvImport(file); }
