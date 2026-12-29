@@ -28,6 +28,11 @@ try:
     E='/api/hq/enquiries/'; P='/api/hq/venue-links/plan?event='+e['id']; PP='/api/public/table-plan?e='+e['id']
     anon.req('/api/public/enquiries','POST',{'kind':'table','name':'Selin Talep','email':'selin@x.com','phone':'+90 532 111 22 44','party':4,'eventId':e['id'],'tableId':'sedir-3'},headers={'x-test-ip':'s'})
     qid=[x for x in a.req('/api/hq/enquiries')[1]['enquiries'] if x['kind']=='table'][0]['id']; taken=lambda: sorted(anon.req(PP)[1]['taken'])
+    # a number corrected on the CRM card is corrected on the person's table request, where messages take it from
+    en=lambda: [x for x in a.req(E[:-1])[1]['enquiries'] if x['id']==qid][0]; cid=en()['contactId']; K='/api/hq/contacts/'
+    st,j,_=a.req(K+cid,'PUT',{'phone':'0532 999 88 77'}); ok('CRM number corrected: the table request follows', st==200 and j['tables']==1 and en()['phone']=='+905329998877', (st,j,en()['phone']))
+    a.req(E+qid,'PUT',{'phone':'+905321110000'}); st,j,_=a.req(K+cid,'PUT',{'phone':'+905321112244'}); ok('a number written on the request by hand stays', j['tables']==0 and en()['phone']=='+905321110000', (j,en()['phone']))
+    o=a.req('/api/hq/contacts','POST',{'name':'Bora Diğer','phone':'+905327776655'}); st,j,_=a.req(K+cid,'PUT',{'phone':'0532 777 66 55'}); ok('a number that is someone else’s is refused, with the name', st==409 and 'Bora Diğer' in j['error'], (st,j)); a.req(E+qid,'PUT',{'phone':'+905321112244'})
     st,j,_=a.req(E+qid,'PUT',{'name':'Selin Talep Kaya','phone':'0532 999 88 77','email':'selin.k@x.com','party':7,'pick':'table-2'}); q=j['enquiry']
     ok('a waiting request: name, phone, e-mail, party and table all change; the hold moves with the table', st==200 and (q['name'],q['phone'],q['email'],q['party'],q['pick'],q['pickLabel'])==('Selin Talep Kaya','+905329998877','selin.k@x.com',7,'table-2','Table 2') and taken()==['table-2'], (st,q))
     ok('bad values are refused and change nothing', a.req(E+qid,'PUT',{'name':''})[0]==400 and a.req(E+qid,'PUT',{'email':'x'})[0]==400 and a.req(E+qid,'PUT',{'phone':'123'})[0]==400 and a.req(E+qid,'PUT',{'pick':'bar'})[0]==400 and taken()==['table-2'])
