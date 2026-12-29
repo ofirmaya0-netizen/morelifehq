@@ -5,22 +5,25 @@
 //
 // clubPoll/<id>            { id, q, note, options: [{ id, name, note }], target, closes (day), on, at }
 // clubVote/<poll>/<member> { memberId, name, opt, sure, at }   sure: "I will buy a ticket if this one happens"; no money moves
+// clubOpen/<event>/<k>     { k, qid, by, places, note, share, at }   a member's table with places for other members; k stands for the table
+// clubJoin/<event>/<k>/<member> { memberId, note, status: asked | yes | no, rsvpId, at }   the holder says yes, then they are at the table
 // clubSet/<id>             { id, title, artist, date, minutes, url, at }   a private or unlisted link where the recording lives
 import { all, pool } from './store.mjs';
-import { id } from './auth.mjs';
+import { id, hash } from './auth.mjs';
 import { json, fail, now, str, int, body, normEmail, istToday } from './util.mjs';
 import { live, isListed } from './model.mjs';
 import { planFor } from './venue.mjs';
 import { offerState } from './tableoffer.mjs';
-import { tableUrl } from './tableguests.mjs';
+import { tableUrl, tableRoom, seatMember, unseatMember } from './tableguests.mjs';
 import { bottleLink } from './bottles.mjs';
 import { levelOf } from './loyalty.mjs';
 import { earnOf, buyerEarn, guestEarn } from './earn.mjs';
 import { shareUrl } from './invites.mjs';
 import { transfersOpen } from './tickets.mjs';
-import { evCfg } from './club.mjs';
-import { endsAt, opensAt } from './clubnight.mjs';
-import { tellPhones } from './clubapp.mjs';
+import { evCfg, stateOf } from './club.mjs';
+import { endsAt, opensAt, hiTag } from './clubnight.mjs';
+import { sendClub } from './email.mjs';
+import { tellPhones, apart } from './clubapp.mjs';
 
 const key = (x) => str(x, 40).replace(/[^A-Za-z0-9_-]/g, ''), dayOk = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && !Number.isNaN(Date.parse(d)), H = 36e5;
 const mineQ = (m) => (q) => q.kind === 'table' && q.eventId && normEmail(q.email || '') === m.email;
@@ -34,6 +37,50 @@ async function seatView(s, q, e0) {
   if (out.state === 'part' && q.split) Object.assign(out, { paid: q.split.paid, of: q.split.n, url: '/split?t=' + q.split.key });
   if (out.state === 'done') { const k = 'q-' + q.id, [g, b] = await Promise.all([tableUrl(s, e0, k), bottleLink(s, e0, k)]); Object.assign(out, { guests: g ? g.split('t=')[1] : '', bottles: b }); }
   return out;
+}
+
+/* ---------- places at a member's table ---------- */
+const openKey = (qid) => hash('open|' + qid).slice(0, 20), face = (x) => ({ name: (x.firstName || x.name.split(' ')[0]) + (x.lastName ? ' ' + x.lastName[0].toLocaleUpperCase('tr') + '.' : ''), photo: x.photo ? '/api/public/image/' + x.photo : '', line: (x.about || {}).line || '' });
+const joinsOf = (eid, k) => all('clubJoin/' + eid + '/' + k + '/');
+// Who joined counts only while they are still at the table: the holder can take them off, a table can be cancelled.
+async function openState(s, e0, o) { const room = await tableRoom(s, e0, 'q-' + o.qid); if (!room) return null; const js = await joinsOf(e0.id, o.k), there = new Set(room.people.map((r) => r.id)), joined = js.filter((j) => j.status === 'yes' && there.has(j.rsvpId)); return { room, js, joined, left: Math.max(0, Math.min(o.places - joined.length, room.max - room.count)) }; }
+async function openTables(s, m, evs, seats) {
+  const out = {}, rows = (await all('clubOpen/')).filter((o) => evs.some((x) => x.e0.id === o.eventId)); if (!rows.length) return out; const ms = new Map((await all('clubMember/')).filter((x) => !x.erasedAt).map((x) => [x.id, x]));
+  await pool(rows, 6, async (o) => {
+    const { e0, e } = evs.find((x) => x.e0.id === o.eventId), host = ms.get(o.by); if (!host) return; const st = await openState(s, e0, o); if (!st) return;
+    if (o.by === m.id) { if (seats[e0.id]) seats[e0.id].open = { places: o.places, left: st.left, note: o.note, share: o.share, asks: st.js.filter((j) => j.status === 'asked' && ms.get(j.memberId)).sort((a, b) => a.at.localeCompare(b.at)).map((j) => ({ who: hiTag(e0.id, j.memberId), note: j.note, ...face(ms.get(j.memberId)) })) }; return; }
+    const j = st.js.find((x) => x.memberId === m.id), r = j && j.status === 'yes' ? st.room.people.find((x) => x.id === j.rsvpId) : null, mine = j ? (j.status === 'yes' ? (r ? 'yes' : '') : j.status) : '';
+    if (apart(m, host) || (mine !== 'yes' && (stateOf(host) !== 'active' || !st.left || Date.now() >= opensAt(e)))) return;
+    (out[e0.id] = out[e0.id] || []).push({ k: o.k, ...face(host), label: st.room.label, people: st.room.count, left: st.left, note: o.note, share: o.share, mine, ...(r ? { pass: '/pass?t=' + r.passToken, in: !!r.checkedInAt } : {}) });
+  });
+  for (const k of Object.keys(out)) out[k].sort((a, b) => (b.mine === 'yes') - (a.mine === 'yes') || b.left - a.left); return out;
+}
+const JOINS = ['openseat', 'join', 'joinoff', 'joinyes', 'joinno'];
+async function joinAct(s, m, b, t, tr, e0, e, origin, set) {
+  const eid = e0.id, late = Date.now() >= opensAt(e) || e.eventStatus === 'cancelled', myQ = async () => (await all('enquiries/')).filter(mineQ(m)).find((q) => q.eventId === eid && q.table && !q.cancelled), mem = (x) => s.get('clubMember/' + x);
+  if (b.action === 'openseat') {
+    const q = await myQ(), k = q && openKey(q.id), key0 = 'clubOpen/' + eid + '/' + k, room = q && await tableRoom(s, e0, 'q-' + q.id); if (!room) return fail(409, t('This opens once your table is confirmed.', 'Masan onaylanınca açılır.'));
+    const n = int(b.places, 0, 40, 0), old = await s.get(key0); if (!n) { await s.del(key0); for (const j of await joinsOf(eid, k)) if (j.status === 'asked') { await s.set('clubJoin/' + eid + '/' + k + '/' + j.memberId, { ...j, status: 'no' }); } return json({ ok: true }); }
+    if (late) return fail(409, t('This night has already started.', 'Bu gece başladı.')); const joined = old ? (await openState(s, e0, old)).joined.length : 0; if (n - joined > room.max - room.count) return fail(400, t('Your table has room for ' + (room.max - room.count) + ' more.', 'Masanda ' + (room.max - room.count) + ' kişilik yer var.'));
+    await s.set(key0, { k, qid: q.id, eventId: eid, by: m.id, places: n, note: str(b.note, 160), share: str(b.share, 60), at: (old || {}).at || now() }); return json({ ok: true });
+  }
+  if (b.action === 'joinyes' || b.action === 'joinno') {
+    const q = await myQ(), k = q && openKey(q.id), o = q && await s.get('clubOpen/' + eid + '/' + k), j = o && (await joinsOf(eid, k)).find((x) => hiTag(eid, x.memberId) === b.who && x.status === 'asked'), u = j && await mem(j.memberId), jk = j && 'clubJoin/' + eid + '/' + k + '/' + j.memberId; if (!u || u.erasedAt) return fail(404, t('This request is gone.', 'Bu istek artık yok.'));
+    if (b.action === 'joinno') { await s.set(jk, { ...j, status: 'no' }); return json({ ok: true }); }
+    if (late) return fail(409, t('This night has already started.', 'Bu gece başladı.')); if (stateOf(u) !== 'active') return fail(409, t('This membership is no longer active.', 'Bu üyelik artık aktif değil.')); const st = await openState(s, e0, o); if (!st || !st.left) return fail(409, t('Your table is full.', 'Masan doldu.'));
+    const p = u.preview ? { ...u, phone: '+905550000001', birthDate: '1995-01-01', gender: 'female' } : u, r = await seatMember(s, e0, st.room, { name: p.name, firstName: p.firstName, lastName: p.lastName, email: p.email, phone: p.phone, birthDate: p.birthDate, gender: p.gender }, m.name, origin);
+    if (r.error) return fail(409, r.error === 'other' ? t('They are already at another table.', 'Bu kişi artık başka bir masada.') : r.error === 'busy' ? t('Please try again.', 'Lütfen tekrar dene.') : r.error === 'no' ? t('This person cannot be added. Please write to us.', 'Bu kişi eklenemiyor. Lütfen bize yaz.') : t('Your table is full.', 'Masan doldu.'));
+    await s.set(jk, { ...j, status: 'yes', rsvpId: r.r.id }); for (const x of await s.list('clubJoin/' + eid + '/')) if (x.endsWith('/' + u.id) && x !== jk) { const y = await s.get(x); if (y && y.status === 'asked') await s.del(x); }
+    await tellPhones(s, u.id, { title: e.title, body: u.lang === 'tr' ? face(m).name + ' seni masasına aldı.' : face(m).name + ' has a place for you at the table.', go: 'nights', e: eid }); return json({ ok: true });
+  }
+  const k = key(b.k) || '-', o = await s.get('clubOpen/' + eid + '/' + k), jk = 'clubJoin/' + eid + '/' + k + '/' + m.id, j = await s.get(jk);
+  if (b.action === 'joinoff') { // taking it back, or leaving the table
+    if (!j) return fail(404, 'Not found'); if (j.status === 'yes') { const r = await s.get('rsvps/' + eid + '/' + j.rsvpId); if (r && r.checkedInAt) return fail(409, t('You are already inside.', 'Zaten içeridesin.')); if (r && r.tbl && !r.tbl.host && o && r.tbl.key === 'q-' + o.qid) { await unseatMember(s, eid, r); await tellPhones(s, o.by, { title: e.title, body: face(m).name + (((await mem(o.by)) || {}).lang === 'tr' ? ' masadan ayrıldı.' : ' left the table.'), go: 'nights', e: eid }); } } await s.del(jk); return json({ ok: true });
+  }
+  const host = o && await mem(o.by), st = host && !host.erasedAt && o.by !== m.id && !apart(m, host) && stateOf(host) === 'active' ? await openState(s, e0, o) : null; if (!st || late || !(await evCfg(s, eid, e0)).on) return fail(404, t('This table is no longer open.', 'Bu masa artık açık değil.'));
+  if (j && j.status === 'no') return fail(409, t('This table is not open to you.', 'Bu masaya katılamıyorsun.')); if (j && j.status === 'asked') return json({ ok: true }); if (!st.left) return fail(409, t('The places are taken.', 'Yerler doldu.')); if (await myQ() || (await s.list('clubJoin/' + eid + '/')).length && (await pool((await s.list('clubJoin/' + eid + '/')).filter((x) => x.endsWith('/' + m.id) && x !== jk), 6, (x) => s.get(x))).filter((x) => x && x.status === 'asked').length >= 3) return fail(409, t('You have a table, or already asked three.', 'Bu gece için masan var ya da zaten üç masaya sordun.'));
+  await s.set(jk, { memberId: m.id, note: str(b.note, 160), status: 'asked', at: now() }); await tellPhones(s, host.id, { title: e.title, body: host.lang === 'tr' ? face(m).name + ' masana katılmak istiyor.' : face(m).name + ' would like to join your table.', go: 'nights', e: eid });
+  if (!(j && j.status) && host.email && !host.preview) await sendClub('join', host, { origin, name: set.name, desk: face(m).name + ', ' + e.title }); return json({ ok: true });
 }
 
 /* ---------- the next night, by vote ---------- */
@@ -73,13 +120,14 @@ export async function plusView(s, m) {
   const qs = (await all('enquiries/')).filter(mineQ(m)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), seats = {}, plans = {};
   const [level, polls, sets, earn] = await Promise.all([levelOf(s, m.email, m.preview === true), pollsFor(s, m.id), all('clubSet/'), earnView(s, m, evs),
     pool(ahead, 8, async ({ e0, e }) => { for (const q of qs) if (q.eventId === e0.id && !seats[e0.id]) { const v = await seatView(s, q, e0); if (v) seats[e0.id] = v; } if (Date.now() < opensAt(e) && (await evCfg(s, e0.id, e0)).on && await planFor(s, e.venue)) plans[e0.id] = true; })]);
-  return json({ seats, plans, level, earn, polls, sets: sets.sort((a, b) => (b.date || b.at).localeCompare(a.date || a.at)).slice(0, 40).map(setView) }, 200, { 'cache-control': 'no-store' });
+  const open = await openTables(s, m, ahead, seats);
+  return json({ seats, plans, open, level, earn, polls, sets: sets.sort((a, b) => (b.date || b.at).localeCompare(a.date || a.at)).slice(0, 40).map(setView) }, 200, { 'cache-control': 'no-store' });
 }
 
 /* ---------- what a member does here ---------- */
 // again(path, body): the same public form the site uses, so a member's request follows the same rules, stock and messages
-export const PLUS_ACTS = ['table', 'tableoff', 'move', 'vote'];
-export async function plusAct(s, m, b, tr, again) {
+export const PLUS_ACTS = ['table', 'tableoff', 'move', 'vote', ...JOINS];
+export async function plusAct(s, m, b, tr, again, origin, set) {
   const t = (en, y) => (tr ? y : en), eid = key(b.event) || '-';
   if (b.action === 'vote') {
     const p = await s.get('clubPoll/' + (key(b.poll) || '-')); if (!p) return fail(404, t('This vote was not found.', 'Bu oylama bulunamadı.')); if (pollOver(p)) return fail(409, t('This vote is closed.', 'Bu oylama kapandı.'));
@@ -87,6 +135,7 @@ export async function plusAct(s, m, b, tr, again) {
     await s.set('clubVote/' + p.id + '/' + m.id, { memberId: m.id, name: m.name, opt: b.opt, sure: b.sure === true, at: now() }); return json({ ok: true, poll: pollView(p, await all('clubVote/' + p.id + '/'), m.id) });
   }
   const e0 = await s.get('events/' + eid), e = e0 && live(e0); if (!e) return fail(404, t('This night was not found.', 'Bu gece bulunamadı.'));
+  if (JOINS.includes(b.action)) return joinAct(s, m, b, t, tr, e0, e, origin, set);
   if (b.action === 'table') {
     if (!(await evCfg(s, e0.id, e0)).on || e.eventStatus === 'cancelled' || Date.now() >= opensAt(e)) return fail(409, t('Tables for this night are closed.', 'Bu gecenin masaları kapandı.')); if (!key(b.table)) return fail(400, t('Please choose a table on the plan.', 'Lütfen plandan bir masa seç.'));
     const who = m.preview ? { phone: '+905550000000', birthDate: '1995-01-01', gender: 'male' } : m;
@@ -126,6 +175,6 @@ export async function plusAdmin(req, parts, s) {
   const x = { ...(old || { id: id(), at: now() }), title: str(b.title, 120), artist: str(b.artist, 120), date: b.date || '', minutes: int(b.minutes, 0, 1440, 0), url: u.href }; await s.set(P + x.id, x); return full({ name: x.title });
 }
 
-const votesOf = async (s, mid) => (await s.list('clubVote/')).filter((k) => k.endsWith('/' + mid));
-export const plusExport = async (s, mid) => ({ votes: (await pool(await votesOf(s, mid), 8, (k) => s.get(k))).filter(Boolean).map((v) => ({ at: v.at, choice: v.opt, wouldBuy: !!v.sure })) });
-export const plusErase = async (s, mid) => { for (const k of await votesOf(s, mid)) await s.del(k); };
+const votesOf = async (s, mid) => (await s.list('clubVote/')).filter((k) => k.endsWith('/' + mid)), asksOf = async (s, mid) => (await s.list('clubJoin/')).filter((k) => k.endsWith('/' + mid));
+export const plusExport = async (s, mid) => ({ votes: (await pool(await votesOf(s, mid), 8, (k) => s.get(k))).filter(Boolean).map((v) => ({ at: v.at, choice: v.opt, wouldBuy: !!v.sure })), tablesOpened: (await all('clubOpen/')).filter((o) => o.by === mid).map((o) => ({ at: o.at, places: o.places, note: o.note, share: o.share })), tablesAsked: (await pool(await asksOf(s, mid), 8, (k) => s.get(k))).filter(Boolean).map((j) => ({ at: j.at, note: j.note, status: j.status })) });
+export const plusErase = async (s, mid) => { for (const k of (await votesOf(s, mid)).concat(await asksOf(s, mid))) await s.del(k); for (const o of await all('clubOpen/')) if (o.by === mid) { await s.del('clubOpen/' + o.eventId + '/' + o.k); for (const k of await s.list('clubJoin/' + o.eventId + '/' + o.k + '/')) await s.del(k); } };

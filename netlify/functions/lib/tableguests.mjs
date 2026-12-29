@@ -89,6 +89,10 @@ async function seat1(s, e0, tbl, p, o, origin) {
   if (was !== 'approved') await approve(s, e0, r, origin); else await s.set('rsvps/' + e0.id + '/' + r.id, r);
   return { r, fresh };
 }
+// For members who open places at their own table (clubplus.mjs): what the table still takes, one more person, one person less.
+export async function tableRoom(s, e0, key) { if (!(await limitsOf(s, e0)).on) return null; const { tables } = await hqTables(e0), tbl = tables.find((x) => x.key === key), people = tbl ? at(await rsvps(e0.id), key) : []; return tbl ? { tbl, keys: tables.map((x) => x.key), label: tbl.label || '', max: tbl.limit, count: heads(people), people } : null; }
+export const seatMember = (s, e0, room, p, by, origin) => seat(s, e0, room.tbl, p, { keys: room.keys, by }, origin);
+export const unseatMember = (s, ev, r) => unseat(s, ev, r);
 async function unseat(s, ev, r) {
   if (r.tbl.made) { await s.del('rsvps/' + ev + '/' + r.id); if (r.passToken) await s.del('passes/' + r.passToken); if (r.refCode) await s.del('refs/' + r.refCode); if (r.email) await s.del('rsvpEmail/' + ev + '/' + hash(r.email)); } else { delete r.tbl; await s.set('rsvps/' + ev + '/' + r.id, r); }
 }

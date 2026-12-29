@@ -42,6 +42,21 @@ try:
     st,j,_=a.req('/api/hq/bottles/'+e1,'PUT',{'on':True,'items':[{'name':'Votka','cat':'Vodka','price':60000}]}); s=plus('ada@x.com')['seats'][e1]; bo=g.req('/api/public/bottles?t='+(s['bottles'] or 'x'))[1]; ok('bottles open: her own link', st==200 and bo.get('open') and bo['table']['name']=='Ada', (st,j if st!=200 else bo))
     ok('Berk sees none of it', plus('berk@x.com')['seats']=={})
 
+    # ---------- places at her table ----------
+    join('Can','can@x.com',3); join('Derya','derya@x.com',4); O=lambda z: plus(z)['open'].get(e1,[])
+    ok('nothing is open until she says so', O('berk@x.com')==[] and act('berk@x.com',action='openseat',event=e1,places=1)[0]==409); ok('not more than the table takes', act('ada@x.com',action='openseat',event=e1,places=4)[0]==400)
+    act('ada@x.com',action='openseat',event=e1,places=2,note='Muzik icin',share='5.000 TL'); x=O('berk@x.com')[0]; ok('open to members: her first name, the places, her note, nobody else’s name', x['name']=='Ada U.' and x['left']==2 and x['people']==1 and x['share']=='5.000 TL' and x['mine']=='' and 'pass' not in x, x)
+    for z in ('berk@x.com','can@x.com','derya@x.com'): act(z,action='join',event=e1,k=x['k'],note='Selam')
+    asks=plus('ada@x.com')['seats'][e1]['open']['asks']; W={q['name']:q['who'] for q in asks}; ok('she sees who asks, without contact details', sorted(W)==['Berk U.','Can U.','Derya U.'] and '@' not in str(asks) and '+90' not in str(asks), asks)
+    ok('others cannot answer for her', act('berk@x.com',action='joinyes',event=e1,who=W['Can U.'])[0]==404); st,j,_=act('ada@x.com',action='joinyes',event=e1,who=W['Berk U.']); y=O('berk@x.com')[0]; ok('yes: Berk is at the table with a pass of his own', st==200 and y['mine']=='yes' and y['pass'].startswith('/pass?t=') and y['people']==2, (st,j,y))
+    b0={q['id']:q for q in g.req('/api/public/club/me?t='+T['berk@x.com'])[1]['events']}[e1]; ok('the night counts as his: his pass is on it', b0['pass']==y['pass'], b0['pass'])
+    act('ada@x.com',action='joinno',event=e1,who=W['Can U.']); ok('no: he hears it kindly and cannot ask again', O('can@x.com')[0]['mine']=='no' and act('can@x.com',action='join',event=e1,k=x['k'])[0]==409)
+    act('ada@x.com',action='joinyes',event=e1,who=W['Derya U.']); ok('two places, two people: closed to the rest', O('can@x.com')==[] and len(O('derya@x.com'))==1); ok('the door knows them', len(g.req('/api/public/table-guests?t='+s['guests'])[1]['people'])==3)
+    ok('Derya leaves: her pass ends and the place opens again', act('derya@x.com',action='joinoff',event=e1,k=x['k'])[0]==200 and O('derya@x.com')[0]['mine']=='' and plus('ada@x.com')['seats'][e1]['open']['left']==1)
+    act('ada@x.com',action='block',event=e1,who=W['Derya U.']); ok('somebody she blocked does not see her table', O('derya@x.com')==[] and act('derya@x.com',action='join',event=e1,k=x['k'])[0]==404)
+    act('ada@x.com',action='openseat',event=e1,places=0); ok('closed: Berk stays, nobody new', plus('ada@x.com')['seats'][e1].get('open') is None and act('can@x.com',action='join',event=e1,k=x['k'])[0]==404 and len(g.req('/api/public/table-guests?t='+s['guests'])[1]['people'])==2)
+    ok('Berk’s pass still works', g.req('/api/public/pass?t='+y['pass'].split('t=')[1])[0]==200)
+
     # ---------- a ticket for somebody else ----------
     e4=event('Biletli','Bir Yer',30); ty=a.req('/api/hq/tickets/'+e4+'/types','POST',{'name':'Genel','price':1000,'stock':5,'max':4})[1]['type']['id']; a.req('/api/hq/tickets/'+e4+'/shop','PUT',{'enabled':True}); slug=a.req('/api/hq/events/'+e4)[1]['event']['slug']
     j=g.req('/api/public/checkout','POST',{'slug':slug,'items':[{'typeId':ty,'qty':1}],'firstName':'Ada','lastName':'Uye','email':'ada@x.com','terms':True})[1]
