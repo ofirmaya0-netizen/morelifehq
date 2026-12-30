@@ -1,10 +1,11 @@
-# Sends a build to App Store Connect (TestFlight). Runs only when started by hand or by a tag such as ios-1.0.0; it never submits for review.
+# Sends a build to App Store Connect (TestFlight). Runs only when app/RELEASE changes on the branch ios-app, or when started by hand; it never submits for review.
 # Repository secrets: APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY (the text of the .p8 file; an App Store Connect key with the Admin role).
 name: iPhone app to TestFlight
 on:
   workflow_dispatch:
   push:
-    tags: ['ios-*']
+    branches: [ios-app]
+    paths: ['app/RELEASE']
 permissions:
   contents: read
 jobs:
@@ -29,7 +30,7 @@ jobs:
           set -o pipefail
           xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" archive \
             DEVELOPMENT_TEAM="$TEAM" CURRENT_PROJECT_VERSION="${{ github.run_number }}" -allowProvisioningUpdates \
-            -authenticationKeyPath "$RUNNER_TEMP/asc.p8" -authenticationKeyID "$KID" -authenticationKeyIssuerID "$ISS" 2>&1 | grep -E 'error:|ARCHIVE' 
+            -authenticationKeyPath "$RUNNER_TEMP/asc.p8" -authenticationKeyID "$KID" -authenticationKeyIssuerID "$ISS" 2>&1 | tee "$RUNNER_TEMP/archive.log" | grep -E 'error:|ARCHIVE' || { tail -60 "$RUNNER_TEMP/archive.log"; exit 1; }
       - name: Upload
         run: |
           printf '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>destination</key><string>upload</string><key>teamID</key><string>%s</string><key>signingStyle</key><string>automatic</string></dict></plist>' "$TEAM" > "$RUNNER_TEMP/export.plist"

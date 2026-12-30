@@ -114,7 +114,7 @@ Sunucu kendi tavanını tutar: ayda 950 mekân bilgisi, 950 fotoğraf. Google, G
 ## GitHub secrets (TestFlight'a yükleme)
 
 `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY`: App Store Connect → Users and Access → Integrations → App Store Connect API, Admin yetkili anahtar.
-Sonra: `git tag ios-1.0.0 && git push origin ios-1.0.0`. İş yalnızca TestFlight'a yükler, incelemeye göndermez.
+Sonra: `app/RELEASE` dosyasındaki satırı değiştirip `ios-app` dalına gönder. İş yalnızca TestFlight'a yükler, incelemeye göndermez.
 
 ## Geliştirme
 
