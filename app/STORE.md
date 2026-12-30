@@ -37,7 +37,7 @@ HARİTA
 FİLM
 Gece boyunca on iki poz. Kimse bakamaz, ertesi gün öğlen hep birlikte açılır.
 
-Üyelik kişisel davetle başlar. App'e üyeliğindeki e-postayla girersin. 18 yaş ve üzeri içindir.
+Üyelik başvuruyla ya da kişisel davetle başlar; her başvuruya biz bakarız. App'e üyeliğindeki e-postayla girersin. 18 yaş ve üzeri içindir.
 
 ### Description (EN)
 
@@ -60,7 +60,7 @@ The places we love in Istanbul, Bodrum, Mykonos and Athens.
 FILM
 Twelve shots a night. Nobody can look until noon the next day, when they open for everyone who was there.
 
-Membership starts with a personal invitation. Sign in with the email of your membership. For people aged 18 and over.
+Membership starts with an application or a personal invitation, and we read every application ourselves. Sign in with the email of your membership. For people aged 18 and over.
 
 ## Gizlilik etiketleri (App Privacy)
 
