@@ -1,6 +1,6 @@
 // Moves the scenes of /members-club with the scroll. MLInside.start(root, lang) after the page is written.
 window.MLInside = (function () {
-  var root, L, wait = false, noon = false, calm = matchMedia('(prefers-reduced-motion: reduce)');
+  var root, L, wait = false, calm = matchMedia('(prefers-reduced-motion: reduce)');
   var $ = function (s) { return root.querySelector(s); }, all = function (s) { return [].slice.call(root.querySelectorAll(s)); };
   var part = function (p, a, b) { var x = Math.max(0, Math.min(1, (p - a) / (b - a))); return x * x * (3 - 2 * x); }; // eased share of the way from a to b
   var MOVES = {
@@ -11,12 +11,7 @@ window.MLInside = (function () {
     perks: function (el, p) { var n = all('.names li'), k = calm.matches ? n.length - 1 : Math.min(n.length - 1, Math.floor(part(p, -.02, .02) + Math.max(0, p - .04) / .92 * n.length) - (p < .04 ? 1 : 0)); el.style.setProperty('--in', part(p, -.12, .06)); n.forEach(function (x, i) { x.classList.toggle('on', calm.matches || i === k); }); all('.note1').forEach(function (x, i) { x.style.setProperty('--a', Math.max(0, k - i)); x.classList.toggle('on', i <= k); x.classList.toggle('old', !calm.matches && k - i > (innerWidth < 900 ? 2 : 3)); }); },
     first: function (el, p) { el.style.setProperty('--f', part(p, -.05, .5)); el.style.setProperty('--t', part(p, .3, .55)); },
     deal: function (el, p) { el.style.setProperty('--k', part(p, -.16, .46)); el.style.setProperty('--t', part(p, .42, .6)); },
-    night: function (el, p) {
-      el.style.setProperty('--in', part(p, -.12, .1)); el.style.setProperty('--off', part(p, .26, .42)); el.style.setProperty('--film', part(p, .34, .46));
-      var m = Math.round(192 + 528 * part(p, .44, .7)), c = $('.clock'), n = m >= 720; c.textContent = ('0' + Math.floor(m / 60)).slice(-2) + (L === 'tr' ? '.' : ':') + ('0' + m % 60).slice(-2); noon = n;
-      all('.film img').forEach(function (im, i) { im.style.setProperty('--d', part(p, .7 + i * .014, .79 + i * .014)); }); el.style.setProperty('--hi', part(p, .87, .93));
-    },
-keys: function (el, p) { // one screen of the phone after another; between them the phone is there to be used
+    keys: function (el, p) { // one screen of the phone after another; between them the phone is there to be used
       el.style.setProperty('--in', part(p, -.12, .02)); if (calm.matches) return; screen(Math.max(0, Math.min(6, Math.floor(p * 7))));
     }
   };
@@ -43,7 +38,6 @@ keys: function (el, p) { // one screen of the phone after another; between them 
     card.onpointermove = function (e) { var r = card.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5; card.style.setProperty('--rx', -y * 18 + 'deg'); card.style.setProperty('--ry', x * 22 + 'deg'); card.style.setProperty('--gx', x * 100 + 50 + '%'); };
     card.onpointerleave = function () { card.style.setProperty('--rx', '0deg'); card.style.setProperty('--ry', '0deg'); };
     card.onclick = function () { no = 1 + (no * 37 + 11) % 100; $('.art .rose').outerHTML = rosette(no); $('.art .num').textContent = ('00' + no).slice(-3); };
-    all('.film button').forEach(function (b) { b.onclick = function () { if (noon) return; b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); $('.hush').textContent = L === 'tr' ? 'Öğlene kadar olmaz.' : 'Not before noon.'; }; });
     now = -1; var ph = $('.kphone'); if (ph) { window.MLKeys.bind(ph); if (calm.matches) screen(0); all('[data-part]').forEach(function (b, i) { b.onclick = function () { if (calm.matches) return screen(i); var sc = $('.keys-of'); scrollTo({ top: sc.getBoundingClientRect().top + scrollY + (i + .5) / 7 * (sc.offsetHeight - innerHeight), behavior: 'smooth' }); }; }); }
     run();
   } };

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Members Club | More Life</title>
-<meta name="description" content="Inside the More Life members club: included nights, one card at the door, a camera that opens with you, and a concierge.">
+<meta name="description" content="Inside the More Life members club: included nights, one card at the door, and a concierge in five cities.">
 <meta name="theme-color" content="#0e0b0a">
 <meta property="og:title" content="More Life Members Club">
 <meta property="og:description" content="Behind the door: nights, one card, and a concierge.">
@@ -28,7 +28,6 @@
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }, S = function (en, tr) { return L === 'tr' ? tr : en; };
   var money = function (n) { return '₺' + new Intl.NumberFormat(S('en-GB', 'tr-TR')).format(n); };
   var list = function (rows) { return '<dl>' + rows.map(function (r) { return '<div><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>'; }).join('') + '</dl>'; };
-  var shot = function (k) { return '<img src="/img/club/' + k + '-' + L + '.webp" width="780" height="1600" alt="">'; };
   var PERKS = [
     ['Priority reservations', 'Öncelikli rezervasyon', 'Friday looks full. There is room for you.', 'Cuma dolu görünüyor. Sana yer var.'],
     ['First pick of the best table', 'En iyi masada ilk söz', 'We ask you first: by the DJ, or the corner?', 'Önce sana soruyoruz: DJ’in yanı mı, köşe mi?'],
@@ -52,8 +51,6 @@
       '<section class="scene deal" data-scene="deal"><div class="stage"><div class="fly"><div><button class="mcard" type="button" aria-label="' + S('Sample member card. Press to see another number.', 'Örnek üye kartı. Başka bir numara için bas.') + '"><span class="front"><span class="art">' + MLInside.rosette(+MLInside.no()) + '<span class="r"><img src="/img/logo.svg" alt=""><span>' + S('Member', 'Üye') + '</span></span><span class="num">' + MLInside.no() + '</span></span><span class="nm"><b>' + S('Your name', 'Senin adın') + '</b><span>More Life Club</span></span></span><span class="back"><img src="/img/logo.svg" alt=""></span></button></div></div>' +
       '<div class="say"><h2>' + S('One card at the door.', 'Kapıda tek kart.') + '</h2><p>' + (n ? S('A year includes ' + n.m12 + ' nights, three months ' + n.m3 + '. ', 'Yılda ' + n.m12 + ' gece dahil, üç ayda ' + n.m3 + '. ') : '') + S('The pattern is drawn from your member number, so no two are alike. Tap the card to see another.', 'Üstündeki desen üye numarandan çizilir, eşi olmaz. Başkasını görmek için karta dokun.') + '</p><label class="sign"><span>' + S('Write your name on it', 'Üstüne adını yaz') + '</span><input id="sign" type="text" maxlength="40" autocomplete="name" autocapitalize="words"></label></div></div></section>' +
 
-      '<section class="scene night-of" data-scene="night"><div class="stage"><div class="say"><div class="one0"><h2>' + S('Twelve shots, one film.', 'On iki poz, tek film.') + '</h2><p>' + S('Once you are in, a single-use camera opens on your phone. Nobody sees the pictures that night, not even you.', 'İçeri girince telefonunda tek kullanımlık bir kamera açılır. O gece kimse göremez, sen bile.') + '</p></div><div class="two0"><p class="clock" aria-hidden="true">03.12</p><p class="hush">' + S('At noon the album opens to the members who were there.', 'Öğlen olunca albüm, o gece orada olan üyelere açılır.') + '</p></div></div>' +
-      '<div class="show"><div class="phone">' + shot('nights') + '</div><div class="film">' + [1, 7, 3, 6, 5, 8, 2, 4].map(function (k) { return '<button type="button" aria-label="' + S('Photograph', 'Fotoğraf') + '"><img src="/img/photos/community-0' + k + '.jpg" alt="" loading="lazy"></button>'; }).join('') + '<span class="hand" aria-hidden="true">' + S('good morning', 'günaydın') + '</span></div></div></div></section>' +
 
       (d && !d.desk ? '' : '<section class="scene keys-of" data-scene="keys"><div class="stage"><div class="say"><h2>' + esc(d ? d.desk : 'The Keys') + '.</h2><p class="kwhat">' + S('The club’s concierge. Everything on this phone works, so try it.', 'Kulübün concierge’i. Bu telefondaki her şey çalışıyor, dene.') + '</p><ol class="kl">' + MLKeys.parts(L).map(function (x, i) { return '<li><button type="button" data-part="' + i + '">' + x.title + '</button><p>' + x.text + '</p></li>'; }).join('') + '</ol></div>' +
       '<div class="phone kphone"><div class="khead"><img src="/img/keys.svg" alt=""><b>' + esc(d ? d.desk : 'The Keys') + '</b></div>' + MLKeys.parts(L).map(function (x) { return '<div class="scr">' + x.html + '</div>'; }).join('') + '</div></div></section>') +
@@ -69,13 +66,13 @@
         [S('Tables we hold', 'Tuttuğumuz masalar'), S('Choose one of the club’s tables and it is yours at once.', 'Kulübe ayrılan masalardan birini seç, anında senin.')],
         [S('Who’s coming', 'Kim geliyor'), S('Members who choose to be visible see each other before the night.', 'Görünür olmayı seçen üyeler geceden önce birbirini görür.')],
         [S('A wave', 'Selam'), S('If they wave back, you see each other’s Instagram.', 'Karşılık gelirse Instagram’larınız birbirinize açılır.')],
-        [S('What was that song', 'O şarkı neydi'), S('Mark the moment, find out later.', 'O anı işaretle, adını sonra öğren.')]].filter(Boolean).map(function (x) { return '<li><b>' + x[0] + '</b><p>' + x[1] + '</p></li>'; }).join('') + '</ul></section>' +
+        [S('Small things', 'Küçük şeyler'), S('Twelve shots a night that open at noon, and “what was that song?”', 'Öğlen açılan on iki poz ve “o şarkı neydi?”')]].filter(Boolean).map(function (x) { return '<li><b>' + x[0] + '</b><p>' + x[1] + '</p></li>'; }).join('') + '</ul></section>' +
 
       '<section class="scene perks" data-scene="perks"><div class="stage"><div class="say"><h2>' + S('Then your phone lights up.', 'Sonra bir bildirim gelir.') + '</h2><ul class="names">' + PERKS.map(function (x) { return '<li>' + S(x[0], x[1]) + '</li>'; }).join('') + '</ul><p class="fine">' + S('Extras change with the night and the place. Some are few in number.', 'Ayrıcalıklar geceye ve mekâna göre değişir. Bazıları az sayıdadır.') + '</p></div>' +
       '<div class="phone lock" aria-hidden="true"><b>' + S('21:47', '21.47') + '</b><div class="notes">' + PERKS.map(function (x) { return '<div class="note1"><img src="/img/logo.svg" alt=""><span><b>More Life Club</b>' + S(x[2], x[3]) + '</span></div>'; }).join('') + '</div></div></div></section>' +
 
       '<section class="next" data-scene="next"><div class="stage"><h2>' + S('This is the beginning.', 'Bu daha başlangıç.') + '</h2><div class="track">' + [
-        [S('Now', 'Şimdi'), S('The club opens', 'Kulüp açılıyor'), S('Your card, your nights, the camera and the concierge, all on your member page.', 'Kartın, gecelerin, kamera ve concierge. Hepsi üye sayfanda.')],
+        [S('Now', 'Şimdi'), S('The club opens', 'Kulüp açılıyor'), S('Your card, your nights and the concierge, all on your member page.', 'Kartın, gecelerin ve concierge. Hepsi üye sayfanda.')],
         [S('Next', 'Sırada'), S('The iPhone app', 'iPhone uygulaması'), S('The same club, one tap away on your home screen.', 'Aynı kulüp, ana ekranında bir dokunuş uzakta.')],
         [S('In summer', 'Yazın'), S('Nights by the sea', 'Deniz kenarında geceler'), S('When the season moves to the coast, the club moves with it.', 'Sezon sahile inince kulüp de iniyor.')],
         [S('Every month', 'Her ay'), S('A new city', 'Yeni bir şehir'), (NEXT ? S('Next is ' + NEXT.en + '. ', 'Sırada ' + NEXT.tr + ' var. ') : '') + S('Another private concierge, more tables.', 'Bir özel concierge daha, daha çok masa.')]].map(function (x) { return '<div class="step"><span>' + x[0] + '</span><b>' + x[1] + '</b><p>' + x[2] + '</p></div>'; }).join('') + '</div><i class="rail" aria-hidden="true"><i></i></i></div></section>' +
