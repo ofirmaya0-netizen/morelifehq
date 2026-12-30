@@ -32,12 +32,21 @@
   }
   // The closed door: no form, no photograph. Two words either side of the glass, and a quiet way in for members.
   function door() {
-    var w = !d ? S(['Not', 'loading.'], ['Sayfa', 'açılmadı.']) : !d.on ? S(['Not open', 'yet.'], ['Henüz', 'açılmadı.']) : d.usedInvite ? S(['Already', 'used.'], ['Davet', 'kullanıldı.']) : S(['Invitation', 'only.'], ['Yalnızca', 'davetle.']);
-    var lead = !d ? S('Please try again in a moment.', 'Lütfen biraz sonra tekrar dene.') : !d.on ? S('Members will be invited personally.', 'Üyeler tek tek davet edilecek.') : d.usedInvite ? S('Each invitation is for one person.', 'Her davet tek kişiliktir.') : S('We don’t take applications. We invite.', 'Başvuru almıyoruz. Biz davet ediyoruz.');
+    // both words about as long as each other, or the line hangs to one side of the glass
+    var w = !d ? S(['Please', 'retry.'], ['Tekrar', 'dene.']) : !d.on ? S(['Not yet', 'open.'], ['Henüz', 'kapalı.']) : d.usedInvite ? S(['Invite', 'used.'], ['Bu davet', 'alınmış.']) : S(['Invite', 'only.'], ['Yalnızca', 'davetle.']);
+    var lead = !d ? S('This page could not be loaded.', 'Sayfa yüklenemedi.') : !d.on ? S('Members will be invited personally.', 'Üyeler tek tek davet edilecek.') : d.usedInvite ? S('Each invitation is for one person.', 'Her davet tek kişiliktir.') : S('We don’t take applications. We invite.', 'Başvuru almıyoruz. Biz davet ediyoruz.');
     var way = !d || !d.on ? '' : !asked ? '<button class="way" type="button" id="way">' + S('Members', 'Üye girişi') + '</button>' :
       '<form id="lost" novalidate><label for="le">' + S('Your email. We send your page there.', 'E-postan. Sayfanı oraya gönderelim.') + '</label><div class="line"><input id="le" name="email" type="email" autocomplete="email"><button type="submit">' + S('Send', 'Gönder') + '</button></div><p class="msg" role="status"></p></form>';
     return '<div class="door' + (document.querySelector('.door') ? ' again' : '') + '">' + bar() + '<h1><span>' + w[0] + '</span> <i class="glass" aria-hidden="true"></i><span>' + w[1] + '</span></h1><div class="foot"><p id="lead">' + lead + '</p>' + way + '</div></div>';
   }
+  // What the two words still differ by is shared out: a trace of letter-spacing in the shorter one, a small step outwards, the rest left.
+  function even() {
+    var w = [].slice.call(document.querySelectorAll('.door h1 span')); if (w.length < 2) return;
+    w.forEach(function (x) { x.style.letterSpacing = x.style.translate = ''; }); if (innerWidth < 900) return;
+    var n = w.map(function (x) { var q = document.createRange(); q.selectNodeContents(x); return q.getBoundingClientRect().width; }), k = n[0] < n[1] ? 0 : 1, c = getComputedStyle(w[k]), em = parseFloat(c.fontSize), t = w[k].textContent.length, gap = Math.abs(n[0] - n[1]), add = Math.min(gap / t, em * .02);
+    w[k].style.letterSpacing = parseFloat(c.letterSpacing) + add + 'px'; w[k].style.translate = (k ? 1 : -1) * (gap - add * t) / 2 + 'px';
+  }
+  addEventListener('resize', even); if (document.fonts) document.fonts.addEventListener('loadingdone', even);
   function draw() {
     document.documentElement.lang = L; if (d) document.title = d.name;
     var shut = !d || !d.on || (!sent && !d.can), hand = d && d.first ? d.first : 'the club', head, lead, body = '';
@@ -56,7 +65,7 @@
         '<div class="field"><label for="a-why">' + S('A night with us you remember (optional)', 'Bizimle hatırladığın bir gece (isteğe bağlı)') + '</label><textarea id="a-why" name="why" maxlength="600"></textarea></div><input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">' +
         '<label class="check"><input type="checkbox" name="consent"><span>' + S('I have read the <a href="/kvkk" target="_blank" rel="noopener">privacy notice</a>.', '<a href="/kvkk" target="_blank" rel="noopener">Aydınlatma metnini</a> okudum.') + '</span></label><label class="check"><input type="checkbox" name="news"><span>' + S('Send me the monthly letter, event announcements and invitations by email. I can leave at any time. (optional)', 'Aylık bülten, etkinlik duyuruları ve davetler e-postama gelsin. İstediğim an çıkabilirim. (isteğe bağlı)') + '</span></label><p class="msg" role="alert"></p><button class="act" type="submit">' + S('Send my application', 'Başvurumu gönder') + '</button></form>' + lost();
     }
-    if (!shut) app.innerHTML = '<div class="split"><div class="hero red">' + bar() + '<i class="glass" aria-hidden="true"></i><div class="name hand' + (hand.length > 9 ? ' long' : '') + '" aria-hidden="true">' + esc(hand) + '</div></div><div class="sheet"><div class="medal"><img src="/img/logo.svg" alt=""></div><div class="stack" style="padding-right:76px"><h1>' + head + '</h1></div><p class="lead" id="' + (sent ? 'sent' : 'lead') + '" style="margin-top:-18px">' + lead + '</p>' + body + '</div></div>'; P.css(); MLGlass.mount(app.querySelector('.glass'));
+    if (!shut) app.innerHTML = '<div class="split"><div class="hero red">' + bar() + '<i class="glass" aria-hidden="true"></i><div class="name hand' + (hand.length > 9 ? ' long' : '') + '" aria-hidden="true">' + esc(hand) + '</div></div><div class="sheet"><div class="medal"><img src="/img/logo.svg" alt=""></div><div class="stack" style="padding-right:76px"><h1>' + head + '</h1></div><p class="lead" id="' + (sent ? 'sent' : 'lead') + '" style="margin-top:-18px">' + lead + '</p>' + body + '</div></div>'; P.css(); even(); MLGlass.mount(app.querySelector('.glass'));
     [].forEach.call(document.querySelectorAll('[data-l]'), function (b) { b.onclick = function () { L = b.getAttribute('data-l'); try { localStorage.setItem('ml-lang', L); } catch (e) {} draw(); }; });
     var way = document.getElementById('way'); if (way) way.onclick = function () { asked = true; draw(); document.getElementById('le').focus(); };
     var f = document.getElementById('f'), g = document.getElementById('lost');
