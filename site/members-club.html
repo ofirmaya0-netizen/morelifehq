@@ -12,11 +12,13 @@
 <link rel="stylesheet" href="/css/fonts.css">
 <link rel="stylesheet" href="/css/club.css">
 <link rel="stylesheet" href="/css/club-inside.css">
+<link rel="stylesheet" href="/css/keys-world.css">
 </head>
 <body class="shut">
 <main id="app"></main>
 <script src="/js/glass.js"></script>
 <script src="/js/keys-demo.js"></script>
+<script src="/js/keys-world.js"></script>
 <script src="/js/club-inside.js"></script>
 <script>
 (function () {
@@ -28,6 +30,9 @@
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }, S = function (en, tr) { return L === 'tr' ? tr : en; };
   var money = function (n) { return '₺' + new Intl.NumberFormat(S('en-GB', 'tr-TR')).format(n); };
   var list = function (rows) { return '<dl>' + rows.map(function (r) { return '<div><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>'; }).join('') + '</dl>'; };
+  var ARROW = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+  // what somebody might ask for in each city of The Keys (lib/club.mjs has the list); a city without a line gets the last one
+  var WISH = { Istanbul: ['A night on the Bosphorus, then a long breakfast.', 'Boğaz’da bir gece, sabahına uzun kahvaltı.'], Bodrum: ['A boat in the bay, a long table by evening.', 'Koyda tekne, akşama uzun masa.'], 'Çeşme': ['The beach at noon, Alaçatı at night.', 'Öğlen beach, gece Alaçatı.'], Athens: ['A terrace that looks at the Acropolis.', 'Akropolis’e bakan bir teras.'], Mykonos: ['A table for the sunset, a name on the list for later.', 'Gün batımına masa, geceye listede bir isim.'], '': ['Tell us how it should feel. We do the rest.', 'Nasıl geçsin, sen söyle. Gerisi bizde.'] };
   var PERKS = [
     ['Priority reservations', 'Öncelikli rezervasyon', 'Friday looks full. There is room for you.', 'Cuma dolu görünüyor. Sana yer var.'],
     ['First pick of the best table', 'En iyi masada ilk söz', 'We ask you first: by the DJ, or the corner?', 'Önce sana soruyoruz: DJ’in yanı mı, köşe mi?'],
@@ -55,8 +60,12 @@
       (d && !d.desk ? '' : '<section class="scene keys-of" data-scene="keys"><div class="stage"><div class="say"><h2>' + esc(d ? d.desk : 'The Keys') + '.</h2><p class="kwhat">' + S('The club’s concierge. Everything on this phone works, so try it.', 'Kulübün concierge’i. Bu telefondaki her şey çalışıyor, dene.') + '</p><ol class="kl">' + MLKeys.parts(L).map(function (x, i) { return '<li><button type="button" data-part="' + i + '">' + x.title + '</button><p>' + x.text + '</p></li>'; }).join('') + '</ol></div>' +
       '<div class="phone kphone"><div class="khead"><img src="/img/keys.svg" alt=""><b>' + esc(d ? d.desk : 'The Keys') + '</b></div>' + MLKeys.parts(L).map(function (x) { return '<div class="scr">' + x.html + '</div>'; }).join('') + '</div></div></section>') +
 
-      (!CITIES.length || !d.desk ? '' : '<section class="cities" data-scene="cities"><div class="stage"><div class="say"><h2>' + S('Someone you know, in ' + ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][CITIES.length - 1] + ' cities.', ['Bir', 'İki', 'Üç', 'Dört', 'Beş', 'Altı', 'Yedi', 'Sekiz', 'Dokuz', 'On', 'On bir', 'On iki'][CITIES.length - 1] + ' şehirde bir tanıdığın var.') + '</h2><p>' + S(esc(d ? d.desk : 'The Keys') + ' has a private concierge in each. A new city joins every month.', 'Her birinde ' + esc(d ? d.desk : 'The Keys') + '’in özel concierge’i var. Her ay yeni bir şehir ekleniyor.') + '</p></div><ul class="towns">' +
-        CITIES.map(function (c) { return '<li><b>' + S(c[0], c[1]) + '</b><span>' + new Intl.DateTimeFormat(S('en-GB', 'tr-TR'), { hour: '2-digit', minute: '2-digit', timeZone: c[2] }).format(new Date()).replace(':', S(':', '.')) + '</span></li>'; }).join('') + (NEXT ? '<li class="soon"><b>' + S(NEXT.en, NEXT.tr) + '</b><span>' + S('Next, ', 'Sıradaki, ') + new Intl.DateTimeFormat(S('en-GB', 'tr-TR'), { month: 'long' }).format(new Date(NEXT.month + '-15T12:00:00Z')) + '</span></li>' : '') + '</ul></div></section>') +
+      (!d || !d.desk ? '' : '<section class="world" data-scene="world"><div class="stage"><p class="beside" aria-hidden="true"><span>' + S('The rest', 'Gerisi') + '</span><span>' + S('is outside.', 'dışarıda.') + '</span></p><div class="win"><canvas aria-hidden="true"></canvas>' +
+        '<div class="wnav" role="group" aria-label="' + S('Places', 'Dünyalar') + '">' + [S('Boat', 'Tekne'), S('Car', 'Araba'), S('Away', 'Tatil')].map(function (x) { return '<button type="button" data-world>' + x + '</button>'; }).join('') + '</div>' +
+        '<div class="hud w0"><div><h2>' + S('Sink the sun.', 'Güneşi batır.') + '</h2><p class="wline">' + S('Drag the boat. Captain, table and music are ours to arrange.', 'Tekneyi sürükle. Kaptan, masa ve müzik bizde.') + '</p><div class="wadd"><button type="button" data-add="food" aria-pressed="false">' + S('Dinner on board', 'Teknede akşam yemeği') + '</button><button type="button" data-add="music" aria-pressed="false">' + S('Music', 'Müzik') + '</button></div><label class="sr">' + S('Hour', 'Saat') + '<input class="wsun" type="range" min="0" max="100" value="10"></label></div><b class="wclock" aria-hidden="true"></b></div>' +
+        '<div class="hud w1"><div><h2>' + S('You just get in.', 'Sen sadece bin.') + '</h2><p class="wline" role="status"></p><button type="button" class="whold"></button></div><ol class="wroute"><li>' + S('Airport', 'Havalimanı') + '</li><li>' + S('The city', 'Şehir') + '</li><li>' + S('The door', 'Kapı') + '</li></ol></div>' +
+        '<div class="hud w2"><div><h2>' + S('Where this weekend?', 'Bu hafta sonu nereye?') + '</h2><p class="wline" role="status"></p></div><div class="wcity"><button type="button" data-fly="-1" aria-label="' + S('Previous city', 'Önceki şehir') + '">' + ARROW + '</button><span class="wtime"></span><button type="button" data-fly="1" aria-label="' + S('Next city', 'Sonraki şehir') + '">' + ARROW + '</button><p>' + S(CITIES.length + ' cities, a private concierge in each. A new one every month.', CITIES.length + ' şehir, her birinde özel bir concierge. Her ay bir yenisi.') + '</p></div></div>' +
+      '</div></div></section>') +
 
       '<section class="more"><h2>' + S('What opens to you.', 'Sana açılanlar.') + '</h2><ul>' + [
         n ? [S(n.m12 + ' nights a year', 'Yılda ' + n.m12 + ' gece'), S('Included. Reserve your place and show your card, no ticket.', 'Üyeliğe dahil. Yerini ayır, kartını göster, bilet yok.')] : null,
@@ -91,6 +100,8 @@
       (d && d.prices ? '<div class="paper"><dl>' + price(S('Under ' + d.age, d.age + ' yaş altı'), d.prices.u25) + price(S(d.age + ' and over', d.age + ' yaş ve üzeri'), d.prices.std) + '</dl>' + '<p>' + S('Membership is for people aged 18 and over.', 'Üyelik 18 yaş ve üzeri içindir.') + '</p></div>' : '') + '</div>' +
       '<div class="end">' + (ask || '<p>' + (d && d.on ? S('For now, members join through a personal invitation.', 'Şu an üyeler kişisel davetle katılıyor.') : S('Applications are not open yet.', 'Başvurular henüz açılmadı.')) + '</p>') + '<a class="way" href="/club">' + S('Member login', 'Üye girişi') + '</a></div></section>';
     MLGlass.even(); MLGlass.mount(app.querySelector('.glass')); MLInside.start(app, L);
+    var world = app.querySelector('.world'), clock = function (z) { return new Intl.DateTimeFormat(S('en-GB', 'tr-TR'), { hour: '2-digit', minute: '2-digit', timeZone: z }).format(new Date()).replace(':', S(':', '.')); };
+    if (world) MLWorld.start(world, L, CITIES.map(function (c) { var w = WISH[c[0]] || WISH['']; return { name: S(c[0], c[1]), line: S(w[0], w[1]), at: S('Now ', 'Şu an ') + clock(c[2]) }; }).concat(NEXT ? [{ name: S(NEXT.en, NEXT.tr), line: S('The next city. Its concierge is on the way.', 'Sıradaki şehir. Concierge’i yolda.'), at: new Intl.DateTimeFormat(S('en-GB', 'tr-TR'), { month: 'long' }).format(new Date(NEXT.month + '-15T12:00:00Z')) }] : []));
     [].forEach.call(document.querySelectorAll('[data-l]'), function (b) { b.onclick = function () { L = b.getAttribute('data-l'); try { localStorage.setItem('ml-lang', L); } catch (e) {} draw(); }; });
   }
   fetch('/api/public/club/info', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { d = j; draw(); }).catch(draw);

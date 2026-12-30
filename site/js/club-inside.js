@@ -7,7 +7,7 @@ window.MLInside = (function () {
     open: function (el, p) { var g = part(p, 0, .75); el.style.setProperty('--g', g); el.style.setProperty('--t', part(p, .42, .72)); window.MLGlass.turn(p * 3.2); },
     why: function (el, p) { var w = all('.why span'); w.forEach(function (x, i) { x.style.opacity = .16 + .84 * part(p * (w.length + 5), i, i + 5); }); },
     next: function (el, p) { var t = $('.track'), box = $('.next .stage'), q = part(p, .06, .94); if (calm.matches) return; t.style.transform = 'translateX(' + -Math.max(0, t.scrollWidth - box.clientWidth) * q + 'px)'; el.style.setProperty('--q', q); all('.step').forEach(function (x, i, a) { x.classList.toggle('on', q >= (i - .35) / (a.length - 1)); }); },
-    cities: function (el, p) { var n = all('.towns li'), q = calm.matches ? 9 : (p + .02) * (n.length + .6); n.forEach(function (x, i) { x.style.setProperty('--c', part(q, i, i + .8)); }); },
+    world: function (el, p) { window.MLWorld.at(p); },
     perks: function (el, p) { var n = all('.names li'), k = calm.matches ? n.length - 1 : Math.min(n.length - 1, Math.floor(part(p, -.02, .02) + Math.max(0, p - .04) / .92 * n.length) - (p < .04 ? 1 : 0)); el.style.setProperty('--in', part(p, -.12, .06)); n.forEach(function (x, i) { x.classList.toggle('on', calm.matches || i === k); }); all('.note1').forEach(function (x, i) { x.style.setProperty('--a', Math.max(0, k - i)); x.classList.toggle('on', i <= k); x.classList.toggle('old', !calm.matches && k - i > (innerWidth < 900 ? 2 : 3)); }); },
     first: function (el, p) { el.style.setProperty('--f', part(p, -.05, .5)); el.style.setProperty('--t', part(p, .3, .55)); },
     deal: function (el, p) { el.style.setProperty('--k', part(p, -.16, .46)); el.style.setProperty('--t', part(p, .42, .6)); },
