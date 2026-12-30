@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Your invitation | More Life</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#e9e5dc">
+<meta property="og:title" content="More Life Club">
+<meta property="og:description" content="A small club for the people who are always there.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/fonts.css">
+<link rel="stylesheet" href="/css/club.css">
+</head>
+<body>
+<main id="app"></main>
+<script src="/js/person.js"></script>
+<script>
+(function () {
+  // A member's guest for one night (lib/club.mjs). ?g=<key>: one person, one night.
+  var i = new URLSearchParams(location.search).get('g') || '', app = document.getElementById('app'), d = null, L = 'en', busy = false, sent = false, P = window.MLPerson;
+  try { L = localStorage.getItem('ml-lang') || ((navigator.language || '').toLowerCase().indexOf('tr') === 0 ? 'tr' : 'en'); } catch (e) {}
+  if (L !== 'tr') L = 'en';
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }, S = function (en, tr) { return L === 'tr' ? tr : en; };
+  function post(path, x) { return fetch('/api/public/club/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ lang: L }, x)) }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error); return j; }); }); }
+  var bar = function () { return '<div class="bar"><a class="home" href="/">more life</a><div class="lang" role="group" aria-label="Language"><button type="button" data-l="tr" aria-pressed="' + (L === 'tr') + '">TR</button><button type="button" data-l="en" aria-pressed="' + (L === 'en') + '">EN</button></div></div>'; };
+  var day = function (x) { var p = x.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString(S('en-GB', 'tr-TR'), { weekday: 'long', day: 'numeric', month: 'long' }); };
+  function draw() {
+    document.documentElement.lang = L; var body = '', head = S('This link is not valid.', 'Bu link geçerli değil.'), lead = S('Please ask the person who invited you.', 'Seni davet eden kişiye sor.'), hand = 'more life';
+    if (d) {
+      document.title = d.title + ' | More Life'; hand = d.title; head = S(d.by + ' is bringing you.', d.by + ' seni getiriyor.'); lead = esc([day(d.date), d.time, [d.venue, d.city].filter(Boolean).join(', ')].filter(Boolean).join(', '));
+      body = '<p class="mute" style="margin-top:-22px">' + [d.doors && S('Doors ', 'Kapı ') + d.doors, d.dress && S('Dress: ', 'Giyim: ') + d.dress, d.age && S('Age ' + d.age + ' and over', d.age + ' yaş ve üzeri')].filter(Boolean).map(esc).join(' · ') + '</p>';
+      if (!d.open) body += '<p class="note">' + (d.taken ? S('This invitation has been used.', 'Bu davet kullanılmış.') : S('This invitation is no longer open.', 'Bu davet artık açık değil.')) + '</p>';
+      else body += '<form id="f" novalidate><h2>' + S('Your details', 'Bilgilerin') + '</h2><div class="pair">' + ['first', 'last'].map(function (k) { return '<div class="field"><label for="a-' + k + '">' + P.T[L][k] + '</label><input id="a-' + k + '" name="' + k + 'Name" type="text" autocomplete="' + (k === 'first' ? 'given' : 'family') + '-name" maxlength="60"></div>'; }).join('') + '</div>' +
+        '<div class="field"><label for="a-em">' + S('Email', 'E-posta') + '</label><input id="a-em" name="email" type="email" autocomplete="email"></div><div class="field"><label for="a-ph">' + S('Phone / WhatsApp', 'Telefon / WhatsApp') + '</label><input id="a-ph" name="phone" type="tel" autocomplete="tel" placeholder="+90 532 123 45 67"></div>' +
+        P.moreFields({ L: L, pre: 'a', wrap: function (id, label, ctl) { return '<div class="field"><label for="' + id + '">' + label + '</label>' + ctl + '</div>'; } }) +
+        '<label class="check"><input type="checkbox" name="consent"><span>' + S('I have read the <a href="/kvkk" target="_blank" rel="noopener">privacy notice</a>.', '<a href="/kvkk" target="_blank" rel="noopener">Aydınlatma metnini</a> okudum.') + '</span></label><p class="msg" role="alert"></p><button class="act" type="submit">' + S('Take my place', 'Yerimi al') + '</button><p class="small mute">' + S('You get a pass of your own. ' + d.by + ' sees your name.', 'Sana ait bir giriş kartı çıkar. ' + d.by + ' adını görür.') + '</p></form>';
+    }
+    app.innerHTML = '<div class="split"><div class="hero" style="background-image:url(' + encodeURI(d && d.image || '/img/photos/community-05.jpg') + ')">' + bar() + '<div class="name hand' + (hand.length > 9 ? ' long' : '') + '" aria-hidden="true">' + esc(hand) + '</div></div><div class="sheet"><div class="medal"><img src="/img/logo.svg" alt=""></div><div class="stack" style="padding-right:76px"><h1>' + esc(head) + '</h1></div><p class="lead" style="margin-top:-18px">' + lead + '</p>' + body + '</div></div>'; P.css();
+    [].forEach.call(document.querySelectorAll('[data-l]'), function (b) { b.onclick = function () { L = b.getAttribute('data-l'); try { localStorage.setItem('ml-lang', L); } catch (e) {} draw(); }; });
+    var f = document.getElementById('f'); if (f) f.onsubmit = function (e) {
+      e.preventDefault(); if (busy) return; var msg = f.querySelector('.msg'), b = f.querySelector('.act'), x = P.read(f, { L: L }); msg.textContent = '';
+      if (x.error) { msg.textContent = x.error; if (x.el) x.el.focus(); return; }
+      busy = true; b.disabled = true; post('guest', Object.assign(x.data, { g: i, email: f.elements.email.value, phone: f.elements.phone.value, consent: f.elements.consent.checked })).then(function (j) { location.href = j.pass; }).catch(function (err) { msg.textContent = err.message; b.disabled = false; busy = false; });
+    };
+  }
+  fetch('/api/public/club/guest?g=' + encodeURIComponent(i), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { d = j; draw(); }).catch(draw);
+})();
+</script>
+</body>
+</html>

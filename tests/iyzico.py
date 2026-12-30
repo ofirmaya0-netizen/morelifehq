@@ -83,6 +83,19 @@ try:
     ok('asking for a table needs no identity number', anon.req('/api/public/enquiries','POST',tb)[1]=={'ok':True})
     ok('table payment asks for it too', approve_pay(a,anon,'t@x.com')[0]==400)
     st,j,_=approve_pay(a,anon,'t@x.com',tckn='10000000146'); ok('and sends it on', st==200 and SESS[j['url'].split('/')[-1]]['b']['buyer']['identityNumber']=='10000000146', (st,j))
+    # membership: no real payment without its own agreement, one period per payment, the refund goes back through iyzico
+    cs={'enabled':True,'open':True,'name':'Kulüp','founding':5,'terms':'','prices':{'u25':{'m3':4500,'m12':15000},'std':{'m3':6000,'m12':20000}},'entries':{'m3':2,'m12':6}}; put=lambda **k: a.req('/api/hq/club/settings','PUT',{**cs,**k})[0]; put()
+    anon.req('/api/public/club/apply','POST',{'firstName':'Uye','lastName':'Bir','email':'uye@x.com','phone':'+905321112233','birthDate':'1990-01-01','gender':'male','consent':True})
+    M=lambda: a.req('/api/hq/club')[1]['members'][0]; a.req('/api/hq/club/members/'+M()['id']+'/decision','POST',{'decision':'approved'}); mt=M()['url'].split('=')[1]
+    act=lambda **k: anon.req('/api/public/club/me','POST',{'t':mt,'action':'pay','plan':'m3','terms':True,**k})
+    ok('club: no membership agreement, no payment', act(tckn='10000000146')[0]==409 and not a.req('/api/hq/club')[1]['pay']['ready']); put(terms='Üyelik sözleşmesi')
+    ok('club: identity number asked for', act()[0]==400)
+    st,j,_=act(tckn='10000000146'); tk=j['url'].split('/')[-1]; q=SESS[tk]['b']; o=q['callbackUrl'].split('o=')[1]
+    ok('club: sold as a membership at the right price', q['price']=='6000.00' and q['basketItems'][0]['category1']=='Üyelik', q)
+    ok('club: unpaid return changes nothing', '/member?t='+mt in back(o,tk)[1] and M()['state']=='approved')
+    SESS[tk]['st']='SUCCESS'; th=[threading.Thread(target=f) for f in [lambda:back(o,tk),lambda:notice(tk)]*3]; [x.start() for x in th]; [x.join() for x in th]
+    ok('club: return and notice together make one member and one period', M()['state']=='active' and M()['no']==1 and len(anon.req('/api/public/club/me?t='+mt)[1]['paid'])==1, M())
+    n=len(CALLS); r=a.req('/api/hq/club/members/'+M()['id']+'/refund','POST',{'orderId':M()['orders'][0]['id'],'amount':6000}); ok('club: refund goes through iyzico and ends the membership', r[0]==200 and M()['state']=='ended' and any('refund' in p for p,_ in CALLS[n:]), r[1])
     # which API the keys belong to, and live keys on a preview
     def status(env, ctx):
         e=dict(os.environ); e.pop('IYZICO_BASE_URL'); e.update(env)

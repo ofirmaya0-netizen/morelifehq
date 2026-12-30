@@ -11,6 +11,7 @@ import { live, isListed, SITE_URL } from './model.mjs';
 import { provider, providerStatus, iyzicoCheck, identityOf } from './payments.mjs';
 import { LEGAL_DEFAULTS } from './legal-defaults.mjs';
 import { memberOf, priorityOf } from './loyalty.mjs';
+import { CLUB, clubActive, clubOrder, clubSettle, clubBack, clubTestPage } from './club.mjs';
 import { inScope } from './team.mjs';
 import { formConsent } from './kvkk.mjs';
 import { sendOrder, sendRefund, sendWaitlist, sendWaitJoined, sendCart, sendNotice, sendMyTickets, orderMail, emailStatus } from './email.mjs';
@@ -539,6 +540,12 @@ async function shopView(s, e, rawCode, t) {
     vat: { ticket: inv.ticketVat, fee: inv.feeVat }, // KDV rates of the invoice, so the summary before payment shows the KDV the invoice will show
     access: accessView(await accessOf(s, e, shop, t)) }; // sold on request (treq.mjs): ask first, or buy with one's own link
 }
+// The sale in one line for the members' app: what it costs, whether it is open, and whether it is open to members alone for now.
+export async function saleBrief(s, e) {
+  const v = await shopView(s, e, '', ''); if (!v.enabled || !v.ready) return null; const ts = v.types.filter((t) => !t.addon), on = ts.filter((t) => t.state === 'on'), soon = ts.filter((t) => t.state === 'soon' && t.opens).map((t) => t.opens).sort();
+  const state = on.length ? (v.access ? 'ask' : 'on') : ts.some((t) => t.state === 'soon') ? 'soon' : ts.some((t) => t.state === 'soldout') ? 'soldout' : ''; if (!state) return null;
+  return { state, currency: v.currency, from: on.length ? Math.min(...on.map((t) => r2(t.now + (v.feeIncluded ? 0 : t.fee || 0)))) : null, early: on.length && on.every((t) => t.early) ? on.map((t) => t.early).sort().pop() : '', opens: state === 'soon' ? soon[0] || '' : '', url: '/events/' + (live(e) || e).slug + '?utm_source=club&utm_medium=app' };
+}
 // The buyer's return, the provider's own notice, the order page and the scheduled run can all report the same payment at the
 // same moment. One at a time: whoever holds the lock works on the order as it is stored now; a lock left behind lapses in a minute.
 async function settle(s, e, o, res, origin) {
@@ -616,7 +623,7 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
     for (const { t } of lines.filter((x) => isEarly(x.t))) {
       const { audienceMembers } = await import('./admin2.mjs'), au = await s.get('audiences/' + t.earlyFor);
       const mem = await memberOf(s, buyer.email); // members whose level carries early access get in with the invited guests
-      if (!(mem && mem.early) && (!au || !(await audienceMembers(au)).some((c) => c.email === buyer.email))) return fail(403, t.name + say(' is in early access for invited guests until ' + t.earlyUntil.replace('T', ' ') + '. Use the email address we invited you on.', ' şu an yalnızca davetli misafirlere açık (' + t.earlyUntil.replace('T', ' ') + ' tarihine kadar). Sizi davet ettiğimiz e-posta adresini kullanın.'));
+      if (!(mem && mem.early) && !(await clubActive(s, buyer.email)) && (!au || !(await audienceMembers(au)).some((c) => c.email === buyer.email))) return fail(403, t.name + say(' is in early access for invited guests until ' + t.earlyUntil.replace('T', ' ') + '. Use the email address we invited you on.', ' şu an yalnızca davetli misafirlere açık (' + t.earlyUntil.replace('T', ' ') + ' tarihine kadar). Sizi davet ettiğimiz e-posta adresini kullanın.'));
     }
     // sold on request: only a confirmed private link (within what was confirmed) or a personal invitation's owner buys
     const gate = await buyGate(s, e, shop, b, buyer, lines, L); if (gate.error) return fail(gate.status, gate.error, gate.extra);
@@ -722,6 +729,11 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
   if (parts[0] === 'pay' && parts[1] === 'iyzico-notice') {
     if (m !== 'POST') return json({ ok: true });
     const b = await body(req).catch(() => ({})), tk = str(b && b.token, 200), r = tk && await s.get('paySession/' + hash(tk));
+    if (r && r.eventId === CLUB) { // a membership payment
+      const o = await clubOrder(s, r), p = provider('iyzico'); if (!o || o.provider !== 'iyzico' || ['paid', 'refunded'].includes(o.status)) return json({ ok: true });
+      if (p.error) return fail(503, 'Not ready'); const res = await p.confirm(o, { token: tk }); if (res.unknown) return fail(503, 'Try again');
+      await clubSettle(s, o, res, url.origin); return json({ ok: true });
+    }
     const o = r && await s.get('orders/' + r.eventId + '/' + r.id), e = o && await s.get('events/' + r.eventId);
     if (!o || !e || o.provider !== 'iyzico' || !['pending', 'expired', 'cancelled'].includes(o.status)) return json({ ok: true });
     const p = provider('iyzico'); if (p.error) return fail(503, 'Not ready');
@@ -730,7 +742,12 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
     return (await settle(s, e, o, res, url.origin)) ? json({ ok: true }) : fail(503, 'Try again');
   }
   if (parts[0] === 'pay') { // the provider (or the test page) reports back; the buyer always lands on their order page
-    const o = await ref(url.searchParams.get('o')), e = o && await s.get('events/' + o.eventId); if (!o || !e) return fail(404, 'Order not found');
+    const o = await ref(url.searchParams.get('o'));
+    if (o && o.eventId === CLUB) { // a membership payment: back to the member's own page
+      const back = new Response(null, { status: 303, headers: { location: await clubBack(s, o) } }); if (m !== 'POST' || o.status === 'paid' || o.provider !== parts[1]) return back;
+      const form = Object.fromEntries(new URLSearchParams(await req.text())), p = provider(o.provider); if (!p.error) await clubSettle(s, o, await p.confirm(o, form), url.origin); return back;
+    }
+    const e = o && await s.get('events/' + o.eventId); if (!o || !e) return fail(404, 'Order not found');
     const back = new Response(null, { status: 303, headers: { location: '/order?t=' + o.token } });
     if (m !== 'POST' || o.status === 'paid' || o.provider !== parts[1]) return back;
     const form = Object.fromEntries(new URLSearchParams(await req.text())), p = provider(o.provider);
@@ -795,7 +812,7 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
   }
   return fail(404, 'Not found');
 }
-export const testPayPage = async (s, url) => { const r = await s.get('orderTok/' + str(url.searchParams.get('o'), 60)), o = r && await s.get('orders/' + r.eventId + '/' + r.id), e = o && await s.get('events/' + o.eventId); return o && e && o.status === 'pending' && o.provider === 'test' && !provider('test').error ? payPage(o, live(e) || e) : null; };
+export const testPayPage = async (s, url) => { const r = await s.get('orderTok/' + str(url.searchParams.get('o'), 60)); if (r && r.eventId === CLUB) { const c = await clubOrder(s, r); return c && c.status === 'pending' && c.provider === 'test' && !provider('test').error ? clubTestPage(s, c) : null; } const o = r && await s.get('orders/' + r.eventId + '/' + r.id), e = o && await s.get('events/' + o.eventId); return o && e && o.status === 'pending' && o.provider === 'test' && !provider('test').error ? payPage(o, live(e) || e) : null; };
 
 /* ---------- admin ---------- */
 // A promoter's sales: paid online orders that came through their link. Commission is on the ticket price after discounts,
@@ -814,7 +831,7 @@ function salesOf(orders, tickets, types) {
   for (const o of paid) {
     const d = new Date(Date.parse(o.paidAt || o.createdAt) + 3 * 3600 * 1000).toISOString().slice(0, 10), net = r2(o.total - refunded(o)), n = o.items.reduce((a, i) => a + i.qty * i.admits, 0);
     byDay[d] = byDay[d] || { day: d, orders: 0, tickets: 0, revenue: 0 }; byDay[d].orders += 1; byDay[d].tickets += n; byDay[d].revenue = r2(byDay[d].revenue + net);
-    const src = o.channel !== 'online' ? (o.channel === 'comp' ? 'Davetiye' : 'Kapı satışı') : (o.utm && o.utm.source ? [o.utm.source, o.utm.medium, o.utm.campaign].filter(Boolean).join(' / ') : 'Doğrudan');
+    const src = o.channel !== 'online' ? (o.channel === 'comp' ? 'Davetiye' : 'Kapı satışı') : (o.utm && o.utm.source === 'club' ? 'Kulüp uygulaması' : o.utm && o.utm.source ? [o.utm.source, o.utm.medium, o.utm.campaign].filter(Boolean).join(' / ') : 'Doğrudan');
     bySource[src] = bySource[src] || { name: src, orders: 0, tickets: 0, revenue: 0 }; bySource[src].orders += 1; bySource[src].tickets += n; bySource[src].revenue = r2(bySource[src].revenue + net);
     if (o.code) { byCode[o.code] = byCode[o.code] || { code: o.code, orders: 0, discount: 0 }; byCode[o.code].orders += 1; byCode[o.code].discount = r2(byCode[o.code].discount + o.discount); }
   }

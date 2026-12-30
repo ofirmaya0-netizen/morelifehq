@@ -451,6 +451,7 @@ function inAudience(c, r, ev) {
   return true;
 }
 export async function audienceMembers(a) { const [r] = await expand([rulesOf(a)], [a.id]), ev = await audienceEvents([r]); return (await allContacts()).filter((c) => inAudience(c, r, ev)); }
+export const audiencesBrief = async () => (await all('audiences/')).map((a) => ({ id: a.id, name: a.name })).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
 const audienceSize = (m) => ({ count: m.length, phone: m.filter(hasPhone).length, email: m.filter((c) => c.email).length });
 async function audiences(req, parts, s) {
   const m = req.method, people = async () => (await allContacts()).sort((a, b) => a.name.localeCompare(b.name, 'tr'));

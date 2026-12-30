@@ -1,6 +1,6 @@
 // Outgoing e-mail through Resend. Active only when RESEND_API_KEY and EMAIL_FROM are set; nothing is ever
 // recorded as sent unless the provider accepted it.
-import { esc, dateEn, noVenue } from './util.mjs';
+import { esc, dateEn, dateTr, noVenue } from './util.mjs';
 import { tableOfferText } from './whatsapp.mjs';
 const API = () => process.env.EMAIL_API_URL || 'https://api.resend.com/emails';
 export const emailStatus = () => ({ connected: !!(process.env.RESEND_API_KEY && process.env.EMAIL_FROM), missing: ['RESEND_API_KEY', 'EMAIL_FROM'].filter((k) => !process.env[k]) });
@@ -81,6 +81,31 @@ export function tableMail(e, r, origin) {
   return { subject: 'Tables — ' + e.title, html, text };
 }
 export function sendTable(e, r, origin) { const m = tableMail(e, r, origin); return send(r.email, m.subject, m.html, m.text); }
+
+// The members club, in the language the member applied in. kind: approved (may pay now) | welcome (paid) | ending | link
+export function clubMail(kind, m, { origin, name, until, first: isNew, desk, night, shots }) {
+  const tr = m.lang === 'tr', S = (en, t) => (tr ? t : en), url = origin + '/member?t=' + m.token + (kind === 'desk' ? '&go=desk' : kind === 'night' ? '&go=night&e=' + night : ''), hi = String(m.firstName || m.name).split(' ')[0], day = until ? (tr ? dateTr(until) : dateEn(until)) : '';
+  const T = {
+    approved: [S('Your place is ready', 'Yerin hazır'), S('Your application to ' + name + ' is approved. Choose three or twelve months to start your membership.', name + ' başvurun onaylandı. Üyeliğini başlatmak için üç ya da on iki ay seç.'), S('Start my membership', 'Üyeliğimi başlat')],
+    welcome: isNew ? [S('Welcome in', 'Aramıza hoş geldin'), S('You are member № ' + m.no + '. Your card, your nights and your early tickets are all on your page.', '№ ' + m.no + ' numaralı üyesin. Kartın, gecelerin ve erken biletlerin sayfanda.'), S('Open my card', 'Kartımı aç')] : [S('Your membership is extended', 'Üyeliğin uzadı'), S('You are with us until ' + day + '.', day + ' tarihine kadar bizimlesin.'), S('Open my card', 'Kartımı aç')],
+    ending: [S('Your membership ends soon', 'Üyeliğin bitiyor'), S('It ends on ' + day + '. Nothing renews by itself; if you want to stay, extend it on your page.', day + ' tarihinde bitiyor. Hiçbir şey kendiliğinden yenilenmez; devam etmek istersen sayfandan uzatabilirsin.'), S('Extend', 'Uzat')],
+    night: [shots ? S('The film is ready', 'Film çıktı') : S('How was it?', 'Nasıldı?'), shots ? S('The photographs from ' + desk + ' are open to everyone who was there. Tell us how it was, too.', desk + ' gecesinin fotoğrafları gelenlere açıldı. Nasıl geçtiğini de söyle.') : S('Tell us how ' + desk + ' was, in one tap.', desk + ' nasıldı? Tek dokunuşla söyle.'), S('Open the night', 'Geceyi aç')],
+    desk: [S('There is news for you', 'Sana haber var'), S(desk + ' has written to you. Open your page to read and answer.', desk + ' sana yazdı. Okumak ve yanıtlamak için sayfanı aç.'), S('Open', 'Aç')],
+    link: [S('Your member page', 'Üye sayfan'), S('Here is the link to your page.', 'Sayfanın linki burada.'), S('Open my page', 'Sayfamı aç')] }[kind];
+  return { subject: T[0] + ' · ' + name, html: shell(h1(esc(T[0])) + say(esc(S('Hi ', 'Merhaba ') + hi + '. ' + T[1])) + btn(url, esc(T[2])) + fine(S('This link is yours alone; please do not forward it.', 'Bu link yalnızca sana ait; lütfen başkasına iletme.')), { pre: T[1], lang: m.lang }), text: S('Hi ', 'Merhaba ') + hi + '. ' + T[1] + '\n\n' + url };
+}
+// The monthly letter (clubnews.mjs): the nights, then the places. It reads from the left, and carries the way out twice: in words and in the mail app.
+export function newsMail(n, m, { origin, name, off }) {
+  const tr = m.lang === 'tr', S = (en, t) => (tr ? t : en), url = origin + '/member' + (m.token ? '?t=' + m.token + '&go=news&e=' + n.month : ''), hi = String(m.firstName || m.name).split(' ')[0], h2 = (t) => '<h2 style="margin:38px 0 14px;font-size:24px;line-height:1.2;font-weight:600;letter-spacing:-.025em;color:' + C.ink + '">' + t + '</h2>';
+  const evs = n.events.length ? h2(esc(S('Your nights in ', '') + n.name + S('', ' geceleri'))) + panel(n.events.map((e, k) => (k ? rule : '') + night(e, [[e.time, e.venue, e.city].filter(Boolean).join(', '), e.members ? S('Members only', 'Sadece üyelere') : '', e.note], { tr })).join(''), 0) : '';
+  const list = (ps, t) => (ps.length ? h2(esc(t)) + ps.map((p) => '<div style="margin:0 0 22px">' + (p.photo ? '<img src="' + esc(SITE() + p.photo) + '" alt="" width="520" style="display:block;width:100%;height:auto;border-radius:18px;margin:0 0 12px">' : '') + '<b style="font-size:19px;font-weight:600;letter-spacing:-.02em;color:' + C.ink + '">' + esc(p.name) + '</b><br><span style="font-size:15px;color:' + C.mute + '">' + esc([p.sub, p.area].filter(Boolean).join(', ')) + '</span>' + (p.note ? '<br><span style="font-size:16px;color:' + C.soft + '">' + esc(p.note) + '</span>' : '') + '</div>').join('') : '');
+  const nw = n.places.filter((p) => p.isNew), ot = n.places.filter((p) => !p.isNew), T1 = S('New in town', 'Şehirde yeni'), T2 = S('Worth going this month', 'Bu ay uğranacaklar');
+  const text = (n.intro ? n.intro + '\n\n' : '') + n.events.map((e) => e.date.split('-').reverse().join('.') + ' ' + e.title + [e.time, e.venue].filter(Boolean).map((x) => ', ' + x).join('')).concat(n.places.map((p) => p.name + ', ' + p.area)).join('\n') + '\n\n' + url + '\n\n' + S('Unsubscribe: ', 'Listeden çık: ') + off;
+  return { subject: n.title + ' · ' + name, html: shell(h1(esc(n.title)) + say(esc(S('Hi ', 'Merhaba ') + hi + '.') + (n.intro ? '<br><br>' + esc(n.intro).replace(/\n/g, '<br>') : '')) + evs + list(nw, T1) + list(ot, T2) + '<div style="height:20px"></div>' + btn(url, S('Read it in the app', 'Uygulamada aç')) +
+    fine(S('You get this letter as a member who agreed to our e-mails. ', 'Bu bülteni, e-postalarımıza izin veren bir üye olduğun için alıyorsun. ') + '<a href="' + esc(off) + '" style="color:' + C.soft + '">' + S('Unsubscribe', 'Listeden çık') + '</a>. ' + S('The button opens your own page; please do not forward it.', 'Düğme sana özel sayfanı açar; lütfen başkasına iletme.')), { pre: n.intro || n.events.map((e) => e.title).concat(n.places.map((p) => p.name)).slice(0, 4).join(', '), lang: m.lang, left: 1 }), text };
+}
+export function sendNews(n, m, o) { const x = newsMail(n, m, o); return send(m.email, x.subject, x.html, x.text, undefined, unsubHeaders(o.off)); }
+export function sendClub(kind, m, o) { const x = clubMail(kind, m, o); return send(m.email, x.subject, x.html, x.text); }
 
 // kind: 'd1' (the day before) or 'h4' (a few hours before doors)
 export function reminderMail(e, r, origin, kind) {
