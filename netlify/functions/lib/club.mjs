@@ -27,14 +27,23 @@ import crypto from 'node:crypto';
 
 export const CLUB = 'club'; // stands where an event id stands on an order
 const PLANS = { m3: 3, m12: 12 }, AGE = 25, ADULT = 18, PAY_MIN = 20, GRACE_MIN = 10, RENEW_DAYS = 30, REMIND_DAYS = 14;
-const DEFAULTS = { enabled: false, open: false, name: 'More Life Club', prices: { u25: { m3: 4500, m12: 15000 }, std: { m3: 6000, m12: 20000 } }, entries: { m3: 2, m12: 6 }, founding: 100, auto: true, terms: '', desk: { on: true, name: 'The Keys', person: '', hours: '' } };
+const DEFAULTS = { enabled: false, open: true, name: 'More Life Club', prices: { u25: { m3: 4500, m12: 15000 }, std: { m3: 6000, m12: 20000 } }, entries: { m3: 2, m12: 6 }, founding: 100, auto: true, terms: '', desk: { on: true, name: 'The Keys', person: '', hours: '' } };
 const r2 = (n) => Math.round(n * 100) / 100;
 export async function clubSettings(s) {
   const x = (await s.get('settings/club')) || {}, p = x.prices || {};
-  return { ...DEFAULTS, ...x, prices: { u25: { ...DEFAULTS.prices.u25, ...p.u25 }, std: { ...DEFAULTS.prices.std, ...p.std } }, entries: { ...DEFAULTS.entries, ...x.entries }, desk: { ...DEFAULTS.desk, ...x.desk } };
+  // anyone may apply since 30 December 2026; only a choice made in HQ after that (openSet) closes it again
+  return { ...DEFAULTS, ...x, open: x.openSet ? x.open === true : true, prices: { u25: { ...DEFAULTS.prices.u25, ...p.u25 }, std: { ...DEFAULTS.prices.std, ...p.std } }, entries: { ...DEFAULTS.entries, ...x.entries }, desk: { ...DEFAULTS.desk, ...x.desk } };
 }
 // the club in the place of an event, for the invoice and the test payment page
 export const clubEvent = async (s) => ({ id: CLUB, title: (await clubSettings(s)).name, date: '' });
+
+/* ---------- the cities of the concierge, shown on /members-club ---------- */
+// When a concierge is really there, move the city from PLAN to CITIES. The departures board of the page shows them all, but
+// the months are our own plan and never leave the server: the first one is "next", the others are "soon".
+const CITIES = [['Istanbul', 'İstanbul', 'Europe/Istanbul'], ['Bodrum', 'Bodrum', 'Europe/Istanbul'], ['Çeşme', 'Çeşme', 'Europe/Istanbul'], ['Athens', 'Atina', 'Europe/Athens'], ['Mykonos', 'Mykonos', 'Europe/Athens']];
+const PLAN = [['2027-01', 'Dubai', 'Dubai'], ['2027-02', 'Courchevel', 'Courchevel'], ['2027-03', 'Miami', 'Miami'], ['2027-04', 'Milan', 'Milano'], ['2027-05', 'Ibiza', 'Ibiza'], ['2027-06', 'Monaco', 'Monako'],
+  ['2027-07', 'St. Tropez', 'St. Tropez'], ['2027-08', 'Sardinia', 'Sardinya'], ['2027-09', 'London', 'Londra'], ['2027-10', 'Amsterdam', 'Amsterdam'], ['2027-11', 'Paris', 'Paris'], ['2027-12', 'Tulum', 'Tulum']];
+export function nextCity(cities = CITIES) { const c = PLAN.find((x) => !cities.some((y) => y[0] === x[1])); return c ? { en: c[1], tr: c[2] } : null; }
 
 /* ---------- days ---------- */
 const addDays = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
@@ -293,7 +302,7 @@ export async function clubPublic(req, s, parts, url, h) { // h: { limited, ip }
   if (what === 'info' && m === 'GET') {
     const i = str(url.searchParams.get('i'), 60).replace(/[^A-Za-z0-9_-]/g, ''), inv = i && await s.get('clubInv/' + i);
     if (inv && !inv.openedAt) { inv.openedAt = now(); await s.set('clubInv/' + i, inv); }
-    return json({ name: set.name, on: set.enabled, can: set.enabled && (set.open || !!(inv && !inv.memberId)), usedInvite: !!(inv && inv.memberId), first: inv && !inv.memberId ? inv.name.split(' ')[0] : '', prices: set.prices, entries: set.entries, founding: set.founding, age: AGE });
+    return json({ name: set.name, on: set.enabled, can: set.enabled && (set.open || !!(inv && !inv.memberId)), usedInvite: !!(inv && inv.memberId), first: inv && !inv.memberId ? inv.name.split(' ')[0] : '', prices: set.prices, entries: set.entries, founding: set.founding, age: AGE, desk: set.desk.on ? set.desk.name : '', cities: CITIES, next: nextCity(), soon: PLAN.filter((x) => !CITIES.some((y) => y[0] === x[1])).map((x) => ({ en: x[1], tr: x[2] })) });
   }
   // the member page installed on a phone opens as that member's own app
   if (what === 'manifest' && m === 'GET') {
@@ -449,7 +458,7 @@ export async function clubAdmin(req, parts, url, s, me) {
   if (a === 'desk' || a === 'places' || a === 'tables') return deskAdmin(req, parts, url, s, set, me, async (x) => { const u = await s.get(mKey(str(x, 40))); return u && !u.erasedAt ? u : null; });
   if (a === 'settings' && m === 'PUT') {
     const b = await body(req), n = { ...set, prices: { u25: {}, std: {} }, entries: {} }, num = (v) => { const x = Math.round(+v); return Number.isFinite(x) && x > 0 && x < 1e7 ? x : 0; };
-    n.name = str(b.name, 40); n.enabled = b.enabled === true; n.open = b.open === true; n.terms = str(b.terms, 40000); n.founding = int(b.founding, 0, 10000, set.founding);
+    n.name = str(b.name, 40); n.enabled = b.enabled === true; n.open = b.open === true; n.openSet = true; n.terms = str(b.terms, 40000); n.founding = int(b.founding, 0, 10000, set.founding);
     for (const g of ['u25', 'std']) for (const k of Object.keys(PLANS)) if (!(n.prices[g][k] = num(b.prices && b.prices[g] && b.prices[g][k]))) return fail(400, 'Dört fiyatın da sıfırdan büyük olması gerekir.');
     for (const k of Object.keys(PLANS)) n.entries[k] = int(b.entries && b.entries[k], 0, 60, set.entries[k]);
     const dk = b.desk || {}; n.auto = b.auto === true; n.desk = { on: dk.on === true, name: str(dk.name, 30) || 'The Keys', person: str(dk.person, 60), hours: str(dk.hours, 80) };

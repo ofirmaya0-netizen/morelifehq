@@ -3,7 +3,9 @@
 // on the plan and pay (alone or split with friends), or simply accept when nothing is charged online. The payment, or the
 // acceptance, confirms the table by itself: it is seated on the plan and the usual confirmation goes out.
 //
-// enquiries/<id>.offer = { token, area, amount, currency, kind, suggested, until, at, by, mail, wa, orderId?, declined?, accepted?, lapsed? }
+// enquiries/<id>.offer = { token, area, amount, currency, kind, suggested, until, at, by, mail, wa, pick, told?, reminded?, orderId?, declined?, accepted?, lapsed? }
+// told: a message about this table has reached the guest; sending its link again is then a reminder with words of its own
+// (reminded: how many went). Another table, or an offer nobody was told about, goes with the first message.
 // enquiries/<id>.asked = { id, label }: the table the guest had picked, once HQ has moved the request to another one.
 // tableOffer/<token> → { enquiryId } · offerPaid/<enquiry id>: who took the offer (one payment, one split or one acceptance).
 // While an offer is open its table is on hold; when the time runs out it stays so until HQ decides, and HQ is told once.
@@ -52,11 +54,12 @@ export async function offerTable(s, q, ev, b, c, me, origin) {
   if (!Number.isFinite(until)) return { res: fail(400, 'Etkinliğin tarihi girilmemiş; 24 ya da 48 saat seçin.') };
   if (until <= Date.now()) return { res: fail(409, 'Etkinlik başladı; link gönderilemez. Masayı ödemesiz onaylayabilirsiniz.') };
   const open = q.offer && !q.offer.declined ? q.offer : null, tok = open ? open.token : token(18), currency = pay ? pay.currency : 'TRY';
-  const cp = confirmParams(q, e, c), p = { name: cp.name, event: cp.event, line: cp.line, asked: suggested ? asked.label : '', table: (tbl ? tbl.label : c.area === 'backstage' ? 'Backstage table' : 'Table') + ' for ' + c.party, amount: pay ? cash(pay.amount, currency) : '', deposit: !!pay && pay.kind === 'deposit', until: untilText(new Date(until).toISOString()), token: tok };
-  const wset = await waSettings(s), line = lineOf(ev), tpl = tplFor(wset, suggested ? 'tableSuggest' : 'tablePay', line), phone = intlPhone(q.phone), url = origin + '/table-offer?t=' + tok;
-  const waWhy = !waStatus().connected ? 'WhatsApp bağlı değil.' : !lineReady(wset, line) ? LINE_OFF : !(tpl.projectId && tpl.version) ? (suggested ? 'Masa önerisi' : 'Masa ödeme linki') + ' şablonu Ayarlar’da tanımlı değil.' : !phone ? 'Telefon numarası uluslararası biçimde değil.' : !p.line ? 'Etkinliğin tarihi ya da mekânı girilmemiş.' : '';
+  const sentOk = (o) => [o.mail, o.wa].some((x) => !!x && x.status === 'sent'), told = !!open && (open.told === true || sentOk(open)), remind = told && !q.cancelled && want === (q.pick || '') && (open.pick == null || open.pick === want);
+  const cp = confirmParams(q, e, c), p = { remind, name: cp.name, event: cp.event, line: cp.line, asked: suggested ? asked.label : '', table: (tbl ? tbl.label : c.area === 'backstage' ? 'Backstage table' : 'Table') + ' for ' + c.party, amount: pay ? cash(pay.amount, currency) : '', deposit: !!pay && pay.kind === 'deposit', until: untilText(new Date(until).toISOString()), token: tok };
+  const wset = await waSettings(s), line = lineOf(ev), tpl = tplFor(wset, remind ? 'tableRemind' : suggested ? 'tableSuggest' : 'tablePay', line), phone = intlPhone(q.phone), url = origin + '/table-offer?t=' + tok;
+  const waWhy = !waStatus().connected ? 'WhatsApp bağlı değil.' : !lineReady(wset, line) ? LINE_OFF : remind && !pay ? 'Ödemesiz öneride hatırlatma yalnızca e-postayla gider.' : !(tpl.projectId && tpl.version) ? (remind ? 'Masa hatırlatması' : suggested ? 'Masa önerisi' : 'Masa ödeme linki') + ' şablonu Ayarlar’da tanımlı değil.' : !phone ? 'Telefon numarası uluslararası biçimde değil.' : !p.line ? 'Etkinliğin tarihi ya da mekânı girilmemiş.' : '';
   const mailOn = emailStatus().connected && !!q.email;
-  const preview = { ...c, offer: true, suggested, price, pays: !!pay, text: tableOfferText(p), until: new Date(until).toISOString(), mail: { on: mailOn, to: q.email, subject: tableOfferMail(p, url).subject, why: mailOn ? '' : 'E-posta servisi bağlı değil.' }, wa: { on: !waWhy, to: phone || q.phone || '', why: waWhy } };
+  const preview = { ...c, offer: true, suggested, remind, price, pays: !!pay, text: tableOfferText(p), until: new Date(until).toISOString(), mail: { on: mailOn, to: q.email, subject: tableOfferMail(p, url).subject, why: mailOn ? '' : 'E-posta servisi bağlı değil.' }, wa: { on: !waWhy, to: phone || q.phone || '', why: waWhy } };
   if (b.dryRun) return { res: json({ preview, table: null }) };
   if (open && b.again !== true) return { res: fail(409, 'Bu talep için link zaten gönderildi.', { already: true }) };
   // a new offer starts clean: what an earlier, unpaid one left behind no longer counts
@@ -64,13 +67,13 @@ export async function offerTable(s, q, ev, b, c, me, origin) {
   delete q.cancelled;
   if (tbl) { if (suggested) q.asked = asked; else delete q.asked; q.pick = tbl.id; q.pickLabel = tbl.label; }
   q.party = c.party;
-  q.offer = { token: tok, area: c.area, amount: pay ? pay.amount : 0, currency, kind: pay ? pay.kind : '', suggested, until: new Date(until).toISOString(), at: now(), by: (me && me.name) || '', ...(open && open.orderId ? { orderId: open.orderId } : {}) };
+  q.offer = { token: tok, area: c.area, amount: pay ? pay.amount : 0, currency, kind: pay ? pay.kind : '', suggested, until: new Date(until).toISOString(), at: now(), by: (me && me.name) || '', pick: want, ...(remind ? { told: true, reminded: open.reminded || 0 } : {}), ...(open && open.orderId ? { orderId: open.orderId } : {}) };
   q.status = 'open'; q.updatedAt = now();
   await s.set('tableOffer/' + tok, { enquiryId: q.id }); await s.set('enquiries/' + q.id, q); // the link works before anybody can receive it
   const sum = p.amount + (p.amount && p.deposit ? ' deposit' : '');
-  const mail = mailOn ? await sendTableOffer(q, p, url, e) : { status: 'off' }, wa = !waWhy ? await waSend(s, phone, tpl, suggested ? { name: p.name, event: p.event, line: p.line, asked: p.asked, table: p.table + (sum ? ' · ' + sum : ''), until: p.until, token: tok } : { name: p.name, event: p.event, line: p.line, table: p.table, amount: sum, until: p.until, token: tok }, line, { ev: q.eventId, kind: 'tableOffer', qid: q.id }) : { status: 'off' };
-  const cur = (await s.get('enquiries/' + q.id)) || q; if (cur.offer && cur.offer.token === tok) { cur.offer.mail = mail; cur.offer.wa = wa; await s.set('enquiries/' + q.id, cur); }
-  return { res: json({ enquiry: cur, offered: true, url, text: tableOfferText(p) + '\n\n' + url }) };
+  const mail = mailOn ? await sendTableOffer(q, p, url, e) : { status: 'off' }, wa = !waWhy ? await waSend(s, phone, tpl, suggested && !remind ? { name: p.name, event: p.event, line: p.line, asked: p.asked, table: p.table + (sum ? ' · ' + sum : ''), until: p.until, token: tok } : { name: p.name, event: p.event, line: p.line, table: p.table, amount: sum, until: p.until, token: tok }, line, { ev: q.eventId, kind: 'tableOffer', qid: q.id }) : { status: 'off' };
+  const cur = (await s.get('enquiries/' + q.id)) || q; if (cur.offer && cur.offer.token === tok) { cur.offer.mail = mail; cur.offer.wa = wa; if (remind && sentOk(cur.offer)) cur.offer.reminded += 1; await s.set('enquiries/' + q.id, cur); }
+  return { res: json({ enquiry: cur, offered: true, reminded: remind, url, text: tableOfferText(p) + '\n\n' + url }) };
 }
 
 /* ---------- the table is taken: paid, or accepted ---------- */
