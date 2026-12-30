@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="/css/fonts.css">
 <link rel="stylesheet" href="/css/club.css">
 </head>
-<body>
+<body class="shut">
 <main id="app"></main>
 <script src="/js/person.js"></script>
 <script src="/js/glass.js"></script>
@@ -36,7 +36,7 @@
     var lead = !d ? S('Please try again in a moment.', 'Lütfen biraz sonra tekrar dene.') : !d.on ? S('Members will be invited personally.', 'Üyeler tek tek davet edilecek.') : d.usedInvite ? S('Each invitation is for one person.', 'Her davet tek kişiliktir.') : S('We don’t take applications. We invite.', 'Başvuru almıyoruz. Biz davet ediyoruz.');
     var way = !d || !d.on ? '' : !asked ? '<button class="way" type="button" id="way">' + S('Members', 'Üye girişi') + '</button>' :
       '<form id="lost" novalidate><label for="le">' + S('Your email. We send your page there.', 'E-postan. Sayfanı oraya gönderelim.') + '</label><div class="line"><input id="le" name="email" type="email" autocomplete="email"><button type="submit">' + S('Send', 'Gönder') + '</button></div><p class="msg" role="status"></p></form>';
-    return '<div class="door">' + bar() + '<h1><span>' + w[0] + '</span> <i class="glass" aria-hidden="true"></i><span>' + w[1] + '</span></h1><div class="foot"><p id="lead">' + lead + '</p>' + way + '</div></div>';
+    return '<div class="door' + (document.querySelector('.door') ? ' again' : '') + '">' + bar() + '<h1><span>' + w[0] + '</span> <i class="glass" aria-hidden="true"></i><span>' + w[1] + '</span></h1><div class="foot"><p id="lead">' + lead + '</p>' + way + '</div></div>';
   }
   function draw() {
     document.documentElement.lang = L; if (d) document.title = d.name;

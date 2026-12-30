@@ -31,8 +31,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 .menu.is-open a{opacity:1;transform:none;filter:none}
 .menu.is-open a:nth-child(2){transition-delay:.04s}.menu.is-open a:nth-child(3){transition-delay:.08s}.menu.is-open a:nth-child(4){transition-delay:.12s}.menu.is-open a:nth-child(5){transition-delay:.16s}.menu.is-open a:nth-child(6){transition-delay:.2s}.menu.is-open a:nth-child(7){transition-delay:.24s}.menu.is-open a:nth-child(8){transition-delay:.28s}.menu.is-open a:nth-child(9){transition-delay:.32s}
 @media (max-width:1010px){.nav .nav-link,.nav .nav-cta{display:none}.nav .nav-toggle{display:flex}}
-/* the members club stands apart from the menu, in the red of its own page */
-.club-door{position:fixed;top:20px;right:20px;z-index:50;display:flex;align-items:center;height:52px;padding:0 18px;border-radius:16px;background:#6d1325;color:#f6efe4;font:400 21px/1 "Instrument Serif",Georgia,serif;letter-spacing:-.01em;text-decoration:none;white-space:nowrap;transition:background .25s}.club-door:hover{background:#84182c}
+/* the members club stands apart from the menu, a dark key with a chrome edge; its red is only seen on the way in (site.js) */
+.club-door{position:fixed;top:20px;right:20px;z-index:50;display:flex;align-items:center;height:52px;padding:0 18px;border-radius:16px;border:1.5px solid transparent;background:linear-gradient(#1b1512,#1b1512) padding-box,linear-gradient(105deg,#fff,#8d8681 22%,#f7f2ec 40%,#6f6863 58%,#fff 76%,#a29b95) border-box;color:#f3eee6;font:400 21px/1 "Instrument Serif",Georgia,serif;letter-spacing:-.01em;text-decoration:none;white-space:nowrap;}.club-door:hover{background:linear-gradient(#2a211d,#2a211d) padding-box,linear-gradient(285deg,#fff,#8d8681 22%,#f7f2ec 40%,#6f6863 58%,#fff 76%,#a29b95) border-box}
+.club-red{position:fixed;inset:0;z-index:999;background:radial-gradient(90% 80% at 50% 42%,#84182c,#5c0f1e 62%,#4c0b18)}
 @media (max-width:1160px){.nav{left:20px;transform:none}}
 @media (max-width:480px){.nav{left:12px}.club-door{right:12px;padding:0 12px;font-size:19px}}
 
