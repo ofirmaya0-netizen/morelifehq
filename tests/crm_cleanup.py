@@ -90,6 +90,8 @@ try:
     ok('a maybe merged by hand keeps the other number in the notes', st==200 and b['phone']=='+905325960017' and 'Diğer telefon: +13322946046' in b['notes'], b)
     ok('the other number is free again', a.req('/api/hq/contacts','POST',{'name':'Yeni','phone':'+13322946046'})[0]==201)
     log=[x['action'] for x in a.req('/api/hq/audit')[1]['entries']]; ok('merges are in the record of actions', log.count('Kopya kişileri birleştirdi')==2, log[:6])
+    d1=a.req('/api/hq/contacts','POST',{'name':'Dogum Kalan','phone':'+905550101010'})[1]['contact']; d2=a.req('/api/hq/contacts','POST',{'name':'Dogum Kalan','email':'dk@x.com','birthDate':'2001-02-03'})[1]['contact']
+    a.req('/api/hq/contacts/merge','POST',{'groups':[{'keep':d1['id'],'remove':[d2['id']]}]}); ok('the birth date comes along from the removed card', a.req('/api/hq/contacts/'+d1['id'])[1]['contact'].get('birthDate')=='2001-02-03'); a.req('/api/hq/contacts/delete','POST',{'ids':[d1['id']]})
 
     # ---------- people without a phone ----------
     st,j,_=a.req('/api/hq/contacts?limit=100&eksik=telefon'); names=sorted(x['name'] for x in j['contacts'])

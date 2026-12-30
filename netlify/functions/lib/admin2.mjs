@@ -150,7 +150,7 @@ function mergedCard(k, rs) {
   const P = phoneOf(k) || all.map(phoneOf).find(Boolean) || '';
   if (P) { const same = all.filter((c) => phoneOf(c) === P).map((c) => String(c.phone).trim()); m.phone = same.find((x) => x.startsWith('+')) || (/^\+\d{8,15}$/.test(P) ? P : same[0]); } // written in full (+90…) when any card or the number itself allows
   if (!mailOf(k)) m.email = all.map(mailOf).find(Boolean) || '';
-  for (const f of ['instagram', 'company', 'city', 'gender']) if (!m[f]) m[f] = (all.find((c) => c[f]) || {})[f] || '';
+  for (const f of ['instagram', 'company', 'city', 'gender', 'birthDate']) if (!m[f]) m[f] = (all.find((c) => c[f]) || {})[f] || '';
   const notes = [], add = (t) => { t = String(t || '').trim(); if (t && !notes.includes(t)) notes.push(t); };
   for (const c of all) add(c.notes);
   const mf = fold(m.name);
@@ -387,8 +387,14 @@ async function contacts(req, parts, url, s, me) {
   if (m === 'PUT') {
     const r = contactInput(await body(req), c); if (r.error) return fail(400, r.error);
     const o = await owners(s, r.contact);
-    if ((o.byE && o.byE !== c.id) || (o.byP && o.byP !== c.id)) return fail(409, 'Bu e-posta veya telefon başka bir kişide kayıtlı. Otomatik birleştirme yapılmaz.');
-    const next = syncTags({ ...r.contact, updatedAt: now() }); await saveContact(s, next, c); return json({ contact: next }); // the two consent tags follow the consent record
+    const other = o.byE && o.byE !== c.id ? { id: o.byE, what: 'e-posta' } : o.byP && o.byP !== c.id ? { id: o.byP, what: 'telefon' } : null;
+    if (other) { const x = await s.get('contacts/' + other.id); return fail(409, 'Kaydedilmedi: bu ' + other.what + (x && x.name ? ' ' + x.name + ' adlı kişide' : ' başka bir kişide') + ' kayıtlı. Otomatik birleştirme yapılmaz.'); }
+    const next = syncTags({ ...r.contact, updatedAt: now() }); await saveContact(s, next, c); // the two consent tags follow the consent record
+    // A corrected number is corrected on the person's table requests too: messages go to the number on the request.
+    // Only requests still carrying the old number: one written there by hand is left alone.
+    const was = normPhone(c.phone || ''), to = intlPhone(next.phone || ''); let tables = 0;
+    if (was && to && was !== to) for (const q of await all('enquiries/')) if (q.kind === 'table' && q.contactId === c.id && !q.cancelled && normPhone(q.phone || '') === was) { await s.set('enquiries/' + q.id, { ...q, phone: to, updatedAt: now() }); tables += 1; }
+    return json({ contact: next, tables });
   }
   return fail(405, 'Desteklenmiyor.');
 }
@@ -810,7 +816,7 @@ async function whatsapp(req, parts, s, url, me) {
   const m = req.method, st = waStatus(), set = await waSettings(s);
   const tpl = (b, prev) => ({ projectId: str(b && b.projectId, 60).replace(/[^a-f0-9-]/gi, '') || '', version: str(b && b.version, 60).replace(/[^a-f0-9-]/gi, '') || '', locale: str(b && b.locale, 10) || prev.locale || 'en' });
   if (!parts[1] && m === 'GET') { let channels = [], error = ''; if (st.connected) { try { channels = await waChannels(); } catch (e) { error = String(e.message || e); } } let main = ''; if (st.connected && !error) { try { main = await channelId(s, 'main'); } catch {} } return json({ status: st, settings: set, channels, error, envChannel: !!process.env.BIRD_CHANNEL_ID, mainChannel: main, hook: await hookStatus(s) }); }
-  if (parts[1] === 'settings' && m === 'PUT') { const b = await body(req); const n = { ...set, channelId: 'channelId' in b ? str(b.channelId, 60) : set.channelId, pass: b.pass ? { ...tpl(b.pass, set.pass), qr: 'qr' in b.pass ? b.pass.qr === true : !!set.pass.qr } : set.pass, invite: b.invite ? tpl(b.invite, set.invite) : set.invite, table: b.table ? tpl(b.table, set.table) : set.table, tableOk: b.tableOk ? tpl(b.tableOk, set.tableOk) : set.tableOk, guestNames: b.guestNames ? tpl(b.guestNames, set.guestNames) : set.guestNames, guestsChanged: b.guestsChanged ? tpl(b.guestsChanged, set.guestsChanged) : set.guestsChanged, ticketOk: b.ticketOk ? tpl(b.ticketOk, set.ticketOk) : set.ticketOk, bottles: b.bottles ? tpl(b.bottles, set.bottles) : set.bottles, tablePay: b.tablePay ? tpl(b.tablePay, set.tablePay) : set.tablePay, tableSuggest: b.tableSuggest ? tpl(b.tableSuggest, set.tableSuggest) : set.tableSuggest };
+  if (parts[1] === 'settings' && m === 'PUT') { const b = await body(req); const n = { ...set, channelId: 'channelId' in b ? str(b.channelId, 60) : set.channelId, pass: b.pass ? { ...tpl(b.pass, set.pass), qr: 'qr' in b.pass ? b.pass.qr === true : !!set.pass.qr } : set.pass, invite: b.invite ? tpl(b.invite, set.invite) : set.invite, table: b.table ? tpl(b.table, set.table) : set.table, tableOk: b.tableOk ? tpl(b.tableOk, set.tableOk) : set.tableOk, guestNames: b.guestNames ? tpl(b.guestNames, set.guestNames) : set.guestNames, guestsChanged: b.guestsChanged ? tpl(b.guestsChanged, set.guestsChanged) : set.guestsChanged, ticketOk: b.ticketOk ? tpl(b.ticketOk, set.ticketOk) : set.ticketOk, bottles: b.bottles ? tpl(b.bottles, set.bottles) : set.bottles, tablePay: b.tablePay ? tpl(b.tablePay, set.tablePay) : set.tablePay, tableSuggest: b.tableSuggest ? tpl(b.tableSuggest, set.tableSuggest) : set.tableSuggest, tableRemind: b.tableRemind ? tpl(b.tableRemind, set.tableRemind) : set.tableRemind };
     // The second line (Inner Circle): its channel, the name shown in HQ, and template ids of its own where they differ.
     const lp = b.lines && b.lines.private, prev = set.lines.private; let hook = '';
     if (lp && typeof lp === 'object') {
