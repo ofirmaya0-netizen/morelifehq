@@ -115,7 +115,7 @@ window.MLWorld = (function () {
   }
   function choose(i) {
     city = i; var c = C[i]; all('[data-city]').forEach(function (b, k) { b.setAttribute('aria-pressed', k === i); }); flap(c.name); text('.wtime', c.at);
-    text('.w0 .wline', c.soon ? S(c.name + ' opens in ' + c.soon + '. Have a look already.', c.name + ' ' + c.soon.toLocaleLowerCase('tr') + ' ayında açılıyor. Sen şimdiden bir bak.') : S('Your concierge in ' + c.name + ' is ready.', c.name + ' concierge’in hazır.'));
+    text('.w0 .wline', c.soon ? S(c.name + ' opens soon. Have a look already.', c.name + ' yakında açılıyor. Sen şimdiden bir bak.') : S('Your concierge in ' + c.name + ' is ready.', c.name + ' concierge’in hazır.'));
     text('.w1 .wline', S('While you fly, your room in ' + c.name + ' is being prepared.', 'Sen uçarken ' + c.name + '’' + c.in0 + ' odan hazırlanıyor.')); text('.w3 .wline', c.room); text('.w4 .wline', c.boat);
   }
   function text(s, t) { var n = $(s); if (n && n.textContent !== t) n.textContent = t; }
