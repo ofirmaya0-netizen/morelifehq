@@ -9,7 +9,18 @@ on:
 permissions:
   contents: read
 jobs:
+  key:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - name: Is the key right?
+        env: { ASC_KEY: "${{ secrets.ASC_KEY }}", KID: "${{ secrets.ASC_KEY_ID }}", ISS: "${{ secrets.ASC_ISSUER_ID }}" }
+        run: node app/asc-key.mjs
   upload:
+    needs: key
     runs-on: macos-26
     timeout-minutes: 60
     env: { TEAM: "${{ secrets.APPLE_TEAM_ID }}", KID: "${{ secrets.ASC_KEY_ID }}", ISS: "${{ secrets.ASC_ISSUER_ID }}" }
@@ -18,10 +29,10 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 24 }
       - name: The key
-        env: { KEY: "${{ secrets.ASC_KEY }}" }
+        env: { ASC_KEY: "${{ secrets.ASC_KEY }}" }
         run: |
-          for v in TEAM KID ISS KEY; do test -n "${!v}" || { echo "::error::Eksik secret: $v"; exit 1; }; done
-          umask 077; printf '%s\n' "$KEY" > "$RUNNER_TEMP/asc.p8"
+          for v in TEAM KID ISS; do test -n "${!v}" || { echo "::error::Eksik secret: $v"; exit 1; }; done
+          node app/asc-key.mjs "$RUNNER_TEMP/asc.p8"
       - working-directory: app
         run: npm ci && npm run sync
       - name: Archive
