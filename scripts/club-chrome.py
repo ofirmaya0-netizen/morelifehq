@@ -1,5 +1,5 @@
-# Draws the chrome boat, car, wheel and plane of /members-club (site/js/keys-world.js) as sheets of transparent frames:
-#   python3 scripts/club-chrome.py [boat car wheel plane]      SIZE=<frame px> FRAMES=<n>   (needs playwright and Pillow)
+# Draws the chrome suitcase, plane and boat of /members-club (site/js/keys-world.js) as sheets of transparent frames:
+#   python3 scripts/club-chrome.py [case plane boat]      SIZE=<frame px> FRAMES=<n>   (needs playwright and Pillow)
 import base64, io, os, sys
 from playwright.sync_api import sync_playwright
 from PIL import Image
@@ -21,14 +21,12 @@ MAPS = {
  float b1=.26*sin(clamp((.12-p.x)/1.12,0.,1.)*3.1416)*(1.-.35*clamp((p.y-.4)/2.,0.,1.));float m=tri(p.xy,vec2(.09,.40),vec2(.09,2.30),vec2(-1.0,.40))-.012;m-=.05*sin(clamp((p.y-.4)/1.9,0.,1.)*3.1416)*step(p.x,.0);
  d=min(d,slab(m,p.z-b1,.008)*.75);float b2=.22*sin(clamp((p.x-.12)/1.1,0.,1.)*3.1416);d=min(d,slab(tri(p.xy,vec2(.18,.34),vec2(.17,2.02),vec2(1.20,.26))-.012,p.z-b2,.008)*.75);
  d=min(d,seg(p,vec3(.12,2.3,0),vec3(1.24,.20,0))-.007);return d*.8;}''', 1.12, (-.75, .75), 0.0),
- # a coupe seen from the side, puffed like a balloon
- 'car': ('''float prof(vec2 p){float b=box2(p-vec2(.02,-.15),vec2(1.66,.21),.19);b=sm(b,length((p-vec2(-1.02,-.10))/vec2(1.5,1.))-.31,.26);b=sm(b,length((p-vec2(1.06,-.12))/vec2(1.45,1.))-.29,.26);
- float c=length((p-vec2(-.34,-.10))/vec2(1.95,1.))-.52;b=sm(b,max(c,-(p.y+.02)),.13);b=max(b,-(length(p-vec2(-1.02,-.36))-.325));b=max(b,-(length(p-vec2(1.06,-.36))-.325));return b;}
- float map(vec3 p){p=rx(.10)*p;float d=prof(p.xy);float t=clamp(-d/.30,0.,1.);float h=.44*sqrt(max(1.-(1.-t)*(1.-t),0.));
- float w=length((p.xy-vec2(-.34,-.06))/vec2(2.0,1.))-.385;w=max(w,-(p.y-.10));w=max(w,-(abs(p.x+.24)-.03));h-=.07*smoothstep(.02,-.04,w);
- h+=.030*smoothstep(.05,.0,abs(p.y+.09))*smoothstep(1.5,1.1,abs(p.x));float dl=max(abs(p.x-.36+.10*(p.y+.1))-.004,abs(p.y+.12)-.21);dl=min(dl,max(abs(p.x+.62)-.004,abs(p.y+.12)-.21));h-=.02*smoothstep(.016,.0,dl);
- float q=max(d,abs(p.z)-h);q=min(q,length((p-vec3(1.55,-.12,.16))/vec3(.55,1.,1.))-.085);q=min(q,seg(p,vec3(.02,.02,.44),vec3(.17,.02,.44))-.017);return q*.42;}''', 1.12, (0, 0), 0.0),
- 'wheel': ('''float map(vec3 p){float r=length(p.xy);float d=length(vec2(r-.78,p.z))-.17;d=min(d,length(vec2(r-.56,p.z+.02))-.05);float a=atan(p.y,p.x);float k=6.2832/5.;a=mod(a+k*.5,k)-k*.5;vec2 s=r*vec2(cos(a),sin(a));d=sm(d,cone(vec3(s,p.z-.03),vec3(.12,0,.05),vec3(.60,0,0),.085,.06),.06);d=sm(d,length(p-vec3(0,0,.05))-.17,.05);return d*.8;}''', .92, (0, 0), 0.0),
+ # a cabin suitcase standing on its wheels; A turns it
+ 'case': ('''float rb(vec3 p,vec3 b,float r){vec3 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.)-r;}
+ float map(vec3 p){p=rx(.16)*ry(A)*p;p.y+=.30;float d=rb(p,vec3(.80,1.10,.40),.20);d-=.026*smoothstep(-.35,.35,cos(p.x*17.))*smoothstep(1.02,.90,abs(p.y))*smoothstep(.72,.64,abs(p.x));
+ d=max(d,-(abs(p.z)-.012+step(d,-.03)));d=min(d,rb(p,vec3(.812,1.112,.035),.03));
+ vec2 h=vec2(abs(p.x)-.30,p.z+.20);d=min(d,max(length(h)-.035,abs(p.y-1.45)-.42));d=sm(d,seg(p,vec3(-.32,1.86,-.20),vec3(.32,1.86,-.20))-.075,.05);d=min(d,length(vec2(length(vec2(abs(p.x)-.0,(p.y-1.12)*1.3))-.24,p.z))-.035);
+ vec3 w=vec3(abs(p.x)-.60,p.y+1.24,abs(p.z)-.24);d=min(d,length(vec2(length(w.yz)-.07,w.x))-.045);d=min(d,rb(p-vec3(.0,.62,.41),vec3(.20,.075,.03),.03));return d*.62;}''', 1.12, (-.62, .62), 0.0),
  # a small jet from behind and above; A rolls it
  'plane': ('''float map(vec3 p){p=rz(.30)*p;p=vec3(p.x,p.y*.80-p.z*.60,p.y*.60+p.z*.80);p=ry(A)*p; /* x wing, y nose, z up */
  float y=p.y;float r=.17*smoothstep(1.36,.95,y)*mix(1.,.42,smoothstep(-.35,-1.3,y));r=max(r,.02);float d=length(vec2(p.x,p.z))-r;d=max(d,abs(y)-1.36);d=sm(d,length((p-vec3(0,1.02,0))/vec3(.165,.36,.165))*.165-.165,.05);
@@ -52,8 +50,8 @@ if __name__ == '__main__':
     with sync_playwright() as p:
         b = p.chromium.launch(args=['--use-gl=swiftshader', '--ignore-gpu-blocklist'])
         for k in sys.argv[1:] or list(MAPS):
-            src, zoom, (a0, a1), _ = MAPS[k]; n = 1 if a0 == a1 else F; ims = []; H = S // 2 if k == 'car' else S; z = zoom / 2 if k == 'car' else zoom; W = S * 2 if False else S
+            src, zoom, (a0, a1), _ = MAPS[k]; n = 1 if a0 == a1 else F; ims = []; H = W = S; z = zoom
             for i in range(n):
                 g = b.new_page(); a = a0 if n == 1 else a0 + (a1 - a0) * i / (n - 1); u = g.evaluate(JS, [(LIB + src + FS).replace('ZOOM', '%.4f' % z), W * 2, H * 2, a]); g.close()
                 ims.append(Image.open(io.BytesIO(base64.b64decode(u.split(',')[1]))).convert('RGBA').resize((W, H), Image.LANCZOS))
-            sheet = Image.new('RGBA', (W * n, H)); [sheet.paste(m, (i * W, 0)) for i, m in enumerate(ims)]; sheet.save(OUT + k + '.webp', quality=86, method=6); print(k, sheet.size, ims[0].getbbox(), os.path.getsize(OUT + k + '.webp'), flush=True)
+            sheet = Image.new('RGBA', (W * n, H)); [sheet.paste(m, (i * W, 0)) for i, m in enumerate(ims)]; sheet = sheet if k != 'case' else Image.merge('RGBA', [c.point(lambda v: int(255 * (v / 255) ** .68)) for c in sheet.split()[:3]] + [sheet.split()[3]]); sheet.save(OUT + k + '.webp', quality=86, method=6); print(k, sheet.size, ims[0].getbbox(), os.path.getsize(OUT + k + '.webp'), flush=True)
