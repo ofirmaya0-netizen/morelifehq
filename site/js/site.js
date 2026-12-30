@@ -614,16 +614,6 @@ document.addEventListener('click', function (e) {
   e.preventDefault(); if (p === here && a.hash === location.hash) { window.scrollTo({ top: 0, behavior: 'smooth' }); closeMenu(); return; }
   go(p + a.hash);
 });
-// Into the members club: its red opens out of the button until it fills the screen, then the club's own page takes over.
-document.addEventListener('click', function (e) {
-  var a = e.target.closest && e.target.closest('a[href="/club"]'), el = document.createElement('div');
-  if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !el.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  e.preventDefault(); if ($('.club-red')) return;
-  var b = a.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2, r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 2, at = 'px at ' + x + 'px ' + y + 'px)';
-  el.className = 'club-red'; el.setAttribute('aria-hidden', 'true'); document.body.appendChild(el);
-  el.animate([{ clipPath: 'circle(0' + at }, { clipPath: 'circle(' + r + at }], { duration: 650, easing: 'cubic-bezier(.7,0,.2,1)', fill: 'both' }).onfinish = function () { location.href = a.href; };
-});
-window.addEventListener('pageshow', function () { var el = $('.club-red'); if (el) el.remove(); }); // back from the club
 function route() {
   tidy();
   var r = parse(), key = r.view + ':' + (r.arg || '') + ':' + (r.anchor || '');

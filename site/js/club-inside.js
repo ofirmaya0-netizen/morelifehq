@@ -1,0 +1,40 @@
+// Moves the scenes of /members-club with the scroll. MLInside.start(root, lang) after the page is written.
+window.MLInside = (function () {
+  var root, L, wait = false, noon = false, calm = matchMedia('(prefers-reduced-motion: reduce)');
+  var $ = function (s) { return root.querySelector(s); }, all = function (s) { return [].slice.call(root.querySelectorAll(s)); };
+  var part = function (p, a, b) { var x = Math.max(0, Math.min(1, (p - a) / (b - a))); return x * x * (3 - 2 * x); }; // eased share of the way from a to b
+  var MOVES = {
+    open: function (el, p) { var g = part(p, 0, .75); el.style.setProperty('--g', g); el.style.setProperty('--t', part(p, .42, .72)); window.MLGlass.turn(p * 3.2); },
+    deal: function (el, p) { el.style.setProperty('--k', part(p, -.16, .46)); el.style.setProperty('--t', part(p, .42, .6)); },
+    night: function (el, p) {
+      el.style.setProperty('--in', part(p, -.12, .1)); el.style.setProperty('--off', part(p, .26, .42)); el.style.setProperty('--film', part(p, .34, .46));
+      var m = Math.round(192 + 528 * part(p, .44, .7)), c = $('.clock'), n = m >= 720; c.textContent = ('0' + Math.floor(m / 60)).slice(-2) + (L === 'tr' ? '.' : ':') + ('0' + m % 60).slice(-2); noon = n;
+      all('.film img').forEach(function (im, i) { im.style.setProperty('--d', part(p, .7 + i * .014, .79 + i * .014)); }); el.style.setProperty('--hi', part(p, .87, .93));
+    },
+    keys: function (el, p) { el.style.setProperty('--in', part(p, -.12, .12)); el.style.setProperty('--sheet', part(p, .18, .32)); all('.chat p').forEach(function (x, i) { x.classList.toggle('on', p > .27 + i * .13); }); }
+  };
+  function run() {
+    wait = false; if (!root) return; var vh = innerHeight;
+    all('[data-scene]').forEach(function (el) { var r = el.getBoundingClientRect(); if (!calm.matches && r.bottom < -vh || !calm.matches && r.top > 2 * vh) return; MOVES[el.getAttribute('data-scene')](el, calm.matches ? (el.getAttribute('data-scene') === 'open' ? 0 : 1) : -r.top / Math.max(1, r.height - vh)); });
+  }
+  function ask() { if (!wait) { wait = true; requestAnimationFrame(run); } }
+  addEventListener('scroll', ask, { passive: true }); addEventListener('resize', ask);
+  // the engraving of the member's app (member.html): drawn from the member number, no two alike
+  function rosette(n) {
+    var a = 5 + n % 7, b = 3 + (n * 7) % 11, k = 11 + (n * 13) % 9, q = .16 + (n * 5 % 7) / 60, out = ''; if (a === b) b += 1;
+    for (var j = 0; j < 22; j++) { var p = '', R = 34 + j * 12.5; for (var i = 0; i <= 200; i++) { var g = i / 200 * 2 * Math.PI, r = R * (1 + q * Math.sin(a * g + j * .16) + .09 * Math.sin(b * g - j * .21) + .035 * Math.sin(k * g)); p += (i ? 'L' : 'M') + (200 + r * Math.cos(g)).toFixed(1) + ' ' + (200 + r * Math.sin(g)).toFixed(1); } out += '<path d="' + p + 'Z"/>'; }
+    return '<svg class="rose" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + out + '</svg>';
+  }
+  var no = 7;
+  return { rosette: rosette, no: function () { return ('00' + no).slice(-3); }, start: function (el, lang) {
+    root = el; L = lang; el.classList.toggle('still', calm.matches);
+    var card = $('.mcard'), name = $('#sign'), on = $('.nm b'), empty = on.textContent, kept = ''; try { kept = sessionStorage.getItem('ml-club-name') || ''; } catch (e) {}
+    var write = function () { on.textContent = name.value.trim() || empty; }; name.value = kept; write();
+    name.oninput = function () { write(); try { sessionStorage.setItem('ml-club-name', name.value.trim()); } catch (e) {} };
+    card.onpointermove = function (e) { var r = card.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5; card.style.setProperty('--rx', -y * 18 + 'deg'); card.style.setProperty('--ry', x * 22 + 'deg'); card.style.setProperty('--gx', x * 100 + 50 + '%'); };
+    card.onpointerleave = function () { card.style.setProperty('--rx', '0deg'); card.style.setProperty('--ry', '0deg'); };
+    card.onclick = function () { no = 1 + (no * 37 + 11) % 100; $('.art .rose').outerHTML = rosette(no); $('.art .num').textContent = ('00' + no).slice(-3); };
+    all('.film button').forEach(function (b) { b.onclick = function () { if (noon) return; b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); $('.hush').textContent = L === 'tr' ? 'Öğlene kadar olmaz.' : 'Not before noon.'; }; });
+    run();
+  } };
+})();

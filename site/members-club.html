@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Members Club | More Life</title>
+<meta name="description" content="Inside the More Life members club: included nights, one card at the door, a camera that opens with you, and a concierge.">
+<meta name="theme-color" content="#0e0b0a">
+<meta property="og:title" content="More Life Members Club">
+<meta property="og:description" content="Behind the door: nights, one card, and a concierge.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/fonts.css">
+<link rel="stylesheet" href="/css/club.css">
+<link rel="stylesheet" href="/css/club-inside.css">
+</head>
+<body class="shut">
+<main id="app"></main>
+<script src="/js/glass.js"></script>
+<script src="/js/club-inside.js"></script>
+<script>
+(function () {
+  // What the members club is. Every line here is something the club does today (lib/club.mjs, clubnight.mjs, clubdesk.mjs);
+  // nights, prices and the concierge's name come from HQ's club settings.
+  var app = document.getElementById('app'), d = null, L = 'en';
+  try { L = localStorage.getItem('ml-lang') || ((navigator.language || '').toLowerCase().indexOf('tr') === 0 ? 'tr' : 'en'); } catch (e) {}
+  if (L !== 'tr') L = 'en';
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }, S = function (en, tr) { return L === 'tr' ? tr : en; };
+  var money = function (n) { return '₺' + new Intl.NumberFormat(S('en-GB', 'tr-TR')).format(n); };
+  var list = function (rows) { return '<dl>' + rows.map(function (r) { return '<div><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>'; }).join('') + '</dl>'; };
+  var shot = function (k) { return '<img src="/img/club/' + k + '-' + L + '.webp" width="780" height="1600" alt="">'; };
+  function draw() {
+    document.documentElement.lang = L;
+    var can = d && d.on && d.can, ask = can ? '<a class="ask" href="/club#apply">' + S('Apply', 'Başvur') + '</a>' : '', n = d && d.entries;
+    var price = function (label, p) { return '<div><dt>' + label + '</dt><dd><b>' + money(Math.round(p.m3 / 3)) + '</b> / ' + S('month', 'ay') + '<span>' + S('3 months ' + money(p.m3) + ', a year ' + money(p.m12), '3 ay ' + money(p.m3) + ', yıl ' + money(p.m12)) + '</span></dd></div>'; };
+    app.innerHTML = '<section class="open" data-scene="open"><div class="stage"><div class="door"><div class="bar"><a class="home" href="/">more life</a><div class="lang" role="group" aria-label="Language"><button type="button" data-l="tr" aria-pressed="' + (L === 'tr') + '">TR</button><button type="button" data-l="en" aria-pressed="' + (L === 'en') + '">EN</button></div></div>' +
+      '<h1><span>' + S('Behind', 'Kapının') + '</span> <i class="glass" aria-hidden="true"></i><span>' + S('the door.', 'ardında.') + '</span></h1>' +
+      '<div class="foot"><p id="lead">' + S('Scroll to go in.', 'Girmek için kaydır.') + '</p><div class="ways">' + ask + '</div></div><p class="line2">' + S('A small club with its own nights.', 'Kendi geceleri olan küçük bir kulüp.') + '</p></div></div></section>' +
+
+      '<section class="scene deal" data-scene="deal"><div class="stage"><div class="fly"><div><button class="mcard" type="button" aria-label="' + S('Sample member card. Press to see another number.', 'Örnek üye kartı. Başka bir numara için bas.') + '"><span class="front"><span class="art">' + MLInside.rosette(+MLInside.no()) + '<span class="r"><img src="/img/logo.svg" alt=""><span>' + S('Member', 'Üye') + '</span></span><span class="num">' + MLInside.no() + '</span></span><span class="nm"><b>' + S('Your name', 'Senin adın') + '</b><span>More Life Club</span></span></span><span class="back"><img src="/img/logo.svg" alt=""></span></button></div></div>' +
+      '<div class="say"><h2>' + S('One card at the door.', 'Kapıda tek kart.') + '</h2><p>' + (n ? S('A year includes ' + n.m12 + ' nights, three months ' + n.m3 + '. ', 'Yılda ' + n.m12 + ' gece dahil, üç ayda ' + n.m3 + '. ') : '') + S('The pattern is drawn from your member number, so no two are alike. Tap the card to see another.', 'Üstündeki desen üye numarandan çizilir, eşi olmaz. Başkasını görmek için karta dokun.') + '</p><label class="sign"><span>' + S('Write your name on it', 'Üstüne adını yaz') + '</span><input id="sign" type="text" maxlength="40" autocomplete="name" autocapitalize="words"></label></div></div></section>' +
+
+      '<section class="scene night-of" data-scene="night"><div class="stage"><div class="say"><div class="one0"><h2>' + S('Twelve shots, one film.', 'On iki poz, tek film.') + '</h2><p>' + S('Once you are in, a single-use camera opens on your phone. Nobody sees the pictures that night, not even you.', 'İçeri girince telefonunda tek kullanımlık bir kamera açılır. O gece kimse göremez, sen bile.') + '</p></div><div class="two0"><p class="clock" aria-hidden="true">03.12</p><p class="hush">' + S('At noon the album opens to the members who were there.', 'Öğlen olunca albüm, o gece orada olan üyelere açılır.') + '</p></div></div>' +
+      '<div class="show"><div class="phone">' + shot('nights') + '</div><div class="film">' + [1, 7, 3, 6, 5, 8, 2, 4].map(function (k) { return '<button type="button" aria-label="' + S('Photograph', 'Fotoğraf') + '"><img src="/img/photos/community-0' + k + '.jpg" alt="" loading="lazy"></button>'; }).join('') + '<span class="hand" aria-hidden="true">' + S('good morning', 'günaydın') + '</span></div></div></div></section>' +
+
+      '<section class="more"><ul>' + [
+        [S('Who’s coming', 'Kim geliyor'), S('Members who choose to be visible see each other before the night.', 'Görünür olmayı seçen üyeler geceden önce birbirini görür.')],
+        [S('A wave', 'Selam'), S('If they wave back, you see each other’s Instagram.', 'Karşılık gelirse Instagram’larınız birbirinize açılır.')],
+        [S('What was that song', 'O şarkı neydi'), S('Mark the moment, find out later.', 'O anı işaretle, adını sonra öğren.')],
+        [S('A guest', 'Bir misafir'), S('Bring one person along. It uses one of your nights.', 'Yanında bir kişi getir. Senin gecelerinden düşer.')]].map(function (x) { return '<li><b>' + x[0] + '</b><p>' + x[1] + '</p></li>'; }).join('') + '</ul></section>' +
+
+      (d && !d.desk ? '' : '<section class="scene keys-of" data-scene="keys"><div class="stage"><div class="say"><h2>' + esc(d ? d.desk : 'The Keys') + '.</h2><p>' + S('The club’s concierge. A table, a boat, a car or a whole day: write, and we ask for you.', 'Kulübün concierge’i. Masa, tekne, araç ya da bütün bir gün: yaz, senin için soralım.') + '</p></div><div class="phone">' + shot('keys') + '<div class="chat">' + [
+        [1, S('A boat in Bodrum on Saturday, six of us', 'Cumartesi Bodrum’da tekne, altı kişiyiz')], [0, S('Noon, or sunset?', 'Öğlen mi, gün batımı mı?')], [1, S('Sunset', 'Gün batımı')], [0, S('Asking now. We write to you here.', 'Soruyoruz. Buradan yazacağız.')], [0, S('It’s yours. 17:30, at the marina.', 'Ayarlandı. 17.30, marinada.')]].map(function (m) { return '<p' + (m[0] ? ' class="me0"' : '') + '>' + m[1] + '</p>'; }).join('') + '</div></div></div></section>') +
+
+      '<section class="join"><h2>' + S('Getting in.', 'İçeri girmek.') + '</h2><div class="cols"><div class="paper">' + list([
+        [S('You apply', 'Başvurursun'), S('A short form. You pay nothing yet.', 'Kısa bir form. Henüz ödeme yok.')],
+        [S('We read it', 'Okuruz'), S('Every application, ourselves. The answer comes by email.', 'Her başvuruyu kendimiz. Cevap e-postayla gelir.')],
+        [S('You choose', 'Seçersin'), S('Three months or a year, paid in advance. Nothing renews by itself.', 'Üç ay ya da bir yıl, peşin. Kendiliğinden yenilenmez.')],
+        [S('Your card arrives', 'Kartın gelir'), S('On your phone, with your member number.', 'Telefonuna, üye numaranla.')]]) + '</div>' +
+      (d && d.prices ? '<div class="paper"><dl>' + price(S('Under ' + d.age, d.age + ' yaş altı'), d.prices.u25) + price(S(d.age + ' and over', d.age + ' yaş ve üzeri'), d.prices.std) + '</dl>' + (d.founding ? '<p>' + S('The first ' + d.founding + ' are founding members: today’s prices stay theirs, and each can propose one person.', 'İlk ' + d.founding + ' kişi kurucu üye: bugünkü fiyatlar onlarda kalır, her biri bir kişi önerebilir.') + '</p>' : '') + '<p>' + S('Membership is for people aged 18 and over.', 'Üyelik 18 yaş ve üzeri içindir.') + '</p></div>' : '') + '</div>' +
+      '<div class="end">' + (ask || '<p>' + (d && d.on ? S('For now, members join through a personal invitation.', 'Şu an üyeler kişisel davetle katılıyor.') : S('Applications are not open yet.', 'Başvurular henüz açılmadı.')) + '</p>') + '<a class="way" href="/club">' + S('Member login', 'Üye girişi') + '</a></div></section>';
+    MLGlass.even(); MLGlass.mount(app.querySelector('.glass')); MLInside.start(app, L);
+    [].forEach.call(document.querySelectorAll('[data-l]'), function (b) { b.onclick = function () { L = b.getAttribute('data-l'); try { localStorage.setItem('ml-lang', L); } catch (e) {} draw(); }; });
+  }
+  fetch('/api/public/club/info', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { d = j; draw(); }).catch(draw);
+})();
+</script>
+</body>
+</html>

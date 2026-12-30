@@ -220,7 +220,7 @@ export const notFound = (title, text) => '<!DOCTYPE html><html lang="en"><head><
 /* ---------- sitemap + robots ---------- */
 export function sitemap(homeIndexable, events, set) {
   const urls = [];
-  if (homeIndexable) { urls.push({ loc: SITE_URL() + '/' }); for (const p of Object.keys(SITE_PAGES).filter((x) => !SITE_PAGES[x][2]).concat(Object.keys(LEGAL_PAGES))) urls.push({ loc: SITE_URL() + p }); }
+  if (homeIndexable) { urls.push({ loc: SITE_URL() + '/' }, { loc: SITE_URL() + '/members-club' }); for (const p of Object.keys(SITE_PAGES).filter((x) => !SITE_PAGES[x][2]).concat(Object.keys(LEGAL_PAGES))) urls.push({ loc: SITE_URL() + p }); }
   for (const e of events) { const s = eventSeo(e, set); if (!s.noindex && s.canonical === s.url) urls.push({ loc: s.url, lastmod: str(e.publishedAt, 10) }); }
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls.map((u) => '<url><loc>' + esc(u.loc) + '</loc>' + (u.lastmod ? '<lastmod>' + u.lastmod + '</lastmod>' : '') + '</url>').join('\n') + '\n</urlset>\n';
 }
