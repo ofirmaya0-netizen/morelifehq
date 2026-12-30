@@ -31,6 +31,7 @@ try:
     ok('a price cannot be zero', put(prices={'u25':{'m3':0,'m12':1},'std':{'m3':1,'m12':1}})[0]==400)
     ok('anyone may apply until HQ says otherwise', a.req('/api/hq/club')[1]['settings']['open'] is True)
     ok('switched on', put()[0]==200)
+    nx=g.req('/api/public/club/info')[1]; ok('the page learns only the next city, not the plan', nx['next'] and len(nx['cities'])>=5 and 'Tulum' not in json.dumps(nx))
     ok('invitation only: a stranger is turned away', apply('x@x.com')[0]==403)
     inv=lambda n: a.req('/api/hq/club/invites','POST',{'name':n,'email':n.split()[0].lower()+'@x.com'})[1]['url'].split('=')[1]
     i1=inv('Ada Bir'); ok('nobody gets two links', a.req('/api/hq/club/invites','POST',{'name':'Ada','email':'ada@x.com'})[0]==409)

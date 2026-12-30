@@ -33,6 +33,14 @@ export async function clubSettings(s) {
 // the club in the place of an event, for the invoice and the test payment page
 export const clubEvent = async (s) => ({ id: CLUB, title: (await clubSettings(s)).name, date: '' });
 
+/* ---------- the cities of the concierge, shown on /members-club ---------- */
+// When a concierge is really there, move the city from PLAN to CITIES. The page names only the next one; the rest of the
+// plan never leaves the server. A city that is late keeps its place, with the current month beside it.
+const CITIES = [['Istanbul', 'İstanbul', 'Europe/Istanbul'], ['Bodrum', 'Bodrum', 'Europe/Istanbul'], ['Çeşme', 'Çeşme', 'Europe/Istanbul'], ['Athens', 'Atina', 'Europe/Athens'], ['Mykonos', 'Mykonos', 'Europe/Athens']];
+const PLAN = [['2027-01', 'Dubai', 'Dubai'], ['2027-02', 'Courchevel', 'Courchevel'], ['2027-03', 'Miami', 'Miami'], ['2027-04', 'Milan', 'Milano'], ['2027-05', 'Ibiza', 'Ibiza'], ['2027-06', 'Monaco', 'Monako'],
+  ['2027-07', 'St. Tropez', 'St. Tropez'], ['2027-08', 'Sardinia', 'Sardinya'], ['2027-09', 'London', 'Londra'], ['2027-10', 'Amsterdam', 'Amsterdam'], ['2027-11', 'Paris', 'Paris'], ['2027-12', 'Tulum', 'Tulum']];
+export function nextCity(month, cities = CITIES) { const c = PLAN.find((x) => !cities.some((y) => y[0] === x[1])); return c ? { en: c[1], tr: c[2], month: c[0] > month ? c[0] : month } : null; }
+
 /* ---------- days ---------- */
 const addDays = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
 const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
@@ -288,7 +296,7 @@ export async function clubPublic(req, s, parts, url, h) { // h: { limited, ip }
   if (what === 'info' && m === 'GET') {
     const i = str(url.searchParams.get('i'), 60).replace(/[^A-Za-z0-9_-]/g, ''), inv = i && await s.get('clubInv/' + i);
     if (inv && !inv.openedAt) { inv.openedAt = now(); await s.set('clubInv/' + i, inv); }
-    return json({ name: set.name, on: set.enabled, can: set.enabled && (set.open || !!(inv && !inv.memberId)), usedInvite: !!(inv && inv.memberId), first: inv && !inv.memberId ? inv.name.split(' ')[0] : '', prices: set.prices, entries: set.entries, founding: set.founding, age: AGE, desk: set.desk.on ? set.desk.name : '' });
+    return json({ name: set.name, on: set.enabled, can: set.enabled && (set.open || !!(inv && !inv.memberId)), usedInvite: !!(inv && inv.memberId), first: inv && !inv.memberId ? inv.name.split(' ')[0] : '', prices: set.prices, entries: set.entries, founding: set.founding, age: AGE, desk: set.desk.on ? set.desk.name : '', cities: CITIES, next: nextCity(istToday().slice(0, 7)) });
   }
   // the member page installed on a phone opens as that member's own app
   if (what === 'manifest' && m === 'GET') {
