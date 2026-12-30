@@ -78,6 +78,11 @@ try:
     X='aaaaaaaa-1111-2222-3333-44444444444'; a.req('/api/hq/whatsapp/settings','PUT',{'tablePay':{'projectId':X+'1','version':X+'2'},'tableSuggest':{'projectId':X+'3','version':X+'4'}})
     free=[t for t in lab if t not in taken()]; ask('Wa Bir','wa@x.com',free[0]); hq('wa@x.com'); w=WA[-1]['template']; keys={p['key']:p['value'] for p in w['parameters']}
     ok('WhatsApp: payment link', w['projectId']==X+'1' and set(keys)=={'name','event','line','table','amount','until','token'} and all(keys.values()) and enq()['wa@x.com']['offer']['wa']['status']=='sent', keys)
+    # the link of the same table sent again: a reminder, never the first message twice
+    n=len(WA); st,j,_=hq('wa@x.com',again=True); ok('sent again without a reminder template: only the mail, and it is a reminder', len(WA)==n and j['reminded'] and 'still waiting' in MAIL[-1]['subject'] and 'quick reminder' in MAIL[-1]['text'] and 'is approved' not in MAIL[-1]['text']+MAIL[-1]['html'] and '₺1,000' in MAIL[-1]['text'], (j,MAIL[-1]['text']))
+    a.req('/api/hq/whatsapp/settings','PUT',{'tableRemind':{'projectId':X+'5','version':X+'6'}}); p=hq('wa@x.com',dryRun=True)[1]['preview']; ok('the preview shows the reminder', p['remind'] and p['wa']['on'] and 'quick reminder' in p['text'], p)
+    st,j,_=hq('wa@x.com',again=True); w=WA[-1]['template']; keys={p['key']:p['value'] for p in w['parameters']}
+    ok('WhatsApp: the reminder template', len(WA)==n+1 and w['projectId']==X+'5' and set(keys)=={'name','event','line','table','amount','until','token'} and all(keys.values()) and j['enquiry']['offer']['reminded']==2, (keys,j))
     hq('wa@x.com',pick=free[1],again=True); w=WA[-1]['template']; keys={p['key']:p['value'] for p in w['parameters']}
     ok('WhatsApp: another table', w['projectId']==X+'3' and set(keys)=={'name','event','line','asked','table','until','token'} and all(keys.values()) and '₺1,000 deposit' in keys['table'], keys)
     a.req('/api/hq/enquiries/'+enq()['wa@x.com']['id']+'/cancel','POST',{})
@@ -92,7 +97,7 @@ try:
     ok('cancelled in HQ: link closed, late payment refunded', page(K)[1]['state']=='closed' and order(pay(jp['url']))['order']['status']=='refunded' and 'table' not in enq()['fer@x.com'])
     ask('Gül Ay','gul@x.com','table-4'); st,j,_=hq('gul@x.com'); K=j['enquiry']['offer']['token']; Q=enq()['gul@x.com']['id']
     stored('enquiries/'+Q, lambda r: r['offer'].update(until='2020-01-01T00:00:00.000Z')); ok('time ran out: no payment, table still held', page(K)[1]['state']=='late' and act(K,action='pay',terms=True)[0]==409 and 'table-4' in taken())
-    st,j,_=hq('gul@x.com',again=True,hours=48); ok('sent again: the same link lives on', j['enquiry']['offer']['token']==K and page(K)[1]['state']=='open', j)
+    st,j,_=hq('gul@x.com',again=True,hours=48); ok('sent again after the time ran out: a reminder, the same link lives on', j['reminded'] and WA[-1]['template']['projectId']==X+'5' and j['enquiry']['offer']['token']==K and page(K)[1]['state']=='open', j)
     st,j,_=act(K,action='pay',terms=True); tok=pay(j['url'])
 
     oid=[x for x in a.req(T+'/orders')[1]['orders'] if x['no']==order(tok)['order']['no']][0]['id']
@@ -140,12 +145,13 @@ try:
             await h.click('#pk-plan .fp-table[data-t="'+P2+'"]'); ok('HQ screen: a click on the plan picks the table', await h.input_value('#f-pick')==P2 and await h.locator('#pk-plan .fp-table.sel').count()==1); await h.wait_for_function("document.querySelector('#tb-send').textContent==='Masayı öner'")
             await h.wait_for_timeout(300); ok('HQ screen: the message is the suggestion', 'is not available' in await h.inner_text('#tp') and 'is approved' not in await h.inner_text('#tp'), await h.inner_text('#tp')); await shot(h,'hq-oner'); await h.set_viewport_size({'width':390,'height':844}); await h.wait_for_timeout(300); ok('HQ screen: on a phone the plan scrolls in its own box', await h.evaluate('document.documentElement.scrollWidth<=innerWidth')); await shot(h,'hq-oner-mobil'); await h.set_viewport_size({'width':1360,'height':900}); await h.click('#tb-send'); await h.wait_for_selector('.drawer',state='detached'); q=enq()['deniz@x.com']; ok('HQ screen: another table is suggested', q['offer']['suggested'] and q['pick']==P2 and q['offer']['amount']==30000, q)
             await h.goto(B+'/hq?view=talepler&durum=all&ac='+Q); await h.wait_for_selector('#tb-ok'); ok('HQ screen: waiting state, link to copy', 'Öneriye yanıt bekleniyor' in await h.inner_text('body') and await h.locator('[data-copy*="/table-offer?t="]').count()==1); await shot(h,'hq-bekliyor')
+            await h.click('#tb-ok'); await h.wait_for_function("document.querySelector('#tb-send').textContent==='Hatırlatmayı gönder'"); ok('HQ screen: sending again shows the reminder', 'quick reminder' in await h.inner_text('#tp') and 'hatırlatma mesajı gider' in await h.inner_text('.drawer')); await shot(h,'hq-hatirlat')
             u=B+'/table-offer?t='+q['offer']['token']; g=await new(390,844); await g.goto(u); await g.wait_for_selector('#go'); await g.wait_for_timeout(300); await shot(g,'oneri-mobil')
             d=await new(1360,900); await d.goto(u); await d.wait_for_selector('#go'); await d.wait_for_timeout(300); await shot(d,'oneri-masaustu')
             ok('guest page: no sideways scroll', await g.evaluate('document.documentElement.scrollWidth<=innerWidth'))
             await g.click('#go'); ok('guest page: asks for the terms first', 'koşulları' in await g.inner_text('#msg')); await g.check('[name=terms]'); await g.click('#go'); await g.click('#pay-ok'); await g.wait_for_url('**/order**'); await g.goto(u); await g.wait_for_selector('h1'); await g.wait_for_timeout(300)
             ok('guest page: paid and confirmed', 'onaylandı' in await g.inner_text('h1') and enq()['deniz@x.com']['table']['status']=='confirmed', await g.inner_text('h1')); await shot(g,'onaylandi')
-            await h.goto(B+'/hq?view=ayarlar'); await h.wait_for_selector('[name=tablePayProject]'); ok('settings: both new templates can be connected', await h.locator('[name=tableSuggestVersion]').count()==1)
+            await h.goto(B+'/hq?view=ayarlar'); await h.wait_for_selector('[name=tablePayProject]'); ok('settings: both new templates can be connected', await h.locator('[name=tableSuggestVersion]').count()==1 and await h.locator('[name=tableRemindVersion]').count()==1)
             ok('no script errors', not errs, errs); await b.close()
     asyncio.run(ui())
 finally:
