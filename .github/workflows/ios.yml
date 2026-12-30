@@ -3,7 +3,7 @@ name: iPhone app
 on:
   push:
     branches: [ios-app]
-    paths: ['app/**', 'site/member.html', 'site/pass.html', 'site/css/club-app.css', 'site/js/gmap.js', '.github/workflows/ios.yml']
+    paths: ['app/**', '!app/RELEASE', '!app/STORE.md', 'site/member.html', 'site/pass.html', 'site/css/club-app.css', 'site/js/gmap.js']
   workflow_dispatch:
 permissions:
   contents: write # only for the branch ios-pictures, below
