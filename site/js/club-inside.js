@@ -16,8 +16,12 @@ window.MLInside = (function () {
       var m = Math.round(192 + 528 * part(p, .44, .7)), c = $('.clock'), n = m >= 720; c.textContent = ('0' + Math.floor(m / 60)).slice(-2) + (L === 'tr' ? '.' : ':') + ('0' + m % 60).slice(-2); noon = n;
       all('.film img').forEach(function (im, i) { im.style.setProperty('--d', part(p, .7 + i * .014, .79 + i * .014)); }); el.style.setProperty('--hi', part(p, .87, .93));
     },
-    keys: function (el, p) { el.style.setProperty('--in', part(p, -.12, .12)); el.style.setProperty('--sheet', part(p, .18, .32)); all('.chat p').forEach(function (x, i) { x.classList.toggle('on', p > .27 + i * .13); }); }
+keys: function (el, p) { // one screen of the phone after another; between them the phone is there to be used
+      el.style.setProperty('--in', part(p, -.12, .02)); if (calm.matches) return; screen(Math.max(0, Math.min(6, Math.floor(p * 7))));
+    }
   };
+  var now = -1;
+  function screen(i) { if (i === now) return; now = i; var ph = $('.kphone'); all('.kl li').forEach(function (x, k) { x.classList.toggle('on', k === i); x.firstChild.setAttribute('aria-current', k === i); }); window.MLKeys.enter(ph, i); }
   function run() {
     wait = false; if (!root) return; var vh = innerHeight;
     all('[data-scene]').forEach(function (el) { var r = el.getBoundingClientRect(); if (!calm.matches && r.bottom < -vh || !calm.matches && r.top > 2 * vh) return; MOVES[el.getAttribute('data-scene')](el, calm.matches ? (el.getAttribute('data-scene') === 'open' ? 0 : 1) : -r.top / Math.max(1, r.height - vh)); });
@@ -40,6 +44,7 @@ window.MLInside = (function () {
     card.onpointerleave = function () { card.style.setProperty('--rx', '0deg'); card.style.setProperty('--ry', '0deg'); };
     card.onclick = function () { no = 1 + (no * 37 + 11) % 100; $('.art .rose').outerHTML = rosette(no); $('.art .num').textContent = ('00' + no).slice(-3); };
     all('.film button').forEach(function (b) { b.onclick = function () { if (noon) return; b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); $('.hush').textContent = L === 'tr' ? 'Öğlene kadar olmaz.' : 'Not before noon.'; }; });
+    now = -1; var ph = $('.kphone'); if (ph) { window.MLKeys.bind(ph); if (calm.matches) screen(0); all('[data-part]').forEach(function (b, i) { b.onclick = function () { if (calm.matches) return screen(i); var sc = $('.keys-of'); scrollTo({ top: sc.getBoundingClientRect().top + scrollY + (i + .5) / 7 * (sc.offsetHeight - innerHeight), behavior: 'smooth' }); }; }); }
     run();
   } };
 })();
