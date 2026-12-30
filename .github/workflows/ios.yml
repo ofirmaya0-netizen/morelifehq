@@ -48,8 +48,8 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: pictures, path: "/tmp/shots\n/tmp/build.log\n/tmp/server.log" }
-      - name: Keep the pictures on the branch ios-pictures (sample members only; replaced every time)
+      - name: Keep the pictures on the branch ios-pictures (sample members only; replaced every time; full/ is the size the App Store takes)
         run: |
-          cd /tmp/shots && for f in *.png; do sips -Z 1400 -s format jpeg -s formatOptions 70 $f --out ${f%.png}.jpg >/dev/null; done; mkdir /tmp/pic && cp *.jpg log.txt /tmp/pic/ && cd /tmp/pic
+          cd /tmp/shots && for f in *.png; do sips -Z 1400 -s format jpeg -s formatOptions 70 $f --out ${f%.png}.jpg >/dev/null; done; mkdir -p /tmp/pic/full && cp *.jpg log.txt /tmp/pic/ && cp *.png /tmp/pic/full/ && cd /tmp/pic
           git init -q -b ios-pictures . && git add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "iPhone app pictures"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ios-pictures
