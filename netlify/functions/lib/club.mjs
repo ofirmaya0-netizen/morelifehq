@@ -292,12 +292,11 @@ async function memberView(s, m, set) {
     offer: canPay ? { ready: !blk.why, test: !blk.why && blk.p.name === 'test', idNo: !blk.why && blk.p.name === 'iyzico', plans: Object.keys(PLANS).map((k) => ({ id: k, months: PLANS[k], price: priceOf(set, m, k), entries: set.entries[k] })), terms: set.terms, seller: blk.t ? blk.t.seller : '' } : null,
     friend: m.founding && st === 'active' ? { url: m.friend ? '/club?i=' + m.friend : '', used: !!(inv && inv.memberId) } : null };
 }
-// The questions of /club#apply (site/js/club-apply.js). Only HQ reads the answers; the same keys are named in src/hq/38b-kulup.js.
+// The letter of /club#apply (site/js/club-apply.js). Only HQ reads the answers; the same keys are named in src/hq/38b-kulup.js.
 function answersIn(x) {
   const b = x && typeof x === 'object' ? x : {}, out = {}, pick = (v, list) => (list.includes(v) ? v : '');
   for (const [k, n] of [['work', 200], ['track', 160], ['guest', 160], ['place', 240]]) out[k] = str(b[k], n);
-  out.leave = /^([01]\d|2[0-3]):[03]0$/.test(b.leave) ? b.leave : ''; out.spot = pick(b.spot, ['booth', 'bar', 'table', 'out', 'back']); out.role = pick(b.role, ['plan', 'gather', 'late', 'last', 'quiet']);
-  out.pairs = Array.from({ length: 5 }, (_, n) => pick((Array.isArray(b.pairs) ? b.pairs : [])[n], ['a', 'b'])); out.ig = igOf(b.ig);
+  out.best = pick(b.best, ['sunset', 'late', 'sunrise', 'next']); out.ig = igOf(b.ig);
   return out;
 }
 const igOf = (v) => str(v, 80).replace(/^.*instagram\.com\//i, '').replace(/^@/, '').replace(/[/?].*$/, '').replace(/[^A-Za-z0-9._]/g, '').slice(0, 30);

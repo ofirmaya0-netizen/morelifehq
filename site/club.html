@@ -43,7 +43,7 @@
   function draw() {
     document.documentElement.lang = L; if (d) document.title = d.name;
     // a stranger meets the door first and starts the questions from there; a personal invitation starts them at once
-    if (d && d.on && (MLApply.sent() || (d.can && !d.usedInvite && (i || location.hash === '#apply')))) { document.body.className = 'shut'; return MLApply.draw(app, { L: L, d: d, i: i, bar: bar, wire: wire, post: post }); }
+    if (d && d.on && (MLApply.sent() || (d.can && !d.usedInvite && (i || location.hash === '#apply')))) { document.body.className = ''; return MLApply.draw(app, { L: L, d: d, i: i, bar: bar, wire: wire, post: post }); }
     document.body.className = 'shut'; app.innerHTML = door(); MLGlass.turn(0); MLGlass.even(); MLGlass.mount(app.querySelector('.glass')); wire();
     var way = document.getElementById('way'); if (way) way.onclick = function () { asked = true; draw(); document.getElementById('le').focus(); };
     var g = document.getElementById('lost');
