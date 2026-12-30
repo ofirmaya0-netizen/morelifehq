@@ -42,6 +42,8 @@
     Sardinia: ['hills', 'da', 'Above Porto Cervo.', 'Porto Cervo’nun üstünde.', 'Around La Maddalena.', 'La Maddalena’nın etrafında.'], London: ['city', 'da', 'It looks onto the park.', 'Parka bakıyor.', 'Down the Thames.', 'Thames boyunca.'],
     Amsterdam: ['city', 'da', 'It looks onto the canal.', 'Kanala bakıyor.', 'Through the canals at dusk.', 'Alacakaranlıkta kanallarda.'], Paris: ['city', 'te', 'It looks over the rooftops.', 'Çatılara bakıyor.', 'Along the Seine.', 'Seine boyunca.'], Tulum: ['hills', 'da', 'Between the jungle and the sea.', 'Ormanla denizin arasında.', 'Out on the Caribbean.', 'Karayipler’de.'],
     '': ['hills', 'de', 'It looks at the best of the city.', 'Şehrin en güzel yerine bakıyor.', 'For the sunset.', 'Gün batımına.'] };
+  // the artists of the site's own list (site.js)
+  var ARTISTS = ['Adam Ten', 'Alex Wann', 'Ankhoi', 'Antdot', 'BLOND:ISH', 'Dorian Craft', 'Francis Mercier', 'Guy Gerber', 'Imad', 'Joezi', 'Joseph (CH)', 'Kaz James', 'Lilya Mandre', 'Liva K', 'Maesic', 'Marc Gonen', 'Maxi Meraki', 'Mayssa', 'Maz', 'MoBlack', 'Monobase', 'Mont Rouge', 'Moojo', 'Nick Morgan', 'Nico Bernardini', 'PAWSA', 'Ralo', 'Sasson', 'Shimza', 'Soubeiran', 'Sparrow & Barbossa', 'Supersnake', 'Themba', 'Villanova'];
   var PERKS = [
     ['Priority reservations', 'Öncelikli rezervasyon', 'Friday looks full. There is room for you.', 'Cuma dolu görünüyor. Sana yer var.'],
     ['First pick of the best table', 'En iyi masada ilk söz', 'We ask you first: by the DJ, or the corner?', 'Önce sana soruyoruz: DJ’in yanı mı, köşe mi?'],
@@ -51,11 +53,24 @@
     ['Gifts, out of nowhere', 'Sebepsiz hediyeler', 'Is this still your address? Something is on its way.', 'Adresin hâlâ aynı mı? Sana bir şey yolluyoruz.'],
     ['Meeting the artist', 'Sanatçıyla tanışma', 'Soundcheck is at 19:00. Want to come by?', 'Soundcheck 19.00’da. Uğramak ister misin?'],
     ['Tickets abroad', 'Yurt dışında biletler', 'Two seats for the race weekend. Is your passport valid?', 'Yarış hafta sonuna iki bilet. Pasaportun hazır mı?']];
+  var EV = null;
+  function nights() {
+    var top = (EV || [])[0], when = function (e, o) { return new Intl.DateTimeFormat(S('en-GB', 'tr-TR'), o).format(new Date(e.date + 'T12:00:00Z')); }, cal = app.querySelector('.cal');
+    [].forEach.call(app.querySelectorAll('.tkt'), function (x) { x.textContent = top ? top.title : S('A More Life night', 'Bir More Life gecesi'); });
+    app.querySelector('.tkn').textContent = top ? when(top, { day: 'numeric' }) : '';
+    app.querySelector('.tkm').textContent = top ? [when(top, { day: 'numeric', month: 'long', weekday: 'long' }), top.venue].filter(Boolean).join(', ') : S('A Friday, late', 'Bir cuma, geç saatte');
+    if (!EV || !EV.length) return; cal.hidden = false;
+    cal.querySelector('ol').innerHTML = EV.slice(0, 6).map(function (e) { return '<li><a href="/events/' + encodeURIComponent(e.slug) + '"><span class="dt"><b>' + when(e, { day: 'numeric' }) + '</b>' + when(e, { month: 'short' }) + '</span><span class="tt"><b>' + esc(e.title) + '</b>' + esc([e.venue, e.city].filter(Boolean).join(', ')) + '</span><span class="go">' + S('See the night', 'Geceye bak') + '</span></a></li>'; }).join('');
+  }
+  fetch('/api/public/events').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+    var td = new Date().toISOString().slice(0, 10); EV = ((j && (j.events || j)) || []).filter(function (e) { return e && e.slug && e.date >= td && e.eventStatus !== 'cancelled'; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }); if (app.querySelector('.cal')) nights();
+  }).catch(function () {});
   function draw() {
     document.documentElement.lang = L;
     var CITIES = (d && d.cities) || [], NEXT = d && d.next;
     var can = d && d.on && d.can, ask = can ? '<a class="ask" href="/club#apply">' + S('Apply', 'Başvur') + '</a>' : '', n = d && d.entries;
     var price = function (label, p) { return '<div><dt>' + label + '</dt><dd><b>' + money(Math.round(p.m3 / 3)) + '</b> / ' + S('month', 'ay') + '<span>' + S('3 months ' + money(p.m3) + ', a year ' + money(p.m12), '3 ay ' + money(p.m3) + ', yıl ' + money(p.m12)) + '</span></dd></div>'; };
+    var rows = [0, 1, 2, 3, 4].map(function (r) { var a = ARTISTS.filter(function (x, i) { return i % 5 === r; }); return '<div>' + a.concat(a).map(function (n) { return '<span>' + n + '</span>'; }).join('') + '</div>'; }).join('');
     var clock = function (z) { return new Intl.DateTimeFormat(S('en-GB', 'tr-TR'), { hour: '2-digit', minute: '2-digit', timeZone: z }).format(new Date()).replace(':', S(':', '.')); }, month = function (m) { return new Intl.DateTimeFormat(S('en-GB', 'tr-TR'), { month: 'long' }).format(new Date(m + '-15T12:00:00Z')); };
     var day = function (en, tr, more) { var w = DAYS[en] || DAYS['']; return Object.assign({ name: S(en, tr), kind: w[0], in0: w[1], room: S(w[2], w[3]) + S(' Open the curtains.', ' Perdeyi aç.'), boat: S(w[4], w[5]) + S(' Drag it, the sun goes down.', ' Sürükle, güneş batsın.') }, more); };
     var TRIP = CITIES.map(function (c) { return day(c[0], c[1], { at: S('Now ', 'Şu an ') + clock(c[2]) }); }).concat(((d && d.soon) || []).map(function (c) { var m = NEXT && NEXT.en === c.en ? NEXT.month : c.month; return day(c.en, c.tr, { soon: month(m), at: month(m) }); }));
@@ -80,6 +95,17 @@
         '<div class="hud w3"><div><h2>' + S('Your room.', 'Odan hazır.') + '</h2><p class="wline" role="status"></p><button type="button" class="wbtn wopen"></button></div></div>' +
         '<div class="hud w4"><div><h2>' + S('And the boat.', 'Ve tekne.') + '</h2><p class="wline" role="status"></p><div class="wadd"><button type="button" data-add="food" aria-pressed="false">' + S('Dinner on board', 'Teknede akşam yemeği') + '</button><button type="button" data-add="music" aria-pressed="false">' + S('Music', 'Müzik') + '</button></div><label class="sr">' + S('Hour', 'Saat') + '<input class="wsun" type="range" min="0" max="100" value="10"></label></div><div class="wend"><p>' + S('One message in the morning. The rest was us.', 'Sabah tek bir mesaj yazdın. Gerisi bizdeydi.') + '</p><button type="button" class="wagain">' + S('Another city', 'Başka bir şehir') + '</button></div></div>' +
       '</div></div></section>') +
+
+      // the night: who has played, the same night with a ticket and with a membership, and the calendar as it is published in HQ
+      '<section class="played" data-scene="played"><div class="stage"><div class="names2 dim" aria-hidden="true">' + rows + '</div><div class="names2 lit" aria-hidden="true">' + rows + '</div><b class="late" aria-hidden="true">' + S('23:30', '23.30') + '</b><div class="cap"><h2>' + S('And the night is ours.', 'Gece de bizim.') + '</h2><p>' + S('We brought them all. Move the light.', 'Hepsini biz getirdik. Işığı gezdir.') + '</p><p class="sr">' + ARTISTS.join(', ') + '</p></div></div></section>' +
+      '<section class="doors" data-scene="doors"><div class="stage"><div class="say"><h2>' + S('Same night, two doors.', 'Aynı gece, iki kapı.') + '</h2><div class="pick" role="group">' + [S('With a ticket', 'Biletle'), S('As a member', 'Üyelikle')].map(function (x, i) { return '<button type="button" data-door aria-pressed="' + !i + '">' + x + '</button>'; }).join('') + '</div><dl class="versus">' + [
+        [S('The news', 'Haberi'), S('When it is announced', 'Duyurulunca'), S('On your page. Some nights are nowhere else', 'Üye sayfanda. Bazı geceler başka yerde yok')],
+        [S('Getting in', 'Giriş'), S('You buy a ticket', 'Bilet alırsın'), S('One of your included nights, with your card', 'Dahil gecelerinden biriyle, kartınla')],
+        [S('Next to you', 'Yanındaki'), S('Buys one too', 'O da bilet alır'), S('Comes as your guest', 'Misafirin olarak girer')],
+        [S('Who is there', 'Kimler var'), S('You see when you arrive', 'Gidince görürsün'), S('You look before you go', 'Gitmeden bakarsın')],
+        [S('Afterwards', 'Sonrası'), S('You find your own way', 'Kendin ayarlarsın'), S('You write to your concierge', 'Concierge’ine yazarsın')]].map(function (r) { return '<div><dt>' + r[0] + '</dt><dd><span>' + r[1] + '</span><b>' + r[2] + '</b></dd></div>'; }).join('') + '</dl></div>' +
+        '<div class="turner"><div class="tk"><div class="tkf"><img src="/img/logo.svg" alt=""><em class="tkn"></em><b class="tkt"></b><p class="tkm"></p><i></i><span>' + S('Admit one', 'Tek kişilik') + '</span></div><div class="tkb"><span class="art">' + MLInside.rosette(1) + '<span class="r"><img src="/img/logo.svg" alt=""><span>' + S('Member', 'Üye') + '</span></span><span class="num">001</span></span><div><b class="tkt"></b><p>' + S('Your place is reserved. And one guest.', 'Yerin ayrıldı. Yanında bir misafir.') + '</p></div></div></div></div></div></section>' +
+      '<section class="cal" hidden><h2>' + S('Next nights.', 'Sıradaki geceler.') + '</h2><ol></ol></section>' +
 
       '<section class="more"><h2>' + S('What opens to you.', 'Sana açılanlar.') + '</h2><ul>' + [
         n ? [S(n.m12 + ' nights a year', 'Yılda ' + n.m12 + ' gece'), S('Included. Reserve your place and show your card, no ticket.', 'Üyeliğe dahil. Yerini ayır, kartını göster, bilet yok.')] : null,
@@ -113,7 +139,7 @@
         [S('Your card arrives', 'Kartın gelir'), S('On your phone, with your member number.', 'Telefonuna, üye numaranla.')]]) + '</div>' +
       (d && d.prices ? '<div class="paper"><dl>' + price(S('Under ' + d.age, d.age + ' yaş altı'), d.prices.u25) + price(S(d.age + ' and over', d.age + ' yaş ve üzeri'), d.prices.std) + '</dl>' + '<p>' + S('Membership is for people aged 18 and over.', 'Üyelik 18 yaş ve üzeri içindir.') + '</p></div>' : '') + '</div>' +
       '<div class="end">' + (ask || '<p>' + (d && d.on ? S('For now, members join through a personal invitation.', 'Şu an üyeler kişisel davetle katılıyor.') : S('Applications are not open yet.', 'Başvurular henüz açılmadı.')) + '</p>') + '<a class="way" href="/club">' + S('Member login', 'Üye girişi') + '</a></div></section>';
-    MLGlass.even(); MLGlass.mount(app.querySelector('.glass')); MLInside.start(app, L);
+    MLGlass.even(); MLGlass.mount(app.querySelector('.glass')); MLInside.start(app, L); nights();
     var world = app.querySelector('.world'); if (world) MLWorld.start(world, L, TRIP);
     [].forEach.call(document.querySelectorAll('[data-l]'), function (b) { b.onclick = function () { L = b.getAttribute('data-l'); try { localStorage.setItem('ml-lang', L); } catch (e) {} draw(); }; });
   }
