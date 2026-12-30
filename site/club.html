@@ -6,7 +6,7 @@
 <title>More Life Club</title>
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#e9e5dc">
+<meta name="theme-color" content="#5c0f1e">
 <meta property="og:title" content="More Life Club">
 <meta property="og:description" content="A small club for the people who are always there.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -16,10 +16,11 @@
 <body>
 <main id="app"></main>
 <script src="/js/person.js"></script>
+<script src="/js/glass.js"></script>
 <script>
 (function () {
   // The application to the members club (lib/club.mjs). ?i=<key>: a personal invitation.
-  var i = new URLSearchParams(location.search).get('i') || '', app = document.getElementById('app'), d = null, L = 'en', busy = false, sent = false, P = window.MLPerson;
+  var i = new URLSearchParams(location.search).get('i') || '', app = document.getElementById('app'), d = null, L = 'en', busy = false, sent = false, asked = false, P = window.MLPerson;
   try { L = localStorage.getItem('ml-lang') || ((navigator.language || '').toLowerCase().indexOf('tr') === 0 ? 'tr' : 'en'); } catch (e) {}
   if (L !== 'tr') L = 'en';
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }, S = function (en, tr) { return L === 'tr' ? tr : en; };
@@ -29,13 +30,20 @@
   function lost() {
     return '<form id="lost" novalidate><h2>' + S('Already a member?', 'Zaten üye misin?') + '</h2><div class="field"><label for="le">' + S('We will send your page to your email.', 'Sayfanın linkini e-postana gönderelim.') + '</label><input id="le" name="email" type="email" autocomplete="email"></div><p class="msg" role="status"></p><button class="act pale" type="submit">' + S('Send my link', 'Linkimi gönder') + '</button></form>';
   }
+  // The closed door: no form, no photograph. Two words either side of the glass, and a quiet way in for members.
+  function door() {
+    var w = !d ? S(['Not', 'loading.'], ['Sayfa', 'açılmadı.']) : !d.on ? S(['Not open', 'yet.'], ['Henüz', 'açılmadı.']) : d.usedInvite ? S(['Already', 'used.'], ['Davet', 'kullanıldı.']) : S(['Invitation', 'only.'], ['Yalnızca', 'davetle.']);
+    var lead = !d ? S('Please try again in a moment.', 'Lütfen biraz sonra tekrar dene.') : !d.on ? S('Members will be invited personally.', 'Üyeler tek tek davet edilecek.') : d.usedInvite ? S('Each invitation is for one person.', 'Her davet tek kişiliktir.') : S('We don’t take applications. We invite.', 'Başvuru almıyoruz. Biz davet ediyoruz.');
+    var way = !d || !d.on ? '' : !asked ? '<button class="way" type="button" id="way">' + S('Members', 'Üye girişi') + '</button>' :
+      '<form id="lost" novalidate><label for="le">' + S('Your email. We send your page there.', 'E-postan. Sayfanı oraya gönderelim.') + '</label><div class="line"><input id="le" name="email" type="email" autocomplete="email"><button type="submit">' + S('Send', 'Gönder') + '</button></div><p class="msg" role="status"></p></form>';
+    return '<div class="door">' + bar() + '<h1><span>' + w[0] + '</span> <i class="glass" aria-hidden="true"></i><span>' + w[1] + '</span></h1><div class="foot"><p id="lead">' + lead + '</p>' + way + '</div></div>';
+  }
   function draw() {
     document.documentElement.lang = L; if (d) document.title = d.name;
-    var hand = d && d.first ? d.first : 'the club', head, lead, body = '';
-    if (!d) { head = S('This page could not be loaded.', 'Sayfa yüklenemedi.'); lead = S('Please try again in a moment.', 'Lütfen biraz sonra tekrar dene.'); }
-    else if (!d.on) { head = S('Not open yet.', 'Henüz açılmadı.'); lead = S('Members will be invited personally.', 'Üyeler tek tek davet edilecek.'); }
+    var shut = !d || !d.on || (!sent && !d.can), hand = d && d.first ? d.first : 'the club', head, lead, body = '';
+    document.body.className = shut ? 'shut' : '';
+    if (shut) { app.innerHTML = door(); }
     else if (sent) { head = S('Thank you.', 'Teşekkürler.'); lead = S('We read every application ourselves. If there is a place for you, your page arrives by email.', 'Her başvuruyu kendimiz okuyoruz. Yerin hazır olduğunda sayfan e-postana gelecek.'); }
-    else if (!d.can) { head = d.usedInvite ? S('This invitation has been used.', 'Bu davet kullanılmış.') : S('By invitation only.', 'Yalnızca davetle.'); lead = S('Members join through a personal invitation.', 'Üyeler kişisel davetle katılıyor.'); body = lost(); }
     else {
       head = d.first ? S('This one is for you.', 'Bu davet senin.') : S('For the people who are always there.', 'Hep orada olanlar için.'); lead = S('A small club with its own nights. Apply now; you pay only once you are approved.', 'Kendi geceleri olan küçük bir kulüp. Şimdi başvur; ödeme ancak onaylandıktan sonra.');
       // the monthly price leads; what is paid at once stands under it
@@ -48,8 +56,9 @@
         '<div class="field"><label for="a-why">' + S('A night with us you remember (optional)', 'Bizimle hatırladığın bir gece (isteğe bağlı)') + '</label><textarea id="a-why" name="why" maxlength="600"></textarea></div><input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">' +
         '<label class="check"><input type="checkbox" name="consent"><span>' + S('I have read the <a href="/kvkk" target="_blank" rel="noopener">privacy notice</a>.', '<a href="/kvkk" target="_blank" rel="noopener">Aydınlatma metnini</a> okudum.') + '</span></label><label class="check"><input type="checkbox" name="news"><span>' + S('Send me the monthly letter, event announcements and invitations by email. I can leave at any time. (optional)', 'Aylık bülten, etkinlik duyuruları ve davetler e-postama gelsin. İstediğim an çıkabilirim. (isteğe bağlı)') + '</span></label><p class="msg" role="alert"></p><button class="act" type="submit">' + S('Send my application', 'Başvurumu gönder') + '</button></form>' + lost();
     }
-    app.innerHTML = '<div class="split"><div class="hero" style="background-image:url(/img/photos/community-07.jpg)">' + bar() + '<div class="name hand' + (hand.length > 9 ? ' long' : '') + '" aria-hidden="true">' + esc(hand) + '</div></div><div class="sheet"><div class="medal"><img src="/img/logo.svg" alt=""></div><div class="stack" style="padding-right:76px"><h1>' + head + '</h1></div><p class="lead" id="' + (sent ? 'sent' : 'lead') + '" style="margin-top:-18px">' + lead + '</p>' + body + '</div></div>'; P.css();
+    if (!shut) app.innerHTML = '<div class="split"><div class="hero red">' + bar() + '<i class="glass" aria-hidden="true"></i><div class="name hand' + (hand.length > 9 ? ' long' : '') + '" aria-hidden="true">' + esc(hand) + '</div></div><div class="sheet"><div class="medal"><img src="/img/logo.svg" alt=""></div><div class="stack" style="padding-right:76px"><h1>' + head + '</h1></div><p class="lead" id="' + (sent ? 'sent' : 'lead') + '" style="margin-top:-18px">' + lead + '</p>' + body + '</div></div>'; P.css(); MLGlass.mount(app.querySelector('.glass'));
     [].forEach.call(document.querySelectorAll('[data-l]'), function (b) { b.onclick = function () { L = b.getAttribute('data-l'); try { localStorage.setItem('ml-lang', L); } catch (e) {} draw(); }; });
+    var way = document.getElementById('way'); if (way) way.onclick = function () { asked = true; draw(); document.getElementById('le').focus(); };
     var f = document.getElementById('f'), g = document.getElementById('lost');
     if (f) f.onsubmit = function (e) {
       e.preventDefault(); if (busy) return; var msg = f.querySelector('.msg'), b = f.querySelector('button'), x = P.read(f, { L: L }); msg.textContent = '';
@@ -57,7 +66,7 @@
       busy = true; b.disabled = true;
       post('apply', Object.assign(x.data, { i: i, email: f.elements.email.value, phone: f.elements.phone.value, why: f.elements.why.value, website: f.elements.website.value, consent: f.elements.consent.checked, news: f.elements.news.checked })).then(function () { sent = true; draw(); window.scrollTo(0, 0); }).catch(function (err) { msg.textContent = err.message; b.disabled = false; }).then(function () { busy = false; });
     };
-    if (g) g.onsubmit = function (e) { e.preventDefault(); var msg = g.querySelector('.msg'); post('link', { email: g.elements.email.value }).then(function () { msg.style.color = 'var(--ink)'; msg.textContent = S('If this address belongs to a member, the link is on its way.', 'Bu adres bir üyeye aitse link yolda.'); }).catch(function (err) { msg.style.color = ''; msg.textContent = err.message; }); };
+    if (g) g.onsubmit = function (e) { e.preventDefault(); var msg = g.querySelector('.msg'); post('link', { email: g.elements.email.value }).then(function () { msg.style.color = 'inherit'; msg.textContent = S('If this address belongs to a member, the link is on its way.', 'Bu adres bir üyeye aitse link yolda.'); }).catch(function (err) { msg.style.color = ''; msg.textContent = err.message; }); };
   }
   fetch('/api/public/club/info?i=' + encodeURIComponent(i), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { d = j; draw(); }).catch(draw);
 })();

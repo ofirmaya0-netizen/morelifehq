@@ -29,7 +29,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .menu.is-open{opacity:1;visibility:visible}
 .menu a{font-size:clamp(36px,10vw,64px);line-height:1.12;font-weight:500;letter-spacing:-.05em;text-decoration:none;opacity:0;transform:translateY(20px);filter:blur(10px);transition:opacity .5s,transform .5s,filter .5s}
 .menu.is-open a{opacity:1;transform:none;filter:none}
-.menu.is-open a:nth-child(2){transition-delay:.04s}.menu.is-open a:nth-child(3){transition-delay:.08s}.menu.is-open a:nth-child(4){transition-delay:.12s}.menu.is-open a:nth-child(5){transition-delay:.16s}.menu.is-open a:nth-child(6){transition-delay:.2s}.menu.is-open a:nth-child(7){transition-delay:.24s}.menu.is-open a:nth-child(8){transition-delay:.28s}.menu.is-open a:nth-child(9){transition-delay:.32s}
+.menu.is-open a:nth-child(2){transition-delay:.04s}.menu.is-open a:nth-child(3){transition-delay:.08s}.menu.is-open a:nth-child(4){transition-delay:.12s}.menu.is-open a:nth-child(5){transition-delay:.16s}.menu.is-open a:nth-child(6){transition-delay:.2s}.menu.is-open a:nth-child(7){transition-delay:.24s}.menu.is-open a:nth-child(8){transition-delay:.28s}.menu.is-open a:nth-child(9){transition-delay:.32s}.menu.is-open a:nth-child(10){transition-delay:.36s}
 @media (max-width:980px){.nav .nav-link,.nav .nav-cta{display:none}.nav .nav-toggle{display:flex}}
 
 /* view switching */
