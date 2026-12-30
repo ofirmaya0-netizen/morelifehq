@@ -39,6 +39,10 @@ try:
     ok('under 18 is refused', apply('ada@x.com',i1,'%d-01-01'%(td.year-16))[0]==400)
     ok('privacy notice is needed', apply('ada@x.com',i1,consent=False)[0]==400)
     ok('applied', apply('ada@x.com',i1)[0]==200 and who('ada@x.com')['state']=='applied')
+    q={'work':'Mimar','leave':'03:30','spot':'booth','role':'hacker','pairs':['a','x','b'],'track':'A'*400,'guest':'','place':'Koy','ig':'https://instagram.com/ada.d/?x=1'}
+    apply('cevap@x.com',a.req('/api/hq/club/invites','POST',{'name':'Cevap Bir'})[1]['url'].split('i=')[1],answers=q); w=who('cevap@x.com'); z=w['answers']
+    ok('the answers reach HQ, only the known ones', z['work']=='Mimar' and z['leave']=='03:30' and z['spot']=='booth' and z['role']=='' and z['pairs']==['a','','b','',''] and len(z['track'])==160 and z['ig']=='ada.d', z)
+    a.req('/api/hq/club/members/'+w['id']+'/decision','POST',{'decision':'rejected'})
     ok('an invitation works once', apply('b@x.com',i1)[0]==403)
     t=tok('ada@x.com'); ok('waiting: sees no price and cannot pay', me(t)['offer'] is None and act(t,action='pay',plan='m3',terms=True)[0]==404)
     P=lambda e: '/api/hq/club/members/'+who(e)['id']+'/'
@@ -46,6 +50,7 @@ try:
     ok('payment closed while no provider is chosen', me(t)['offer']['ready'] is False and act(t,action='pay',plan='m3',terms=True)[0]==409)
     a.req('/api/hq/tickets/settings','PUT',{'provider':'test'})
     ok('25 and over pays the standard price', [p['price'] for p in me(t)['offer']['plans']]==[6000,20000])
+    ok('a ready agreement is offered, and is not in force until it is saved', len(club()['draftTerms'])>3000 and club()['settings']['terms']=='')
     ok('the agreement must be accepted', act(t,action='pay',plan='m3')[0]==400)
     st,loc=pay(t,'m3','fail'); ok('a declined card changes nothing', me(t)['state']=='approved' and '/member?t='+t in loc)
     st,loc=pay(t); v=me(t); ok('paid: active, number 1, founding, three months', v['state']=='active' and v['no']==1 and v['founding'] and v['entries']=={'left':2,'total':2,'to':v['until']} and 88<=(datetime.date.fromisoformat(v['until'])-td).days<=92, v)
@@ -55,7 +60,7 @@ try:
 
     put(open=True,prices={'u25':{'m3':5000,'m12':15000},'std':{'m3':7000,'m12':20000}})
     ok('open application without an invitation', apply('genc@x.com',bd=young)[0]==200)
-    ok('the same address again gets the same answer', apply('genc@x.com',bd=young)[0]==200 and len(club()['members'])==2)
+    ok('the same address again gets the same answer', apply('genc@x.com',bd=young)[0]==200 and len(club()['members'])==3)
     a.req(P('genc@x.com')+'decision','POST',{'decision':'approved'}); t2=tok('genc@x.com')
     ok('under 25 pays the under-25 price', me(t2)['offer']['plans'][0]['price']==5000)
     pay(t2,'m12'); v2=me(t2); ok('second member: not founding, a year, six entries', v2['no']==2 and not v2['founding'] and v2['entries']['total']==6)

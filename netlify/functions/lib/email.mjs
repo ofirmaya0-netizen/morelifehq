@@ -83,7 +83,7 @@ export function tableMail(e, r, origin) {
 export function sendTable(e, r, origin) { const m = tableMail(e, r, origin); return send(r.email, m.subject, m.html, m.text); }
 
 // The members club, in the language the member applied in. kind: approved (may pay now) | welcome (paid) | ending | link
-export function clubMail(kind, m, { origin, name, until, first: isNew, desk, night, shots }) {
+export function clubMail(kind, m, { origin, name, until, first: isNew, desk, night, shots, paper }) {
   const tr = m.lang === 'tr', S = (en, t) => (tr ? t : en), url = origin + '/member?t=' + m.token + (kind === 'desk' ? '&go=desk' : kind === 'night' ? '&go=night&e=' + night : ''), hi = String(m.firstName || m.name).split(' ')[0], day = until ? (tr ? dateTr(until) : dateEn(until)) : '';
   const T = {
     approved: [S('Your place is ready', 'Yerin hazır'), S('Your application to ' + name + ' is approved. Choose three or twelve months to start your membership.', name + ' başvurun onaylandı. Üyeliğini başlatmak için üç ya da on iki ay seç.'), S('Start my membership', 'Üyeliğimi başlat')],
@@ -92,7 +92,8 @@ export function clubMail(kind, m, { origin, name, until, first: isNew, desk, nig
     night: [shots ? S('The film is ready', 'Film çıktı') : S('How was it?', 'Nasıldı?'), shots ? S('The photographs from ' + desk + ' are open to everyone who was there. Tell us how it was, too.', desk + ' gecesinin fotoğrafları gelenlere açıldı. Nasıl geçtiğini de söyle.') : S('Tell us how ' + desk + ' was, in one tap.', desk + ' nasıldı? Tek dokunuşla söyle.'), S('Open the night', 'Geceyi aç')],
     desk: [S('There is news for you', 'Sana haber var'), S(desk + ' has written to you. Open your page to read and answer.', desk + ' sana yazdı. Okumak ve yanıtlamak için sayfanı aç.'), S('Open', 'Aç')],
     link: [S('Your member page', 'Üye sayfan'), S('Here is the link to your page.', 'Sayfanın linki burada.'), S('Open my page', 'Sayfamı aç')] }[kind];
-  return { subject: T[0] + ' · ' + name, html: shell(h1(esc(T[0])) + say(esc(S('Hi ', 'Merhaba ') + hi + '. ' + T[1])) + btn(url, esc(T[2])) + fine(S('This link is yours alone; please do not forward it.', 'Bu link yalnızca sana ait; lütfen başkasına iletme.')), { pre: T[1], lang: m.lang }), text: S('Hi ', 'Merhaba ') + hi + '. ' + T[1] + '\n\n' + url };
+  const pp = paper ? clubPapers(paper, tr) : { html: '', text: '' };
+  return { subject: T[0] + ' · ' + name, html: shell(h1(esc(T[0])) + say(esc(S('Hi ', 'Merhaba ') + hi + '. ' + T[1])) + btn(url, esc(T[2])) + fine(S('This link is yours alone; please do not forward it.', 'Bu link yalnızca sana ait; lütfen başkasına iletme.')) + pp.html, { pre: T[1], lang: m.lang }), text: S('Hi ', 'Merhaba ') + hi + '. ' + T[1] + '\n\n' + url + pp.text };
 }
 // The monthly letter (clubnews.mjs): the nights, then the places. It reads from the left, and carries the way out twice: in words and in the mail app.
 export function newsMail(n, m, { origin, name, off }) {
@@ -235,6 +236,13 @@ function orderPapers(o, legal, tr, origin) {
   const text = '\n\n' + (tr ? 'SATICI' : 'SELLER') + '\n' + legal.seller + '\n\n' + (tr ? 'Ödemeden önce Ön Bilgilendirme Formu’nu ve Mesafeli Satış Sözleşmesi’ni' + (when ? ' ' + when + ' tarihinde' : '') + ' onayladın. Belirli tarihli etkinlik biletlerinde 14 günlük cayma hakkı yoktur.' : 'Before paying you accepted the pre-information form and the distance sales agreement' + (when ? ' on ' + when : '') + '. Tickets for an event on a set date carry no 14-day right of withdrawal.') +
     (legal.refundPolicy ? '\n\n' + (tr ? 'İPTAL VE İADE KOŞULLARI' : 'CANCELLATIONS AND REFUNDS') + '\n' + paras(legal.refundPolicy).join('\n\n') : '') + (legal.terms ? '\n\n' + (tr ? 'MESAFELİ SATIŞ SÖZLEŞMESİ' : 'DISTANCE SALES AGREEMENT') + '\n' + paras(legal.terms).join('\n\n') : '');
   return { html, text };
+}
+// The same for a membership: what was paid, for which days, the seller and the agreement as it was accepted.
+function clubPapers(x, tr) {
+  const sum = orderSummary(x.o, x, tr), day = (d) => (tr ? dateTr(d) : dateEn(d)), when = at(x.acceptedAt, tr), span = day(x.from) + ' – ' + day(x.to), h = (t) => '<p style="margin:18px 0 6px;color:#C9C0B5;font-weight:600;font-size:13px">' + t + '</p>', p = (t) => '<p style="margin:0 0 8px">' + esc(t).replace(/\n/g, '<br>') + '</p>';
+  const T1 = tr ? 'Üyelik süresi' : 'Membership period', T2 = tr ? 'Üyelik sözleşmesi' : 'Membership agreement (Turkish)', T3 = tr ? 'Ödemeden önce, ' + when + ' tarihinde onayladığın metin. Bu e-postayı saklamanı öneririz.' : 'The text you accepted before paying, on ' + when + '. Please keep this email.';
+  return { html: '<div style="margin:36px 0 0;text-align:left">' + sum.html + '</div><div style="margin:20px 0 0;text-align:left;font-size:12px;line-height:1.55;color:#9A9086">' + h(T1) + p(span) + h(tr ? 'Sipariş no' : 'Order no') + p(x.o.no) + h(tr ? 'Sağlayıcı' : 'Provider') + p(x.seller) + (x.terms ? h(T2) + p(T3) + paras(x.terms).map(p).join('') : '') + '</div>',
+    text: '\n\n' + sum.text + '\n' + T1 + ': ' + span + '\n' + x.o.no + '\n\n' + x.seller + (x.terms ? '\n\n' + T2 + '\n' + T3 + '\n\n' + x.terms : '') };
 }
 export function orderMail(e, o, tickets, origin, transfer, legal) {
   const tr = o.lang === 'tr', w = ww(e, tr), ok = tickets.filter((t) => t.status === 'valid'), paid = !transfer && o.total > 0;
