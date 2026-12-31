@@ -8,7 +8,7 @@ body:has(dialog[open]) { overflow: hidden; }
 /* the bar */
 .tabs { isolation: isolate; } .tabs > i { position: absolute; z-index: -1; top: 5px; bottom: 5px; left: 5px; width: calc((100% - 10px) / var(--n)); border-radius: 99px; background: #d9d3c6; transform: translateX(calc(var(--at) * 100%)); } .tabs button { position: relative; padding: 0 2px; } .tabs button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tabs .dot::after { content: ""; position: absolute; top: 9px; left: calc(50% + 10px); width: 9px; height: 9px; border-radius: 50%; background: var(--go); border: 2px solid var(--paper); }
 
-.tabs .wide { display: none; } #desk-room > .side, .me .idc, .me .rest { display: contents; } #desk-room .side > :empty { display: none; } .me .rest > section { text-align: left; } /* only a computer uses these (club-desk.css) */
+.wide:not(.step) { display: none; } #desk-room > .side, .me .idc, .me .rest { display: contents; } #desk-room .side > :empty { display: none; } .me .rest > section { text-align: left; } /* only a computer uses these (club-desk.css) */
 
 /* the city guide */
 .on-map { overflow: hidden; } #map-room { position: fixed; inset: 0; background: #e6e1d7; } #map { position: absolute; inset: 0; z-index: 0; }
