@@ -69,7 +69,7 @@
     document.documentElement.lang = L;
     var CITIES = (d && d.cities) || [], NEXT = d && d.next;
     var can = d && d.on && d.can, ask = can ? '<a class="ask" href="/club#apply">' + S('Apply', 'Başvur') + '</a>' : '', n = d && d.entries;
-    var price = function (label, p) { return '<div><dt>' + label + '</dt><dd><b>' + money(Math.round(p.m3 / 3)) + '</b> / ' + S('month', 'ay') + '<span>' + S('3 months ' + money(p.m3) + ', a year ' + money(p.m12), '3 ay ' + money(p.m3) + ', yıl ' + money(p.m12)) + '<br>' + S('VAT included', 'KDV dahil') + '</span></dd></div>'; };
+    var price = function (label, p, mo) { return '<div><dt>' + label + '</dt><dd><b>' + money(mo || Math.round(p.m3 / 3)) + '</b> / ' + S('month', 'ay') + '<span>' + (mo ? S('The year in 12 payments, ' + money(mo * 12) + ' in all', 'Yıllık, 12 ödemede toplam ' + money(mo * 12)) + '<br>' + S('Paid at once: ', 'Peşin: ') : '') + S('3 months ' + money(p.m3) + ', a year ' + money(p.m12), '3 ay ' + money(p.m3) + ', yıl ' + money(p.m12)) + '<br>' + S('VAT included', 'KDV dahil') + '</span></dd></div>'; };
     var rows = [0, 1, 2, 3, 4].map(function (r) { var a = ARTISTS.filter(function (x, i) { return i % 5 === r; }); return '<div>' + a.concat(a).map(function (n) { return '<span>' + n + '</span>'; }).join('') + '</div>'; }).join('');
     var clock = function (z) { return new Intl.DateTimeFormat(S('en-GB', 'tr-TR'), { hour: '2-digit', minute: '2-digit', timeZone: z }).format(new Date()).replace(':', S(':', '.')); };
     var day = function (en, tr, more) { var w = DAYS[en] || DAYS['']; return Object.assign({ name: S(en, tr), kind: w[0], in0: w[1], room: S(w[2], w[3]) + S(' Open the curtains.', ' Perdeyi aç.'), boat: S(w[4], w[5]) + S(' Drag it, the sun goes down.', ' Sürükle, güneş batsın.') }, more); };
@@ -135,9 +135,9 @@
       '<section class="join"><h2>' + S('Getting in.', 'İçeri girmek.') + '</h2><div class="cols"><div class="paper">' + list([
         [S('You apply', 'Başvurursun'), S('A short form. You pay nothing yet.', 'Kısa bir form. Henüz ödeme yok.')],
         [S('We read it', 'Okuruz'), S('Every application, ourselves. The answer comes by email.', 'Her başvuruyu kendimiz. Cevap e-postayla gelir.')],
-        [S('You choose', 'Seçersin'), S('Three months or a year, paid in advance. Nothing renews by itself.', 'Üç ay ya da bir yıl, peşin. Kendiliğinden yenilenmez.')],
+        [S('You choose', 'Seçersin'), d && d.monthly ? S('Three months or a year. The year can also be paid monthly. Nothing renews by itself.', 'Üç ay ya da bir yıl. Yıllığı aylık da ödeyebilirsin. Kendiliğinden yenilenmez.') : S('Three months or a year, paid in advance. Nothing renews by itself.', 'Üç ay ya da bir yıl, peşin. Kendiliğinden yenilenmez.')],
         [S('Your card arrives', 'Kartın gelir'), S('On your phone, with your member number.', 'Telefonuna, üye numaranla.')]]) + '</div>' +
-      (d && d.prices ? '<div class="paper"><dl>' + price(S('Under ' + d.age, d.age + ' yaş altı'), d.prices.u25) + price(S(d.age + ' and over', d.age + ' yaş ve üzeri'), d.prices.std) + '</dl>' + '<p>' + S('Membership is for people aged 18 and over.', 'Üyelik 18 yaş ve üzeri içindir.') + '</p></div>' : '') + '</div>' +
+      (d && d.prices ? '<div class="paper"><dl>' + price(S('Under ' + d.age, d.age + ' yaş altı'), d.prices.u25, d.monthly && d.monthly.u25) + price(S(d.age + ' and over', d.age + ' yaş ve üzeri'), d.prices.std, d.monthly && d.monthly.std) + '</dl>' + '<p>' + S('Membership is for people aged 18 and over.', 'Üyelik 18 yaş ve üzeri içindir.') + '</p></div>' : '') + '</div>' +
       '<div class="end">' + (ask || '<p>' + (d && d.on ? S('For now, members join through a personal invitation.', 'Şu an üyeler kişisel davetle katılıyor.') : S('Applications are not open yet.', 'Başvurular henüz açılmadı.')) + '</p>') + '<a class="way" href="/club#login">' + S('Member login', 'Üye girişi') + '</a></div></section>';
     MLGlass.even(); MLGlass.mount(app.querySelector('.glass')); MLInside.start(app, L); nights();
     var world = app.querySelector('.world'); if (world) MLWorld.start(world, L, TRIP);

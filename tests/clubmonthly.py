@@ -39,6 +39,7 @@ try:
     i,t=join('ada@x.com'); P=dict(action='pay',plan='m12',monthly=True,terms=True,tckn='10000000146',lang='tr')
     ok('closed: not offered, not taken', me(t)['offer']['monthly'] is None and act(t,**P)[0]==409)
     MODE['off']=False; r=put(monthly=True,terms=DR); ok('opens when iyzico answers', r[0]==200 and r[1]['settings']['monthly'] is True, r)
+    ok('and the public pages say so', g.req('/api/public/club/info')[1]['monthly']=={'u25':1667,'std':2167})
     m=me(t)['offer']['monthly']; ok('offered at a twelfth, rounded up', m=={'price':2167,'times':12,'total':26004,'entries':6}, m)
     st,j,_=act(t,**P); ok('opens the card page', st==200 and '/pay/monthly?k=' in j.get('url',''), j); k=j['url'].split('=')[1]; html=urllib.request.build_opener(urllib.request.ProxyHandler({})).open(B+j['url']).read().decode()
     ok('which says the whole of it before the card', all(x in html for x in ('2.167','26.004','12 kez','window.iyz')), html[-900:])
