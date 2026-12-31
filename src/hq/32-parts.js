@@ -129,13 +129,14 @@
       await load();
     }
     // Duyuru: Bird’de Meta onayı almış herhangi bir şablon, bu etkinliğin onaylı misafirlerine WhatsApp’tan tek tek gönderilir.
-    // Şablon, Bird’deki sürüm sayfasının adresiyle (ya da Project ID ve Version ID ile) seçilir; değişkensiz olmalıdır.
+    // Şablon, Bird’deki sürüm sayfasının adresiyle (ya da Project ID ve Version ID ile) seçilir; değişkensiz olmalı ya da yalnızca name (ilk isim) içermelidir.
     async function noticeSend(list) {
       var nPhone = list.filter(function (r) { return r.phone; }).length, UU = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/ig;
       var v = await H.modal({ title: list.length + ' onaylı misafire duyuru', ok: 'WhatsApp’tan gönder',
-        body: '<p class="mute" style="margin-bottom:12px">Bird’de Meta onayı almış bir şablon, ' + e(data.whatsapp.lineName || 'More Life') + ' hattından onaylı misafirlere gider (' + nPhone + ' kişi, telefonu olanlar). Her gönderim ücretlidir. Şablonda değişken olmamalıdır.</p>' +
+        body: '<p class="mute" style="margin-bottom:12px">Bird’de Meta onayı almış bir şablon, ' + e(data.whatsapp.lineName || 'More Life') + ' hattından onaylı misafirlere gider (' + nPhone + ' kişi, telefonu olanlar). Her gönderim ücretlidir. Şablonda name dışında değişken olmamalıdır.</p>' +
           '<label class="small" for="m-in" style="display:block;margin-bottom:6px">Şablon: Bird’deki sürüm sayfasının adresi ya da Project ID ve Version ID</label><input id="m-in" type="text" autocomplete="off" placeholder="…/channelTemplate/PROJECT-ID/versions/VERSION-ID" style="width:100%;margin-bottom:12px">' +
-          '<label class="check small"><input type="checkbox" id="m-chk" checked><span>Bu duyuruyu daha önce alanları atla</span></label>' });
+          '<label class="check small"><input type="checkbox" id="m-chk" checked><span>Bu duyuruyu daha önce alanları atla</span></label>' +
+          '<label class="check small" style="margin-top:8px"><input type="checkbox" id="m-name"><span>Şablonda name değişkeni var: herkese ilk ismiyle gitsin</span></label>' });
       if (!v) return;
       var ws = String(v.value || '').replace(/workspaces\/[0-9a-f-]{36}/ig, ''), ids = ws.match(UU) || [];
       if (ids.length < 2) { H.toast('Şablonun Project ID ve Version ID değerleri gerekli', 'bad'); return; }
@@ -145,7 +146,7 @@
       if (!(await H.modal({ title: todo.length + ' kişiye gönderilsin mi?', text: 'Duyuru ' + todo.length + ' onaylı misafire WhatsApp’tan hemen gider; geri alınamaz.', ok: 'Gönder' }))) return;
       H.toast(todo.length + ' misafire duyuru gönderiliyor…', '');
       for (var i = 0; i < todo.length; i++) {
-        try { await H.api('rsvps/' + eventId + '/' + todo[i].id + '/send-notice', 'POST', { projectId: pid, version: ver }); okN++; } catch (err) { bad++; last = err.message; }
+        try { await H.api('rsvps/' + eventId + '/' + todo[i].id + '/send-notice', 'POST', Object.assign({ projectId: pid, version: ver }, v.byName ? { vars: 'name' } : {})); okN++; } catch (err) { bad++; last = err.message; }
       }
       H.toast(bad ? okN + ' gönderildi, ' + bad + ' gönderilemedi' + (okN ? '' : ': ' + last) : okN + ' misafire duyuru gönderildi', bad ? 'bad' : 'ok');
       await load();

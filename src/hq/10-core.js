@@ -61,7 +61,7 @@ var HQ = (function () {
     return new Promise(function (res) {
       layer.innerHTML = '<div class="scrim" data-x></div><div class="modal" role="dialog" aria-modal="true" aria-labelledby="m-t"><header><h2 class="h2" id="m-t">' + esc(o.title) + '</h2></header><div class="body">' + (o.body || '<p class="mute">' + esc(o.text || '') + '</p>') + '</div><footer>' +
         (o.cancel === '' ? '' : '<button class="btn ghost" data-x type="button">' + esc(o.cancel || 'Vazgeç') + '</button>') + '<button class="btn ' + (o.danger ? 'bad' : 'pri') + '" id="m-ok" type="button">' + esc(o.ok || 'Tamam') + '</button></footer></div>';
-      var done = function (v) { var chk = layer.querySelector('#m-chk'), inp = layer.querySelector('#m-in'); closeLayer(); res(v ? (chk || inp ? { checked: !!(chk && chk.checked), value: inp ? inp.value : '' } : true) : false); };
+      var done = function (v) { var chk = layer.querySelector('#m-chk'), inp = layer.querySelector('#m-in'); closeLayer(); res(v ? (chk || inp ? { checked: !!(chk && chk.checked), value: inp ? inp.value : '', byName: !!(layer.querySelector('#m-name') || {}).checked } : true) : false); };
       layer.querySelector('#m-ok').onclick = function () { var i = layer.querySelector('#m-in'), no = o.check && o.check({ value: i ? i.value : '' }), p = layer.querySelector('#m-no'); if (no) { if (!p) { p = document.createElement('p'); p.id = 'm-no'; p.className = 'msg bad'; p.setAttribute('role', 'alert'); layer.querySelector('.modal .body').appendChild(p); } p.textContent = no; if (i) i.focus(); return; } done(true); }; (layer.querySelector('#m-in') || layer.querySelector('#m-ok')).focus();
       layer.querySelectorAll('[data-x]').forEach(function (b) { b.onclick = function () { done(false); }; });
     });
