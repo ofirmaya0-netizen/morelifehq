@@ -138,7 +138,7 @@
         [S('You choose', 'Seçersin'), S('Three months or a year, paid in advance. Nothing renews by itself.', 'Üç ay ya da bir yıl, peşin. Kendiliğinden yenilenmez.')],
         [S('Your card arrives', 'Kartın gelir'), S('On your phone, with your member number.', 'Telefonuna, üye numaranla.')]]) + '</div>' +
       (d && d.prices ? '<div class="paper"><dl>' + price(S('Under ' + d.age, d.age + ' yaş altı'), d.prices.u25) + price(S(d.age + ' and over', d.age + ' yaş ve üzeri'), d.prices.std) + '</dl>' + '<p>' + S('Membership is for people aged 18 and over.', 'Üyelik 18 yaş ve üzeri içindir.') + '</p></div>' : '') + '</div>' +
-      '<div class="end">' + (ask || '<p>' + (d && d.on ? S('For now, members join through a personal invitation.', 'Şu an üyeler kişisel davetle katılıyor.') : S('Applications are not open yet.', 'Başvurular henüz açılmadı.')) + '</p>') + '<a class="way" href="/club">' + S('Member login', 'Üye girişi') + '</a></div></section>';
+      '<div class="end">' + (ask || '<p>' + (d && d.on ? S('For now, members join through a personal invitation.', 'Şu an üyeler kişisel davetle katılıyor.') : S('Applications are not open yet.', 'Başvurular henüz açılmadı.')) + '</p>') + '<a class="way" href="/club#login">' + S('Member login', 'Üye girişi') + '</a></div></section>';
     MLGlass.even(); MLGlass.mount(app.querySelector('.glass')); MLInside.start(app, L); nights();
     var world = app.querySelector('.world'); if (world) MLWorld.start(world, L, TRIP);
     [].forEach.call(document.querySelectorAll('[data-l]'), function (b) { b.onclick = function () { L = b.getAttribute('data-l'); try { localStorage.setItem('ml-lang', L); } catch (e) {} draw(); }; });

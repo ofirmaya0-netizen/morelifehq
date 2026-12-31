@@ -23,7 +23,7 @@
 <script>
 (function () {
   // The application to the members club (lib/club.mjs). ?i=<key>: a personal invitation.
-  var i = new URLSearchParams(location.search).get('i') || '', app = document.getElementById('app'), d = null, L = 'en', asked = false;
+  var i = new URLSearchParams(location.search).get('i') || '', app = document.getElementById('app'), d = null, L = 'en', asked = location.hash === '#login'; // #login: the way in for members, open
   try { L = localStorage.getItem('ml-lang') || ((navigator.language || '').toLowerCase().indexOf('tr') === 0 ? 'tr' : 'en'); } catch (e) {}
   if (L !== 'tr') L = 'en';
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }, S = function (en, tr) { return L === 'tr' ? tr : en; };
@@ -50,7 +50,7 @@
     var g = document.getElementById('lost');
     if (g) g.onsubmit = function (e) { e.preventDefault(); var msg = g.querySelector('.msg'); post('link', { email: g.elements.email.value }).then(function () { msg.style.color = 'inherit'; msg.textContent = S('If this address belongs to a member, the link is on its way.', 'Bu adres bir üyeye aitse link yolda.'); }).catch(function (err) { msg.style.color = ''; msg.textContent = err.message; }); };
   }
-  addEventListener('hashchange', function () { asked = false; draw(); scrollTo(0, 0); });
+  addEventListener('hashchange', function () { asked = location.hash === '#login'; draw(); scrollTo(0, 0); });
   fetch('/api/public/club/info?i=' + encodeURIComponent(i), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { d = j; draw(); }).catch(draw);
 })();
 </script>
