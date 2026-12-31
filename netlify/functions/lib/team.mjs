@@ -94,7 +94,7 @@ export async function scopeGate(req, parts, url, s, me) {
     if (p1 === 'settings' || p1 === 'webhooks') return CLOSED; // payment settings are the same for every event
     return ev(p1);
   }
-  if (a === 'venue-links' && (p1 === 'plan' || p1 === 'notes')) return ev(m === 'GET' ? url.searchParams.get('event') : (await peek(req)).event);
+  if (a === 'venue-links' && (p1 === 'plan' || p1 === 'notes' || p1 === 'ask')) return ev(m === 'GET' ? url.searchParams.get('event') : (await peek(req)).event);
   if (a === 'table-guests') return ev(p1);
   if (a === 'bottles') return ev(p1); // bottles ahead belong to one event
   if (a === 'enquiries') {
@@ -243,6 +243,7 @@ export async function describe(s, parts, m, b, j) {
     if (p2 === 'orders') return [del ? 'Masanın şişe seçimini sildi' : 'Masanın şişe seçimini yazdı', j.eventTitle || '', tb + (j.bottles ? ' · ' + j.bottles + ' şişe' : '')];
     return ['Şişe ön siparişi ayarlarını kaydetti', j.eventTitle || '', j.settings ? (j.settings.on ? 'Açık' : 'Kapalı') + ' · ' + j.settings.items.length + ' şişe · backstage ' + j.settings.min.backstage + ', normal ' + j.settings.min.standard : ''];
   }
+  if (a === 'venue-links' && p1 === 'ask') return !j.enquiry ? null : ['Elle eklenen masayı talebe çevirdi', j.enquiry.name, [j.eventTitle, j.enquiry.pickLabel].filter(Boolean).join(' · ')];
   if (a === 'venue-links' && p1 === 'plan') return [j.did === 'add' ? 'Masaya oturttu' : j.did === 'clear' ? 'Masayı boşalttı' : 'Masadan kaldırdı', j.eventTitle || '', [j.who, j.tableLabel].filter(Boolean).join(' → ')];
   if (a === 'venue-links' && p1 === 'notes' && (j.added || j.removed || j.edited)) return [j.added ? 'Elle masa ekledi' : j.edited ? 'Elle eklenen masayı düzenledi' : 'Elle eklenen masayı sildi', j.eventTitle || '', j.table ? j.table.name + (j.table.label ? ' · ' + j.table.label : '') + (j.table.people ? ' · ' + j.table.people + ' kişi' : '') : ''];
   if (a === 'venue-links' && p1 === 'notes') return [b.note ? 'Mekân için masa notu yazdı' : 'Mekân için masa notunu sildi', j.eventTitle || '', j.table ? j.table.name + (j.table.label ? ' · ' + j.table.label : '') : ''];

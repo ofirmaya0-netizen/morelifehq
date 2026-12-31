@@ -23,11 +23,13 @@ import { clubSignIn, clubDevice, clubAppErase, apart } from './clubapp.mjs';
 import { newsBrief, newsRead, newsSwitch, newsRun, newsAdmin, newsErase } from './clubnews.mjs';
 import { plusView, plusAct, plusAdmin, plusExport, plusErase, canMove, PLUS_ACTS } from './clubplus.mjs';
 import { peopleView, nearAct, nearSweep, nearExport, nearErase, NEAR_ACTS } from './clubnear.mjs';
+import { CLUB_TERMS } from './club-terms.mjs';
+import { orderVat } from './vat.mjs';
 import crypto from 'node:crypto';
 
 export const CLUB = 'club'; // stands where an event id stands on an order
 const PLANS = { m3: 3, m12: 12 }, AGE = 25, ADULT = 18, PAY_MIN = 20, GRACE_MIN = 10, RENEW_DAYS = 30, REMIND_DAYS = 14;
-const DEFAULTS = { enabled: false, open: true, name: 'More Life Club', prices: { u25: { m3: 4500, m12: 15000 }, std: { m3: 6000, m12: 20000 } }, entries: { m3: 2, m12: 6 }, founding: 100, auto: true, terms: '', desk: { on: true, name: 'The Keys', person: '', hours: '' } };
+const DEFAULTS = { enabled: false, open: true, name: 'More Life Club', prices: { u25: { m3: 5500, m12: 15000 }, std: { m3: 7500, m12: 20000 } }, entries: { m3: 2, m12: 6 }, founding: 100, auto: true, terms: '', desk: { on: true, name: 'The Keys', person: '', hours: '' } };
 const r2 = (n) => Math.round(n * 100) / 100;
 export async function clubSettings(s) {
   const x = (await s.get('settings/club')) || {}, p = x.prices || {};
@@ -97,6 +99,7 @@ async function startPay(s, m, plan, set, blk, { origin, ip, identity, lang }) {
   const unit = priceOf(set, m, plan), o = { id: id(), no: 'ML-' + crypto.randomBytes(4).toString('hex').toUpperCase(), token: token(24), eventId: CLUB, memberId: m.id, contactId: m.contactId || '', plan, entries: set.entries[plan], band: bandOf(m), status: 'pending', channel: 'online', provider: blk.p.name, currency: 'TRY',
     category: 'Üyelik', items: [{ typeId: 'club-' + plan, name: set.name + ' · ' + PLANS[plan] + ' ay üyelik', qty: 1, unit, unitNet: unit, unitPay: unit, unitDue: 0, unitFee: 0, admits: 1 }], subtotal: unit, discount: 0, fee: 0, due: 0, total: unit,
     buyer: { name: m.name, email: m.email, phone: m.phone, city: '', country: '' }, answers: [], lang, tickets: [], refunds: [], terms: { at: now(), hash: hash(set.terms) }, createdAt: now(), expiresAt: new Date(Date.now() + PAY_MIN * 60000).toISOString() };
+  if (set.terms) await s.set('clubTerms/' + o.terms.hash, { text: set.terms }); // the words this member accepted, for their copy
   await s.set(oKey(o), o); await s.set('orderTok/' + o.token, { eventId: CLUB, id: o.id }); await s.set('clubPending/' + o.id, { exp: o.expiresAt });
   try {
     const st = await blk.p.start(o, { origin, ip, installments: !!blk.t.installments, identity });
@@ -127,7 +130,9 @@ export async function clubSettle(s, o0, res, origin) {
   const { o, m, set, first } = r;
   await invoiceQueue(s, await clubEvent(s), o);
   const { pushClub } = await import('./push.mjs'); pushClub((first ? 'Yeni üye' : 'Üyelik uzatıldı') + ' · ' + set.name, m.name + ' · № ' + m.no + ' · ' + o.total.toLocaleString('tr-TR') + ' ₺');
-  await sendClub('welcome', m, { origin, name: set.name, until: lastDay(m), first });
+  // the member's own copy of what was accepted and paid (Subscription Contracts Regulation, art. 5)
+  const { tixSettings } = await import('./tickets.mjs'), { invSettings } = await import('./invoices.mjs'), tx = await s.get('clubTerms/' + o.terms.hash), per = m.periods.find((p) => p.orderId === o.id);
+  await sendClub('welcome', m, { origin, name: set.name, until: lastDay(m), first, paper: { o, terms: tx ? tx.text : '', seller: (await tixSettings(s)).seller, vat: orderVat(o, await invSettings(s)), acceptedAt: o.terms.at, from: per.from, to: per.to } });
 }
 export const clubOrder = async (s, ref) => (ref && ref.eventId === CLUB ? s.get('orders/' + CLUB + '/' + ref.id) : null);
 export const clubBack = async (s, o) => { const m = await s.get(mKey(o.memberId)); return '/member?t=' + (m ? m.token : '') + '&o=' + o.id; };
@@ -293,6 +298,14 @@ async function memberView(s, m, set) {
     offer: canPay ? { ready: !blk.why, test: !blk.why && blk.p.name === 'test', idNo: !blk.why && blk.p.name === 'iyzico', plans: Object.keys(PLANS).map((k) => ({ id: k, months: PLANS[k], price: priceOf(set, m, k), entries: set.entries[k] })), terms: set.terms, seller: blk.t ? blk.t.seller : '' } : null,
     friend: m.founding && st === 'active' ? { url: m.friend ? '/club?i=' + m.friend : '', used: !!(inv && inv.memberId) } : null };
 }
+// The letter of /club#apply (site/js/club-apply.js). Only HQ reads the answers; the same keys are named in src/hq/38b-kulup.js.
+function answersIn(x) {
+  const b = x && typeof x === 'object' ? x : {}, out = {};
+  for (const [k, n] of [['work', 160], ['company', 160], ['city', 100], ['heard', 160], ['hope', 300]]) out[k] = str(b[k], n);
+  out.ig = igOf(b.ig);
+  return out;
+}
+const igOf = (v) => str(v, 80).replace(/^.*instagram\.com\//i, '').replace(/^@/, '').replace(/[/?].*$/, '').replace(/[^A-Za-z0-9._]/g, '').slice(0, 30);
 export async function clubPublic(req, s, parts, url, h) { // h: { limited, ip }
   const m = req.method, set = await clubSettings(s), what = parts[1] || '';
   if (what === 'demo' && m === 'GET') { // a sample member, on a pull request's preview and nowhere else
@@ -346,7 +359,7 @@ export async function clubPublic(req, s, parts, url, h) { // h: { limited, ip }
     const me = personIn(b, { L }); if (me.error) return fail(400, me.error);
     if (ageOn(me.p.birthDate, istToday()) < ADULT) return fail(400, say('Membership is for people aged 18 and over.', 'Üyelik 18 yaş ve üzeri içindir.'));
     if (b.consent !== true) return fail(400, say('Please confirm that you have read the privacy notice.', 'Lütfen aydınlatma metnini okuduğunu onayla.'));
-    const x = { id: id(), ...me.p, status: 'applied', why: str(b.why, 600), lang: L, token: token(24), card: '', no: 0, periods: [], entries: [], notice: NOTICE_VERSION, inv: inv ? i : '', invitedBy: inv ? inv.byName || 'HQ' : '', at: now(), updatedAt: now() };
+    const x = { id: id(), ...me.p, status: 'applied', why: str(b.why, 600), answers: answersIn(b.answers), lang: L, token: token(24), card: '', no: 0, periods: [], entries: [], notice: NOTICE_VERSION, inv: inv ? i : '', invitedBy: inv ? inv.byName || 'HQ' : '', at: now(), updatedAt: now() };
     // the answer is the same for an address that is already here, so the form never tells who is a member
     if (!(await s.create('clubEmail/' + hash(x.email), { id: x.id }))) return json({ ok: true });
     x.contactId = await upsertContactFromRsvp(s, x);
@@ -369,7 +382,7 @@ export async function clubPublic(req, s, parts, url, h) { // h: { limited, ip }
   if (await h.limited('clubme/' + hash(h.ip), 240, 3600)) return many();
   if (['ask', 'request', 'book', 'watch', 'change', 'choose', 'drop', 'save', 'about', 'photo'].includes(b.action)) {
     if (stateOf(x) !== 'active') return fail(403, say('Your membership is not active.', 'Üyeliğin şu an aktif değil.'));
-    if (b.action === 'about') { const a = {}; for (const k of ['line', 'city', 'music', 'drink', 'table']) a[k] = str(b[k], k === 'line' ? 120 : 160); a.ig = str(b.ig, 80).replace(/^.*instagram\.com\//i, '').replace(/^@/, '').replace(/[/?].*$/, '').replace(/[^A-Za-z0-9._]/g, '').slice(0, 30); await locked(s, x.id, async () => { const c = await s.get(mKey(x.id)); c.about = a; await save(s, c); }); return json({ ok: true }); }
+    if (b.action === 'about') { const a = {}; for (const k of ['line', 'city', 'music', 'drink', 'table']) a[k] = str(b[k], k === 'line' ? 120 : 160); a.ig = igOf(b.ig); await locked(s, x.id, async () => { const c = await s.get(mKey(x.id)); c.about = a; await save(s, c); }); return json({ ok: true }); }
     if (b.action === 'photo') { // their own picture: a small JPEG made on the phone, or none
       let key = ''; if (b.dataUrl) { const g = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(b.dataUrl).slice(0, 1500000)), buf = g && Buffer.from(g[1], 'base64'); if (!buf || buf.length < 100 || buf[0] !== 0xff || buf[1] !== 0xd8 || buf.length > 1000000) return fail(400, say('This picture could not be used.', 'Bu fotoğraf kullanılamadı.')); key = 'm' + token(18); await s.setBin('images/' + key, buf, 'image/jpeg'); }
       const old = await locked(s, x.id, async () => { const c = await s.get(mKey(x.id)), o = c.photo; c.photo = key; await save(s, c); return o; }); if (old) await s.delBin('images/' + old); return json({ ok: true });
@@ -438,7 +451,7 @@ export const clubTestPage = async (s, o) => '<!DOCTYPE html><html lang="en"><hea
 const refundedOf = (o) => r2((o.refunds || []).reduce((n, x) => n + (x.amount || 0), 0));
 async function adminView(s, m, orders) {
   const used = await usedOf(s, m), cur = periodOn(m, istToday());
-  return { id: m.id, name: m.name, email: m.email, phone: m.phone, birthDate: m.birthDate, age: ageOn(m.birthDate, istToday()), gender: m.gender, band: bandOf(m), state: stateOf(m), no: m.no, founding: !!m.founding, why: m.why || '', invitedBy: m.invitedBy || '', at: m.at, until: lastDay(m), url: '/member?t=' + m.token, mail: m.mail || null, contactId: m.contactId || '',
+  return { id: m.id, name: m.name, email: m.email, phone: m.phone, birthDate: m.birthDate, age: ageOn(m.birthDate, istToday()), gender: m.gender, band: bandOf(m), state: stateOf(m), no: m.no, founding: !!m.founding, why: m.why || '', answers: m.answers || null, invitedBy: m.invitedBy || '', at: m.at, until: lastDay(m), url: '/member?t=' + m.token, mail: m.mail || null, contactId: m.contactId || '',
     entries: cur ? { left: leftIn(m, cur, used), total: cur.entries } : null, nights: used.filter((x) => !x.guest).map((x) => ({ eventId: x.eventId, day: x.day, in: !!x.r.checkedInAt })), orders: orders.filter((o) => o.memberId === m.id && ['paid', 'refunded'].includes(o.status)).map((o) => ({ id: o.id, no: o.no, total: o.total, paidAt: o.paidAt, plan: o.plan, refunded: refundedOf(o), ended: !!((m.periods || []).find((p) => p.orderId === o.id) || {}).refunded })) };
 }
 export async function clubAdmin(req, parts, url, s, me) {
@@ -448,7 +461,7 @@ export async function clubAdmin(req, parts, url, s, me) {
     const members = await pool(ms.filter((x) => !x.erasedAt), 8, (x) => adminView(s, x, os)), up = evs.filter((e) => e.status === 'published' && e.live && e.date && (e.endDate || e.date) >= td).sort((x, y) => x.date.localeCompare(y.date));
     const { audiencesBrief } = await import('./admin2.mjs');
     const viaApp = (await all('orders/')).filter((o) => o.utm && o.utm.source === 'club' && ['paid', 'partial'].includes(o.status)), sales = {}; for (const o of viaApp) { const x = (sales[o.currency] = sales[o.currency] || { currency: o.currency, orders: 0, tickets: 0, total: 0 }); x.orders += 1; x.tickets += o.items.reduce((n, i) => n + i.qty * (i.admits || 1), 0); x.total = r2(x.total + o.total - refundedOf(o)); }
-    return json({ settings: set, appSales: Object.values(sales), pay: { ready: !blk.why, why: blk.why || '', test: !blk.why && blk.p.name === 'test' }, members: members.sort((x, y) => y.at.localeCompare(x.at)), invites: invs.sort((x, y) => y.at.localeCompare(x.at)).map((i) => ({ token: i.token, name: i.name, email: i.email, by: i.byName || '', at: i.at, opened: !!i.openedAt, used: !!i.memberId, url: '/club?i=' + i.token })),
+    return json({ settings: set, draftTerms: CLUB_TERMS, appSales: Object.values(sales), pay: { ready: !blk.why, why: blk.why || '', test: !blk.why && blk.p.name === 'test' }, members: members.sort((x, y) => y.at.localeCompare(x.at)), invites: invs.sort((x, y) => y.at.localeCompare(x.at)).map((i) => ({ token: i.token, name: i.name, email: i.email, by: i.byName || '', at: i.at, opened: !!i.openedAt, used: !!i.memberId, url: '/club?i=' + i.token })),
       events: await pool(up, 6, async (e) => { const c = await evCfg(s, e.id, e); return { id: e.id, title: e.title, date: e.date, visibility: e.visibility, ...c, left: c.on && c.quota ? await quotaLeft(s, e.id, c.quota) : 0 }; }),
       collected: r2(os.filter((o) => ['paid', 'refunded'].includes(o.status)).reduce((n, o) => n + o.total - refundedOf(o), 0)), audiences: await audiencesBrief(), mail: emailStatus().connected });
   }
@@ -532,7 +545,7 @@ export async function clubAdmin(req, parts, url, s, me) {
 
 /* ---------- KVKK ---------- */
 const mineOf = async (s, c) => (await all('clubMember/')).filter((m) => !m.erasedAt && ((m.contactId && m.contactId === c.id) || (c.email && m.email === normEmail(c.email))));
-export const clubExport = async (s, c) => Promise.all((await mineOf(s, c)).map(async (m) => ({ about: m.about || {}, visibleToMembers: !!m.seen, monthlyLetter: m.news !== false, savedPlaces: m.saved || [], ...(await deskExport(s, m.id)), ...(await nightExport(s, m.id)), ...(await plusExport(s, m.id)), ...(await nearExport(s, m.id)), state: stateOf(m), memberNo: m.no, name: m.name, email: m.email, phone: m.phone, birthDate: m.birthDate, gender: m.gender, application: m.why, appliedAt: m.at, periods: (m.periods || []).map((p) => ({ from: p.from, to: p.to, paid: p.paid, refunded: !!p.refunded })) })));
+export const clubExport = async (s, c) => Promise.all((await mineOf(s, c)).map(async (m) => ({ about: m.about || {}, visibleToMembers: !!m.seen, monthlyLetter: m.news !== false, savedPlaces: m.saved || [], ...(await deskExport(s, m.id)), ...(await nightExport(s, m.id)), ...(await plusExport(s, m.id)), ...(await nearExport(s, m.id)), state: stateOf(m), memberNo: m.no, name: m.name, email: m.email, phone: m.phone, birthDate: m.birthDate, gender: m.gender, application: m.why, applicationAnswers: m.answers || {}, appliedAt: m.at, periods: (m.periods || []).map((p) => ({ from: p.from, to: p.to, paid: p.paid, refunded: !!p.refunded })) })));
 // The person goes; the payments stay as the law asks, the way ticket orders do.
 export async function clubErase(s, c, gone) {
   let n = 0; const mail = normEmail(c.email || '');

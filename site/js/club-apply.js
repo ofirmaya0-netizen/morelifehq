@@ -1,0 +1,60 @@
+/* The application to the members club: a short letter whose blanks the applicant fills in by hand, then how to reach them.
+   club.html opens it with MLApply.draw(app, ctx). ctx: { L, d (club info), i (invitation key), bar(), wire(), post(path, data) }.
+   The letter survives a language change and a reload (sessionStorage); contact details are not kept. Answers: lib/club.mjs (answersIn). */
+window.MLApply = (function () {
+  var P = window.MLPerson, KEY = 'ml-club-letter', c, app, step = 0, sent = false, busy = false;
+  var A = { name: '', work: '', company: '', city: '', heard: '', hope: '' }, MAX = { name: 100, work: 120, company: 120, city: 80, heard: 120, hope: 240 };
+  try { var old = JSON.parse(sessionStorage.getItem(KEY) || '{}'); Object.keys(A).forEach(function (k) { if (typeof old[k] === 'string') A[k] = old[k]; }); if (!A.name) A.name = (sessionStorage.getItem('ml-club-name') || '').trim(); } catch (e) {} // the name written on the sample card of /members-club
+  var keep = function () { try { sessionStorage.setItem(KEY, JSON.stringify(A)); } catch (e) {} };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (x) { return '&#' + x.charCodeAt(0) + ';'; }); }, S = function (en, tr) { return c.L === 'tr' ? tr : en; };
+  var money = function (n) { return '₺' + new Intl.NumberFormat(S('en-GB', 'tr-TR')).format(n); }, first = function () { return A.name.trim().split(/\s+/)[0] || ''; };
+  // a blank in a sentence: it wraps with the line, so a long answer reads on like the letter itself
+  var gap = function (k, label, hint) { return '<span class="gap" contenteditable="true" role="textbox" tabindex="0" enterkeyhint="next" spellcheck="false" data-k="' + k + '" aria-label="' + esc(label) + '" data-hint="' + esc(hint) + '">' + esc(A[k]) + '</span>'; };
+  function letter() {
+    var n = gap('name', S('Your first and last name', 'Adın ve soyadın'), S('first and last name', 'adın soyadın')), w = gap('work', S('Your profession', 'Mesleğin'), S('your profession', 'mesleğin')), co = gap('company', S('Your company, or your own business', 'Çalıştığın şirket ya da kendi işin'), S('company or own business', 'şirket ya da kendi işin')), ci = gap('city', S('The city you live in', 'Yaşadığın şehir'), S('city', 'şehir')), h = gap('heard', S('How you heard about the club', 'Kulübü kimden ya da nereden duydun'), S('a member, a friend', 'bir üye, bir arkadaş')), p = gap('hope', S('What you expect from the club', 'Kulüpten beklentin'), S('in a few words', 'birkaç kelimeyle'));
+    return '<h1 class="sr" id="ap-q" tabindex="-1">' + S('Apply to the club', 'Kulübe başvur') + '</h1><div class="letter">' + (c.L === 'tr' ?
+      '<p>Merhaba, ben ' + n + '.</p><p>Mesleğim ' + w + ', çalıştığım yer ' + co + '. Yaşadığım şehir ' + ci + '.</p><p>Kulübü ' + h + ' aracılığıyla duydum.</p><p>Kulüpten beklentim: ' + p + '.</p>' :
+      '<p>Hello, I’m ' + n + '.</p><p>My profession is ' + w + ' and I work at ' + co + '. I live in ' + ci + '.</p><p>I heard about the club through ' + h + '.</p><p>What I expect from it: ' + p + '.</p>') +
+      '</div><div class="ap-go"><p class="msg" role="alert"></p><button class="act" type="button" id="ap-next">' + S('Continue', 'Devam') + '</button><p class="small mute">' + S('Your name and profession are required, the rest is up to you. Only our team reads it.', 'Adın ve mesleğin zorunlu, gerisi isteğe bağlı. Yalnızca ekibimiz okur.') + '</p></div>';
+  }
+  function reach() {
+    var d = c.d, f = function (id, label, ctl) { return '<div class="field"><label for="' + id + '">' + label + '</label>' + ctl + '</div>'; }, nm = A.name.trim().split(/\s+/), l = nm.length > 1 ? nm.pop() : '', pr = function (t, p) { return '<div class="price"><span>' + t + '<span class="small mute">' + S('or ' + money(p.m3) + ' for 3 months', 'ya da 3 ay ' + money(p.m3)) + '</span></span><b>' + money(p.m12) + '<span class="small mute" style="font-family:var(--sans)"> / ' + S('year', 'yıl') + '</span></b></div>'; };
+    return '<h1 id="ap-q" tabindex="-1">' + S('Where do we reply?', 'Sana nereden yazalım?') + '</h1><form id="f" novalidate><input type="hidden" name="firstName" value="' + esc(nm.join(' ')) + '"><input type="hidden" name="lastName" value="' + esc(l) + '"><div class="two">' +
+      f('a-em', S('Email', 'E-posta'), '<input id="a-em" name="email" type="email" autocomplete="email">') + f('a-ph', S('Phone / WhatsApp', 'Telefon / WhatsApp'), '<input id="a-ph" name="phone" type="tel" autocomplete="tel" placeholder="+90 532 123 45 67">') + P.moreFields({ L: c.L, pre: 'a', wrap: f }) + '</div>' +
+      f('a-ig', S('Instagram (optional)', 'Instagram (isteğe bağlı)'), '<input id="a-ig" name="ig" type="text" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="80">') + '<input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">' +
+      (d.prices ? '<div><p class="small mute" style="margin-bottom:10px">' + S('Applying is free. You pay only if you are approved.', 'Başvuru ücretsiz. Yalnızca onaylanırsan ödersin.') + '</p>' + pr(S('Under ' + d.age, d.age + ' yaş altı'), d.prices.u25) + pr(S(d.age + ' and over', d.age + ' yaş ve üzeri'), d.prices.std) + '</div>' : '') +
+      '<label class="check"><input type="checkbox" name="consent"><span>' + S('I have read the <a href="/kvkk" target="_blank" rel="noopener">privacy notice</a>.', '<a href="/kvkk" target="_blank" rel="noopener">Aydınlatma metnini</a> okudum.') + '</span></label><label class="check"><input type="checkbox" name="news"><span>' + S('Send me the monthly letter, event announcements and invitations by email. I can leave at any time. (optional)', 'Aylık bülten, etkinlik duyuruları ve davetler e-postama gelsin. İstediğim an çıkabilirim. (isteğe bağlı)') + '</span></label>' +
+      '<p class="msg" role="alert"></p><button class="act" type="submit" id="ap-next">' + S('Send', 'Gönder') + '</button><button class="link" type="button" id="ap-back">' + S('Back to my letter', 'Mektubuma dön') + '</button></form>';
+  }
+  function done() { return '<h1 id="sent" tabindex="-1">' + S('Thank you, ', 'Teşekkürler ') + esc(first()) + '.</h1><p class="lead">' + S('We read every letter ourselves. If there is a place for you, your page arrives by email.', 'Her mektubu kendimiz okuyoruz. Yerin hazır olduğunda sayfan e-postana gelecek.') + '</p><a class="link" href="/events">' + S('See the next nights', 'Sıradaki geceler') + '</a>'; }
+  function draw(a, ctx) {
+    if (a) { app = a; c = ctx; }
+    app.innerHTML = '<div class="ap"><div class="ap-pic">' + c.bar() + '<div class="name hand" id="ap-name" aria-hidden="true"></div></div><div class="ap-page' + (sent ? ' is-sent' : step ? '' : ' is-letter') + '"><div class="ap-in">' + (sent ? done() : step ? reach() : letter()) + '</div></div></div>';
+    sign(); P.css(); c.wire(); if (!sent) (step ? wireReach : wireLetter)();
+  }
+  function sign() { var x = document.getElementById('ap-name'), n = first(); x.textContent = n; x.classList.toggle('long', n.length > 9); }
+  function show(n) { step = n; draw(); scrollTo(0, 0); app.querySelector('h1').focus({ preventScroll: true }); }
+  function wireLetter() {
+    var gs = [].slice.call(app.querySelectorAll('.gap[data-k]')), msg = app.querySelector('.msg');
+    var read = function (x) { return x.textContent.replace(/\s+/g, ' '); };
+    gs.forEach(function (x, n) {
+      var k = x.getAttribute('data-k');
+      x.oninput = function (e) { var v = read(x); if (!v.trim()) x.textContent = ''; if (v.length > MAX[k] && !(e && e.isComposing)) { v = v.slice(0, MAX[k]); x.textContent = v; getSelection().selectAllChildren(x); getSelection().collapseToEnd(); } A[k] = v.trim(); keep(); x.removeAttribute('aria-invalid'); msg.textContent = ''; if (k === 'name') sign(); };
+      x.onkeydown = function (e) { if (e.key !== 'Enter' || e.isComposing) return; e.preventDefault(); if (gs[n + 1]) gs[n + 1].focus(); else go(); };
+      x.onpaste = function (e) { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData.getData('text/plain') || '').replace(/\s+/g, ' ').slice(0, MAX[k])); };
+      x.ondrop = function (e) { e.preventDefault(); };
+    });
+    function go() { var bad = A.name.trim().split(/\s+/).length < 2 ? ['name', S('Your first and last name, please.', 'Adını ve soyadını yaz.')] : !A.work ? ['work', S('Your profession, please.', 'Mesleğini de yaz.')] : 0; if (!bad) return show(1); msg.textContent = bad[1]; var x = app.querySelector('[data-k=' + bad[0] + ']'); x.setAttribute('aria-invalid', 'true'); x.focus(); }
+    document.getElementById('ap-next').onclick = go;
+  }
+  function wireReach() {
+    var f = document.getElementById('f'), msg = f.querySelector('.msg'), b = document.getElementById('ap-next'), el = f.elements; document.getElementById('ap-back').onclick = function () { show(0); };
+    f.onsubmit = function (e) {
+      e.preventDefault(); if (busy) return; msg.textContent = ''; var r = P.read(f, { L: c.L, limit: 18 }); if (r.error) { msg.textContent = r.error; if (r.el && r.el.type !== 'hidden') r.el.focus(); return; }
+      busy = true; b.disabled = true;
+      c.post('apply', Object.assign(r.data, { i: c.i, email: el.email.value, phone: el.phone.value, website: el.website.value, consent: el.consent.checked, news: el.news.checked, answers: { work: A.work, company: A.company, city: A.city, heard: A.heard, hope: A.hope, ig: el.ig.value } }))
+        .then(function () { sent = true; try { sessionStorage.removeItem(KEY); } catch (x) {} draw(); scrollTo(0, 0); app.querySelector('h1').focus({ preventScroll: true }); }).catch(function (err) { msg.textContent = err.message; b.disabled = false; }).then(function () { busy = false; });
+    };
+  }
+  return { draw: draw, sent: function () { return sent; } };
+})();

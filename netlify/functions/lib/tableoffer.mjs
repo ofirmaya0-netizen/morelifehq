@@ -11,7 +11,8 @@
 // While an offer is open its table is on hold; when the time runs out it stays so until HQ decides, and HQ is told once.
 import { all } from './store.mjs';
 import { id, token, hash } from './auth.mjs';
-import { json, fail, now, str, int, body, intlPhone, isoIst } from './util.mjs';
+import { json, fail, now, str, int, body, intlPhone, isoIst, emailOk, normEmail } from './util.mjs';
+import { fillCard } from './person.mjs';
 import { live } from './model.mjs';
 import { emailStatus, sendConfirm, tableOfferMail, sendTableOffer } from './email.mjs';
 import { waStatus, waSettings, waSend, lineOf, lineReady, tplFor, LINE_OFF, confirmParams, tableOfferText } from './whatsapp.mjs';
@@ -59,7 +60,7 @@ export async function offerTable(s, q, ev, b, c, me, origin) {
   const wset = await waSettings(s), line = lineOf(ev), tpl = tplFor(wset, remind ? 'tableRemind' : suggested ? 'tableSuggest' : 'tablePay', line), phone = intlPhone(q.phone), url = origin + '/table-offer?t=' + tok;
   const waWhy = !waStatus().connected ? 'WhatsApp bağlı değil.' : !lineReady(wset, line) ? LINE_OFF : remind && !pay ? 'Ödemesiz öneride hatırlatma yalnızca e-postayla gider.' : !(tpl.projectId && tpl.version) ? (remind ? 'Masa hatırlatması' : suggested ? 'Masa önerisi' : 'Masa ödeme linki') + ' şablonu Ayarlar’da tanımlı değil.' : !phone ? 'Telefon numarası uluslararası biçimde değil.' : !p.line ? 'Etkinliğin tarihi ya da mekânı girilmemiş.' : '';
   const mailOn = emailStatus().connected && !!q.email;
-  const preview = { ...c, offer: true, suggested, remind, price, pays: !!pay, text: tableOfferText(p), until: new Date(until).toISOString(), mail: { on: mailOn, to: q.email, subject: tableOfferMail(p, url).subject, why: mailOn ? '' : 'E-posta servisi bağlı değil.' }, wa: { on: !waWhy, to: phone || q.phone || '', why: waWhy } };
+  const preview = { ...c, offer: true, suggested, remind, price, pays: !!pay, text: tableOfferText(p), until: new Date(until).toISOString(), mail: { on: mailOn, to: q.email, subject: tableOfferMail(p, url).subject, why: mailOn ? '' : !q.email ? 'E-posta adresi yazılmamış.' : 'E-posta servisi bağlı değil.' }, wa: { on: !waWhy, to: phone || q.phone || '', why: waWhy } };
   if (b.dryRun) return { res: json({ preview, table: null }) };
   if (open && b.again !== true) return { res: fail(409, 'Bu talep için link zaten gönderildi.', { already: true }) };
   // a new offer starts clean: what an earlier, unpaid one left behind no longer counts
@@ -102,7 +103,7 @@ export async function offerPublic(req, s, url, h) { // h: { limited, ip }
   if (req.method === 'GET') {
     const f = await find(s, url.searchParams.get('t') || ''); if (!f) return gone();
     const { q, ev, e } = f, o = q.offer, st = q.pick ? await pickState(s, ev) : null, info = o.amount > 0 ? await depositInfo(s, ev) : null, state = e.eventStatus === 'cancelled' && !q.table ? 'closed' : offerState(q);
-    return json({ event: { title: e.title, date: e.date || '', time: e.time || '', venue: e.venue || '' }, name: q.name.split(' ')[0], table: q.pickLabel || '', area: o.area, party: q.party || 1, suggested: !!o.suggested, asked: (q.asked && q.asked.label) || '', amount: o.amount, currency: o.currency, kind: o.kind, until: o.until, state, ready: !(o.amount > 0) || !!info, idNo: !!info && info.idNo, split: (info && info.split) || 0,
+    return json({ event: { title: e.title, date: e.date || '', time: e.time || '', venue: e.venue || '' }, name: q.name.split(' ')[0], table: q.pickLabel || '', area: o.area, party: q.party || 1, suggested: !!o.suggested, asked: (q.asked && q.asked.label) || '', amount: o.amount, currency: o.currency, kind: o.kind, until: o.until, state, ready: !(o.amount > 0) || !!info, idNo: !!info && info.idNo, askEmail: o.amount > 0 && !q.email, split: (info && info.split) || 0,
       ...(state === 'done' ? { guestsUrl: await tableUrl(s, ev, 'q-' + q.id) } : {}),
       ...(q.split && state === 'part' ? { splitUrl: '/split?t=' + q.split.key } : {}), ...(st ? { plan: { w: st.plan.w, h: st.plan.h, shapes: st.plan.shapes }, pick: q.pick } : {}) }, 200, { 'cache-control': 'no-store' });
   }
@@ -127,8 +128,11 @@ export async function offerPublic(req, s, url, h) { // h: { limited, ip }
   if (b.terms !== true) return fail(400, say('Please accept the payment and cancellation terms to continue.', 'Devam etmek için ödeme ve iptal koşullarını kabul edin.'));
   const info = await depositInfo(s, ev); if (!info) return fail(409, say('Payment is not open right now. Please write to us.', 'Ödeme şu an açık değil. Lütfen bize yazın.'));
   const identity = info.idNo ? identityOf(b) : ''; if (info.idNo && !identity) return fail(400, say('Please enter a valid T.C. identity number, or tick that you do not have one.', 'Lütfen geçerli bir T.C. kimlik numarası girin ya da T.C. vatandaşı olmadığınızı işaretleyin.'));
+  // a table HQ added by hand may come without an e-mail: the payment provider needs one, and the confirmation goes there
+  const email = q.email ? '' : normEmail(b.email); if (!q.email && !emailOk(email)) return fail(400, say('Please enter a valid email.', 'Lütfen geçerli bir e-posta gir.'));
   const people = int(b.split, 0, 99, 0);
   if (people > 1 && (people > info.split || o.amount < people)) return fail(400, say('This payment cannot be split between that many people.', 'Bu ödeme bu kadar kişiye bölünemez.'));
+  if (email) { q.email = email; if (q.contactId) await fillCard(s, q.contactId, { email }, { soft: true }); }
   const r = await startOffer(s, ev, q, { origin: url.origin, ip: h.ip, identity, lang: L, split: people });
   if (r.error === 'review') return fail(409, say('Your last payment is still being checked. Please wait a few minutes.', 'Son ödemen hâlâ kontrol ediliyor. Lütfen birkaç dakika bekle.'));
   return r.error ? fail(502, say('The payment page could not be opened. Please try again.', 'Ödeme sayfası açılamadı. Lütfen tekrar deneyin.')) : json({ ok: true, url: r.url });
