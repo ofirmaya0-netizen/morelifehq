@@ -36,8 +36,11 @@ try:
     ok('opened in HQ: its fixed code signs in, no mail', L[0]==200 and me(rt)[1]['state']=='active' and me(rt)[1]['no']==999 and len(files('clubCode/'))==n, (r,L))
     ok('opened twice it is the same account', a.req('/api/hq/club/review','POST',{'on':True})[1]['code']==r['code'])
     ok('its code opens nobody else', P('login',email='mert@x.com',code=r['code'])[0]==403)
+    ok('asking for the code again and again never locks the reviewer out', all(P('code',email=r['email'])[0]==200 for _ in range(14)) and all(P('login',email=r['email'],code=r['code'])[0]==200 for _ in range(18)))
+    lv=act(rt,action='leave',sure=True); L=P('login',email=r['email'],code=r['code']); ok('the reviewer deletes the account: it goes, and the same code opens a fresh one', lv[0]==200 and me(rt)[0]==404 and L[0]==200 and me(L[1]['t'])[1]['state']=='active' and a.req('/api/hq/club/review')[1]['code']==r['code'], (lv,L)); rt=L[1].get('t')
     a.req('/api/hq/club/review','POST',{'on':False}); ok('closed: neither the code nor the phone gets in', P('login',email=r['email'],code=r['code'])[0]==403 and me(rt)[0]==404 and a.req('/api/hq/club/review')[1]=={'on':False})
     q=a.req('/api/hq/club/review','POST',{'on':True})[1]; ok('opened again', P('login',email=q['email'],code=q['code'])[0]==200); a.req('/api/hq/club/review','POST',{'on':False})
+    q=a.req('/api/hq/club/review','POST',{'on':True})[1]; c=[P('login',email=q['email'],code='x')[0] for _ in range(110)]; ok('guessing the reviewers\' code is still stopped', c[-1]==429 and c[0]==403 and P('login',email=q['email'],code=q['code'])[0]==429); a.req('/api/hq/club/review','POST',{'on':False})
     ok('the fixed code opens nobody else', P('login',email='mert@x.com',code='246810')[0]==403 and P('login',email='review@x.com',code='246811')[0]==403)
     al=g.req('/.well-known/apple-app-site-association'); ok('links open the app', al[0]==200 and al[1]['applinks']['details'][0]['appIDs']==['TEAM123456.events.morelife.club'], al)
 

@@ -436,6 +436,14 @@ function answersIn(x) {
 // a web address the team may open from HQ: http(s) with a real host, or nothing
 function linkOf(v) { const t = str(v, 200); if (!t || /\s/.test(t)) return ''; try { const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(t) ? t : 'https://' + t); return /^https?:$/.test(u.protocol) && u.hostname.includes('.') && !u.username ? u.href : ''; } catch { return ''; } }
 const igOf = (v) => str(v, 80).replace(/^.*instagram\.com\//i, '').replace(/^@/, '').replace(/[/?].*$/, '').replace(/[^A-Za-z0-9._]/g, '').slice(0, 30);
+async function reviewOpen(s, set, was, code) { // makes the reviewers' account, or makes it anew
+  const got = was.memberId && await s.get(mKey(was.memberId)), old = got && !got.erasedAt ? got : null, email = 'app-review@morelife.events';
+  const x = { ...(old || { id: id(), entries: [], at: now() }), name: 'App Review', firstName: 'App', lastName: 'Review', email, phone: '', birthDate: '1990-01-01', gender: 'female', status: 'approved', review: true, seen: false, news: false, lang: 'en', why: '', answers: null, token: token(24), card: '', no: 999, founding: false, periods: [], contactId: '', updatedAt: now() };
+  if (!old && !(await s.create('clubEmail/' + hash(email), { id: x.id }))) return { err: email + ' zaten üyeler listesinde.' };
+  await s.set(mKey(x.id), x); await s.set('clubTok/' + x.token, { id: x.id });
+  const g = await locked(s, x.id, async () => give(s, await s.get(mKey(x.id)), 'life', set)); if (g.err) return g;
+  const r = { on: true, email, code: code || String(crypto.randomInt(0, 1000000)).padStart(6, '0'), memberId: x.id, at: now() }; await s.set('clubReview', r); return r;
+}
 export async function clubPublic(req, s, parts, url, h) { // h: { limited, ip }
   const m = req.method, set = await clubSettings(s), what = parts[1] || '';
   if (what === 'demo' && m === 'GET') { // a sample member, on a pull request's preview and nowhere else
@@ -556,6 +564,7 @@ export async function clubPublic(req, s, parts, url, h) { // h: { limited, ip }
     const { cancelByGuest } = await import('./guestflow.mjs'); // places ahead go back to the others
     for (const y of await usedOf(s, x)) { const e0 = await s.get('events/' + y.eventId); if (e0 && !y.r.checkedInAt && !started(live(e0) || e0)) await cancelByGuest(s, e0, y.r, url.origin); }
     await clubErase(s, { id: '', email: x.email }, 'Silinen üye');
+    if (x.review) { const was = await s.get('clubReview'); if (was && was.on) await reviewOpen(s, set, was, was.code); return json({ ok: true }); } // the next reviewer must still get in
     const { pushClub } = await import('./push.mjs'); pushClub('Bir üye hesabını sildi', '№ ' + (x.no || '-') + (stateOf(x) === 'active' ? ' · üyeliği ' + lastDay(x) + ' gününe kadar sürüyordu' : '')); return json({ ok: true });
   }
   if (b.action === 'seen') { await locked(s, x.id, async () => { const c = await s.get(mKey(x.id)); c.seen = b.on === true; await save(s, c); }); return json({ ok: true }); }
@@ -622,12 +631,7 @@ export async function clubAdmin(req, parts, url, s, me) {
       await locked(s, was.memberId, async () => { const x = await s.get(mKey(was.memberId)); if (!x) return; await s.del('clubTok/' + x.token); if (x.card) await s.del('passes/' + x.card); Object.assign(x, { status: 'rejected', periods: [], card: '', token: token(24) }); await save(s, x); });
       await s.set('clubReview', { on: false, memberId: was.memberId }); return show({});
     }
-    const old = was.memberId && await s.get(mKey(was.memberId)), email = 'app-review@morelife.events';
-    const x = { ...(old || { id: id(), entries: [], at: now() }), name: 'App Review', firstName: 'App', lastName: 'Review', email, phone: '', birthDate: '1990-01-01', gender: 'female', status: 'approved', review: true, seen: false, news: false, lang: 'en', why: '', answers: null, token: token(24), card: '', no: 999, founding: false, periods: [], contactId: '', updatedAt: now() };
-    if (!old && !(await s.create('clubEmail/' + hash(email), { id: x.id }))) return fail(409, email + ' zaten üyeler listesinde.');
-    await s.set(mKey(x.id), x); await s.set('clubTok/' + x.token, { id: x.id });
-    const g = await locked(s, x.id, async () => give(s, await s.get(mKey(x.id)), 'life', set)); if (g.err) return fail(409, g.err);
-    const r = { on: true, email, code: String(crypto.randomInt(0, 1000000)).padStart(6, '0'), memberId: x.id, at: now() }; await s.set('clubReview', r); return show(r);
+    const r = await reviewOpen(s, set, was); return r.err ? fail(409, r.err) : show(r);
   }
   if (a === 'polls' || a === 'sets') return plusAdmin(req, parts, s);
   if (a === 'news') return newsAdmin(req, parts, url, s, set, me);
