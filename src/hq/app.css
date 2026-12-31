@@ -534,3 +534,34 @@ input.otp{font-size:22px;letter-spacing:.3em;text-align:center;font-variant-nume
 
 @media(max-width:480px){.dues th,.dues td{padding-left:6px;padding-right:6px;font-size:13px}.dues tr>:first-child{padding-left:12px}.dues tr>:last-child{padding-right:10px}.dues .btn.sm{padding:0 9px}}
 .f[hidden],.form>[hidden]{display:none}
+
+/* Kulüp (38b-kulup.js) */
+.tabs .cnt[hidden],.savebar[hidden]{display:none}
+.k-seg{margin:0 0 4px;overflow-x:auto;scrollbar-width:none}.k-seg::-webkit-scrollbar{display:none}.k-seg .seg{flex-wrap:nowrap}.k-seg .seg button{flex:none;white-space:nowrap}
+.tabs+.k-seg{margin-top:-8px}
+.k-bar{display:flex;gap:10px;margin-bottom:14px}.k-bar input{flex:1;min-width:0}.k-bar .btn{min-height:42px}
+.k-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;margin-bottom:16px}.k-top>p{flex:1 1 280px;max-width:62ch}
+.k-bar+.k-seg+.card,.k-bar+.k-seg+.empty{margin-top:14px}
+.item.kl{padding:0;gap:0;flex-wrap:nowrap}.kl-b{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:14px;padding:14px 18px;border:0;background:none;text-align:left}
+.kl-b .main{flex:1 1 auto}.kl-b .main>.row{gap:4px 8px}.kl-b:focus-visible{outline-offset:-3px;border-radius:14px}.kl-go{color:var(--dim);transform:rotate(180deg);display:grid}.kl-go .ico,.kl-go svg{width:16px;height:16px}.kl:hover .kl-go{color:var(--ink)}
+.kl>.acts{flex:none;padding-right:16px}.kl-b[aria-current]{background:rgba(243,238,230,.08)}
+.k-1{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.k-h{grid-column:1/-1;font-size:15px;font-weight:600;padding-top:16px;border-top:1px solid var(--line);margin-top:4px}
+.k-sheet{display:flex;flex-direction:column;gap:16px}.k-sheet .kv a{text-underline-offset:3px}
+.k-act{display:flex;align-items:center;justify-content:space-between;gap:16px}.k-act b{font-weight:600}.k-act>.btn{flex:none;min-width:84px}
+.k-d>summary{display:flex;align-items:center;gap:12px;padding:16px 20px;cursor:pointer;list-style:none}.k-d>summary::-webkit-details-marker{display:none}.k-d>summary>span:first-child{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.k-d>summary::after{content:"";width:8px;height:8px;margin-right:4px;border:solid var(--dim);border-width:0 1.7px 1.7px 0;transform:rotate(45deg);transition:transform .15s}.k-d[open]>summary::after{transform:rotate(225deg)}
+.k-d>summary:hover{background:rgba(243,238,230,.025)}.k-in{padding:18px 20px 20px;border-top:1px solid var(--line)}
+.k-set{display:flex;flex-direction:column;gap:12px}.k-set+.k-d{margin-top:12px}.k-2{grid-template-columns:1fr 1fr}
+.k-en{margin-top:14px}.k-en summary{cursor:pointer;color:var(--mute);font-weight:600;font-size:14px}.k-en .form{margin-top:14px}
+.k-one{display:flex;flex-direction:column;gap:10px;align-items:flex-start;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}.k-one .f{width:100%}
+.kd{display:grid;gap:14px;grid-template-columns:minmax(0,1fr) minmax(280px,340px);grid-template-areas:"back back" "chat req" "chat info";grid-template-rows:auto auto 1fr;align-items:start}
+.kd-list{grid-area:list;display:none}.kd-back{grid-area:back;justify-self:start}.kd-chat{grid-area:chat}.kd-req{grid-area:req}.kd-info{grid-area:info}.kd-req>.card:last-child{margin-bottom:0!important}.kd-info .kv{margin-top:14px;grid-template-columns:96px minmax(0,1fr)}
+@media (min-width:1400px){.kd{grid-template-columns:270px minmax(0,1fr) 320px;grid-template-areas:"list chat req" "list chat info";grid-template-rows:auto 1fr}.kd-list{display:block;max-height:78vh;overflow:auto}.kd-back{display:none}.kd-list .kl-go{display:none}.kd-list .kl-b{padding:12px 14px}}
+@media (max-width:860px){
+  .item.kl{flex-wrap:wrap}.kl-b{padding:14px}.kl>.acts{padding:0 14px 14px 66px}
+  .kd{grid-template-columns:minmax(0,1fr);grid-template-areas:"back" "req" "chat" "info";grid-template-rows:none}
+  #ks .savebar{bottom:calc(88px + env(safe-area-inset-bottom))}#nw .savebar{position:static}#nw .savebar>.btn{flex:1}
+  .k-top .btn{flex:1}.k-top>.row{width:100%}.k-in{padding:16px}.k-d>summary{padding:14px 16px}
+  .k-sheet .kv{grid-template-columns:110px minmax(0,1fr);gap:8px 12px}.k-sheet .kv dd{margin:0}
+}
