@@ -183,7 +183,7 @@ export async function describe(s, parts, m, b, j) {
     if (p1 === 'settings') return ['Kulüp ayarlarını kaydetti', '', j.settings.enabled ? 'açık' : 'kapalı'];
     if (p1 === 'invites') return m === 'DELETE' ? ['Kulüp davetini sildi', j.name || ''] : ['Kulübe davet linki oluşturdu', '', (j.added || 0) + ' kişi'];
     if (p1 === 'events') return ['Etkinliğin kulüp ayarını kaydetti', j.event.title, j.event.on ? 'açık · ' + j.event.quota + ' üye yeri' : 'kapalı'];
-    return { decision: [b.decision === 'approved' ? 'Kulüp başvurusunu onayladı' : 'Kulüp başvurusunu reddetti', who], mail: ['Üye linkini gönderdi', who], pause: [b.on ? 'Üyeliği dondurdu' : 'Üyeliği yeniden açtı', who], details: ['Üyenin doğum tarihini düzeltti', who], refund: ['Üyelik ödemesini iade etti', who, b.amount + ' ₺'] }[p3] || null;
+    return { decision: [b.decision === 'approved' ? 'Kulüp başvurusunu onayladı' : 'Kulüp başvurusunu reddetti', who], mail: ['Üye linkini gönderdi', who], pause: [b.on ? 'Üyeliği dondurdu' : 'Üyeliği yeniden açtı', who], details: ['Üyenin doğum tarihini düzeltti', who], gift: [b.end ? 'Ücretsiz üyeliği bitirdi' : 'Ücretsiz üyelik verdi', who], refund: ['Üyelik ödemesini iade etti', who, b.amount + ' ₺'] }[p3] || null;
   }
   if (a === 'contacts') {
     if (p1 === 'duplicates') return null;
