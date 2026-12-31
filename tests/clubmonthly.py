@@ -78,6 +78,17 @@ try:
     # twelve months
     i,t=join('ece@x.com'); j=act(t,**P)[1]; FORMS[[x for x in FORMS][-1]]['sub']='S5'; SUBS['S5']={'st':'ACTIVE','orders':[]}; [month('S5',n) for n in range(1,13)]; back(j['url'].split('=')[1]); x=who('ece@x.com')
     ok('twelve payments: a full year, six nights, finished', x['sub']['status']=='done' and x['entries']['total']==6 and (datetime.date.fromisoformat(x['until'])-td).days in (364,365) and len(x['orders'])==12, x)
+    # the scheduled run: a missed month is asked for again, then given up; nobody stays in unpaid
+    i,t=join('nil@x.com'); j=act(t,**P)[1]; FORMS[[x for x in FORMS][-1]]['sub']='S6'; SUBS['S6']={'st':'ACTIVE','orders':[]}; month('S6',1); back(j['url'].split('=')[1]); month('S6',2,False); notice('S6'); srv.terminate(); srv.wait()
+    f=ROOT+'/.data/clubMember%2F'+i
+    def ago(days,**k): # the paid month ended, and the failure came, this many days ago
+        m=json.load(open(f)); e=(td-datetime.timedelta(days=days)).isoformat(); p=m['periods'][0]; p['from']=(td-datetime.timedelta(days=days+30)).isoformat(); p['to']=e; m['sub'].update(checkedAt='2020-01-01T00:00:00Z',lateAt=e,**k); json.dump(m,open(f,'w'))
+    JS="const c=await import('./netlify/functions/lib/club.mjs'),{store}=await import('./netlify/functions/lib/store.mjs');const s=await store();const r=await c.clubRun(s,'http://localhost:8888');const m=await s.get('clubMember/%s');console.log(JSON.stringify([r.monthly,c.stateOf(m),m.sub]))"%i
+    def run():
+        r=subprocess.run(['node','--input-type=module','-e',JS],cwd=ROOT,capture_output=True,text=True,env={**{k:v for k,v in os.environ.items() if 'proxy' not in k.lower()},'HQ_LOCAL_STORE':ROOT+'/.data','HQ_PAYMENTS_TEST':'1'}); assert r.stdout, r.stderr; return json.loads(r.stdout.strip().split('\n')[-1])
+    n=lambda: len([1 for p,b in CALLS if p.endswith('/retry')]); ago(3); r=run(); ok('three days late: asked for again, still in', n()==1 and r[1]=='active' and r[2]['tries']==1, r)
+    ago(7,tries=1,retryAt=td.isoformat()); r=run(); ok('a week late: out; not asked twice in a day', r[1]=='ended' and n()==1, r)
+    ago(15); r=run(); ok('two weeks late: given up, cancelled at iyzico', r[2]['status']=='cancelled' and SUBS['S6']['st']=='CANCELED', r)
 finally:
     srv.terminate()
 print('\n%d passed, %d failed' % (sum(R), len(R)-sum(R)))
