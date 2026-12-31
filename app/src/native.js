@@ -52,7 +52,7 @@ document.addEventListener('click', (e) => {
   const a = e.target.closest && e.target.closest('a[href]'); if (!a) return; const h = a.getAttribute('href');
   if (a.hasAttribute('download')) { if (native && h.startsWith('blob:')) { e.preventDefault(); shareFile(a).catch(() => {}); } return; }
   if (a.hasAttribute('data-buy')) { e.preventDefault(); shopping = true; window.open(new URL(h, HOME).href, '_blank'); return; } // tickets to real nights are bought on our site, in the phone's browser
-  if (h === '/' || h === '/club') { e.preventDefault(); if (path !== '/member.html') location.replace('/'); else if (h === '/club') MLApp.signOut(); else window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  if (h === '/' || /^\/club(#login)?$/.test(h)) { e.preventDefault(); if (path !== '/member.html') location.replace('/'); else if (h !== '/') MLApp.signOut(); else window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   if (/^\/(?!pass\.html)/.test(h)) { e.preventDefault(); window.open(HOME + h, '_blank'); }
 });
 

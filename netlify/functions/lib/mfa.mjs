@@ -67,11 +67,11 @@ async function sealKey(s) {
   if (!rec || !rec.k) { await s.create('config/mfaKey', { k: crypto.randomBytes(32).toString('base64'), at: now() }); rec = await s.get('config/mfaKey'); }
   return (sealKeys[n] = Buffer.from(rec.k, 'base64'));
 }
-async function seal(s, text) {
+export async function seal(s, text) {
   const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', await sealKey(s), iv), enc = Buffer.concat([c.update(text, 'utf8'), c.final()]);
   return [iv, c.getAuthTag(), enc].map((b) => b.toString('base64')).join('.');
 }
-async function unseal(s, blob) {
+export async function unseal(s, blob) {
   const [iv, tag, enc] = String(blob || '').split('.').map((x) => Buffer.from(x, 'base64'));
   const d = crypto.createDecipheriv('aes-256-gcm', await sealKey(s), iv); d.setAuthTag(tag);
   return Buffer.concat([d.update(enc), d.final()]).toString('utf8');

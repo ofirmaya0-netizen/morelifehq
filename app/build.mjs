@@ -12,7 +12,7 @@ const page = (from, to, edits) => {
   fs.writeFileSync(path.join(www, to), s);
 };
 // a code or a link made in the app must carry the site's address, not the app's
-page(path.join(site, 'member.html'), 'member.html', [['location.origin', 'MLApp.home'], ["mf.rel = 'manifest'; mf.href = '/api/public/club/manifest?t=' + encodeURIComponent(t); document.head.appendChild(mf);", '', 1], ["history.replaceState(null, '', '/member?t='", "history.replaceState(null, '', '/member.html?t='", 1]]);
+page(path.join(site, 'member.html'), 'member.html', [['<link rel="stylesheet" href="/css/club-desk.css" media="(min-width: 1024px)">\n', '', 1], ['location.origin', 'MLApp.home'], ["mf.rel = 'manifest'; mf.href = '/api/public/club/manifest?t=' + encodeURIComponent(t); document.head.appendChild(mf);", '', 1], ["history.replaceState(null, '', '/member?t='", "history.replaceState(null, '', '/member.html?t='", 1]]);
 page(path.join(site, 'pass.html'), 'pass.html', [['location.origin', 'MLApp.home'], ['initial-scale=1"', 'initial-scale=1, viewport-fit=cover"', 1]]);
 page(path.join(here, 'src/start.html'), 'index.html', []);
 fs.copyFileSync(path.join(here, 'src/app.css'), path.join(www, 'app.css'));

@@ -88,7 +88,7 @@ try:
     r=scan(v['card'],e1); ok('the card opens the reserved night', r['result']=='ok' and 'Ada' in r['rsvp']['name'], r)
     ok('the night they came to is on their profile', [x['title'] for x in me(t)['past']]==['Gece Bir'])
     ok('a second scan is a duplicate', scan(v['card'],e1)['result']=='duplicate')
-    r=scan(v['card'],e4); ok('without a reservation the card says so', r['result']=='not-approved' and 'yer ayırmamış' in r['message'], r)
+    r=scan(v['card'],e4); ok('without a reservation, on another day, the card says why', r['result']=='not-approved' and 'Bu gece bugün değil' in r['message'], r)
     ok('after entry the place cannot be given back', act(t,action='cancel',event=e1)[0]==409)
 
     # early tickets for members
@@ -214,10 +214,32 @@ try:
     ok('money collected leaves the refund out', club()['collected']==12000+paid3, club()['collected'])
 
     # who may look
+    # a membership without payment
+    a.req('/api/hq/club/settings','PUT',{**base,'open':True}); r=C().req('/api/public/club/apply','POST',dict(firstName='Hediye',lastName='Uye',email='hediye@x.com',phone='+905329990011',birthDate='1990-01-01',gender='female',consent=True)); ok('one more applies', r[0]==200, r); a.req('/api/hq/club/settings','PUT',base)
+    ok('not given before approval', a.req(P('hediye@x.com')+'gift','POST',{'plan':'m3'})[0]==409)
+    a.req(P('hediye@x.com')+'decision','POST',{'decision':'approved'}); ok('a length is needed', a.req(P('hediye@x.com')+'gift','POST',{})[0]==409 and a.req(P('hediye@x.com')+'gift','POST',{'plan':'constructor'})[0]==409)
+    r=a.req(P('hediye@x.com')+'gift','POST',{'plan':'m3'}); q=r[1].get('member',{}); th=q.get('url','=').split('=')[1]
+    ok('given: active, a number, a card, no order', r[0]==200 and q['state']=='active' and q['no'] and q['gift'] and q['entries']['total']==2 and q['orders']==[] and me(th)['card']!='', r)
+    ok('not given twice', a.req(P('hediye@x.com')+'gift','POST',{'plan':'m12'})[0]==409)
+    r=a.req(P('hediye@x.com')+'gift','POST',{'end':True}); ok('taken back: ended', r[0]==200 and r[1]['member']['state']=='ended' and not r[1]['member']['gift'] and me(th)['card']=='', r)
+    ok('nothing left to take back', a.req(P('hediye@x.com')+'gift','POST',{'end':True})[0]==409)
+    # a member added from HQ, with no application
+    r=a.req('/api/hq/club/members','POST',{'email':'kurucu@x.com','plan':'life'}); ok('a stranger to the CRM needs all the fields', r[0]==400, r)
+    N=dict(firstName='Ev',lastName='Sahibi',email='kurucu@x.com',phone='+905329990022',birthDate='1990-01-01',gender='male',plan='life')
+    ok('a minor is not added', a.req('/api/hq/club/members','POST',{**N,'birthDate':'2015-01-01'})[0]==400); ok('a length is needed here too', a.req('/api/hq/club/members','POST',{**N,'plan':'toString'})[0]==400)
+    r=a.req('/api/hq/club/members','POST',N); q=r[1].get('member',{}); tk=q.get('url','=').split('=')[1]; j=me(tk)
+    ok('added: active without end, a card, no order', r[0]==201 and q['state']=='active' and q['life'] and q['gift'] and q['no'] and q['orders']==[] and j['life'] and j['card']!='' and j['until']=='2099-12-31', r)
+    ok('not added twice', a.req('/api/hq/club/members','POST',N)[0]==409)
+    ok('only HQ adds', C().req('/api/hq/club/members','POST',{**N,'email':'z@x.com'})[0]==401)
+    cc=a.req('/api/hq/contacts','POST',{'name':'Kayitli Kisi','email':'crm@x.com','phone':'+905329990033','birthDate':'1991-02-03','gender':'female'}); r=a.req('/api/hq/club/members','POST',{'email':'crm@x.com','plan':'m12'}); ok('the CRM card fills in the rest', r[0]==201 and r[1]['member']['birthDate']=='1991-02-03' and r[1]['member']['name']=='Kayitli Kisi' and not r[1]['member']['life'], (cc[:2],r[:2]))
     ok('anonymous cannot read the members', C().req('/api/hq/club')[0]==401)
     ok('a wrong page key opens nothing', g.req('/api/public/club/me?t=nope')[0]==404)
     m=g.req('/api/public/club/manifest?t='+t)[1]; ok('installed on a phone it opens as this member', m['start_url']=='/member?t='+t)
     ok('a lost link: same answer for everyone', g.req('/api/public/club/link','POST',{'email':'ada@x.com'})[:2]==g.req('/api/public/club/link','POST',{'email':'no@x.com'})[:2])
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        b=pw.chromium.launch(); pg=b.new_context(locale='tr-TR').new_page(); pg.goto(B+'/member'); pg.wait_for_selector('#lost'); ok('the member page without a key leads to the login', pg.url.endswith('/club#login'), pg.url)
+        pg.goto(B+'/member?t=nope'); pg.wait_for_selector('h1'); ok('a wrong key says so in the language of the visitor', pg.text_content('h1')=='Bu link geçerli değil.', pg.text_content('h1')); b.close()
     cid=who('ada@x.com')['contactId']; c=a.req('/api/hq/contacts/'+cid+'/export')
     import subprocess
     out=subprocess.run(['node','--input-type=module','-e',"process.env.HQ_LOCAL_STORE='.data';const {store}=await import('./netlify/functions/lib/store.mjs');const {personExport,personErase}=await import('./netlify/functions/lib/kvkk.mjs');const s=await store();const c=await s.get('contacts/%s');const x=await personExport(s,c);const r=await personErase(s,c,'test');console.log(x.club.length,r.done.club)"%cid],cwd=ROOT,capture_output=True,text=True)

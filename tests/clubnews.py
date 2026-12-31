@@ -23,6 +23,12 @@ try:
         stored('clubMember/'+x['id'],fn)
     T={}; join('Ada','ada@x.com',news=True); join('Berk','berk@x.com'); join('Cem','cem@x.com',news=True,lang='en')
     ok('the box is optional, and ticking it is confirmed by e-mail', sorted(b['to'][0] for b in SENT if 'berk' not in b['to'][0] and 'izn' in (b['subject']+b['text']).lower())[:1]==['ada@x.com'])
+    ap=lambda z: next(b for b in SENT if b['to']==[z] and '/club/art?s=' in b['html']); x=ap('ada@x.com'); y=ap('cem@x.com')
+    ok('accepted: the letter, in the language of the application, with the nights HQ set', x['subject']=='Kulübe kabul edildiniz · More Life Club' and 'yıllık üyelikte 6 gece' in x['html'] and '/member?t='+T['ada@x.com'] in x['html'] and y['subject']=='You have been accepted · More Life Club' and 'undefined' not in x['html']+x['text']+y['html']+y['text'])
+    a.req(J+'/members','POST',{'firstName':'Ece','lastName':'<b>Uye','email':'ece@x.com','phone':'+905329990044','birthDate':'1990-01-01','gender':'female','plan':'life'}); w=next(b for b in SENT if b['to']==['ece@x.com'])
+    ok('the first day as a member: the number, no false end date, the name escaped', 'Aramıza hoş geldiniz' in w['subject'] and '/club/art?n=' in w['html'] and 'Süresiz' in w['html'] and '2099' not in w['html'] and '<b>Uye' not in w['html'] and 'undefined' not in w['html'])
+    art=[urllib.request.build_opener(urllib.request.ProxyHandler({})).open(B+'/api/public/club/art?'+q) for q in ('s=12','n=7&f=1','n=abc')]; ok('its picture opens for a mailbox, whatever is asked', all(r.status==200 and r.headers['content-type']=='image/png' and r.read(4)==b'\x89PNG' for r in art))
+    a.req(J+'/members/'+next(q['id'] for q in a.req(J)[1]['members'] if q['email']=='ece@x.com')+'/gift','POST',{'end':True})
     N=a.req(J+'/news')[1]; n=N['draft']; k=n['month']; ok('a draft waits, three read, two get mail', n['status']=='draft' and N['active']==3 and N['mails']==2, N)
     D0=max(datetime.date.fromisoformat(k+'-28'), td)
     def event(title, **kw):

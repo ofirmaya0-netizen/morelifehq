@@ -401,7 +401,7 @@ async function checkInRaw(s, r, undo, by, when) {
 }
 async function findPass(s, b, eventId) {
   let r = null;
-  if (b.token) { const ref = await s.get('passes/' + str(b.token, 60)); if (ref && ref.club) return clubDoor(s, ref, eventId); r = ref && (ref.ticketId ? await findTicket(s, ref.eventId, ref.ticketId) : await s.get('rsvps/' + ref.eventId + '/' + ref.rsvpId)); if (r && ref.ticketId) r.ticket = r.typeName; }
+  if (b.token) { const ref = await s.get('passes/' + str(b.token, 60)); if (ref && ref.club) return clubDoor(s, ref, eventId, !!b.undo); r = ref && (ref.ticketId ? await findTicket(s, ref.eventId, ref.ticketId) : await s.get('rsvps/' + ref.eventId + '/' + ref.rsvpId)); if (r && ref.ticketId) r.ticket = r.typeName; }
   else if (eventId && /^tk-/.test(b.rsvpId || '')) { r = await findTicket(s, eventId, str(b.rsvpId, 44).slice(3)); if (r) r.ticket = r.typeName; }
   else if (eventId && b.rsvpId) r = await s.get('rsvps/' + eventId + '/' + str(b.rsvpId, 40));
   if (!r && b.token) { const t = await doorTable(s, b.token, eventId); if (t) return { out: t }; } // the QR of a table, not of a person
@@ -424,7 +424,7 @@ async function doorApi(req, ctx, parts, url) {
   if (parts[0] === 'checkin' && req.method === 'POST') {
     const b = await body(req), f = await findPass(s, b, e.id);
     if (f.out) return json(f.r ? { ...f.out, rsvp: doorGuest(f.r) } : f.out);
-    const o = await checkIn(s, f.r, !!b.undo, 'Kapı linki', b.at); return json({ ...o, rsvp: doorGuest(o.rsvp) });
+    const o = await checkIn(s, f.r, !!b.undo, 'Kapı linki', b.at); return json({ ...o, ...(f.note ? { note: f.note } : {}), rsvp: doorGuest(o.rsvp) });
   }
   return fail(404, 'Bulunamadı.');
 }
@@ -855,7 +855,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     const b = await body(req), f = await findPass(s, b, str(b.eventId, 40));
     if (f.out && f.out.result === 'wrong-event' && scopedTo(me)) f.out.message = 'Bu kart başka bir etkinliğe ait.'; // without naming an event they cannot open
     if (f.out) return json(f.r ? { ...f.out, rsvp: me.role === 'door' ? doorGuest(f.r) : f.r } : f.out);
-    const o = await checkIn(s, f.r, !!b.undo, me.name);
+    const o = { ...(await checkIn(s, f.r, !!b.undo, me.name)), ...(f.note ? { note: f.note } : {}) };
     return json(me.role === 'door' ? { ...o, rsvp: doorGuest(o.rsvp) } : o);
   }
 
@@ -910,6 +910,7 @@ async function route(req, ctx) {
     if (parts[0] === 'api' && parts[1] === 'door') return await doorApi(req, ctx, parts.slice(2), url);
     // the payment step while card payments are not open yet (Tami under review): the order and how it will be paid, no card asked for
     if (parts[0] === 'pay' && parts[1] === 'card') { const html = await cardStepPage(s, url); return html ? page(html, 200, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer' }) : new Response(null, { status: 303, headers: { location: url.searchParams.get('o') ? '/order?t=' + encodeURIComponent(url.searchParams.get('o')) : '/' } }); }
+    if (parts[0] === 'pay' && parts[1] === 'monthly') { const { subPage, clubMonthlyPage } = await import('./lib/club.mjs'), r = await subPage(s, url.searchParams.get('k')); return r ? page(clubMonthlyPage(r), 200, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'x-frame-options': 'DENY' }) : new Response(null, { status: 303, headers: { location: '/member' } }); }
     if (parts[0] === 'pay' && parts[1] === 'test') { const html = await testPayPage(s, url); return html ? page(html, 200, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' }) : new Response(null, { status: 303, headers: { location: url.searchParams.get('o') ? '/order?t=' + encodeURIComponent(url.searchParams.get('o')) : '/' } }); }
     if (parts[0] === 'door') return page(DOOR_HTML, 200, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY' });
     if (req.method !== 'GET' && req.method !== 'HEAD') return fail(405, 'Method not allowed');
