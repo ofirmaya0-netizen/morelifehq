@@ -30,6 +30,19 @@ try:
     st,j,_=a.req(base+r1['id']+'/send-notice','POST',dict(body,vars='name')); prm={x['key']:x['value'] for x in WA[-1]['template']['parameters']}; ok('vars name: only the first name', st==200 and prm=={'name':'Ayşe'}, prm)
     st,j,_=a.req(base+r2['id']+'/send-notice','POST',body); ok('not approved: nothing goes', st==400 and len(WA)==n+3, st)
     st,j,_=a.req('/api/hq/rsvps/'+ev['id']); ok('list carries the notice', [r for r in j['rsvps'] if r['id']==r1['id']][0]['notices'][P]['status']=='sent')
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        br=p.chromium.launch(**({'executable_path':'/usr/bin/google-chrome'} if os.path.exists('/usr/bin/google-chrome') else {})); pg=br.new_page()
+        k,v=a.cookie.split('=',1); pg.context.add_cookies([{'name':k,'value':v,'url':B}])
+        for named in (True, False):
+            n=len(WA); pg.goto(B+'/hq?view=rsvp&event='+ev['id']); pg.wait_for_selector('#ap-notice-all'); pg.click('#ap-notice-all'); pg.fill('#m-in',P+' '+V); pg.uncheck('#m-chk')
+            if named: pg.check('#m-name')
+            pg.click('.modal footer button:has-text("gönder")'); pg.wait_for_selector('text=kişiye gönderilsin mi'); pg.click('.modal footer button:has-text("Gönder")')
+            for _ in range(40):
+                if len(WA)>n: break
+                pg.wait_for_timeout(100)
+            prm=[(x['key'],x['value']) for x in WA[-1]['template']['parameters']]; ok('dialog: '+('name box ticked, first name goes' if named else 'name box empty, no variables'), len(WA)==n+1 and prm==([('name','Ayşe')] if named else []), prm)
+        br.close()
     st,h,_=a.req('/hq',raw=True); ok('HQ bundle carries the announcement controls', 'ap-notice-all' in h and 'send-notice' in h and 'Onaylılara duyuru gönder' in h)
 finally:
     srv.terminate()
