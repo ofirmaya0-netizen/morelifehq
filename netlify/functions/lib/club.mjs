@@ -25,6 +25,7 @@ import { clubSignIn, clubDevice, clubAppErase, apart } from './clubapp.mjs';
 import { newsBrief, newsRead, newsSwitch, newsRun, newsAdmin, newsErase } from './clubnews.mjs';
 import { plusView, plusAct, plusAdmin, plusExport, plusErase, canMove, PLUS_ACTS } from './clubplus.mjs';
 import { peopleView, nearAct, nearSweep, nearExport, nearErase, NEAR_ACTS } from './clubnear.mjs';
+import { walletReady, walletCard, walletAdmin } from './clubwallet.mjs';
 import { CLUB_TERMS } from './club-terms.mjs';
 import { orderVat } from './vat.mjs';
 import crypto from 'node:crypto';
@@ -296,13 +297,14 @@ async function takeSlot(s, eid, quota, rid) {
   return '';
 }
 const started = (e) => !!e.date && Date.now() >= Date.parse(e.date + 'T' + (/^\d\d:\d\d$/.test(e.doors || e.time || '') ? e.doors || e.time : '23:59') + ':00+03:00');
-async function reserve(s, mid, eid, origin, say) {
+const tonight = (e) => { const n = dayDiff(e.date, istToday()); return n === 0 || (n === 1 && new Date(Date.now() + 3 * 36e5).getUTCHours() < 12) || (n > 0 && !!e.endDate && istToday() <= e.endDate); }; // the small hours belong to the day before
+async function reserve(s, mid, eid, origin, say, atDoor) { // atDoor: their card was read at the entrance, so a night that has begun is still open
   const err = (st, en, tr) => ({ error: fail(st, say(en, tr)) });
   return locked(s, mid, async () => {
     const m = await s.get(mKey(mid)), e0 = await s.get('events/' + eid), e = e0 && live(e0), cfg = await evCfg(s, eid);
     if (!m || stateOf(m) !== 'active') return err(403, 'Your membership is not active.', 'Üyeliğin şu an aktif değil.');
     if (!e || !cfg.on || !(cfg.quota > 0) || !e.date || e.eventStatus === 'cancelled') return err(404, 'This night is not open to members.', 'Bu gece üyelere açık değil.');
-    if (started(e)) return err(409, 'This night has already started.', 'Bu gece başladı.');
+    if (atDoor ? !tonight(e) : started(e)) return err(409, 'This night has already started.', atDoor ? 'Bu gece bugün değil.' : 'Bu gece başladı.');
     const p = periodOn(m, e.date), used = await usedOf(s, m);
     if (ownOf(used, eid)) return err(409, 'You already have a place for this night.', 'Bu gece için yerin zaten var.');
     if (!p) return err(409, 'Your membership ends before this night. Extend it to reserve.', 'Üyeliğin bu geceden önce bitiyor. Ayırmak için üyeliğini uzat.');
@@ -362,7 +364,9 @@ async function comingTo(s, me, eids, tix = {}) { // tix: the night's ticket hold
   return out;
 }
 // The member card at the door of an event: opens the place the member reserved for that night. → { r } or { out }
-export async function clubDoor(s, ref, eventId) {
+// A member who reserved is let in. One who did not (Ofir, 31 December 2026) is given a place there and then, out of their
+// included nights and the member places; when that cannot be, the screen says why. look: only find them, spend nothing.
+export async function clubDoor(s, ref, eventId, look) {
   const m = await s.get(mKey(ref.club)), no = (message) => ({ out: { result: 'not-approved', message } });
   if (!m) return { out: { result: 'invalid', message: 'Geçersiz kart.' } };
   const who = m.name + ' (№ ' + m.no + ')';
@@ -370,7 +374,15 @@ export async function clubDoor(s, ref, eventId) {
   if (stateOf(m) !== 'active') return no('Üye kartı: ' + who + '. Üyelik süresi dolmuş.');
   if (!eventId) return no('Üye kartı geçerli: ' + who + '. Giriş için önce etkinliği seçin.');
   const x = ownOf(await usedOf(s, m), eventId);
-  return x ? { r: x.r } : no('Üye kartı geçerli: ' + who + ', ama bu gece için yer ayırmamış.');
+  if (x) return { r: x.r };
+  const but = (t) => no('Üye kartı geçerli: ' + who + '. ' + t); if (look) return but('Bu gece için yeri yok.');
+  // a ticket or a table is already paid for: no included night is spent on top of it
+  if ((await tixIn(m, eventId)).length) return but('Bu gece için bileti var, biletini okutun.');
+  if (await listedAt(s, m, eventId)) return but('Bir masanın listesinde, masa kartını okutun.');
+  const { SITE_URL } = await import('./model.mjs'), z = await reserve(s, m.id, eventId, SITE_URL(), (en, tr) => tr, true);
+  if (z.error) { const again = await s.get(mKey(m.id)), y = ownOf(await usedOf(s, again), eventId); return y ? { r: y.r } : but((await z.error.json()).error); } // read twice at the same moment
+  const c = await s.get(mKey(m.id)), used = await usedOf(s, c), p = used.length && (c.periods || []).find((q) => q.orderId === ownOf(used, eventId).orderId);
+  return { r: ownOf(used, eventId).r, note: onLife(c) ? 'Üye hakkıyla girdi.' : 'Dahil gecelerinden 1 düştü, ' + leftIn(c, p, used) + ' kaldı.' };
 }
 
 /* ---------- the guest's side: /club and /member ---------- */
@@ -449,7 +461,12 @@ export async function clubPublic(req, s, parts, url, h) { // h: { limited, ip }
         last = { status: o.status === 'pending' && o.payment && o.payment.review ? 'review' : o.status, failed: o.status !== 'paid' && !!(o.payment && o.payment.lastError) };
       }
     }
-    return json({ ...(await memberView(s, (await s.get(mKey(x.id))) || x, set)), last });
+    const v = await memberView(s, (await s.get(mKey(x.id))) || x, set); return json({ ...v, wallet: !!v.card && await walletReady(s), last });
+  }
+  if (what === 'wallet' && m === 'GET') { // the card as a file for Apple Wallet
+    const x = await memberByToken(s, url.searchParams.get('t')); if (!x || !set.enabled || !x.card || stateOf(x) !== 'active') return fail(404, 'Not found');
+    if (await h.limited('clubwallet/' + hash(x.id), 20, 3600)) return fail(429, 'Too many requests.');
+    return walletCard(s, { no: x.no, name: x.name, card: x.card, founding: !!x.founding, of: set.founding, life: onLife(x), since: valid(x)[0].from }, { club: set.name, origin: url.origin, tr: url.searchParams.get('lang') === 'tr' });
   }
   // the guide and the member's own desk; both are for active members
   if ((what === 'guide' || what === 'desk' || what === 'place') && m === 'GET') {
@@ -589,6 +606,7 @@ export async function clubAdmin(req, parts, url, s, me) {
       events: await pool(up, 6, async (e) => { const c = await evCfg(s, e.id, e); return { id: e.id, title: e.title, date: e.date, visibility: e.visibility, ...c, left: c.on && c.quota ? await quotaLeft(s, e.id, c.quota) : 0 }; }),
       collected: r2(os.filter((o) => ['paid', 'refunded'].includes(o.status)).reduce((n, o) => n + o.total - refundedOf(o), 0)), audiences: await audiencesBrief(), mail: emailStatus().connected });
   }
+  if (a === 'wallet') return me.id === 'owner' && !me.viaKey ? walletAdmin(req, s, b1) : fail(403, 'Wallet sertifikasını yalnızca hesap sahibi yönetir.');
   if (a === 'polls' || a === 'sets') return plusAdmin(req, parts, s);
   if (a === 'news') return newsAdmin(req, parts, url, s, set, me);
   if (a === 'nights') return nightAdmin(req, parts, url, s, set, me, async (x) => { const u = await s.get(mKey(str(x, 40))); return u && !u.erasedAt ? u : null; });
