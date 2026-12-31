@@ -25,6 +25,7 @@ import { clubSignIn, clubDevice, clubAppErase, apart } from './clubapp.mjs';
 import { newsBrief, newsRead, newsSwitch, newsRun, newsAdmin, newsErase } from './clubnews.mjs';
 import { plusView, plusAct, plusAdmin, plusExport, plusErase, canMove, PLUS_ACTS } from './clubplus.mjs';
 import { peopleView, nearAct, nearSweep, nearExport, nearErase, NEAR_ACTS } from './clubnear.mjs';
+import { walletReady, walletCard, walletAdmin } from './clubwallet.mjs';
 import { CLUB_TERMS } from './club-terms.mjs';
 import { orderVat } from './vat.mjs';
 import crypto from 'node:crypto';
@@ -449,7 +450,12 @@ export async function clubPublic(req, s, parts, url, h) { // h: { limited, ip }
         last = { status: o.status === 'pending' && o.payment && o.payment.review ? 'review' : o.status, failed: o.status !== 'paid' && !!(o.payment && o.payment.lastError) };
       }
     }
-    return json({ ...(await memberView(s, (await s.get(mKey(x.id))) || x, set)), last });
+    const v = await memberView(s, (await s.get(mKey(x.id))) || x, set); return json({ ...v, wallet: !!v.card && await walletReady(s), last });
+  }
+  if (what === 'wallet' && m === 'GET') { // the card as a file for Apple Wallet
+    const x = await memberByToken(s, url.searchParams.get('t')); if (!x || !set.enabled || !x.card || stateOf(x) !== 'active') return fail(404, 'Not found');
+    if (await h.limited('clubwallet/' + hash(x.id), 20, 3600)) return fail(429, 'Too many requests.');
+    return walletCard(s, { no: x.no, name: x.name, card: x.card, founding: !!x.founding, of: set.founding, life: onLife(x), since: valid(x)[0].from }, { club: set.name, origin: url.origin, tr: url.searchParams.get('lang') === 'tr' });
   }
   // the guide and the member's own desk; both are for active members
   if ((what === 'guide' || what === 'desk' || what === 'place') && m === 'GET') {
@@ -589,6 +595,7 @@ export async function clubAdmin(req, parts, url, s, me) {
       events: await pool(up, 6, async (e) => { const c = await evCfg(s, e.id, e); return { id: e.id, title: e.title, date: e.date, visibility: e.visibility, ...c, left: c.on && c.quota ? await quotaLeft(s, e.id, c.quota) : 0 }; }),
       collected: r2(os.filter((o) => ['paid', 'refunded'].includes(o.status)).reduce((n, o) => n + o.total - refundedOf(o), 0)), audiences: await audiencesBrief(), mail: emailStatus().connected });
   }
+  if (a === 'wallet') return me.id === 'owner' && !me.viaKey ? walletAdmin(req, s, b1) : fail(403, 'Wallet sertifikasını yalnızca hesap sahibi yönetir.');
   if (a === 'polls' || a === 'sets') return plusAdmin(req, parts, s);
   if (a === 'news') return newsAdmin(req, parts, url, s, set, me);
   if (a === 'nights') return nightAdmin(req, parts, url, s, set, me, async (x) => { const u = await s.get(mKey(str(x, 40))); return u && !u.erasedAt ? u : null; });
