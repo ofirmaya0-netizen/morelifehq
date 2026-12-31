@@ -111,6 +111,12 @@ async function startPay(s, m, plan, set, blk, { origin, ip, identity, lang }) {
   } catch (err) { o.status = 'cancelled'; o.payment = { lastError: String(err.message || err) }; await s.set(oKey(o), o); await s.del('clubPending/' + o.id); console.error('club pay', err); return ''; }
 }
 async function giveNumber(s, mid) { for (let n = 1; ; n++) if (await s.create('clubNo/' + n, { id: mid })) return n; }
+// The first period of a member, paid or given: their number and their card.
+async function seated(s, m, set) {
+  if (!m.no) { m.no = await giveNumber(s, m.id); m.founding = m.no <= set.founding; if (m.founding) m.lock = { prices: set.prices, at: now() }; } // a founding member keeps today's price list, for either age group
+  if (!m.card) { m.card = token(18); await s.set('passes/' + m.card, { club: m.id }); }
+  delete m.reminded;
+}
 // The provider's answer, whoever brings it (the buyer's return, iyzico's notice, the scheduled run). A payment counts once.
 export async function clubSettle(s, o0, res, origin) {
   const r = await locked(s, o0.memberId, async () => {
@@ -120,9 +126,7 @@ export async function clubSettle(s, o0, res, origin) {
     const first = !valid(m).length, end = lastDay(m), td = istToday(), from = end >= td ? addDays(end, 1) : td;
     // the member is written before the order: if this stops half way and runs again, the period is already there
     if (!(m.periods || []).some((p) => p.orderId === o.id)) m.periods = (m.periods || []).concat({ from, to: addDays(addMonths(from, PLANS[o.plan]), -1), plan: o.plan, orderId: o.id, entries: o.entries, paid: o.total, at: now() });
-    if (!m.no) { m.no = await giveNumber(s, m.id); m.founding = m.no <= set.founding; if (m.founding) m.lock = { prices: set.prices, at: now() }; } // a founding member keeps today's price list, for either age group
-    if (!m.card) { m.card = token(18); await s.set('passes/' + m.card, { club: m.id }); }
-    delete m.reminded;
+    await seated(s, m, set);
     await save(s, m);
     o.status = 'paid'; o.paidAt = now(); o.payment = { ...(o.payment || {}), ref: res.ref, items: res.items || [], at: now(), lastError: '', detail: '', review: false };
     await s.set(oKey(o), o); await s.del('clubPending/' + o.id);
@@ -458,7 +462,7 @@ const refundedOf = (o) => r2((o.refunds || []).reduce((n, x) => n + (x.amount ||
 async function adminView(s, m, orders) {
   const used = await usedOf(s, m), cur = periodOn(m, istToday());
   return { id: m.id, name: m.name, email: m.email, phone: m.phone, birthDate: m.birthDate, age: ageOn(m.birthDate, istToday()), gender: m.gender, band: bandOf(m), state: stateOf(m), no: m.no, founding: !!m.founding, why: m.why || '', answers: m.answers || null, invitedBy: m.invitedBy || '', at: m.at, until: lastDay(m), url: '/member?t=' + m.token, mail: m.mail || null, contactId: m.contactId || '',
-    entries: cur ? { left: leftIn(m, cur, used), total: cur.entries } : null, nights: used.filter((x) => !x.guest).map((x) => ({ eventId: x.eventId, day: x.day, in: !!x.r.checkedInAt })), orders: orders.filter((o) => o.memberId === m.id && ['paid', 'refunded'].includes(o.status)).map((o) => ({ id: o.id, no: o.no, total: o.total, paidAt: o.paidAt, plan: o.plan, refunded: refundedOf(o), ended: !!((m.periods || []).find((p) => p.orderId === o.id) || {}).refunded })) };
+    gift: valid(m).some((p) => p.gift && p.to >= istToday()), entries: cur ? { left: leftIn(m, cur, used), total: cur.entries } : null, nights: used.filter((x) => !x.guest).map((x) => ({ eventId: x.eventId, day: x.day, in: !!x.r.checkedInAt })), orders: orders.filter((o) => o.memberId === m.id && ['paid', 'refunded'].includes(o.status)).map((o) => ({ id: o.id, no: o.no, total: o.total, paidAt: o.paidAt, plan: o.plan, refunded: refundedOf(o), ended: !!((m.periods || []).find((p) => p.orderId === o.id) || {}).refunded })) };
 }
 export async function clubAdmin(req, parts, url, s, me) {
   const m = req.method, set = await clubSettings(s), [, a, b1, c1] = parts;
@@ -530,6 +534,19 @@ export async function clubAdmin(req, parts, url, s, me) {
       const d = birthIn(b.birthDate); if (!d || ageOn(d, istToday()) < ADULT) return fail(400, 'Geçerli bir doğum tarihi girin (18 yaş ve üzeri).');
       await locked(s, mid, async () => { const x = await s.get(mKey(mid)); x.birthDate = d; await save(s, x); }); return out();
     }
+    if (c1 === 'gift' && m === 'POST') { // a membership without payment: no order, no invoice. { plan } gives it, { end: true } takes it back
+      const td = istToday(), res = await locked(s, mid, async () => {
+        const x = await s.get(mKey(mid));
+        if (b.end === true) { const ps = valid(x).filter((p) => p.gift && p.to >= td); if (!ps.length) return { err: 'Süren bir ücretsiz üyelik yok.' }; for (const p of ps) p.refunded = now(); await save(s, x); return { ended: ps.map((p) => p.orderId) }; }
+        if (!Object.hasOwn(PLANS, b.plan)) return { err: 'Süreyi seçin.' };
+        if (x.status !== 'approved') return { err: 'Önce başvuruyu onaylayın.' };
+        if (x.pausedAt || lastDay(x) >= td) return { err: 'Üyeliği zaten sürüyor.' };
+        const first = !valid(x).length; x.periods = (x.periods || []).concat({ from: td, to: addDays(addMonths(td, PLANS[b.plan]), -1), plan: b.plan, orderId: 'gift-' + id(), entries: set.entries[b.plan], paid: 0, gift: true, at: now() });
+        await seated(s, x, set); await save(s, x); return { x, first };
+      }); if (res.err) return fail(409, res.err);
+      if (res.ended) await freeNights(s, mid, res.ended, url.origin); else await sendClub('welcome', res.x, { origin: url.origin, name: set.name, until: lastDay(res.x), first: res.first });
+      return out();
+    }
     if (c1 === 'refund' && m === 'POST') { // money back ends the period it paid for and gives back the nights ahead
       const res = await locked(s, mid, async () => {
         const x = await s.get(mKey(mid)), o = await s.get('orders/' + CLUB + '/' + str(b.orderId, 40)), p = o && (x.periods || []).find((y) => y.orderId === o.id);
@@ -541,12 +558,17 @@ export async function clubAdmin(req, parts, url, s, me) {
         if (!rf.ok) { await s.set(oKey(o), o); return { err: fail(502, 'İadenin yalnızca ' + rf.partial + ' ₺’si yapılabildi: ' + (rf.error || '') + ' Üyelik bitirilmedi; kalanı tekrar deneyin.') }; }
         o.status = 'refunded'; await s.set(oKey(o), o); p.refunded = now(); await save(s, x); return { o };
       }); if (res.err) return res.err;
-      const { cancelByGuest } = await import('./guestflow.mjs');
-      for (const y of (await usedOf(s, await s.get(mKey(mid)))).filter((z) => z.orderId === res.o.id && !z.r.checkedInAt)) { const e = await s.get('events/' + y.eventId); if (e && !started(live(e) || e)) await cancelByGuest(s, e, y.r, url.origin); }
+      await freeNights(s, mid, [res.o.id], url.origin);
       await invoiceRefunded(s, await clubEvent(s), res.o); return out();
     }
   }
   return fail(404, 'Bulunamadı.');
+}
+
+// The places a member had reserved with periods that have just ended.
+async function freeNights(s, mid, orderIds, origin) {
+  const { cancelByGuest } = await import('./guestflow.mjs');
+  for (const y of (await usedOf(s, await s.get(mKey(mid)))).filter((z) => orderIds.includes(z.orderId) && !z.r.checkedInAt)) { const e = await s.get('events/' + y.eventId); if (e && !started(live(e) || e)) await cancelByGuest(s, e, y.r, origin); }
 }
 
 /* ---------- KVKK ---------- */

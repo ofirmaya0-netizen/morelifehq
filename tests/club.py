@@ -215,6 +215,15 @@ try:
     ok('money collected leaves the refund out', club()['collected']==14400+paid3, club()['collected'])
 
     # who may look
+    # a membership without payment
+    a.req('/api/hq/club/settings','PUT',{**base,'open':True}); r=C().req('/api/public/club/apply','POST',dict(firstName='Hediye',lastName='Uye',email='hediye@x.com',phone='+905329990011',birthDate='1990-01-01',gender='female',consent=True)); ok('one more applies', r[0]==200, r); a.req('/api/hq/club/settings','PUT',base)
+    ok('not given before approval', a.req(P('hediye@x.com')+'gift','POST',{'plan':'m3'})[0]==409)
+    a.req(P('hediye@x.com')+'decision','POST',{'decision':'approved'}); ok('a length is needed', a.req(P('hediye@x.com')+'gift','POST',{})[0]==409 and a.req(P('hediye@x.com')+'gift','POST',{'plan':'constructor'})[0]==409)
+    r=a.req(P('hediye@x.com')+'gift','POST',{'plan':'m3'}); q=r[1].get('member',{}); th=q.get('url','=').split('=')[1]
+    ok('given: active, a number, a card, no order', r[0]==200 and q['state']=='active' and q['no'] and q['gift'] and q['entries']['total']==2 and q['orders']==[] and me(th)['card']!='', r)
+    ok('not given twice', a.req(P('hediye@x.com')+'gift','POST',{'plan':'m12'})[0]==409)
+    r=a.req(P('hediye@x.com')+'gift','POST',{'end':True}); ok('taken back: ended', r[0]==200 and r[1]['member']['state']=='ended' and not r[1]['member']['gift'] and me(th)['card']=='', r)
+    ok('nothing left to take back', a.req(P('hediye@x.com')+'gift','POST',{'end':True})[0]==409)
     ok('anonymous cannot read the members', C().req('/api/hq/club')[0]==401)
     ok('a wrong page key opens nothing', g.req('/api/public/club/me?t=nope')[0]==404)
     m=g.req('/api/public/club/manifest?t='+t)[1]; ok('installed on a phone it opens as this member', m['start_url']=='/member?t='+t)
