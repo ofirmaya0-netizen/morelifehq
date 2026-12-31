@@ -91,11 +91,11 @@ try:
     ok('club: no membership agreement, no payment', act(tckn='10000000146')[0]==409 and not a.req('/api/hq/club')[1]['pay']['ready']); put(terms='Üyelik sözleşmesi')
     ok('club: identity number asked for', act()[0]==400)
     st,j,_=act(tckn='10000000146'); tk=j['url'].split('/')[-1]; q=SESS[tk]['b']; o=q['callbackUrl'].split('o=')[1]
-    ok('club: sold as a membership at the right price', q['price']=='6000.00' and q['basketItems'][0]['category1']=='Üyelik', q)
+    ok('club: sold as a membership at the right price', q['price']=='7200.00' and q['basketItems'][0]['category1']=='Üyelik', q)
     ok('club: unpaid return changes nothing', '/member?t='+mt in back(o,tk)[1] and M()['state']=='approved')
     SESS[tk]['st']='SUCCESS'; th=[threading.Thread(target=f) for f in [lambda:back(o,tk),lambda:notice(tk)]*3]; [x.start() for x in th]; [x.join() for x in th]
     ok('club: return and notice together make one member and one period', M()['state']=='active' and M()['no']==1 and len(anon.req('/api/public/club/me?t='+mt)[1]['paid'])==1, M())
-    n=len(CALLS); r=a.req('/api/hq/club/members/'+M()['id']+'/refund','POST',{'orderId':M()['orders'][0]['id'],'amount':6000}); ok('club: refund goes through iyzico and ends the membership', r[0]==200 and M()['state']=='ended' and any('refund' in p for p,_ in CALLS[n:]), r[1])
+    n=len(CALLS); r=a.req('/api/hq/club/members/'+M()['id']+'/refund','POST',{'orderId':M()['orders'][0]['id'],'amount':7200}); ok('club: refund goes through iyzico and ends the membership', r[0]==200 and M()['state']=='ended' and any('refund' in p for p,_ in CALLS[n:]), r[1])
     # which API the keys belong to, and live keys on a preview
     def status(env, ctx):
         e=dict(os.environ); e.pop('IYZICO_BASE_URL'); e.update(env)

@@ -69,7 +69,7 @@
     document.documentElement.lang = L;
     var CITIES = (d && d.cities) || [], NEXT = d && d.next;
     var can = d && d.on && d.can, ask = can ? '<a class="ask" href="/club#apply">' + S('Apply', 'Başvur') + '</a>' : '', n = d && d.entries;
-    var price = function (label, p) { return '<div><dt>' + label + '</dt><dd><b>' + money(Math.round(p.m3 / 3)) + '</b> / ' + S('month', 'ay') + '<span>' + S('3 months ' + money(p.m3) + ', a year ' + money(p.m12), '3 ay ' + money(p.m3) + ', yıl ' + money(p.m12)) + '</span></dd></div>'; };
+    var price = function (label, p) { return '<div><dt>' + label + '</dt><dd><b>' + money(Math.round(p.m3 / 3)) + '</b> / ' + S('month', 'ay') + '<span>' + S('3 months ' + money(p.m3) + ', a year ' + money(p.m12), '3 ay ' + money(p.m3) + ', yıl ' + money(p.m12)) + (d.vat ? '<br>' + S('VAT included', 'KDV dahil') : '') + '</span></dd></div>'; };
     var rows = [0, 1, 2, 3, 4].map(function (r) { var a = ARTISTS.filter(function (x, i) { return i % 5 === r; }); return '<div>' + a.concat(a).map(function (n) { return '<span>' + n + '</span>'; }).join('') + '</div>'; }).join('');
     var clock = function (z) { return new Intl.DateTimeFormat(S('en-GB', 'tr-TR'), { hour: '2-digit', minute: '2-digit', timeZone: z }).format(new Date()).replace(':', S(':', '.')); };
     var day = function (en, tr, more) { var w = DAYS[en] || DAYS['']; return Object.assign({ name: S(en, tr), kind: w[0], in0: w[1], room: S(w[2], w[3]) + S(' Open the curtains.', ' Perdeyi aç.'), boat: S(w[4], w[5]) + S(' Drag it, the sun goes down.', ' Sürükle, güneş batsın.') }, more); };
