@@ -88,7 +88,7 @@ try:
     r=scan(v['card'],e1); ok('the card opens the reserved night', r['result']=='ok' and 'Ada' in r['rsvp']['name'], r)
     ok('the night they came to is on their profile', [x['title'] for x in me(t)['past']]==['Gece Bir'])
     ok('a second scan is a duplicate', scan(v['card'],e1)['result']=='duplicate')
-    r=scan(v['card'],e4); ok('without a reservation and with no night left the card says why', r['result']=='not-approved' and 'dahil girişlerini kullandın' in r['message'], r)
+    r=scan(v['card'],e4); ok('without a reservation, on another day, the card says why', r['result']=='not-approved' and 'Bu gece bugün değil' in r['message'], r)
     ok('after entry the place cannot be given back', act(t,action='cancel',event=e1)[0]==409)
 
     # early tickets for members
