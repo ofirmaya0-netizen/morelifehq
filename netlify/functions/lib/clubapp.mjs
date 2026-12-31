@@ -6,7 +6,8 @@
 // member.blocked                [member ids]        neither sees the other in lists, albums or waves
 //
 // Environment, all optional: APPLE_TEAM_ID, APNS_KEY_ID, APNS_KEY (the .p8 text) for notifications and links that open the app;
-// CLUB_REVIEW_EMAIL + CLUB_REVIEW_CODE: one member made for Apple's reviewers, who cannot read our mail. Both unset: no such door.
+// CLUB_REVIEW_EMAIL + CLUB_REVIEW_CODE: one member made for Apple's reviewers, who cannot read our mail. Usually opened and closed in
+// HQ instead (clubReview { on, email, code, memberId, at }). Neither: no such door.
 import http2 from 'node:http2';
 import crypto from 'node:crypto';
 import { all, pool } from './store.mjs';
@@ -16,7 +17,10 @@ import { sendClub } from './email.mjs';
 
 export const APP_ID = 'events.morelife.club';
 const same = (a, b) => { const x = Buffer.from(hash(a)), y = Buffer.from(hash(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
-const reviewFor = (email) => { const e = normEmail(process.env.CLUB_REVIEW_EMAIL || ''), c = String(process.env.CLUB_REVIEW_CODE || ''); return e && e === email && /^\d{6}$/.test(c) ? c : ''; };
+const reviewFor = async (s, email) => { // the account HQ opened (clubReview), or the one named in the environment
+  const r = await s.get('clubReview'); if (r && r.on && r.email === email) return r.code;
+  const e = normEmail(process.env.CLUB_REVIEW_EMAIL || ''), c = String(process.env.CLUB_REVIEW_CODE || ''); return e && e === email && /^\d{6}$/.test(c) ? c : '';
+};
 
 /* ---------- signing in ---------- */
 export async function clubSignIn(what, b, s, set, h, say, findMember, origin) {
@@ -25,14 +29,14 @@ export async function clubSignIn(what, b, s, set, h, say, findMember, origin) {
   if (what === 'code') { // the answer is the same for everyone, so it never tells who is a member
     if (await h.limited('clubcode/' + hash(h.ip), 10, 3600) || await h.limited('clubcode-to/' + hash(email), 5, 3600)) return many();
     const m = await findMember(s, email);
-    if (m && m.status === 'approved' && !reviewFor(email)) {
+    if (m && m.status === 'approved' && !(await reviewFor(s, email))) {
       const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
       await s.set(k, { h: hash(email + '|' + code), exp: Date.now() + 10 * 60000, tries: 0 }); await sendClub('code', m, { origin, name: set.name, code });
     }
     return json({ ok: true });
   }
   if (await h.limited('clublogin/' + hash(h.ip), 30, 3600) || await h.limited('clublogin-to/' + hash(email), 15, 3600)) return many();
-  const code = str(b.code, 12).replace(/\D/g, ''), no = () => fail(403, say('This code is not right or has expired.', 'Bu kod yanlış ya da süresi dolmuş.')), rv = reviewFor(email);
+  const code = str(b.code, 12).replace(/\D/g, ''), no = () => fail(403, say('This code is not right or has expired.', 'Bu kod yanlış ya da süresi dolmuş.')), rv = await reviewFor(s, email);
   if (rv) { if (!same(code, rv)) return no(); }
   else {
     const c = await s.get(k); if (!c || c.exp < Date.now() || c.tries >= 5) return no();
