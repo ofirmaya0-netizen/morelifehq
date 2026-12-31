@@ -824,7 +824,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
       return r.tableMail.status === 'sent' ? json({ rsvp: r }) : fail(502, 'E-posta gönderilemedi: ' + (r.tableMail.error || ''), { rsvp: r });
     }
     // An announcement to an approved guest, by WhatsApp: any template Meta approved in Bird, named by its project and
-    // version ids. The template has no variables unless vars is set (then: name, event). What happened is kept on the
+    // version ids. The template has no variables unless vars is set ('name': name only; true: name, event). What happened is kept on the
     // guest under the template's project id, so the same announcement is not sent to the same guest twice by mistake.
     if (parts[3] === 'send-notice' && m === 'POST') {
       const b = await body(req), ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, pid = str(b.projectId, 40).toLowerCase(), ver = str(b.version, 40).toLowerCase();
@@ -832,7 +832,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
       if (!waStatus().connected) return fail(409, 'WhatsApp bağlı değil.');
       if (!ID.test(pid) || !ID.test(ver)) return fail(400, 'Şablonun Project ID ve Version ID değerleri gerekli.');
       if (!r.phone) return fail(400, 'Bu başvuruda telefon numarası yok.');
-      const le = live(e) || e, x = await waSend(s, r.phone, { projectId: pid, version: ver, locale: 'en' }, b.vars ? { name: r.name.trim().split(/\s+/)[0], event: le.title } : {}, lineOf(e), { ev: e.id, kind: 'notice', rid: r.id });
+      const le = live(e) || e, x = await waSend(s, r.phone, { projectId: pid, version: ver, locale: 'en' }, b.vars === 'name' ? { name: r.name.trim().split(/\s+/)[0] } : b.vars ? { name: r.name.trim().split(/\s+/)[0], event: le.title } : {}, lineOf(e), { ev: e.id, kind: 'notice', rid: r.id });
       const cur = (await s.get('rsvps/' + e.id + '/' + r.id)) || r; cur.notices = { ...(cur.notices || {}), [pid]: { ...x, version: ver, label: str(b.label, 80) } }; await s.set('rsvps/' + e.id + '/' + cur.id, cur);
       return x.status === 'sent' ? json({ rsvp: cur }) : fail(502, 'WhatsApp gönderilemedi: ' + (x.error || ''), { rsvp: cur });
     }

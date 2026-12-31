@@ -27,7 +27,8 @@ try:
     ok('kept on the guest under the template', j['rsvp']['notices'][P]['status']=='sent' and j['rsvp']['notices'][P]['version']==V, j['rsvp'].get('notices'))
     ok('pass record untouched', j['rsvp'].get('wa')==[r for r in a.req('/api/hq/rsvps/'+ev['id'])[1]['rsvps'] if r['id']==r1['id']][0].get('wa'))
     st,j,_=a.req(base+r1['id']+'/send-notice','POST',dict(body,vars=True)); prm={x['key']:x['value'] for x in WA[-1]['template']['parameters']}; ok('with vars: name and event', st==200 and prm=={'name':'Ayşe','event':'Notice Night'}, prm)
-    st,j,_=a.req(base+r2['id']+'/send-notice','POST',body); ok('not approved: nothing goes', st==400 and len(WA)==n+2, st)
+    st,j,_=a.req(base+r1['id']+'/send-notice','POST',dict(body,vars='name')); prm={x['key']:x['value'] for x in WA[-1]['template']['parameters']}; ok('vars name: only the first name', st==200 and prm=={'name':'Ayşe'}, prm)
+    st,j,_=a.req(base+r2['id']+'/send-notice','POST',body); ok('not approved: nothing goes', st==400 and len(WA)==n+3, st)
     st,j,_=a.req('/api/hq/rsvps/'+ev['id']); ok('list carries the notice', [r for r in j['rsvps'] if r['id']==r1['id']][0]['notices'][P]['status']=='sent')
     st,h,_=a.req('/hq',raw=True); ok('HQ bundle carries the announcement controls', 'ap-notice-all' in h and 'send-notice' in h and 'Onaylılara duyuru gönder' in h)
 finally:
