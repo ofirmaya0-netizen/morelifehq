@@ -1,4 +1,4 @@
-/* /club#apply: the application form (js/club-apply.js): bone ground, a thin serif for headings, labelled fields, nothing else */
+/* /club#apply: the application form (js/club-apply.js): bone ground, a thin serif for headings, labelled fields, and the card that is engraved while the form is filled */
 .ap { min-height: 100vh; min-height: 100svh; } .ap h1:focus { outline: 0; }
 .ap .bar { display: flex; justify-content: space-between; align-items: center; padding: calc(12px + env(safe-area-inset-top)) 20px 12px; border-bottom: 1px solid var(--line); } .ap .home { font-weight: 600; font-size: 18px; letter-spacing: -.03em; text-decoration: none; min-height: 44px; display: flex; align-items: center; }
 .ap .lang { background: #dbd5c8; color: var(--ink); }
@@ -13,4 +13,19 @@
 .part table { width: 100%; border-collapse: collapse; font-size: 16px; font-variant-numeric: tabular-nums; } .part th { font-weight: 500; text-align: left; } .part thead th { color: var(--soft); font-size: 14px; } .part td, .part th { padding: 11px 0; border-bottom: 1px solid var(--line); } .part td, .part thead th { text-align: right; }
 .part.last .msg:empty { min-height: 0; } .part .act { border-radius: 10px; }
 @media (min-width: 640px) { .part .two { grid-template-columns: 1fr 1fr; } .part .act { width: auto; min-width: 240px; justify-self: start; } }
-@media (min-width: 900px) { .ap .bar { padding-left: 32px; padding-right: 32px; } .ap-in { padding-top: 64px; } .ap header { margin-bottom: 48px; } .part { grid-template-columns: 260px minmax(0, 1fr); gap: 40px; padding: 36px 0 40px; } .part.last > .part-in { grid-column: 2; } }
+/* the applicant's card: a strip that stays in sight on a phone, the full card beside the form on a wide screen */
+.ap-side { display: contents; } .ap header { margin-bottom: 24px; } html:has(.acard) { scroll-padding-top: 116px; }
+.acard { position: sticky; top: calc(10px + env(safe-area-inset-top)); z-index: 5; margin-bottom: 28px; height: 88px; border-radius: 18px; overflow: hidden; background: #1b2233; color: #fff; box-shadow: 0 10px 24px rgba(22,20,18,.2); }
+.aart { position: absolute; inset: 0; background: radial-gradient(120% 120% at 80% 40%, #3d4354, #1b2233 62%); color: #c9d2e6; overflow: hidden; } .acard .rose { position: absolute; right: -70px; top: -96px; width: 280px; height: 280px; fill: none; stroke: #c9d2e6; stroke-width: 1; -webkit-mask: linear-gradient(90deg, transparent 4%, #000 46%); mask: linear-gradient(90deg, transparent 4%, #000 46%); }
+.acard .rose path { opacity: .1; transition: opacity .9s ease-out, d .6s cubic-bezier(.2,.7,.2,1); } .acard .rose path.on { opacity: .8; }
+.atop { display: none; } .anm { position: absolute; inset: 0 116px 0 18px; display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; } .anm b { font: 400 27px/1.1 var(--serif); letter-spacing: -.02em; } .anm b, .anm p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .anm b.none { opacity: .72; } .anm p { font-size: 14px; color: #c9d2e6; }
+@media (min-width: 900px) {
+  html:has(.acard) { scroll-padding-top: 32px; }
+  .ap .bar { padding-left: 32px; padding-right: 32px; } .ap-in { max-width: 1200px; padding: 64px 32px 72px; display: grid; grid-template-columns: 372px minmax(0, 1fr); gap: clamp(48px, 7vw, 104px); align-items: start; } .ap-side { display: block; height: 100%; } .ap header { margin-bottom: 40px; } .ap h1 { font-size: 56px; }
+  .part { padding: 34px 0 40px; } .part:first-child { border-top: 0; padding-top: 6px; }
+  .acard { top: 32px; height: auto; margin: 0; border-radius: 26px; background: #fff; color: var(--ink); box-shadow: 0 22px 50px rgba(22,20,18,.2), 0 2px 6px rgba(22,20,18,.12); } .aart { position: relative; height: 252px; background: radial-gradient(120% 120% at 50% 40%, #3d4354, #1b2233 62%); } .acard .rose { inset: -34% -22%; width: 144%; height: 168%; stroke-width: .6; -webkit-mask: none; mask: none; } .aart::after { content: ""; position: absolute; inset: 0 0 auto; height: 88px; background: linear-gradient(#1b2233 30%, transparent); }
+  .atop { position: absolute; z-index: 1; inset: 18px 20px auto; display: flex; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 500; } .atop img { width: 34px; height: 34px; }
+  .anm { position: static; display: block; padding: 20px 22px 24px; } .anm b { display: block; font-size: 36px; line-height: 1.08; padding-bottom: 3px; } .anm b.long { font-size: 27px; } .anm b.none { opacity: .55; } .anm p { margin-top: 4px; font-size: 15px; color: var(--soft); }
+  .is-sent { align-items: center; } .is-sent .ap-side { height: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .acard .rose path { transition: none; } }
