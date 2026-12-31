@@ -27,16 +27,18 @@ export async function clubSignIn(what, b, s, set, h, say, findMember, origin) {
   const email = normEmail(b.email), k = 'clubCode/' + hash(email), many = () => fail(429, say('Too many attempts. Please try again later.', 'Çok fazla deneme. Lütfen biraz sonra tekrar dene.'));
   if (!emailOk(email)) return fail(400, say('Please enter a valid email.', 'Lütfen geçerli bir e-posta gir.'));
   if (what === 'code') { // the answer is the same for everyone, so it never tells who is a member
+    if (await reviewFor(s, email)) return json({ ok: true }); // Apple's reviewers: no mail goes out, so there is nothing to slow down
     if (await h.limited('clubcode/' + hash(h.ip), 10, 3600) || await h.limited('clubcode-to/' + hash(email), 5, 3600)) return many();
     const m = await findMember(s, email);
-    if (m && m.status === 'approved' && !(await reviewFor(s, email))) {
+    if (m && m.status === 'approved') {
       const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
       await s.set(k, { h: hash(email + '|' + code), exp: Date.now() + 10 * 60000, tries: 0 }); await sendClub('code', m, { origin, name: set.name, code });
     }
     return json({ ok: true });
   }
-  if (await h.limited('clublogin/' + hash(h.ip), 30, 3600) || await h.limited('clublogin-to/' + hash(email), 15, 3600)) return many();
   const code = str(b.code, 12).replace(/\D/g, ''), no = () => fail(403, say('This code is not right or has expired.', 'Bu kod yanlış ya da süresi dolmuş.')), rv = await reviewFor(s, email);
+  // the reviewers share one account and one fixed code: more room, but still a ceiling, or the code could be guessed
+  if (rv ? await h.limited('clublogin-rv/' + hash(email), 100, 3600) : await h.limited('clublogin/' + hash(h.ip), 30, 3600) || await h.limited('clublogin-to/' + hash(email), 15, 3600)) return many();
   if (rv) { if (!same(code, rv)) return no(); }
   else {
     const c = await s.get(k); if (!c || c.exp < Date.now() || c.tries >= 5) return no();
