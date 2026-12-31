@@ -1,6 +1,7 @@
 // iyzico's subscription API: the card is kept by iyzico and charged once a month. Needs the "Abonelik" add-on in the iyzico
 // panel; credit cards only. Nothing iyzico sends is believed as such: a notice only names a subscription, and subState asks
-// iyzico what was really charged. Not offered to members yet: club.mjs does not call this file.
+// iyzico what was really charged.
+// The club's side of it (periods, orders, reminders) is in club.mjs.
 // https://docs.iyzico.com/en/products/subscription/subscription-implementation
 import { iyziCall, providerStatus, FOREIGN_ID } from './payments.mjs';
 import { hash } from './auth.mjs';
@@ -37,6 +38,11 @@ export async function subState(sub) {
     const tries = o.paymentAttempts || [], won = tries.find((t) => t.paymentStatus === 'SUCCESS'), lost = tries.filter((t) => t.paymentStatus === 'FAILED').sort((a, b) => b.createdDate - a.createdDate)[0];
     return { order: o.referenceCode, price: Number(o.price), currency: o.currencyCode, from: o.startPeriod, to: o.endPeriod, paid: o.orderStatus === 'SUCCESS' && !!won, failed: o.orderStatus === 'FAILED', payment: won ? String(won.paymentId || '') : '', error: !won && lost ? String(lost.errorMessage || '').slice(0, 200) : '' };
   }).sort((a, b) => a.from - b.from) };
+}
+// Is the add-on on? Reads the list of products, which changes nothing.
+export async function subCheck() {
+  const st = providerStatus().iyzico; if (!st.ready) return { ok: false, error: 'iyzico anahtarları burada kullanılamıyor.' };
+  try { await iyziCall(V2 + 'products', null, 'GET'); return { ok: true }; } catch (e) { return { ok: false, error: String(e.message || e) }; }
 }
 export const subCancel = (sub) => iyziCall(V2 + 'subscriptions/' + ref(sub) + '/cancel', { subscriptionReferenceCode: sub });
 // Asks for a failed month again. The answer says only that it was accepted: read subState afterwards.

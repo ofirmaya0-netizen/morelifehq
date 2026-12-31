@@ -100,6 +100,10 @@ const PROVIDERS = {
     async check(order) { return this.confirm(order, { token: order.payment && order.payment.session }); },
     // iyzico refunds per basket line; the amount is taken from the lines of this order, largest remaining first
     async refund(order, amount, { ip }) {
+      if (order.payment.whole) { // a month of a subscription: iyzico names the payment, not its lines
+        try { const j = await iyziCall('/v2/payment/refund', { locale: 'en', conversationId: order.id, paymentId: order.payment.ref, price: money(amount), currency: order.currency, ip }); return { ok: true, ref: String(j.paymentId || order.payment.ref) }; }
+        catch (e) { return { ok: false, error: String(e.message || e) }; }
+      }
       let left = Math.round(amount * 100); const refs = [];
       for (const t of (order.payment.items || []).slice().sort((a, b) => (b.paid - (b.refunded || 0)) - (a.paid - (a.refunded || 0)))) {
         const can = Math.round((t.paid - (t.refunded || 0)) * 100); if (left <= 0 || can <= 0) continue;
