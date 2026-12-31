@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Members Club | More Life</title>
 <meta name="description" content="Inside the More Life members club: included nights, one card at the door, and a concierge in five cities.">
-<meta name="theme-color" content="#0e0b0a">
+<meta name="theme-color" content="#07080a">
 <meta property="og:title" content="More Life Members Club">
 <meta property="og:description" content="Behind the door: nights, one card, and a concierge.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -16,7 +16,7 @@
 </head>
 <body class="shut">
 <main id="app"></main>
-<script src="/js/glass.js"></script>
+<script src="/js/gather.js"></script>
 <script src="/js/keys-demo.js"></script>
 <script src="/js/keys-world.js"></script>
 <script src="/js/club-inside.js"></script>
@@ -75,7 +75,7 @@
     var day = function (en, tr, more) { var w = DAYS[en] || DAYS['']; return Object.assign({ name: S(en, tr), kind: w[0], in0: w[1], room: S(w[2], w[3]) + S(' Open the curtains.', ' Perdeyi aç.'), boat: S(w[4], w[5]) + S(' Drag it, the sun goes down.', ' Sürükle, güneş batsın.') }, more); };
     var TRIP = CITIES.map(function (c) { return day(c[0], c[1], { at: S('Now ', 'Şu an ') + clock(c[2]) }); }).concat(((d && d.soon) || []).map(function (c) { var w = NEXT && NEXT.en === c.en ? S('Next', 'Sıradaki') : S('Soon', 'Yakında'); return day(c.en, c.tr, { soon: w, at: w }); }));
     app.innerHTML = '<section class="open" data-scene="open"><div class="stage"><div class="door"><div class="bar"><a class="home" href="/">more life</a><div class="lang" role="group" aria-label="Language"><button type="button" data-l="tr" aria-pressed="' + (L === 'tr') + '">TR</button><button type="button" data-l="en" aria-pressed="' + (L === 'en') + '">EN</button></div></div>' +
-      '<h1><span>' + S('Behind', 'Kapının') + '</span> <i class="glass" aria-hidden="true"></i><span>' + S('the door.', 'ardında.') + '</span></h1>' +
+      '<h1><span>' + S('Behind', 'Kapının') + '</span> <span>' + S('the door.', 'ardında.') + '</span></h1>' +
       '<div class="foot"><p id="lead">' + S('Scroll to go in.', 'Girmek için kaydır.') + '</p><div class="ways">' + ask + '</div></div><p class="line2">' + S('A small club with its own nights.', 'Kendi geceleri olan küçük bir kulüp.') + '</p></div></div></section>' +
 
       '<section class="why" data-scene="why"><div class="stage"><p>' + S('Good nights travel by word of mouth. A friend on the list. A name at the door. A message at the right hour. The club is for people who would rather not leave that to luck.', 'İyi gecenin haberi hep birinden gelir. Listede bir tanıdık. Kapıda bir isim. Doğru saatte bir mesaj. Kulüp, bunu şansa bırakmak istemeyenler için.').split(' ').map(function (w) { return '<span>' + w + '</span>'; }).join(' ') + '</p></div></section>' +
@@ -139,7 +139,7 @@
         [S('Your card arrives', 'Kartın gelir'), S('On your phone, with your member number.', 'Telefonuna, üye numaranla.')]]) + '</div>' +
       (d && d.prices ? '<div class="paper"><dl>' + price(S('Under ' + d.age, d.age + ' yaş altı'), d.prices.u25, d.monthly && d.monthly.u25) + price(S(d.age + ' and over', d.age + ' yaş ve üzeri'), d.prices.std, d.monthly && d.monthly.std) + '</dl>' + '<p>' + S('Membership is for people aged 18 and over.', 'Üyelik 18 yaş ve üzeri içindir.') + '</p></div>' : '') + '</div>' +
       '<div class="end">' + (ask || '<p>' + (d && d.on ? S('For now, members join through a personal invitation.', 'Şu an üyeler kişisel davetle katılıyor.') : S('Applications are not open yet.', 'Başvurular henüz açılmadı.')) + '</p>') + '<a class="way" href="/club#login">' + S('Member login', 'Üye girişi') + '</a></div></section>';
-    MLGlass.even(); MLGlass.mount(app.querySelector('.glass')); MLInside.start(app, L); nights();
+    MLDots.mount(app.querySelector('.open .door')); MLInside.start(app, L); nights();
     var world = app.querySelector('.world'); if (world) MLWorld.start(world, L, TRIP);
     [].forEach.call(document.querySelectorAll('[data-l]'), function (b) { b.onclick = function () { L = b.getAttribute('data-l'); try { localStorage.setItem('ml-lang', L); } catch (e) {} draw(); }; });
   }
