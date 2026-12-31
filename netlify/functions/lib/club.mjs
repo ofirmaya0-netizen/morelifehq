@@ -19,7 +19,7 @@ import { subPlan, subStart, subOpened, subState, subCheck, subCancel, subRetry, 
 import { invoiceQueue, invoiceRefunded, invoiceLinks } from './invoices.mjs';
 import { emailStatus, sendClub } from './email.mjs';
 import { NOTICE_VERSION, formConsent } from './kvkk.mjs';
-import { guideView, deskView, deskAct, deskUnread, planOf, deskAdmin, deskExport, deskErase, places } from './clubdesk.mjs';
+import { guideView, deskView, deskAct, deskUnread, planOf, deskAdmin, deskExport, deskErase, deskRun, places } from './clubdesk.mjs';
 import { nightView, nightAct, nightAdmin, nightRun, nightExport, nightErase, yearView, endsAt, opensAt, hiTag, NIGHT_ACTS } from './clubnight.mjs';
 import { clubSignIn, clubDevice, clubAppErase, apart } from './clubapp.mjs';
 import { newsBrief, newsRead, newsSwitch, newsRun, newsAdmin, newsErase } from './clubnews.mjs';
@@ -262,7 +262,7 @@ export async function clubRun(s, origin) {
   }
   out.monthly = await subRun(s, origin);
   await nearSweep(s); const set = await clubSettings(s); if (!set.enabled) return out;
-  out.nights = await nightRun(s, set, origin); out.news = await newsRun(s, set, origin);
+  out.desk = await deskRun(s, set, origin); out.nights = await nightRun(s, set, origin); out.news = await newsRun(s, set, origin);
   for (const m of await all('clubMember/')) {
     if (subLive(m) || stateOf(m) !== 'active' || m.reminded === lastDay(m) || dayDiff(istToday(), lastDay(m)) > REMIND_DAYS) continue;
     const x = await sendClub('ending', m, { origin, name: set.name, until: lastDay(m) }); if (x.status !== 'sent') continue;

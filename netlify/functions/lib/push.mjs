@@ -20,6 +20,7 @@ export const KINDS = {
   request: { label: 'Bilet talepleri', text: 'Talep ile satışta yeni talep, bekleme listesine yazılanlar', screen: 'satislar', event: true },
   table: { label: 'Masalar', text: 'Masa talebi, ödenen masa, masa önerisine yanıt, süresi dolan ödeme linki, şişe seçimi', screen: 'talepler', event: true },
   club: { label: 'Kulüp', text: 'Yeni başvuru, ödenen üyelik', screen: 'kulup' },
+  desk: { label: 'Concierge', text: 'Üyenin mesajı, isteği, seçimi, iptali; cevap bekleyen üye için hatırlatma', screen: 'kulup' },
   enquiry: { label: 'Site talepleri', text: 'İletişim, partnerlik, community kaydı, KVKK başvurusu', screen: 'talepler' },
   message: { label: 'WhatsApp mesajları', text: 'Gelen kutusuna düşen her mesaj', screen: 'mesajlar' },
   team: { label: 'Ekibin yaptıkları', text: 'Ekipten biri HQ’da bir şeyi değiştirdiğinde', screen: 'ekip' },
@@ -122,7 +123,7 @@ export function flushPush(s, storeId) {
     }
     let sent = 0;
     await pool(jobs, 8, async ({ sub, n }) => {
-      const r = await sendOne(k, sub, { title: n.title, body: n.body, url: n.url, tag: n.kind + (n.eventId ? ':' + n.eventId : '') });
+      const r = await sendOne(k, sub, { title: n.title, body: n.body, url: n.url, tag: n.kind + (n.eventId ? ':' + n.eventId : n.about ? ':' + n.about : '') });
       if (r.gone) await s.del(subKey(sub.uid, sub.id)); else if (r.ok) sent += 1; else console.error('push', sub.uid, r.error);
     });
     return { sent };
@@ -192,6 +193,7 @@ export const pushTableOffer = (q, what) => splitPush(q, what === 'accepted' ? 'M
 export const pushBottles = (e, tbl, o, first) => pushQueue({ kind: 'table', eventId: e.id, title: (first ? 'Şişe seçimi' : 'Şişe seçimi değişti') + ' · ' + e.title, body: (tbl.name || tbl.label || 'Masa') + ' · ' + o.bottles + ' şişe', url: '/hq?view=etkinlik&id=' + e.id });
 export const pushTableGuest = (e, tbl, who, n, gone) => pushQueue({ kind: 'table', eventId: e.id, title: (tbl.label || 'Masa') + ' · ' + tbl.name + ' · ' + n + '/' + tbl.limit, body: who + (gone ? ' masadan çıkarıldı' : ' masaya eklendi') + ' · ' + e.title, url: '/hq?view=etkinlik&id=' + e.id + '&tab=masalar' });
 export const pushClub = (title, body0) => pushQueue({ kind: 'club', title, body: body0, url: '/hq?view=kulup' });
+export const pushDesk = (mid, title, body0) => pushQueue({ kind: 'desk', about: mid, title, body: body0, url: '/hq?view=kulup&tab=concierge&uye=' + mid }); // one notice per member: two of them never cover each other
 export const pushMessage = (t, text) => pushQueue({ kind: 'message', title: t.name || t.phone, body: text, url: '/hq?view=mesajlar' });
 export const pushTeam = (who, line) => pushQueue({ kind: 'team', by: who.id || '', title: (who.name || 'Ekip') + ' · ' + line[0], body: [line[1], line[2]].filter(Boolean).join(' · '), url: '/hq?view=ekip' });
 export const pushSystem = (list) => pushQueue({ kind: 'system', title: 'HQ uyarısı', body: list.map((p) => p.title || p.text || p.code).join(' · '), url: '/hq?view=ozet' });
