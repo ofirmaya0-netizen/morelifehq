@@ -11,7 +11,7 @@ import { live, isListed, SITE_URL } from './model.mjs';
 import { provider, providerStatus, iyzicoCheck, identityOf } from './payments.mjs';
 import { LEGAL_DEFAULTS } from './legal-defaults.mjs';
 import { memberOf, priorityOf } from './loyalty.mjs';
-import { CLUB, clubActive, clubOrder, clubSettle, clubBack, clubTestPage } from './club.mjs';
+import { CLUB, clubActive, clubOrder, clubSettle, clubBack, clubTestPage, clubSubBack, clubSubNotice } from './club.mjs';
 import { inScope } from './team.mjs';
 import { formConsent } from './kvkk.mjs';
 import { sendOrder, sendRefund, sendWaitlist, sendWaitJoined, sendCart, sendNotice, sendMyTickets, orderMail, emailStatus } from './email.mjs';
@@ -729,7 +729,9 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
   // An answer other than 2xx makes iyzico send the notice again.
   if (parts[0] === 'pay' && parts[1] === 'iyzico-notice') {
     if (m !== 'POST') return json({ ok: true });
-    const b = await body(req).catch(() => ({})), tk = str(b && b.token, 200), r = tk && await s.get('paySession/' + hash(tk));
+    const b = await body(req).catch(() => ({}));
+    if (b && b.subscriptionReferenceCode) { try { await clubSubNotice(s, b.subscriptionReferenceCode, url.origin); return json({ ok: true }); } catch (err) { console.error('sub notice', err); return fail(503, 'Try again'); } } // a month of a membership
+    const tk = str(b && b.token, 200), r = tk && await s.get('paySession/' + hash(tk));
     if (r && r.eventId === CLUB) { // a membership payment
       const o = await clubOrder(s, r), p = provider('iyzico'); if (!o || o.provider !== 'iyzico' || ['paid', 'refunded'].includes(o.status)) return json({ ok: true });
       if (p.error) return fail(503, 'Not ready'); const res = await p.confirm(o, { token: tk }); if (res.unknown) return fail(503, 'Try again');
@@ -742,6 +744,7 @@ export async function ticketsPublic(req, ctx, parts, url, s, h) { // h: { limite
     if (!res.paid && !res.review && o.status !== 'pending') return json({ ok: true });
     return (await settle(s, e, o, res, url.origin)) ? json({ ok: true }) : fail(503, 'Try again');
   }
+  if (parts[0] === 'pay' && parts[1] === 'iyzico-sub') return new Response(null, { status: 303, headers: { location: await clubSubBack(s, url.searchParams.get('k'), url.origin).catch((err) => { console.error('sub back', err); return '/member'; }) } });
   if (parts[0] === 'pay') { // the provider (or the test page) reports back; the buyer always lands on their order page
     const o = await ref(url.searchParams.get('o'));
     if (o && o.eventId === CLUB) { // a membership payment: back to the member's own page
