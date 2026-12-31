@@ -180,6 +180,7 @@ export async function describe(s, parts, m, b, j) {
     if (p1 === 'tables') return [m === 'DELETE' ? 'Üyelere açık masayı kaldırdı' : 'Üyelere masa açtı', j.name || ''];
     if (p1 === 'places') return [m === 'DELETE' ? 'Rehberden mekân sildi' : 'Rehberde mekân kaydetti', j.name || (j.place && j.place.name) || ''];
     if (p1 === 'desk') return p3 === 'message' ? ['Üyeye concierge mesajı yazdı', who] : p3 === 'done' ? ['Concierge konuşmasını cevap gerekmiyor diye kapattı', who] : p3 === 'person' ? ['Üyenin concierge’ini belirledi', who, b.person || ''] : ['Concierge isteğini güncelledi', who, { working: 'ilgileniliyor', options: 'seçenek gönderildi', confirmed: 'onaylandı', declined: 'yapılamadı' }[b.status] || ''];
+    if (p1 === 'review') return [b.on ? 'Apple inceleme hesabını açtı' : 'Apple inceleme hesabını kapattı', ''];
     if (p1 === 'wallet') return [p2 === 'request' ? 'Wallet istek dosyasını indirdi' : 'Wallet sertifikasını yükledi', j.passType || ''];
     if (p1 === 'settings') return ['Kulüp ayarlarını kaydetti', '', j.settings.enabled ? 'açık' : 'kapalı'];
     if (p1 === 'invites') return m === 'DELETE' ? ['Kulüp davetini sildi', j.name || ''] : ['Kulübe davet linki oluşturdu', '', (j.added || 0) + ' kişi'];
