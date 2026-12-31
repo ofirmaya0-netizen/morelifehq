@@ -401,7 +401,7 @@ async function checkInRaw(s, r, undo, by, when) {
 }
 async function findPass(s, b, eventId) {
   let r = null;
-  if (b.token) { const ref = await s.get('passes/' + str(b.token, 60)); if (ref && ref.club) return clubDoor(s, ref, eventId); r = ref && (ref.ticketId ? await findTicket(s, ref.eventId, ref.ticketId) : await s.get('rsvps/' + ref.eventId + '/' + ref.rsvpId)); if (r && ref.ticketId) r.ticket = r.typeName; }
+  if (b.token) { const ref = await s.get('passes/' + str(b.token, 60)); if (ref && ref.club) return clubDoor(s, ref, eventId, !!b.undo); r = ref && (ref.ticketId ? await findTicket(s, ref.eventId, ref.ticketId) : await s.get('rsvps/' + ref.eventId + '/' + ref.rsvpId)); if (r && ref.ticketId) r.ticket = r.typeName; }
   else if (eventId && /^tk-/.test(b.rsvpId || '')) { r = await findTicket(s, eventId, str(b.rsvpId, 44).slice(3)); if (r) r.ticket = r.typeName; }
   else if (eventId && b.rsvpId) r = await s.get('rsvps/' + eventId + '/' + str(b.rsvpId, 40));
   if (!r && b.token) { const t = await doorTable(s, b.token, eventId); if (t) return { out: t }; } // the QR of a table, not of a person
@@ -424,7 +424,7 @@ async function doorApi(req, ctx, parts, url) {
   if (parts[0] === 'checkin' && req.method === 'POST') {
     const b = await body(req), f = await findPass(s, b, e.id);
     if (f.out) return json(f.r ? { ...f.out, rsvp: doorGuest(f.r) } : f.out);
-    const o = await checkIn(s, f.r, !!b.undo, 'Kapı linki', b.at); return json({ ...o, rsvp: doorGuest(o.rsvp) });
+    const o = await checkIn(s, f.r, !!b.undo, 'Kapı linki', b.at); return json({ ...o, ...(f.note ? { note: f.note } : {}), rsvp: doorGuest(o.rsvp) });
   }
   return fail(404, 'Bulunamadı.');
 }
@@ -855,7 +855,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     const b = await body(req), f = await findPass(s, b, str(b.eventId, 40));
     if (f.out && f.out.result === 'wrong-event' && scopedTo(me)) f.out.message = 'Bu kart başka bir etkinliğe ait.'; // without naming an event they cannot open
     if (f.out) return json(f.r ? { ...f.out, rsvp: me.role === 'door' ? doorGuest(f.r) : f.r } : f.out);
-    const o = await checkIn(s, f.r, !!b.undo, me.name);
+    const o = { ...(await checkIn(s, f.r, !!b.undo, me.name)), ...(f.note ? { note: f.note } : {}) };
     return json(me.role === 'door' ? { ...o, rsvp: doorGuest(o.rsvp) } : o);
   }
 
