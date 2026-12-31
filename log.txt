@@ -1,0 +1,27 @@
+2026-12-31 10:33:25.752 Df App[19033:e19a] [com.apple.BoardServices:XPCErrors] [C:1] Alloc com.apple.frontboard.systemappservices
+2026-12-31 10:33:25.880 Df App[19033:e19a] [com.apple.BoardServices:XPCErrors] [C:2] Alloc com.apple.backboard.hid-services.xpc
+2026-12-31 10:33:28.110 Df App[19033:e19a] [com.apple.BoardServices:XPCErrors] [C:3] Alloc com.apple.inputservice.input-ui-host
+2026-12-31 10:33:28.113 Df App[19033:e19a] [com.apple.xpc:connection] [0x109319f40] failed to do a bootstrap look-up: xpc_error=[3: No such process]
+2026-12-31 10:33:30.793 E  App[19033:e19a] [com.apple.WebKit:ResourceLoadStatistics] Failed to request known fingerprinting scripts from WebPrivacy: Error Domain=WebPrivacyErrorDomain Code=1001 "List data not found" UserInfo={NSLocalizedDescription=List data not found}
+2026-12-31 10:33:31.699 Df App[19033:e1b5] [com.apple.xpc:connection] [0x10936d680] Re-initialization successful; calling out to event handler with XPC_ERROR_CONNECTION_INTERRUPTED
+2026-12-31 10:33:32.336 Df App[19033:e19a] [com.apple.xpc:connection] [0x10936fc00] failed to do a bootstrap look-up: xpc_error=[3: No such process]
+2026-12-31 10:33:36.078 Df App[19033:e1b9] [com.apple.AppSSO:SOClient] configurationWithCompletion: success = YES, error = (null)
+2026-12-31 10:33:45.118 E  App[19033:e1b5] [com.apple.TextInputUI:CandidateGeneration] Attempted to update accumulator from source type: 0, after completion has already been called for token:[BBF8E36C]. This is an error and will be ignored.
+2026-12-31 10:33:49.957 Df App[19033:e19a] [com.apple.xpc:connection] [0x109290140] failed to do a bootstrap look-up: xpc_error=[3: No such process]
+2026-12-31 10:33:50.064 Df App[19033:e19a] [com.apple.xpc:connection] [0x109290000] failed to do a bootstrap look-up: xpc_error=[3: No such process]
+2026-12-31 10:33:50.138 Df App[19033:e1b5] [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-31 10:33:57.046 Df App[19033:e1b5] [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-31 10:33:57.048 Df App[19033:e1b5] [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-31 10:33:57.061 Df App[19033:e1b5] [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-31 10:34:02.126 Df App[19033:e1b3] [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-31 10:34:26.408 Df App[19033:ed6f] [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-31 10:35:03.108 Df App[19033:e19a] [com.apple.xpc:connection] [0x138d8cc80] failed to do a bootstrap look-up: xpc_error=[3: No such process]
+2026-12-31 10:35:03.175 Df App[19033:f571] [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-31 10:35:03.778 Df App[19033:f56f] [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-31 10:35:03.781 Df App[19033:f56f] [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-31 10:35:03.784 Df App[19033:f56f] [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-31 10:35:15.214 Df App[19033:f56f] [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-31 10:35:39.420 Df App[19033:f547] [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-31 10:36:15.730 Df App[19033:10f60] [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-31 10:36:40.349 Df App[19033:113f0] [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
+2026-12-31 10:37:16.447 Df App[19033:12d5b] [com.apple.securityd:SecError] SecTrustReportNetworkingAnalytics failed with error: -4
