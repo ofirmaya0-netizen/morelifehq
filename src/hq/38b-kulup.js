@@ -29,7 +29,7 @@
     // the answers of /club#apply; the keys come from site/js/club-apply.js
     function answers(m) {
       var a = m.answers; if (!a) return '';
-      var rows = [['Mesleği', a.work], ['Sektörü', a.field], ['Çalıştığı yer', a.company], ['Yaşadığı şehir', a.city], ['İlgi alanları', a.likes], ['Fikrinin değiştiği konu', a.mind], ['Tanıdığı üye', a.member]].filter(function (x) { return x[1]; });
+      var rows = [['Mesleği', a.work], ['Sektörü', a.field], ['Çalıştığı yer', a.company], ['Yaşadığı şehir', a.city], ['Üyelikte ilgilendiği', { concierge: 'Concierge', events: 'More Life etkinlikleri', both: 'Concierge ve etkinlikler' }[a.reason]], ['İlgi alanları', a.likes], ['Tanıdığı üye', a.member]].filter(function (x) { return x[1]; });
       return (a.ig || a.link ? '<p class="small" style="margin-top:4px">' + (a.ig ? '<a href="https://www.instagram.com/' + e(a.ig) + '/" target="_blank" rel="noopener noreferrer">@' + e(a.ig) + '</a>' : '') + (a.link ? (a.ig ? ' · ' : '') + '<a href="' + e(a.link) + '" target="_blank" rel="noopener noreferrer">' + e(a.link.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')) + '</a>' : '') + '</p>' : '') + (rows.length ? '<details class="small" style="margin-top:4px"' + (m.state === 'applied' ? ' open' : '') + '><summary>Cevapları</summary>' + rows.map(function (x) { return '<p style="margin-top:4px"><span class="mute">' + x[0] + ':</span> ' + e(x[1]) + '</p>'; }).join('') + '</details>' : '');
     }
     function item(m) {
