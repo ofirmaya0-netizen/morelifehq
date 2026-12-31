@@ -31,6 +31,13 @@ try:
     P('code',email='ada@x.com'); known(); [P('login',email='ada@x.com',code='00000%d'%n) for n in range(5)]; ok('after five wrong ones the right one is dead too', P('login',email='ada@x.com',code='123456')[0]==403)
     P('code',email='ada@x.com'); known(); stored(key, lambda c: c.update(exp=1)); ok('an old code is refused', P('login',email='ada@x.com',code='123456')[0]==403)
     n=len(files('clubCode/')); P('code',email='review@x.com'); ok('the reviewer has a fixed code and gets no mail', len(files('clubCode/'))==n and P('login',email='review@x.com',code='246810')[1].get('t')==t3)
+    n=len(files('clubCode/')); ok('the review account starts closed', a.req('/api/hq/club/review')[1]=={'on':False} and g.req('/api/hq/club/review')[0]==401)
+    r=a.req('/api/hq/club/review','POST',{'on':True})[1]; P('code',email=r['email']); L=P('login',email=r['email'],code=r['code']); rt=L[1].get('t')
+    ok('opened in HQ: its fixed code signs in, no mail', L[0]==200 and me(rt)[1]['state']=='active' and me(rt)[1]['no']==999 and len(files('clubCode/'))==n, (r,L))
+    ok('opened twice it is the same account', a.req('/api/hq/club/review','POST',{'on':True})[1]['code']==r['code'])
+    ok('its code opens nobody else', P('login',email='mert@x.com',code=r['code'])[0]==403)
+    a.req('/api/hq/club/review','POST',{'on':False}); ok('closed: neither the code nor the phone gets in', P('login',email=r['email'],code=r['code'])[0]==403 and me(rt)[0]==404 and a.req('/api/hq/club/review')[1]=={'on':False})
+    q=a.req('/api/hq/club/review','POST',{'on':True})[1]; ok('opened again', P('login',email=q['email'],code=q['code'])[0]==200); a.req('/api/hq/club/review','POST',{'on':False})
     ok('the fixed code opens nobody else', P('login',email='mert@x.com',code='246810')[0]==403 and P('login',email='review@x.com',code='246811')[0]==403)
     al=g.req('/.well-known/apple-app-site-association'); ok('links open the app', al[0]==200 and al[1]['applinks']['details'][0]['appIDs']==['TEAM123456.events.morelife.club'], al)
 

@@ -114,7 +114,7 @@ export function newsMail(n, m, { origin, name, off }) {
     fine(S('You get this letter as a member who agreed to our e-mails. ', 'Bu bülteni, e-postalarımıza izin veren bir üye olduğun için alıyorsun. ') + '<a href="' + esc(off) + '" style="color:' + C.soft + '">' + S('Unsubscribe', 'Listeden çık') + '</a>. ' + S('The button opens your own page; please do not forward it.', 'Düğme sana özel sayfanı açar; lütfen başkasına iletme.')), { pre: n.intro || n.events.map((e) => e.title).concat(n.places.map((p) => p.name)).slice(0, 4).join(', '), lang: m.lang, left: 1 }), text };
 }
 export function sendNews(n, m, o) { const x = newsMail(n, m, o); return send(m.email, x.subject, x.html, x.text, undefined, unsubHeaders(o.off)); }
-export function sendClub(kind, m, o) { const x = clubMail(kind, m, o); return send(m.email, x.subject, x.html, x.text); }
+export function sendClub(kind, m, o) { if (m.review) return Promise.resolve({ status: 'off' }); const x = clubMail(kind, m, o); return send(m.email, x.subject, x.html, x.text); }
 
 // kind: 'd1' (the day before) or 'h4' (a few hours before doors)
 export function reminderMail(e, r, origin, kind) {
