@@ -39,7 +39,10 @@ for (const [locale, t] of Object.entries(texts)) {
   const loc = await put('appStoreVersionLocalizations', 'appStoreVersions', ver.id, `/v1/appStoreVersions/${ver.id}/appStoreVersionLocalizations`, locale, t.version);
   console.log(locale + ': metinler tamam'); await pictures(loc, locale);
 }
-const builds = await api('GET', `/v1/builds?filter[app]=${app.id}&sort=-uploadedDate&limit=5`); for (const x of builds) console.log('build', x.attributes.version, x.attributes.processingState, x.attributes.uploadedDate);
+let builds; for (let i = 0; ; i++) { builds = await api('GET', `/v1/builds?filter[app]=${app.id}&sort=-uploadedDate&limit=5`); if (!builds.length || builds[0].attributes.processingState !== 'PROCESSING' || i > 40) break; await wait(15); } for (const x of builds) console.log('build', x.attributes.version, x.attributes.processingState, x.attributes.uploadedDate);
 const top = builds.find((x) => x.attributes.processingState === 'VALID' && !x.attributes.expired);
 if (top) { await api('PATCH', `/v1/appStoreVersions/${ver.id}/relationships/build`, { type: 'builds', id: top.id }); console.log('taslağa bağlanan build:', top.attributes.version); }
+// free, and the testers of the internal group
+const price = await api('GET', `/v1/apps/${app.id}/appPriceSchedule`).catch(() => null); console.log('fiyat planı:', price ? 'var' : 'yok');
+for (const g of await api('GET', `/v1/betaGroups?filter[app]=${app.id}`)) { const ts = await api('GET', `/v1/betaGroups/${g.id}/betaTesters`); console.log('test grubu:', g.attributes.isInternalGroup ? 'iç' : 'dış', 'bütün sürümler:', g.attributes.hasAccessToAllBuilds, ts.map((x) => x.attributes.inviteType + ' ' + (x.attributes.state || '')).join(', ')); }
 console.log('Taslak dolduruldu, incelemeye gönderilmedi. Durum: ' + ver.attributes.appStoreState);
