@@ -15,7 +15,8 @@ import { pictures, numberOf, crc } from './walletart.mjs';
 const K = 'config/wallet', SITE = 'morelife.events', CA = () => process.env.APPLE_CA_URL || 'https://www.apple.com/certificateauthority';
 // Ofir, 31 December 2026: dark green for the founding members alone, midnight navy for everyone after them (bone was "sıkıcı", a brighter navy "fazla mavi").
 // Founding is written on the member when their number is given (seated in club.mjs) and stays through every renewal.
-const LOOK = { founding: { paper: [20, 48, 41], ink: [236, 226, 196] }, member: { paper: [13, 22, 43], ink: [236, 226, 196] } }, lookOf = (m) => (m.founding ? LOOK.founding : LOOK.member);
+const LOOK = { founding: { paper: [20, 48, 41], ink: [236, 226, 196] }, member: { paper: [13, 22, 43], ink: [236, 226, 196] } };
+export const lookOf = (m) => (m.founding ? LOOK.founding : LOOK.member);
 
 /* ---------- DER, as much of it as a request and a signature need ---------- */
 const der = (tag, ...parts) => { const b = Buffer.concat(parts), n = b.length, l = n < 128 ? [n] : n < 256 ? [0x81, n] : n < 65536 ? [0x82, n >> 8, n & 255] : [0x83, n >> 16, (n >> 8) & 255, n & 255]; return Buffer.concat([Buffer.from([tag, ...l]), b]); };

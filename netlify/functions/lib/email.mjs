@@ -2,6 +2,7 @@
 // recorded as sent unless the provider accepted it.
 import { esc, dateEn, dateTr, noVenue } from './util.mjs';
 import { tableOfferText } from './whatsapp.mjs';
+import { clubLetter } from './clubletter.mjs';
 const API = () => process.env.EMAIL_API_URL || 'https://api.resend.com/emails';
 export const emailStatus = () => ({ connected: !!(process.env.RESEND_API_KEY && process.env.EMAIL_FROM), missing: ['RESEND_API_KEY', 'EMAIL_FROM'].filter((k) => !process.env[k]) });
 
@@ -83,15 +84,15 @@ export function tableMail(e, r, origin) {
 export function sendTable(e, r, origin) { const m = tableMail(e, r, origin); return send(r.email, m.subject, m.html, m.text); }
 
 // The members club, in the language the member applied in. kind: approved (may pay now) | welcome (paid) | ending | link
-export function clubMail(kind, m, { origin, name, until, first: isNew, desk, night, shots, code, paper }) {
+export function clubMail(kind, m, { origin, name, until, first: isNew, desk, night, shots, code, paper, set, cities }) {
   const tr = m.lang === 'tr', S = (en, t) => (tr ? t : en), url = origin + '/member?t=' + m.token + (kind === 'desk' ? '&go=desk' : kind === 'night' ? '&go=night&e=' + night : ''), hi = String(m.firstName || m.name).split(' ')[0], day = until ? (tr ? dateTr(until) : dateEn(until)) : '';
   if (kind === 'code') { // signing in to the app: no link and no name of the page key, only the number
     const h0 = S('Your code', 'Giriş kodun'), t0 = S('Enter it in the app. It works for ten minutes.', 'App’e bu kodu gir. On dakika geçerli.'), f0 = S('If you did not ask for it, you can ignore this email.', 'Sen istemediysen bu e-postayı dikkate alma.');
     return { subject: code + ' · ' + name, html: shell(h1(esc(h0)) + say(esc(t0)) + '<p style="margin:22px 0;font-size:38px;font-weight:600;letter-spacing:.18em">' + code + '</p>' + fine(f0), { pre: t0, lang: m.lang }), text: h0 + ': ' + code + '\n\n' + t0 + '\n' + f0 };
   }
+  if (kind === 'approved' || (kind === 'welcome' && isNew)) return clubLetter(kind, m, { site: SITE(), url, name, until, set, cities, papers: paper ? clubPapers(paper, tr) : null });
   const T = {
-    approved: [S('Your place is ready', 'Yerin hazır'), S('Your application to ' + name + ' is approved. Choose three or twelve months to start your membership.', name + ' başvurun onaylandı. Üyeliğini başlatmak için üç ya da on iki ay seç.'), S('Start my membership', 'Üyeliğimi başlat')],
-    welcome: isNew ? [S('Welcome in', 'Aramıza hoş geldin'), S('You are member № ' + m.no + '. Your card, your nights and your early tickets are all on your page.', '№ ' + m.no + ' numaralı üyesin. Kartın, gecelerin ve erken biletlerin sayfanda.'), S('Open my card', 'Kartımı aç')] : [S('Your membership is extended', 'Üyeliğin uzadı'), S('You are with us until ' + day + '.', day + ' tarihine kadar bizimlesin.'), S('Open my card', 'Kartımı aç')],
+    welcome: [S('Your membership is extended', 'Üyeliğin uzadı'), S('You are with us until ' + day + '.', day + ' tarihine kadar bizimlesin.'), S('Open my card', 'Kartımı aç')],
     ending: [S('Your membership ends soon', 'Üyeliğin bitiyor'), S('It ends on ' + day + '. Nothing renews by itself; if you want to stay, extend it on your page.', day + ' tarihinde bitiyor. Hiçbir şey kendiliğinden yenilenmez; devam etmek istersen sayfandan uzatabilirsin.'), S('Extend', 'Uzat')],
     cardfail: [S('Your card was not charged', 'Kartından çekim yapılamadı'), S('This month’s payment did not go through. We will try again; you can also change your card on your page. Your membership stays open until ' + day + '.', 'Bu ayın ödemesi alınamadı. Tekrar deneyeceğiz; istersen sayfandan kartını değiştirebilirsin. Üyeliğin ' + day + ' tarihine kadar açık kalır.'), S('Change my card', 'Kartımı değiştir')],
     subend: [S('Your monthly payment has stopped', 'Aylık ödemen durdu'), S('Your card will not be charged again. You are with us until ' + day + '.', 'Kartından bir daha çekim yapılmaz. ' + day + ' tarihine kadar bizimlesin.'), S('Open my page', 'Sayfamı aç')],
@@ -247,7 +248,7 @@ function orderPapers(o, legal, tr, origin) {
 // The same for a membership: what was paid, for which days, the seller and the agreement as it was accepted.
 function clubPapers(x, tr) {
   const sum = orderSummary(x.o, x, tr), day = (d) => (tr ? dateTr(d) : dateEn(d)), when = at(x.acceptedAt, tr), span = day(x.from) + ' – ' + day(x.to), h = (t) => '<p style="margin:18px 0 6px;color:#C9C0B5;font-weight:600;font-size:13px">' + t + '</p>', p = (t) => '<p style="margin:0 0 8px">' + esc(t).replace(/\n/g, '<br>') + '</p>';
-  const T1 = tr ? 'Üyelik süresi' : 'Membership period', T2 = tr ? 'Üyelik sözleşmesi' : 'Membership agreement (Turkish)', T3 = tr ? 'Ödemeden önce, ' + when + ' tarihinde onayladığın metin. Bu e-postayı saklamanı öneririz.' : 'The text you accepted before paying, on ' + when + '. Please keep this email.';
+  const T1 = tr ? 'Üyelik süresi' : 'Membership period', T2 = tr ? 'Üyelik sözleşmesi' : 'Membership agreement (Turkish)', T3 = tr ? 'Ödemeden önce, ' + when + ' tarihinde onaylanan metin. Bu e-postanın saklanmasını öneririz.' : 'The text you accepted before paying, on ' + when + '. Please keep this email.';
   return { html: '<div style="margin:36px 0 0;text-align:left">' + sum.html + '</div><div style="margin:20px 0 0;text-align:left;font-size:12px;line-height:1.55;color:#9A9086">' + h(T1) + p(span) + h(tr ? 'Sipariş no' : 'Order no') + p(x.o.no) + h(tr ? 'Sağlayıcı' : 'Provider') + p(x.seller) + (x.terms ? h(T2) + p(T3) + paras(x.terms).map(p).join('') : '') + '</div>',
     text: '\n\n' + sum.text + '\n' + T1 + ': ' + span + '\n' + x.o.no + '\n\n' + x.seller + (x.terms ? '\n\n' + T2 + '\n' + T3 + '\n\n' + x.terms : '') };
 }

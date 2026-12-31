@@ -78,3 +78,12 @@ export function pictures(no, { paper, ink }) {
   for (const [z, at] of [[1, '.png'], [2, '@2x.png'], [3, '@3x.png']]) { const c = canvas(38 * z, 38 * z); fill(c, put(LOGO, 6 * z, 6.5 * z, 26 * z / 1000)); out['icon' + at] = png(c, paper, ink); }
   return out;
 }
+// The top of the club's letters (clubletter.mjs), 568 × 400 at twice the size. The lower edge fades into the paper, because the
+// cell under it carries on in the same colour. n: the member's number, or only a shape for somebody without one.
+export function letterArt(n, { paper, ink }, numbered) {
+  const z = 2, w = 568, h = numbered ? 400 : 380, c = canvas(w * z, h * z), num = numberOf(n), size = 210;
+  rosette(c, n, (numbered ? 400 : 284) * z, 205 * z, 1.16 * z, .8 * z, numbered ? 110 : 170); clear(c, 0, 0, c.w, 66 * z, 44 * z);
+  for (let y = c.h - 90 * z; y < c.h; y++) { const t = (c.h - y) / (90 * z), k = t * t * (3 - 2 * t); for (let x = 0; x < c.w; x++) c.a[y * c.w + x] *= k; }
+  if (numbered) number(c, num, 32 * z, 292 * z, Math.min(size, size * 500 / wide(DIGITS, num, size, TIGHT)) * z, 40 * z);
+  fill(c, put(LOGO, 34 * z, 32 * z, 38 * z / 1000)); text(c, WORD, 'more life', 82 * z, 58 * z, 25 * z, -.03); return png(c, paper, ink);
+}

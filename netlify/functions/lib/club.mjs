@@ -25,7 +25,8 @@ import { clubSignIn, clubDevice, clubAppErase, apart } from './clubapp.mjs';
 import { newsBrief, newsRead, newsSwitch, newsRun, newsAdmin, newsErase } from './clubnews.mjs';
 import { plusView, plusAct, plusAdmin, plusExport, plusErase, canMove, PLUS_ACTS } from './clubplus.mjs';
 import { peopleView, nearAct, nearSweep, nearExport, nearErase, NEAR_ACTS } from './clubnear.mjs';
-import { walletReady, walletCard, walletAdmin } from './clubwallet.mjs';
+import { walletReady, walletCard, walletAdmin, lookOf } from './clubwallet.mjs';
+import { letterArt } from './walletart.mjs';
 import { CLUB_TERMS } from './club-terms.mjs';
 import { orderVat } from './vat.mjs';
 import crypto from 'node:crypto';
@@ -154,7 +155,7 @@ export async function clubSettle(s, o0, res, origin) {
   const { pushClub } = await import('./push.mjs'); pushClub((first ? 'Yeni üye' : 'Üyelik uzatıldı') + ' · ' + set.name, m.name + ' · № ' + m.no + ' · ' + o.total.toLocaleString('tr-TR') + ' ₺');
   // the member's own copy of what was accepted and paid (Subscription Contracts Regulation, art. 5)
   const { tixSettings } = await import('./tickets.mjs'), { invSettings } = await import('./invoices.mjs'), tx = await s.get('clubTerms/' + o.terms.hash), per = m.periods.find((p) => p.orderId === o.id);
-  await sendClub('welcome', m, { origin, name: set.name, until: lastDay(m), first, paper: { o, terms: tx ? tx.text : '', seller: (await tixSettings(s)).seller, vat: orderVat(o, await invSettings(s)), acceptedAt: o.terms.at, from: per.from, to: per.to } });
+  await sendClub('welcome', m, { origin, name: set.name, set, cities: CITIES, until: lastDay(m), first, paper: { o, terms: tx ? tx.text : '', seller: (await tixSettings(s)).seller, vat: orderVat(o, await invSettings(s)), acceptedAt: o.terms.at, from: per.from, to: per.to } });
 }
 export const clubOrder = async (s, ref) => (ref && ref.eventId === CLUB ? s.get('orders/' + CLUB + '/' + ref.id) : null);
 export const clubBack = async (s, o) => { const m = await s.get(mKey(o.memberId)); return '/member?t=' + (m ? m.token : '') + '&o=' + o.id; };
@@ -223,7 +224,7 @@ async function subSync(s, mid, origin) {
     await s.set(oKey(o), o); await s.set('orderTok/' + o.token, { eventId: CLUB, id: o.id }); await invoiceQueue(s, await clubEvent(s), o);
     const { pushClub } = await import('./push.mjs'); pushClub((y.n === 1 ? 'Yeni aylık üyelik' : 'Aylık ödeme alındı') + ' · ' + set.name, m.name + ' · ' + y.n + ' / ' + TIMES + ' · ' + y.price.toLocaleString('tr-TR') + ' ₺');
     if (y.n === 1) { const { tixSettings } = await import('./tickets.mjs'), { invSettings } = await import('./invoices.mjs'), tx = await s.get('clubTerms/' + sub.terms.hash);
-      await sendClub('welcome', m, { origin, name: set.name, until: p.to, first: r.first, paper: { o, terms: tx ? tx.text : '', seller: (await tixSettings(s)).seller, vat: orderVat(o, await invSettings(s)), acceptedAt: o.terms.at, from: p.from, to: addDays(addMonths(p.from, TIMES), -1) } }); }
+      await sendClub('welcome', m, { origin, name: set.name, set, cities: CITIES, until: p.to, first: r.first, paper: { o, terms: tx ? tx.text : '', seller: (await tixSettings(s)).seller, vat: orderVat(o, await invSettings(s)), acceptedAt: o.terms.at, from: p.from, to: addDays(addMonths(p.from, TIMES), -1) } }); }
   }
   if (r.late) { await sendClub('cardfail', m, { origin, name: set.name, until: addDays(lastDay(m), LATE_DAYS) }); const { pushClub } = await import('./push.mjs'); pushClub('Aylık ödeme alınamadı', m.name + (sub.error ? ' · ' + sub.error : '')); }
 }
@@ -441,6 +442,10 @@ export async function clubPublic(req, s, parts, url, h) { // h: { limited, ip }
     if (deployCtx() !== 'deploy-preview') return fail(404, 'Not found'); if (await h.limited('clubdemo/' + hash(h.ip), 30, 3600)) return fail(429, 'Too many requests.');
     const { clubDemo } = await import('./club-demo.mjs'); return new Response(null, { status: 303, headers: { location: await clubDemo(s, set), 'cache-control': 'no-store' } });
   }
+  if (what === 'art' && m === 'GET') { // the engraving at the top of the club's two letters: by number for a member, by shape alone for an accepted applicant
+    const no = int(url.searchParams.get('n'), 0, 99999), png = letterArt(no || int(url.searchParams.get('s'), 0, 692), lookOf({ founding: !!no && url.searchParams.get('f') === '1' }), !!no);
+    return new Response(png, { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=31536000, immutable', 'x-robots-tag': 'noindex' } });
+  }
   if (what === 'info' && m === 'GET') {
     const i = str(url.searchParams.get('i'), 60).replace(/[^A-Za-z0-9_-]/g, ''), inv = i && await s.get('clubInv/' + i);
     if (inv && !inv.openedAt) { inv.openedAt = now(); await s.set('clubInv/' + i, inv); }
@@ -655,7 +660,7 @@ export async function clubAdmin(req, parts, url, s, me) {
     if (!(await s.create('clubEmail/' + hash(x.email), { id: x.id }))) return fail(409, 'Bu e-posta zaten üyeler listesinde.');
     x.contactId = await upsertContactFromRsvp(s, x); await s.set(mKey(x.id), x); await s.set('clubTok/' + x.token, { id: x.id });
     const g = await locked(s, x.id, async () => give(s, await s.get(mKey(x.id)), b.plan, set)); if (g.err) return fail(409, g.err);
-    await sendClub('welcome', g.x, { origin: url.origin, name: set.name, until: lastDay(g.x), first: true });
+    await sendClub('welcome', g.x, { origin: url.origin, name: set.name, set, cities: CITIES, until: lastDay(g.x), first: true });
     return json({ member: await adminView(s, g.x, []) }, 201);
   }
   if (a === 'members' && b1) {
@@ -664,13 +669,13 @@ export async function clubAdmin(req, parts, url, s, me) {
     if (c1 === 'decision' && m === 'POST') {
       if (!['approved', 'rejected'].includes(b.decision)) return fail(400, 'Geçersiz karar.');
       const err = await locked(s, mid, async () => { const x = await s.get(mKey(mid)); if ((x.periods || []).length) return 'Ödeme yapmış üyenin kararı değişmez; üyeliği bitirmek için iade edin ya da dondurun.'; x.status = b.decision; x.decidedAt = now(); await save(s, x); return ''; }); if (err) return fail(409, err);
-      if (b.decision === 'approved') { const x = await s.get(mKey(mid)), r = await sendClub('approved', x, { origin: url.origin, name: set.name }); if (r.status !== 'off') await locked(s, mid, async () => { const c = await s.get(mKey(mid)); c.mail = r; await save(s, c); }); }
+      if (b.decision === 'approved') { const x = await s.get(mKey(mid)), r = await sendClub('approved', x, { origin: url.origin, name: set.name, set, cities: CITIES }); if (r.status !== 'off') await locked(s, mid, async () => { const c = await s.get(mKey(mid)); c.mail = r; await save(s, c); }); }
       return out();
     }
     if (c1 === 'mail' && m === 'POST') {
       if (x0.status !== 'approved') return fail(409, 'Üye sayfasının linki onaylanan kişiye gönderilir.');
       if (!emailStatus().connected) return fail(409, 'E-posta servisi bağlı değil.');
-      const r = await sendClub(valid(x0).length ? 'link' : 'approved', x0, { origin: url.origin, name: set.name }); return r.status === 'sent' ? out() : fail(502, 'E-posta gönderilemedi: ' + (r.error || ''));
+      const r = await sendClub(valid(x0).length ? 'link' : 'approved', x0, { origin: url.origin, name: set.name, set, cities: CITIES }); return r.status === 'sent' ? out() : fail(502, 'E-posta gönderilemedi: ' + (r.error || ''));
     }
     if (c1 === 'pause' && m === 'POST') { // the days on hold are added to the end
       const err = await locked(s, mid, async () => {
@@ -690,7 +695,7 @@ export async function clubAdmin(req, parts, url, s, me) {
         if (b.end === true) { const ps = valid(x).filter((p) => p.gift && p.to >= td); if (!ps.length) return { err: 'Süren bir ücretsiz üyelik yok.' }; for (const p of ps) p.refunded = now(); await save(s, x); return { ended: ps.map((p) => p.orderId) }; }
         return give(s, x, b.plan, set);
       }); if (res.err) return fail(409, res.err);
-      if (res.ended) await freeNights(s, mid, res.ended, url.origin); else await sendClub('welcome', res.x, { origin: url.origin, name: set.name, until: lastDay(res.x), first: res.first });
+      if (res.ended) await freeNights(s, mid, res.ended, url.origin); else await sendClub('welcome', res.x, { origin: url.origin, name: set.name, set, cities: CITIES, until: lastDay(res.x), first: res.first });
       return out();
     }
     if (c1 === 'substop' && m === 'POST') return (await subEnd(s, mid, url.origin)) ? out() : fail(502, 'Aylık ödeme durdurulamadı. iyzico panelinden de durdurabilirsiniz.');
