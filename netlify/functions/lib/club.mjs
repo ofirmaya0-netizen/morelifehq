@@ -295,10 +295,12 @@ async function memberView(s, m, set) {
 // The letter of /club#apply (site/js/club-apply.js). Only HQ reads the answers; the same keys are named in src/hq/38b-kulup.js.
 function answersIn(x) {
   const b = x && typeof x === 'object' ? x : {}, out = {};
-  for (const [k, n] of [['work', 160], ['company', 160], ['city', 100], ['heard', 160], ['hope', 300]]) out[k] = str(b[k], n);
-  out.ig = igOf(b.ig);
+  for (const [k, n] of [['work', 160], ['company', 160], ['city', 100], ['field', 120], ['likes', 300], ['use', 300], ['member', 160]]) out[k] = str(b[k], n);
+  out.ig = igOf(b.ig); out.link = linkOf(b.link);
   return out;
 }
+// a web address the team may open from HQ: http(s) with a real host, or nothing
+function linkOf(v) { const t = str(v, 200); if (!t || /\s/.test(t)) return ''; try { const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(t) ? t : 'https://' + t); return /^https?:$/.test(u.protocol) && u.hostname.includes('.') && !u.username ? u.href : ''; } catch { return ''; } }
 const igOf = (v) => str(v, 80).replace(/^.*instagram\.com\//i, '').replace(/^@/, '').replace(/[/?].*$/, '').replace(/[^A-Za-z0-9._]/g, '').slice(0, 30);
 export async function clubPublic(req, s, parts, url, h) { // h: { limited, ip }
   const m = req.method, set = await clubSettings(s), what = parts[1] || '';
