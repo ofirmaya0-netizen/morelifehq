@@ -49,8 +49,7 @@ try:
     ok('approved by HQ', a.req(P('ada@x.com')+'decision','POST',{'decision':'approved'})[1]['member']['state']=='approved')
     ok('payment closed while no provider is chosen', me(t)['offer']['ready'] is False and act(t,action='pay',plan='m3',terms=True)[0]==409)
     a.req('/api/hq/tickets/settings','PUT',{'provider':'test'})
-    ok('25 and over pays the standard price', [p['price'] for p in me(t)['offer']['plans']]==[7200,24000] and [p['net'] for p in me(t)['offer']['plans']]==[6000,20000])
-    i=g.req('/api/public/club/info')[1]; ok('the site shows the totals with KDV', i['prices']=={'u25':{'m3':5400,'m12':18000},'std':{'m3':7200,'m12':24000}} and i['net']['std']['m3']==6000 and i['vat']==20, i)
+    ok('25 and over pays the standard price', [p['price'] for p in me(t)['offer']['plans']]==[6000,20000])
     ok('a ready agreement is offered, and is not in force until it is saved', len(club()['draftTerms'])>3000 and club()['settings']['terms']=='')
     ok('the agreement must be accepted', act(t,action='pay',plan='m3')[0]==400)
     st,loc=pay(t,'m3','fail'); ok('a declined card changes nothing', me(t)['state']=='approved' and '/member?t='+t in loc)
@@ -63,7 +62,7 @@ try:
     ok('open application without an invitation', apply('genc@x.com',bd=young)[0]==200)
     ok('the same address again gets the same answer', apply('genc@x.com',bd=young)[0]==200 and len(club()['members'])==3)
     a.req(P('genc@x.com')+'decision','POST',{'decision':'approved'}); t2=tok('genc@x.com')
-    ok('under 25 pays the under-25 price', me(t2)['offer']['plans'][0]['price']==6000)
+    ok('under 25 pays the under-25 price', me(t2)['offer']['plans'][0]['price']==5000)
     pay(t2,'m12'); v2=me(t2); ok('second member: not founding, a year, six entries', v2['no']==2 and not v2['founding'] and v2['entries']['total']==6)
     ok('only a founding member proposes someone', act(t2,action='friend')[0]==403 and act(t,action='friend')[1]['url'].startswith('/club?i='))
 
@@ -106,7 +105,7 @@ try:
     def shift(m):
         for p in m['periods']: p['from']=D(-80); p['to']=D(10)
     stored('clubMember/'+who('ada@x.com')['id'], shift); f=me(t)['offer']
-    ok('last 30 days: extension at the price they joined with', f and f['plans'][0]['price']==7200, f)
+    ok('last 30 days: extension at the price they joined with', f and f['plans'][0]['price']==6000, f)
     pay(t); w=me(t); ok('the new period starts the day after', w['paid'][0]['from']==D(11) and w['until']>D(95), w['paid'])
 
     # refund
@@ -210,9 +209,9 @@ try:
     ok('a rating from one to five', act(t2,action='rate',event=e9,stars=0)[0]==400 and act(t2,action='rate',event=e9,stars=4,text='Guzeldi')[0]==200); act(t3,action='rate',event=e9,stars=5); act(t3,action='rate',event=e9,stars=1); hq=a.req(NG)[1]; ok('one rating each, the last one counts', hq['avg']==2.5 and len(hq['rates'])==2)
     act(t2,action='lost',event=e9,text='Siyah ceket'); li=a.req(NG)[1]['lost'][0]; a.req(NG+'/lost/'+li['id'],'PUT',{'status':'found','note':'Vestiyerde'}); ok('lost and found: the member hears', NV(t2,e9)[1]['lost'][0]['status']=='found' and 'Vestiyerde' in desk(t2)[1]['chat'][-1]['text'])
     yv=g.req('/api/public/club/year?t='+t2)[1]; ok('the year counts the nights they were at', yv['with'] is None and yv['nights']>=(1 if istn(-40).year==istn(0).year else 0) and 'genc@x.com' not in json.dumps(yv)); ok('HQ lists the night; a stranger cannot', any(z['id']==e9 and z['shots']==12 for z in a.req('/api/hq/club/nights')[1]['nights']) and g.req(NG)[0]==401)
-    r=a.req(P('genc@x.com')+'refund','POST',{'orderId':o,'amount':18000})[1]['member']; ok('refunded: ended, the night ahead is free', r['state']=='ended' and me(t2)['card']=='' and [x['status'] for x in a.req('/api/hq/rsvps/'+e1)[1]['rsvps'] if x['email']=='genc@x.com']==['cancelled'], r)
+    r=a.req(P('genc@x.com')+'refund','POST',{'orderId':o,'amount':15000})[1]['member']; ok('refunded: ended, the night ahead is free', r['state']=='ended' and me(t2)['card']=='' and [x['status'] for x in a.req('/api/hq/rsvps/'+e1)[1]['rsvps'] if x['email']=='genc@x.com']==['cancelled'], r)
     ok('not refunded twice', a.req(P('genc@x.com')+'refund','POST',{'orderId':o,'amount':1})[0]==409)
-    ok('money collected leaves the refund out', club()['collected']==14400+paid3, club()['collected'])
+    ok('money collected leaves the refund out', club()['collected']==12000+paid3, club()['collected'])
 
     # who may look
     # a membership without payment

@@ -29,7 +29,7 @@ import crypto from 'node:crypto';
 
 export const CLUB = 'club'; // stands where an event id stands on an order
 const PLANS = { m3: 3, m12: 12 }, AGE = 25, ADULT = 18, PAY_MIN = 20, GRACE_MIN = 10, RENEW_DAYS = 30, REMIND_DAYS = 14;
-const DEFAULTS = { enabled: false, open: true, name: 'More Life Club', prices: { u25: { m3: 6000, m12: 16000 }, std: { m3: 8000, m12: 21000 } }, entries: { m3: 2, m12: 6 }, founding: 100, auto: true, terms: '', desk: { on: true, name: 'The Keys', person: '', hours: '' } };
+const DEFAULTS = { enabled: false, open: true, name: 'More Life Club', prices: { u25: { m3: 7500, m12: 20000 }, std: { m3: 10000, m12: 26000 } }, entries: { m3: 2, m12: 6 }, founding: 100, auto: true, terms: '', desk: { on: true, name: 'The Keys', person: '', hours: '' } };
 const r2 = (n) => Math.round(n * 100) / 100;
 export async function clubSettings(s) {
   const x = (await s.get('settings/club')) || {}, p = x.prices || {};
@@ -72,9 +72,7 @@ const memberByEmail = async (s, email) => { const r = normEmail(email) && await 
 const memberByToken = async (s, t) => { const k = str(t, 60).replace(/[^A-Za-z0-9_-]/g, ''), r = k && await s.get('clubTok/' + k), m = r && await s.get(mKey(r.id)); return m && m.token === k ? m : null; };
 // Early tickets: is this e-mail a member today?
 export async function clubActive(s, email) { if (!(await clubSettings(s)).enabled) return false; const m = await memberByEmail(s, email); return !!m && stateOf(m) === 'active'; }
-// HQ keeps the prices without KDV. Everything a member sees or pays is the total with it: the order, the invoice, a refund.
-const vatOf = async (s) => (await (await import('./invoices.mjs')).invSettings(s)).ticketVat;
-const netOf = (set, m, plan) => ((m.lock && m.lock.prices) || set.prices)[bandOf(m)][plan], gross = (n, vat) => r2(n * (100 + vat) / 100);
+const priceOf = (set, m, plan) => ((m.lock && m.lock.prices) || set.prices)[bandOf(m)][plan];
 // One change to a member at a time (a payment, a reservation and HQ can meet); a lock left behind lapses in 20 seconds.
 async function locked(s, mid, fn) {
   const k = 'clubLock/' + mid;
@@ -98,7 +96,7 @@ async function payBlock(s, set) {
 /* ---------- payment ---------- */
 const oKey = (o) => 'orders/' + CLUB + '/' + o.id;
 async function startPay(s, m, plan, set, blk, { origin, ip, identity, lang }) {
-  const unit = gross(netOf(set, m, plan), await vatOf(s)), o = { id: id(), no: 'ML-' + crypto.randomBytes(4).toString('hex').toUpperCase(), token: token(24), eventId: CLUB, memberId: m.id, contactId: m.contactId || '', plan, entries: set.entries[plan], band: bandOf(m), status: 'pending', channel: 'online', provider: blk.p.name, currency: 'TRY',
+  const unit = priceOf(set, m, plan), o = { id: id(), no: 'ML-' + crypto.randomBytes(4).toString('hex').toUpperCase(), token: token(24), eventId: CLUB, memberId: m.id, contactId: m.contactId || '', plan, entries: set.entries[plan], band: bandOf(m), status: 'pending', channel: 'online', provider: blk.p.name, currency: 'TRY',
     category: 'Üyelik', items: [{ typeId: 'club-' + plan, name: set.name + ' · ' + PLANS[plan] + ' ay üyelik', qty: 1, unit, unitNet: unit, unitPay: unit, unitDue: 0, unitFee: 0, admits: 1 }], subtotal: unit, discount: 0, fee: 0, due: 0, total: unit,
     buyer: { name: m.name, email: m.email, phone: m.phone, city: '', country: '' }, answers: [], lang, tickets: [], refunds: [], terms: { at: now(), hash: hash(set.terms) }, createdAt: now(), expiresAt: new Date(Date.now() + PAY_MIN * 60000).toISOString() };
   if (set.terms) await s.set('clubTerms/' + o.terms.hash, { text: set.terms }); // the words this member accepted, for their copy
@@ -298,11 +296,10 @@ async function memberView(s, m, set) {
   const paid = [];
   for (const p of (m.periods || []).slice().reverse()) { const o = await s.get('orders/' + CLUB + '/' + p.orderId); if (o) paid.push({ from: p.from, to: p.to, plan: p.plan, total: o.total, refunded: !!p.refunded, no: o.no, invoices: await invoiceLinks(s, o) }); }
   const inv = m.friend && await s.get('clubInv/' + m.friend);
-  const rate = canPay ? await vatOf(s) : 0;
   return { club: set.name, state: st, name: m.name, first: m.firstName || m.name.split(' ')[0], no: m.no || 0, founding: !!m.founding, band: bandOf(m), since: valid(m).length ? valid(m)[0].from : '', until: end, card: st === 'active' ? m.card : '', lang: m.lang || 'en',
     entries: cur ? { left: leftIn(m, cur, used), total: cur.entries, to: cur.to } : null, events, archive, past, oldTix, paid, photo: m.photo ? '/api/public/image/' + m.photo : '', me: { firstName: m.firstName || '', lastName: m.lastName || '', email: m.email || '' }, about: m.about || {}, seen: !!m.seen, blocked: (m.blocked || []).length, news: letter,
     desk: st === 'active' && set.desk.on ? { name: set.desk.name, unread, saved: m.saved || [], plan } : null,
-    offer: canPay ? { ready: !blk.why, test: !blk.why && blk.p.name === 'test', idNo: !blk.why && blk.p.name === 'iyzico', plans: Object.keys(PLANS).map((k) => ({ id: k, months: PLANS[k], price: gross(netOf(set, m, k), rate), net: netOf(set, m, k), entries: set.entries[k] })), vat: rate, terms: set.terms, seller: blk.t ? blk.t.seller : '' } : null,
+    offer: canPay ? { ready: !blk.why, test: !blk.why && blk.p.name === 'test', idNo: !blk.why && blk.p.name === 'iyzico', plans: Object.keys(PLANS).map((k) => ({ id: k, months: PLANS[k], price: priceOf(set, m, k), entries: set.entries[k] })), terms: set.terms, seller: blk.t ? blk.t.seller : '' } : null,
     friend: m.founding && st === 'active' ? { url: m.friend ? '/club?i=' + m.friend : '', used: !!(inv && inv.memberId) } : null };
 }
 // The form of /club#apply (site/js/club-apply.js). Only HQ reads the answers; the same keys are named in src/hq/38b-kulup.js.
@@ -324,8 +321,7 @@ export async function clubPublic(req, s, parts, url, h) { // h: { limited, ip }
   if (what === 'info' && m === 'GET') {
     const i = str(url.searchParams.get('i'), 60).replace(/[^A-Za-z0-9_-]/g, ''), inv = i && await s.get('clubInv/' + i);
     if (inv && !inv.openedAt) { inv.openedAt = now(); await s.set('clubInv/' + i, inv); }
-    const vat = await vatOf(s), sums = (p) => ({ m3: gross(p.m3, vat), m12: gross(p.m12, vat) });
-    return json({ name: set.name, on: set.enabled, can: set.enabled && (set.open || !!(inv && !inv.memberId)), usedInvite: !!(inv && inv.memberId), first: inv && !inv.memberId ? inv.name.split(' ')[0] : '', prices: { u25: sums(set.prices.u25), std: sums(set.prices.std) }, net: set.prices, vat, entries: set.entries, founding: set.founding, age: AGE, desk: set.desk.on ? set.desk.name : '', cities: CITIES, next: nextCity(), soon: PLAN.filter((x) => !CITIES.some((y) => y[0] === x[1])).map((x) => ({ en: x[1], tr: x[2] })) });
+    return json({ name: set.name, on: set.enabled, can: set.enabled && (set.open || !!(inv && !inv.memberId)), usedInvite: !!(inv && inv.memberId), first: inv && !inv.memberId ? inv.name.split(' ')[0] : '', prices: set.prices, entries: set.entries, founding: set.founding, age: AGE, desk: set.desk.on ? set.desk.name : '', cities: CITIES, next: nextCity(), soon: PLAN.filter((x) => !CITIES.some((y) => y[0] === x[1])).map((x) => ({ en: x[1], tr: x[2] })) });
   }
   // the member page installed on a phone opens as that member's own app
   if (what === 'manifest' && m === 'GET') {
@@ -471,7 +467,7 @@ export async function clubAdmin(req, parts, url, s, me) {
     const members = await pool(ms.filter((x) => !x.erasedAt), 8, (x) => adminView(s, x, os)), up = evs.filter((e) => e.status === 'published' && e.live && e.date && (e.endDate || e.date) >= td).sort((x, y) => x.date.localeCompare(y.date));
     const { audiencesBrief } = await import('./admin2.mjs');
     const viaApp = (await all('orders/')).filter((o) => o.utm && o.utm.source === 'club' && ['paid', 'partial'].includes(o.status)), sales = {}; for (const o of viaApp) { const x = (sales[o.currency] = sales[o.currency] || { currency: o.currency, orders: 0, tickets: 0, total: 0 }); x.orders += 1; x.tickets += o.items.reduce((n, i) => n + i.qty * (i.admits || 1), 0); x.total = r2(x.total + o.total - refundedOf(o)); }
-    return json({ settings: set, vat: await vatOf(s), draftTerms: CLUB_TERMS, appSales: Object.values(sales), pay: { ready: !blk.why, why: blk.why || '', test: !blk.why && blk.p.name === 'test' }, members: members.sort((x, y) => y.at.localeCompare(x.at)), invites: invs.sort((x, y) => y.at.localeCompare(x.at)).map((i) => ({ token: i.token, name: i.name, email: i.email, by: i.byName || '', at: i.at, opened: !!i.openedAt, used: !!i.memberId, url: '/club?i=' + i.token })),
+    return json({ settings: set, draftTerms: CLUB_TERMS, appSales: Object.values(sales), pay: { ready: !blk.why, why: blk.why || '', test: !blk.why && blk.p.name === 'test' }, members: members.sort((x, y) => y.at.localeCompare(x.at)), invites: invs.sort((x, y) => y.at.localeCompare(x.at)).map((i) => ({ token: i.token, name: i.name, email: i.email, by: i.byName || '', at: i.at, opened: !!i.openedAt, used: !!i.memberId, url: '/club?i=' + i.token })),
       events: await pool(up, 6, async (e) => { const c = await evCfg(s, e.id, e); return { id: e.id, title: e.title, date: e.date, visibility: e.visibility, ...c, left: c.on && c.quota ? await quotaLeft(s, e.id, c.quota) : 0 }; }),
       collected: r2(os.filter((o) => ['paid', 'refunded'].includes(o.status)).reduce((n, o) => n + o.total - refundedOf(o), 0)), audiences: await audiencesBrief(), mail: emailStatus().connected });
   }
