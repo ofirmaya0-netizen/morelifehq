@@ -19,7 +19,7 @@ import { subPlan, subStart, subOpened, subState, subCheck, subCancel, subRetry, 
 import { invoiceQueue, invoiceRefunded, invoiceLinks } from './invoices.mjs';
 import { emailStatus, sendClub } from './email.mjs';
 import { NOTICE_VERSION, formConsent } from './kvkk.mjs';
-import { guideView, deskView, deskAct, deskUnread, planOf, deskAdmin, deskExport, deskErase, places } from './clubdesk.mjs';
+import { guideView, deskView, deskAct, deskUnread, planOf, deskAdmin, deskExport, deskErase, deskRun, places } from './clubdesk.mjs';
 import { nightView, nightAct, nightAdmin, nightRun, nightExport, nightErase, yearView, endsAt, opensAt, hiTag, NIGHT_ACTS } from './clubnight.mjs';
 import { clubSignIn, clubDevice, clubAppErase, apart } from './clubapp.mjs';
 import { newsBrief, newsRead, newsSwitch, newsRun, newsAdmin, newsErase } from './clubnews.mjs';
@@ -262,7 +262,7 @@ export async function clubRun(s, origin) {
   }
   out.monthly = await subRun(s, origin);
   await nearSweep(s); const set = await clubSettings(s); if (!set.enabled) return out;
-  out.nights = await nightRun(s, set, origin); out.news = await newsRun(s, set, origin);
+  out.desk = await deskRun(s, set, origin); out.nights = await nightRun(s, set, origin); out.news = await newsRun(s, set, origin);
   for (const m of await all('clubMember/')) {
     if (subLive(m) || stateOf(m) !== 'active' || m.reminded === lastDay(m) || dayDiff(istToday(), lastDay(m)) > REMIND_DAYS) continue;
     const x = await sendClub('ending', m, { origin, name: set.name, until: lastDay(m) }); if (x.status !== 'sent') continue;
@@ -597,7 +597,7 @@ const refundedOf = (o) => r2((o.refunds || []).reduce((n, x) => n + (x.amount ||
 async function adminView(s, m, orders) {
   const used = await usedOf(s, m), cur = periodOn(m, istToday());
   return { id: m.id, name: m.name, email: m.email, phone: m.phone, birthDate: m.birthDate, age: ageOn(m.birthDate, istToday()), gender: m.gender, band: bandOf(m), state: stateOf(m), no: m.no, founding: !!m.founding, why: m.why || '', answers: m.answers || null, invitedBy: m.invitedBy || '', at: m.at, until: lastDay(m), url: '/member?t=' + m.token, mail: m.mail || null, contactId: m.contactId || '',
-    life: onLife(m), added: !!m.added, gift: valid(m).some((p) => p.gift && p.to >= istToday()), entries: cur ? { left: leftIn(m, cur, used), total: cur.entries } : null, nights: used.filter((x) => !x.guest).map((x) => ({ eventId: x.eventId, day: x.day, in: !!x.r.checkedInAt })), orders: orders.filter((o) => o.memberId === m.id && ['paid', 'refunded'].includes(o.status)).map((o) => ({ id: o.id, no: o.no, total: o.total, paidAt: o.paidAt, plan: o.plan, month: o.month || 0, refunded: refundedOf(o), ended: o.status === 'refunded' || !!(perOf(m, o.id) || {}).refunded })).sort((p, q) => p.paidAt.localeCompare(q.paidAt) || p.month - q.month),
+    life: onLife(m), review: !!m.review, added: !!m.added, gift: valid(m).some((p) => p.gift && p.to >= istToday()), entries: cur ? { left: leftIn(m, cur, used), total: cur.entries } : null, nights: used.filter((x) => !x.guest).map((x) => ({ eventId: x.eventId, day: x.day, in: !!x.r.checkedInAt })), orders: orders.filter((o) => o.memberId === m.id && ['paid', 'refunded'].includes(o.status)).map((o) => ({ id: o.id, no: o.no, total: o.total, paidAt: o.paidAt, plan: o.plan, month: o.month || 0, refunded: refundedOf(o), ended: o.status === 'refunded' || !!(perOf(m, o.id) || {}).refunded })).sort((p, q) => p.paidAt.localeCompare(q.paidAt) || p.month - q.month),
     sub: m.sub ? { status: m.sub.status, price: m.sub.price, paid: ((perOf(m, pidOf(m.sub.ref)) || {}).months || []).length, times: TIMES, error: m.sub.error || '' } : null };
 }
 export async function clubAdmin(req, parts, url, s, me) {
@@ -612,6 +612,23 @@ export async function clubAdmin(req, parts, url, s, me) {
       collected: r2(os.filter((o) => ['paid', 'refunded'].includes(o.status)).reduce((n, o) => n + o.total - refundedOf(o), 0)), audiences: await audiencesBrief(), mail: emailStatus().connected });
   }
   if (a === 'wallet') return me.id === 'owner' && !me.viaKey ? walletAdmin(req, s, b1) : fail(403, 'Wallet sertifikasını yalnızca hesap sahibi yönetir.');
+  if (a === 'review') { // the account Apple's reviewers sign in to the app with: a fixed code, no mail, hidden from the members. Only the owner sees or opens it
+    if (me.id !== 'owner' || me.viaKey) return fail(403, 'Apple inceleme hesabını yalnızca hesap sahibi yönetir.');
+    const was = (await s.get('clubReview')) || {}, show = (r) => json(r.on ? { on: true, email: r.email, code: r.code, at: r.at } : { on: false }, 200, { 'cache-control': 'no-store' });
+    if (m === 'GET') return show(was);
+    if (m !== 'POST') return fail(404, 'Bulunamadı.');
+    const on = (await body(req)).on === true; if (on === !!was.on) return show(was);
+    if (!on) { // a new token shuts the phones that are still signed in
+      await locked(s, was.memberId, async () => { const x = await s.get(mKey(was.memberId)); if (!x) return; await s.del('clubTok/' + x.token); if (x.card) await s.del('passes/' + x.card); Object.assign(x, { status: 'rejected', periods: [], card: '', token: token(24) }); await save(s, x); });
+      await s.set('clubReview', { on: false, memberId: was.memberId }); return show({});
+    }
+    const old = was.memberId && await s.get(mKey(was.memberId)), email = 'app-review@morelife.events';
+    const x = { ...(old || { id: id(), entries: [], at: now() }), name: 'App Review', firstName: 'App', lastName: 'Review', email, phone: '', birthDate: '1990-01-01', gender: 'female', status: 'approved', review: true, seen: false, news: false, lang: 'en', why: '', answers: null, token: token(24), card: '', no: 999, founding: false, periods: [], contactId: '', updatedAt: now() };
+    if (!old && !(await s.create('clubEmail/' + hash(email), { id: x.id }))) return fail(409, email + ' zaten üyeler listesinde.');
+    await s.set(mKey(x.id), x); await s.set('clubTok/' + x.token, { id: x.id });
+    const g = await locked(s, x.id, async () => give(s, await s.get(mKey(x.id)), 'life', set)); if (g.err) return fail(409, g.err);
+    const r = { on: true, email, code: String(crypto.randomInt(0, 1000000)).padStart(6, '0'), memberId: x.id, at: now() }; await s.set('clubReview', r); return show(r);
+  }
   if (a === 'polls' || a === 'sets') return plusAdmin(req, parts, s);
   if (a === 'news') return newsAdmin(req, parts, url, s, set, me);
   if (a === 'nights') return nightAdmin(req, parts, url, s, set, me, async (x) => { const u = await s.get(mKey(str(x, 40))); return u && !u.erasedAt ? u : null; });

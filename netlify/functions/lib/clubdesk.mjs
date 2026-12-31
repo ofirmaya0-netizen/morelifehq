@@ -2,6 +2,8 @@
 // options to choose from, and the plan that comes out of them. Shown under the name set in HQ (white label).
 //
 // clubDesk/<member> { lastAt, lastText, lastBy, hqAt, meAt, mailAt }   what each side has read
+//   inAt: the member's last word · askAt: since when an answer is owed ('' none), whoever has read it · askReq: the request it is all about, if one
+//   nag: reminders sent to HQ · told { at, mail: sent | failed | later | off, phones }: how the last word of HQ reached the member
 // clubChat/<member>/<iso>~<id> { by: 'me' | 'hq', who, text, req? }     the conversation
 // clubReq/<member>/<id>  { kind, place, placeName, date, time, party, note, status, options, chosen, detail, pay }
 //   status: new → working → options → chosen → confirmed · declined (HQ) · cancelled (member)
@@ -50,24 +52,60 @@ async function tellWatchers(s, t, set, origin) { // a table opened: everyone wai
   const p = (await places(s)).find((x) => x.id === t.place); if (!p) return 0; let n = 0;
   for (const w of (await all('clubWatch/')).filter((x) => x.place === t.place && x.date === t.date && !(x.party && (x.party < t.min || x.party > t.max)))) {
     const m = await s.get('clubMember/' + w.memberId); await s.del('clubWatch/' + w.memberId + '~' + w.place + '~' + w.date); if (!m || m.erasedAt) continue;
-    await say(s, m.id, 'hq', m.concierge || set.desk.person || set.desk.name, (m.lang === 'tr' ? 'Masa açıldı: ' : 'A table has opened: ') + [p.name, t.date.split('-').reverse().slice(0, 2).join('.'), t.time].join(' · ')); await tellMember(s, m, set, origin, true); n += 1;
+    await say(s, m.id, 'hq', m.concierge || set.desk.person || set.desk.name, (m.lang === 'tr' ? 'Masa açıldı: ' : 'A table has opened: ') + [p.name, t.date.split('-').reverse().slice(0, 2).join('.'), t.time].join(' · '), null, { auto: true }); await tellMember(s, m, set, origin, true); n += 1;
   }
   return n;
 }
 async function freeSeat(s, r) { if (!r.table) return null; const t = await s.get('clubTable/' + r.table); for (const k of await s.list('clubSeat/' + r.table + '/')) { const x = await s.get(k); if (x && x.req === r.id) await s.del(k); } return t; }
 
 /* ---------- the conversation ---------- */
-export async function say(s, mid, by, who, text, extra) {
+export async function say(s, mid, by, who, text, extra, o = {}) { // o.auto: HQ's machine wrote it · o.fyi: nothing to answer
   const at = now(), m = { by, who, text, at, ...extra }; await s.set('clubChat/' + mid + '/' + at + '~' + id(), m);
-  const d = await deskOf(s, mid); Object.assign(d, { lastAt: at, lastText: text.slice(0, 140), lastBy: by, [by === 'me' ? 'meAt' : 'hqAt']: at }); await s.set(dKey(mid), d); return d;
+  const d = await deskOf(s, mid), owed = owes(d), req = (extra && extra.req) || '';
+  if (by === 'me') { d.askReq = owed ? (d.askReq === req ? req : '') : req; d.askAt = owed || (o.fyi ? '' : at); if (!owed) d.nag = 0; d.inAt = at; }
+  // something HQ sends by itself answers nobody; a step on a request answers that request, not another question asked meanwhile
+  else if (!o.auto) { d.inAt = heardAt(d); d.askAt = req && d.askReq !== req ? owed : ''; if (!d.askAt) { d.askReq = ''; d.nag = 0; } d.hqAt = at; }
+  else { d.inAt = heardAt(d); d.askAt = owed; }
+  Object.assign(d, { lastAt: at, lastText: text.slice(0, 140), lastBy: by }); if (by === 'me') d.meAt = at; await s.set(dKey(mid), d); return d;
 }
+// desks from before askAt: the member spoke last, so they are waiting
+const heardAt = (d) => (d.inAt === undefined ? (d.lastBy === 'me' ? d.lastAt : '') : d.inAt), owes = (d) => (d.askAt === undefined ? (d.lastBy === 'me' ? d.lastAt : '') : d.askAt), unreadHq = (d) => heardAt(d) > (d.hqAt || '');
+// whose turn a request is: HQ's (new, chosen, a change asked for; or taken on), or the member's (options sent)
+const turnOf = (r) => (r.change || r.status === 'new' || r.status === 'chosen' ? 'hq' : r.status === 'working' ? 'work' : r.status === 'options' ? 'member' : '');
 const chatOf = async (s, mid) => { const ks = (await s.list('clubChat/' + mid + '/')).sort().slice(-200); return (await pool(ks, 32, (k) => s.get(k))).filter(Boolean); };
 const reqsOf = async (mid) => (await all('clubReq/' + mid + '/')).sort((a, b) => b.at.localeCompare(a.at));
 // The member hears by e-mail when something waits for them: at once for options and a confirmation, at most twice an hour for messages.
 export async function tellMember(s, m, set, origin, at_once) {
-  const tr = m.lang === 'tr'; await tellPhones(s, m.id, { title: set.desk.name, body: at_once ? (tr ? 'Sana haber var.' : 'There is news for you.') : tr ? 'Sana yazdı.' : 'Wrote to you.', go: 'desk' }); // no names or places on a locked screen
-  const d = await deskOf(s, m.id); if (!at_once && d.mailAt && Date.now() - Date.parse(d.mailAt) < 30 * 60000) return;
-  const r = await sendClub('desk', m, { origin, name: set.name, desk: set.desk.name }); if (r.status === 'sent') { d.mailAt = now(); await s.set(dKey(m.id), d); }
+  const tr = m.lang === 'tr', phones = await tellPhones(s, m.id, { title: set.desk.name, body: at_once ? (tr ? 'Sana haber var.' : 'There is news for you.') : tr ? 'Sana yazdı.' : 'Wrote to you.', go: 'desk' }); // no names or places on a locked screen
+  const d0 = await deskOf(s, m.id); let mail = 'later'; // held back: deskRun sends it if the member has still not read it
+  if (at_once || !d0.mailAt || Date.now() - Date.parse(d0.mailAt) >= MAIL_GAP) mail = await mailDesk(m, set, origin);
+  const d = await deskOf(s, m.id); if (mail === 'sent') d.mailAt = now(); d.told = { at: now(), mail, phones: phones || 0 }; await s.set(dKey(m.id), d);
+}
+const MAIL_GAP = 30 * 60000, mailDesk = async (m, set, origin) => { const r = await sendClub('desk', m, { origin, name: set.name, desk: set.desk.name }).catch(() => ({ status: 'failed' })); return r.status === 'sent' ? 'sent' : r.status === 'failed' ? 'failed' : 'off'; };
+
+/* ---------- nobody is forgotten ---------- */
+// Who needs HQ now: an answer owed, or a request whose next step is HQ's. Oldest first.
+export async function deskWaiting(names) {
+  const [ds, rs] = await Promise.all([all('clubDesk/'), all('clubReq/')]), out = {};
+  for (const d of ds) if (owes(d)) out[d.memberId] = owes(d);
+  for (const r of rs) if (turnOf(r) === 'hq') { const at = r.change ? r.change.at : r.updatedAt || r.at; if (!out[r.memberId] || at < out[r.memberId]) out[r.memberId] = at; }
+  const l = Object.entries(out).map(([id0, since]) => ({ id: id0, since })).sort((a, b) => a.since.localeCompare(b.since)); if (!names) return l;
+  return (await pool(l, 12, async (x) => { const m = await names(x.id); return m && !m.erasedAt ? { ...x, name: m.name } : null; })).filter(Boolean);
+}
+// Every quarter of an hour. HQ's phones hear about a member who waits: after half an hour, again after three hours (10:00-23:00 in Istanbul);
+// and once about a request for today or tomorrow that is still open. A member gets the e-mail that was held back.
+export async function deskRun(s, set, origin, hour = +new Date(Date.now() + 3 * 36e5).toISOString().slice(11, 13)) {
+  const out = { reminded: 0, mailed: 0 }; if (!set.desk.on) return out; const { pushDesk } = await import('./push.mjs'), awake = hour >= 10 && hour < 23, td = istToday(), tm = new Date(Date.parse(td) + 864e5).toISOString().slice(0, 10);
+  for (const d of await all('clubDesk/')) {
+    const ask = owes(d), age = ask ? Date.now() - Date.parse(ask) : 0, step = age > 3 * 36e5 ? 2 : age > 30 * 60000 ? 1 : 0, late = d.lastBy === 'hq' && d.told && d.told.mail === 'later' && (d.meAt || '') < d.lastAt && Date.now() - Date.parse(d.mailAt || 0) >= MAIL_GAP;
+    if (!(awake && step > (d.nag || 0)) && !late) continue; const m = await s.get('clubMember/' + d.memberId); if (!m || m.erasedAt) continue;
+    if (awake && step > (d.nag || 0)) { pushDesk(m.id, m.name + ' cevap bekliyor', (step > 1 ? Math.floor(age / 36e5) + ' saattir' : Math.floor(age / 60000) + ' dakikadır') + (d.lastBy === 'me' ? ' · ' + d.lastText : '')); const c = await deskOf(s, m.id); if (owes(c) === ask) { c.nag = step; await s.set(dKey(m.id), c); } out.reminded += 1; }
+    if (late) { const mail = await mailDesk(m, set, origin), c = await deskOf(s, m.id); c.told = { ...c.told, at: now(), mail }; if (mail === 'sent') { c.mailAt = now(); out.mailed += 1; } await s.set(dKey(m.id), c); }
+  }
+  if (awake) for (const r of await all('clubReq/')) if (['hq', 'work'].includes(turnOf(r)) && (r.date === td || r.date === tm) && r.nagFor !== r.date && Date.now() - Date.parse(r.updatedAt || r.at) > 30 * 60000) {
+    const m = await s.get('clubMember/' + r.memberId); if (!m || m.erasedAt) continue; pushDesk(m.id, (r.date === td ? 'Bugün' : 'Yarın') + ' için istek hâlâ açık', m.name + ' · ' + label(r)); const c = await s.get(rKey(m.id, r.id)); if (c) { c.nagFor = r.date; await s.set(rKey(m.id, r.id), c); } out.reminded += 1;
+  }
+  return out;
 }
 const label = (r) => [KINDS[r.kind], r.placeName, r.date && r.date.split('-').reverse().slice(0, 2).join('.'), r.time, r.party ? r.party + ' kişi' : ''].filter(Boolean).join(' · ');
 const reqView = (r, en) => ({ info: infoRows(r, en === true), id: r.id, kind: r.kind, place: r.place, placeName: r.placeName, date: r.date, time: r.time, party: r.party, note: r.note, status: r.status, options: r.options || [], chosen: r.chosen || '', detail: r.detail || '', pay: r.status === 'confirmed' ? r.pay || '' : '', at: r.at, table: !!r.table, spend: r.spend || 0, cutoff: r.cutoff || 0, change: r.change || null });
@@ -82,14 +120,14 @@ export const deskUnread = async (s, mid) => { const d = await s.get(dKey(mid)); 
 export const planOf = async (mid) => (await reqsOf(mid)).filter((r) => r.status === 'confirmed' && r.date && r.date >= istToday()).map((r) => reqView(r));
 // → a Response, or null when the action is not the concierge's
 export async function deskAct(s, m, b, set, tr, origin) {
-  const t = (en, x) => (tr ? x : en), { pushClub } = await import('./push.mjs');
-  if (b.action === 'ask') { const text = str(b.text, 2000); if (!text) return fail(400, t('Please write a message.', 'Lütfen bir mesaj yaz.')); await say(s, m.id, 'me', m.name, text); pushClub(set.desk.name + ' · ' + m.name, text); return json({ ok: true }); }
+  const t = (en, x) => (tr ? x : en), { pushDesk } = await import('./push.mjs'), tell = (title, text) => pushDesk(m.id, title, text);
+  if (b.action === 'ask') { const text = str(b.text, 2000); if (!text) return fail(400, t('Please write a message.', 'Lütfen bir mesaj yaz.')); await say(s, m.id, 'me', m.name, text); tell(set.desk.name + ' · ' + m.name, text); return json({ ok: true }); }
   if (b.action === 'request') {
     const p = b.place ? (await places(s)).find((x) => x.id === b.place) : null, r = { id: id(), memberId: m.id, kind: KINDS[b.kind] ? b.kind : 'other', place: p ? p.id : '', placeName: p ? p.name : str(b.placeName, 120), date: isDay(b.date) ? b.date : '', time: isTime(b.time) ? b.time : '', party: int(b.party, 0, 100, 0), note: str(b.note, 1000), info: infoOf(b.info), status: 'new', options: [], at: now(), updatedAt: now() };
     if (!r.date || r.date < istToday()) return fail(400, t('Please choose a day from today on.', 'Lütfen bugün ya da sonrası için bir gün seç.'));
     if (!r.placeName && !r.note && !Object.keys(r.info).length) return fail(400, t('Please tell us what you would like.', 'Lütfen ne istediğini yaz.'));
     if ((await reqsOf(m.id)).filter((x) => OPEN.includes(x.status)).length >= 20) return fail(409, t('You have many open requests. Please close one first.', 'Çok sayıda açık isteğin var. Önce birini kapat.'));
-    await s.set(rKey(m.id, r.id), r); await say(s, m.id, 'me', m.name, [label(r), ...infoRows(r, !tr).filter(([, v]) => v !== r.placeName).map(([k, v]) => k + ': ' + v), r.note].filter(Boolean).join('\n'), { req: r.id }); pushClub('Yeni istek · ' + m.name, label(r)); return json({ ok: true, id: r.id });
+    await s.set(rKey(m.id, r.id), r); await say(s, m.id, 'me', m.name, [label(r), ...infoRows(r, !tr).filter(([, v]) => v !== r.placeName).map(([k, v]) => k + ': ' + v), r.note].filter(Boolean).join('\n'), { req: r.id }); tell('Yeni istek · ' + m.name, label(r)); return json({ ok: true, id: r.id });
   }
   if (b.action === 'book') {
     const tb = await s.get('clubTable/' + (str(b.table, 40).replace(/[^A-Za-z0-9_-]/g, '') || '-')), p = tb && (await places(s)).find((x) => x.id === tb.place), n = int(b.party, 0, 100, 0); if (!tb || !p || past(tb)) return fail(404, t('This table is no longer available.', 'Bu masa artık açık değil.'));
@@ -97,7 +135,7 @@ export async function deskAct(s, m, b, set, tr, origin) {
     const mine = (await reqsOf(m.id)).filter((x) => x.status === 'confirmed' && x.date === tb.date); if (mine.some((x) => x.table === tb.id)) return fail(409, t('You already have this table.', 'Bu masa zaten senin.')); if (mine.filter((x) => x.table).length >= 2) return fail(409, t('You can hold two tables a day.', 'Bir gün için en fazla iki masa tutabilirsin.'));
     const rid = id(); let got = ''; for (let k = 1; k <= tb.count && !got; k++) if (await s.create('clubSeat/' + tb.id + '/' + k, { memberId: m.id, name: m.name, req: rid, party: n, at: now() })) got = k; if (!got) return fail(409, t('Somebody was faster. This table has just gone.', 'Biri senden hızlıydı. Bu masa az önce gitti.'));
     const r = { id: rid, memberId: m.id, kind: p.cat === 'beach' ? 'beach' : 'table', place: p.id, placeName: p.name, date: tb.date, time: tb.time, party: n, note: str(b.note, 1000), status: 'confirmed', options: [], table: tb.id, ...(tb.zone ? { zone: tb.zone } : {}), spend: tb.spend, cutoff: tb.cutoff, detail: tb.note, at: now(), updatedAt: now() };
-    await s.set(rKey(m.id, rid), r); await s.del('clubWatch/' + m.id + '~' + p.id + '~' + tb.date); await say(s, m.id, 'me', m.name, t('Table booked: ', 'Masa ayırttım: ') + label(r) + (r.note ? '\n' + r.note : ''), { req: rid }); pushClub('Masa ayrıldı · ' + m.name, label(r)); return json({ ok: true, id: rid });
+    await s.set(rKey(m.id, rid), r); await s.del('clubWatch/' + m.id + '~' + p.id + '~' + tb.date); await say(s, m.id, 'me', m.name, t('Table booked: ', 'Masa ayırttım: ') + label(r) + (r.note ? '\n' + r.note : ''), { req: rid }, { fyi: true }); tell('Masa ayrıldı · ' + m.name, label(r)); return json({ ok: true, id: rid });
   }
   if (b.action === 'watch') {
     const p = (await places(s)).find((x) => x.id === b.place); if (!p || !isDay(b.date) || b.date < istToday()) return fail(400, 'Bad request'); const k = 'clubWatch/' + m.id + '~' + p.id + '~' + b.date;
@@ -107,16 +145,19 @@ export async function deskAct(s, m, b, set, tr, origin) {
   if (b.action === 'change') { // another day, hour or number of people for something confirmed: the concierge answers, the old one stands until then
     const r = await s.get(rKey(m.id, str(b.req, 40).replace(/[^A-Za-z0-9_-]/g, '') || '-')); if (!r || r.status !== 'confirmed' || r.date < istToday()) return fail(404, t('Request not found.', 'İstek bulunamadı.'));
     const x = { date: isDay(b.date) ? b.date : r.date, time: isTime(b.time) ? b.time : r.time, party: int(b.party, 1, 100, r.party || 1), note: str(b.note, 600) }; if (x.date < istToday()) return fail(400, t('Please choose a day from today on.', 'Lütfen bugün ya da sonrası için bir gün seç.')); if (x.date === r.date && x.time === r.time && x.party === r.party && !x.note) return fail(400, t('Nothing has changed.', 'Bir şey değişmedi.'));
-    r.change = { ...x, at: now() }; r.updatedAt = now(); await s.set(rKey(m.id, r.id), r); await say(s, m.id, 'me', m.name, t('Can we change it: ', 'Değiştirebilir miyiz: ') + r.placeName + ' → ' + label({ ...r, ...x, placeName: '' }) + (x.note ? '\n' + x.note : ''), { req: r.id }); pushClub('Değişiklik isteği · ' + m.name, label({ ...r, ...x })); return json({ ok: true });
+    r.change = { ...x, at: now() }; r.updatedAt = now(); await s.set(rKey(m.id, r.id), r); await say(s, m.id, 'me', m.name, t('Can we change it: ', 'Değiştirebilir miyiz: ') + r.placeName + ' → ' + label({ ...r, ...x, placeName: '' }) + (x.note ? '\n' + x.note : ''), { req: r.id }); tell('Değişiklik isteği · ' + m.name, label({ ...r, ...x })); return json({ ok: true });
   }
   if (b.action === 'choose' || b.action === 'drop') {
     const r = await s.get(rKey(m.id, str(b.req, 40).replace(/[^A-Za-z0-9_-]/g, '') || '-')); if (!r) return fail(404, t('Request not found.', 'İstek bulunamadı.'));
-    if (b.action === 'choose') { const o = r.status === 'options' && r.options.find((x) => x.id === b.option); if (!o) return fail(409, t('This option is no longer open.', 'Bu seçenek artık açık değil.')); r.status = 'chosen'; r.chosen = o.id; await say(s, m.id, 'me', m.name, t('I choose: ', 'Seçimim: ') + o.title, { req: r.id }); pushClub('Seçenek seçildi · ' + m.name, o.title); }
-    else { if (!OPEN.concat('confirmed').includes(r.status)) return fail(409, t('This request is already closed.', 'Bu istek zaten kapalı.')); if (r.table && Date.now() > whenOf(r) - (r.cutoff || 0) * 36e5) return fail(409, t('It is too late to cancel here. Please write to us.', 'Buradan iptal için geç oldu. Lütfen bize yaz.')); r.status = 'cancelled'; delete r.change; const tb = await freeSeat(s, r); if (tb && !past(tb)) await tellWatchers(s, tb, set, origin); await say(s, m.id, 'me', m.name, t('Please cancel: ', 'İptal: ') + label(r), { req: r.id }); pushClub('İstek iptal edildi · ' + m.name, label(r)); }
+    if (b.action === 'choose') { const o = r.status === 'options' && r.options.find((x) => x.id === b.option); if (!o) return fail(409, t('This option is no longer open.', 'Bu seçenek artık açık değil.')); r.status = 'chosen'; r.chosen = o.id; await say(s, m.id, 'me', m.name, t('I choose: ', 'Seçimim: ') + o.title, { req: r.id }); tell('Seçenek seçildi · ' + m.name, o.title); }
+    else { if (!OPEN.concat('confirmed').includes(r.status)) return fail(409, t('This request is already closed.', 'Bu istek zaten kapalı.')); if (r.table && Date.now() > whenOf(r) - (r.cutoff || 0) * 36e5) return fail(409, t('It is too late to cancel here. Please write to us.', 'Buradan iptal için geç oldu. Lütfen bize yaz.')); const untouched = r.status === 'new'; r.status = 'cancelled'; delete r.change; const tb = await freeSeat(s, r); if (tb && !past(tb)) await tellWatchers(s, tb, set, origin); await say(s, m.id, 'me', m.name, t('Please cancel: ', 'İptal: ') + label(r), { req: r.id }, { fyi: untouched }); if (untouched) await settle(s, m.id, r.id); tell('İstek iptal edildi · ' + m.name, label(r)); }
     r.updatedAt = now(); await s.set(rKey(m.id, r.id), r); return json({ ok: true });
   }
   return null;
 }
+
+// nothing is owed any more: HQ said so, or the request it was about is gone or taken on
+async function settle(s, mid, req) { const d = await deskOf(s, mid); if (!owes(d) || (req && d.askReq !== req)) return; d.inAt = heardAt(d); d.askAt = ''; d.askReq = ''; d.nag = 0; if (!req) d.hqAt = now(); await s.set(dKey(mid), d); }
 
 /* ---------- HQ ---------- */
 export async function deskAdmin(req, parts, url, s, set, me, member) { // /club/desk[/<member>[/message | /requests/<id>]] · /club/places[/<id>]
@@ -144,13 +185,16 @@ export async function deskAdmin(req, parts, url, s, set, me, member) { // /club/
   }
   if (!x && m === 'GET') {
     const [ds, rs, ms] = await Promise.all([all('clubDesk/'), all('clubReq/'), all('clubMember/')]), names = Object.fromEntries(ms.map((u) => [u.id, u]));
-    return json({ threads: ds.filter((d) => names[d.memberId] && !names[d.memberId].erasedAt).map((d) => ({ id: d.memberId, name: names[d.memberId].name, no: names[d.memberId].no, lastAt: d.lastAt, lastText: d.lastText, unread: d.lastBy === 'me' && d.hqAt < d.lastAt, open: rs.filter((r) => r.memberId === d.memberId && OPEN.includes(r.status)).length })).sort((p, q) => q.lastAt.localeCompare(p.lastAt)) });
+    const mine = {}; rs.forEach((r) => { (mine[r.memberId] = mine[r.memberId] || []).push(r); });
+    return json({ threads: ds.filter((d) => d.lastAt && names[d.memberId] && !names[d.memberId].erasedAt).map((d) => { const u = names[d.memberId], q = (mine[d.memberId] || []).filter(turnOf), by = (k) => q.filter((r) => turnOf(r) === k), hq = by('hq'), ask = owes(d), since = [ask].concat(hq.map((r) => (r.change ? r.change.at : r.updatedAt || r.at))).filter(Boolean).sort()[0] || '';
+      return { id: d.memberId, name: u.name, no: u.no, lastAt: d.lastAt, lastText: d.lastText, lastBy: d.lastBy, unread: unreadHq(d), open: q.length, turn: since ? 'hq' : by('work').length ? 'work' : by('member').length ? 'member' : '', since, reqs: q.sort((x1, y1) => x1.date.localeCompare(y1.date)).slice(0, 3).map((r) => ({ kind: r.kind, name: r.placeName || KINDS[r.kind], date: r.date, time: r.time, party: r.party, turn: turnOf(r) })) }; }).sort((p, q) => q.lastAt.localeCompare(p.lastAt)) });
   }
   const u = await member(x); if (!u) return fail(404, 'Üye bulunamadı.');
-  const full = async () => { const [chat, reqs] = await Promise.all([chatOf(s, u.id), reqsOf(u.id)]); return json({ member: { id: u.id, name: u.name, no: u.no, phone: u.phone, email: u.email, about: u.about || {}, saved: (await places(s, true)).filter((p) => (u.saved || []).includes(p.id)).map((p) => p.name), concierge: u.concierge || '' }, chat, requests: reqs.map((r) => ({ ...r, info: infoRows(r) })), kinds: KINDS }); };
-  if (!y && m === 'GET') { const d = await deskOf(s, u.id); if (d.lastBy === 'me' && d.hqAt < d.lastAt) { d.hqAt = now(); await s.set(dKey(u.id), d); } return full(); }
+  const full = async () => { const [chat, reqs, d] = await Promise.all([chatOf(s, u.id), reqsOf(u.id), deskOf(s, u.id)]); return json({ seen: d.meAt || '', told: d.told || null, waiting: owes(d), member: { lang: u.lang === 'tr' ? 'tr' : 'en', id: u.id, name: u.name, no: u.no, phone: u.phone, email: u.email, about: u.about || {}, saved: (await places(s, true)).filter((p) => (u.saved || []).includes(p.id)).map((p) => p.name), concierge: u.concierge || '' }, chat, requests: reqs.map((r) => ({ ...r, turn: turnOf(r), info: infoRows(r) })), kinds: KINDS }); };
+  if (!y && m === 'GET') { const d = await deskOf(s, u.id); if (unreadHq(d)) { d.hqAt = now(); await s.set(dKey(u.id), d); } return full(); }
   const b = await body(req), who = u.concierge || set.desk.person || me.name;
   if (y === 'person' && m === 'PUT') { const c = await member(u.id); c.concierge = str(b.person, 60); await s.set('clubMember/' + c.id, c); u.concierge = c.concierge; return full(); }
+  if (y === 'done' && m === 'POST') { await settle(s, u.id); return full(); }
   if (y === 'message' && m === 'POST') { const text = str(b.text, 2000); if (!text) return fail(400, 'Mesaj boş.'); await say(s, u.id, 'hq', who, text); await tellMember(s, u, set, url.origin); return full(); }
   if (y === 'requests' && z && m === 'PUT') {
     const r = await s.get(rKey(u.id, z)); if (!r) return fail(404, 'İstek bulunamadı.'); if (r.status === 'cancelled') return fail(409, 'Üye bu isteği iptal etti.');
@@ -166,7 +210,7 @@ export async function deskAdmin(req, parts, url, s, set, me, member) { // /club/
       await say(s, u.id, 'hq', who, t('Confirmed: ', 'Onaylandı: ') + [r.placeName, r.date.split('-').reverse().join('.'), r.time].filter(Boolean).join(' · ') + (r.detail ? '\n' + r.detail : ''), { req: r.id });
     } else if (b.status === 'declined') { if (r.change && b.keep === true) { delete r.change; r.updatedAt = now(); await s.set(rKey(u.id, r.id), r); await say(s, u.id, 'hq', who, str(b.detail, 600) || t('We could not change it. The first one stands.', 'Değiştiremedik. İlk hali geçerli.'), { req: r.id }); await tellMember(s, u, set, url.origin, true); return full(); } await freeSeat(s, r); delete r.table; delete r.change; r.status = 'declined'; r.detail = str(b.detail, 600); await say(s, u.id, 'hq', who, r.detail || t('We could not arrange this one.', 'Bunu ayarlayamadık.'), { req: r.id }); }
     else return fail(400, 'Geçersiz durum.');
-    r.updatedAt = now(); await s.set(rKey(u.id, r.id), r); if (b.status !== 'working') await tellMember(s, u, set, url.origin, true); return full();
+    r.updatedAt = now(); await s.set(rKey(u.id, r.id), r); if (b.status === 'working') await settle(s, u.id, r.id); else await tellMember(s, u, set, url.origin, true); return full();
   }
   return fail(404, 'Bulunamadı.');
 }

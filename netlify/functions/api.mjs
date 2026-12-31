@@ -562,13 +562,14 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     // a member limited to some events sees only those, and none of what spans every event (tasks, requests, messages, payments)
     const scoped = !!scopedTo(me), evs = (await all('events/')).filter((e) => inScope(me, e.id)), td = istToday(), up = [], waiting = [], ticketWaiting = [], full = ['owner', 'manager', 'viewer'].includes(me.role), money = ['owner', 'manager'].includes(me.role) && !scoped;
     const day = (n) => new Date(Date.parse(td) + n * 864e5).toISOString().slice(0, 10), w1 = Date.now() - 7 * 864e5, w2 = Date.now() - 14 * 864e5;
+    const deskNow = async (names) => { if (!money) return []; const c = await import('./lib/club.mjs'), set = await c.clubSettings(s); return set.enabled && set.desk.on ? (await import('./lib/clubdesk.mjs')).deskWaiting(names) : []; }; // members the concierge owes something
     let pending = 0, approved = 0;
     // each published event's requests, page hits and sales are read side by side; the totals are then added up in order
     // a request for a night that is over needs no decision any more, so past events are not read (the night before still is: it may be running)
     const badge = url.searchParams.get('badge') === '1', open = evs.filter((e) => e.status === 'published' && !(e.date && (e.endDate || e.date) < day(-1)));
     if (badge) { // the numbers in the menu, asked for on every screen: nothing else is read
-      const [lists, enq, unread] = await Promise.all([pool(open, 8, (e) => rsvpsOf(e.id)), full && !scoped ? all('enquiries/') : [], full && !scoped ? unreadThreads() : 0]);
-      return json({ pendingRsvps: lists.reduce((n, l) => n + counts(l).pending, 0), newEnquiries: enq.filter((x) => x.status === 'new').length, unreadMessages: unread });
+      const [lists, enq, unread, desk] = await Promise.all([pool(open, 8, (e) => rsvpsOf(e.id)), full && !scoped ? all('enquiries/') : [], full && !scoped ? unreadThreads() : 0, deskNow()]);
+      return json({ pendingRsvps: lists.reduce((n, l) => n + counts(l).pending, 0), newEnquiries: enq.filter((x) => x.status === 'new').length, unreadMessages: unread, deskWaiting: desk.length });
     }
     const wide = full && !scoped, bg = Promise.all([wide ? all('tasks/') : [], wide ? all('enquiries/') : [], wide ? unreadThreads() : 0, money ? bookingAlerts(14) : null, me.role === 'owner' && !scoped ? taxDue(s).catch((err) => { console.error('tax', err); return null; }) : null]);
     const enqAll = open.length ? await all('enquiries/') : [];
@@ -602,6 +603,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
         unpublished: evs.filter((e) => e.status === 'published' && isDirty(e)).map((e) => ({ id: e.id, title: e.title })),
         enquiries: enq.slice(0, 5).map((q) => ({ id: q.id, name: q.name, kind: q.kindLabel, at: q.createdAt })) });
     }
+    out.desk = await deskNow((id) => s.get('clubMember/' + id)).catch((err) => { console.error('desk', err); return []; }); out.deskWaiting = out.desk.length;
     if (tax0) out.tax = tax0;
     if (money) { const al = alerts0; out.payments = al.payments; out.offers = al.offers; out.activeBookings = al.active; }
     out.health = full && !scoped ? await problems(s, { events: evs, rsvps: new Map(per.map((x) => [x.e.id, x.rs])) }).catch((err) => { console.error('health', err); return []; }) : [];

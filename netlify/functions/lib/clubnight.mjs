@@ -104,7 +104,7 @@ export async function nightAdmin(req, parts, url, s, set, me, member) {
   if (what === 'shots') { const q = await s.get('clubShot/' + eid + '/' + k); if (!q) return fail(404, 'Fotoğraf bulunamadı.'); if (m === 'DELETE') { if (q.img) await s.delBin('images/' + q.img); await s.del('clubShot/' + eid + '/' + k); } else { q.hidden = b.hidden === true; if (!q.hidden) { q.cleared = true; q.reported = ''; } await s.set('clubShot/' + eid + '/' + k, q); } return full(); }
   if (what === 'lost' && m === 'PUT') {
     const q = await s.get('clubLost/' + eid + '/' + k); if (!q) return fail(404, 'Kayıt bulunamadı.'); if (!['found', 'none', 'open'].includes(b.status)) return fail(400, 'Geçersiz durum.'); q.status = b.status; q.note = str(b.note, 400); await s.set('clubLost/' + eid + '/' + k, q);
-    const u = await member(q.memberId); if (u && b.status !== 'open') { const tr = u.lang === 'tr'; await write(s, u.id, 'hq', u.concierge || set.desk.person || set.desk.name, (b.status === 'found' ? (tr ? 'Bulduk: ' : 'We found it: ') : tr ? 'Aradık ama bulamadık: ' : 'We looked but could not find it: ') + q.text + (q.note ? '\n' + q.note : '')); await tellMember(s, u, set, url.origin, true); }
+    const u = await member(q.memberId); if (u && b.status !== 'open') { const tr = u.lang === 'tr'; await write(s, u.id, 'hq', u.concierge || set.desk.person || set.desk.name, (b.status === 'found' ? (tr ? 'Bulduk: ' : 'We found it: ') : tr ? 'Aradık ama bulamadık: ' : 'We looked but could not find it: ') + q.text + (q.note ? '\n' + q.note : ''), null, { auto: true }); await tellMember(s, u, set, url.origin, true); }
     return full();
   }
   return fail(404, 'Bulunamadı.');

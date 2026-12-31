@@ -17,6 +17,8 @@
     (s.health || []).forEach(function (p) { now.push({ tone: p.tone, icon: p.icon, title: e(p.title), sub: e(p.sub || ''), nav: p.nav, go: p.go, btn: p.nav ? '' : ' ' }); });
 
     // --- what is waiting, most urgent first ---
+    (s.desk || []).slice(0, 5).forEach(function (x) { now.push({ tone: Date.now() - Date.parse(x.since) > 36e5 ? 'bad' : 'warn', icon: 'chat', title: e(x.name) + ' concierge’den cevap bekliyor', sub: ago(x.since) + ' başladı', nav: 'view=kulup&tab=concierge&uye=' + x.id, go: 'Yanıtla' }); });
+    if ((s.desk || []).length > 5) now.push({ tone: 'warn', icon: 'chat', title: '<b class="num-t">' + (s.desk.length - 5) + '</b> üye daha concierge’den cevap bekliyor', sub: '', nav: 'view=kulup&tab=concierge', go: 'Concierge' });
     (s.payments || []).forEach(function (p) {
       (p.late ? now : soon).push({ tone: p.late ? 'bad' : 'info', icon: 'coin', title: e(p.artist) + ' · ' + e(p.label) + ' <b class="num-t">' + H.money(p.amount, p.currency) + '</b>', sub: p.late ? 'Vadesi ' + H.inDays(H.daysTo(p.due)) + ' geçti (' + H.fmtDate(p.due) + ')' : 'Vade ' + H.fmtDate(p.due) + ' · ' + H.inDays(H.daysTo(p.due)), nav: 'view=booking&id=' + p.bookingId, go: 'Booking’i aç' });
     });
