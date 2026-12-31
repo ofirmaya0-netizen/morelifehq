@@ -515,7 +515,7 @@ async function enquiries(req, parts, url, s, me, ip) {
     const of = await offerTable(s, q, ev, b, c, me, url.origin); if (of.res) return of.res; // a payment link, or another table suggested
     const wset = await waSettings(s), line = lineOf(ev), p = confirmParams(q, e, c), tpl = tplFor(wset, 'tableOk', line), phone = intlPhone(q.phone);
     const waWhy = !waStatus().connected ? 'WhatsApp bağlı değil.' : !lineReady(wset, line) ? LINE_OFF : !(tpl.projectId && tpl.version) ? 'Masa onayı şablonu Ayarlar’da tanımlı değil.' : !phone ? 'Telefon numarası uluslararası biçimde değil.' : !(p.event && p.line) ? 'Talep, tarihi ya da mekânı girilmiş yayında bir etkinliğe bağlı değil.' : '';
-    const preview = { ...c, price: of.price || null, text: confirmText(p), mail: { on: emailStatus().connected, to: q.email, subject: confirmMail(p).subject, why: emailStatus().connected ? '' : 'E-posta servisi bağlı değil.' }, wa: { on: !waWhy, to: phone || q.phone || '', why: waWhy } };
+    const preview = { ...c, price: of.price || null, text: confirmText(p), mail: { on: emailStatus().connected && !!q.email, to: q.email, subject: confirmMail(p).subject, why: !emailStatus().connected ? 'E-posta servisi bağlı değil.' : q.email ? '' : 'E-posta adresi yazılmamış.' }, wa: { on: !waWhy, to: phone || q.phone || '', why: waWhy } };
     if (b.dryRun) return json({ preview, table: q.table || null });
     if (!preview.mail.on && !preview.wa.on) return fail(409, 'Onay mesajı gönderilemiyor. ' + preview.mail.why + ' ' + preview.wa.why);
     const claim = 'sent/enq/' + q.id + '/confirm'; // one confirmation per request, unless it is sent again on purpose
@@ -580,7 +580,7 @@ async function enquiries(req, parts, url, s, me, ip) {
     if (q.kind === 'table') {
       const name = 'name' in b ? str(b.name, 120).trim() : q.name, email = 'email' in b ? normEmail(b.email) : q.email, raw = 'phone' in b ? str(b.phone, 40).trim() : q.phone || '', phone = raw ? intlPhone(raw) : '';
       if (!name) return fail(400, 'Ad boş olamaz.');
-      if (!emailOk(email)) return fail(400, 'Geçerli bir e-posta girin.');
+      if (!emailOk(email) && (email || q.email)) return fail(400, 'Geçerli bir e-posta girin.'); // one HQ made from a hand-added table may have none yet
       if ('phone' in b && raw && !phone) return fail(400, 'Telefon ülke koduyla yazılmalı, örneğin +90 532 123 45 67.');
       let tbl = null; const pick = 'pick' in b ? str(b.pick, 60) : q.pick || '';
       if (pick && pick !== (q.pick || '')) {

@@ -34,6 +34,7 @@ import { personIn, plusIn, fillCard, upsertContactFromRsvp } from './lib/person.
 import { problems } from './lib/health.mjs';
 import { APP_HTML, LOGIN_HTML, DOOR_HTML } from './lib/hq-html.mjs';
 import { LEGACY_EVENTS } from './lib/legacy-events.mjs';
+import { tableAsk } from './lib/tableask.mjs';
 import { venuePublic, venueAdmin, inviteOk, venueOfInvite, pickState, expectedAt } from './lib/venue.mjs';
 import { tableGuestsPublic, tableGuestsAdmin, tableQr, doorTable, doorTables, passTable } from './lib/tableguests.mjs';
 import { bottlesPublic, bottlesAdmin } from './lib/bottles.mjs';
@@ -868,6 +869,7 @@ async function adminRoutes(req, ctx, parts, url, s, me) {
     return json({ ok: true, created, skipped, total: LEGACY_EVENTS.length });
   }
 
+  if (parts[0] === 'venue-links' && parts[1] === 'ask' && !parts[2]) return tableAsk(req, s, url, me);
   if (parts[0] === 'venue-links' && !parts[2]) return venueAdmin(req, s, url, me, parts[1] || '');
   if (parts[0] === 'table-guests' && parts[1]) return tableGuestsAdmin(req, s, url, me, parts);
   if (parts[0] === 'bottles' && parts[1]) return bottlesAdmin(req, s, url, me, parts);

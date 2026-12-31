@@ -102,6 +102,7 @@
         var old = root.querySelectorAll('.card.flat, .empty'), last = old[old.length - 1], wrap = document.createElement('div'); wrap.id = 'ap-tables'; wrap.innerHTML = H.parts.tableRows(tables, st.q);
         var bulk = root.querySelector('#ap-all'); if (bulk) bulk.closest('.row').remove();
         if (last) last.replaceWith(wrap); else root.appendChild(wrap);
+        wrap.querySelectorAll('[data-ask]').forEach(function (b) { b.onclick = function () { H.parts.askDeposit(eventId, b.getAttribute('data-ask')); }; });
         root.querySelector('#ap-tables-edit').onclick = function () { H.parts.venueTables(eventId, data.event.title); var t = setInterval(async function () { if (document.querySelector('.drawer')) return; clearInterval(t); await load(); }, 600); };
       }
       var qi = root.querySelector('#ap-q'); if (st.focus) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); st.focus = 0; }
