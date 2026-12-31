@@ -65,7 +65,6 @@ try:
             x=pg.locator('.towal'); fits=pg.evaluate('document.documentElement.scrollWidth<=innerWidth'); ok('button on '+name+': '+('yes' if want else 'no'), x.count()==want and fits and not err and (not want or 'lang=tr' in x.get_attribute('href')), err)
             pg.screenshot(path='/tmp/wallet-'+str(wide)+'-'+str(want)+'.png',full_page=True)
         c=br.new_context(viewport={'width':1280,'height':900},accept_downloads=True); c.add_cookies([{'name':a.cookie.split('=',1)[0],'value':a.cookie.split('=',1)[1],'url':B}]); pg=c.new_page(); err=[]; pg.on('pageerror',lambda e: err.append(str(e))); pg.goto(B+'/hq?view=kulup&tab=ayarlar'); pg.wait_for_selector('#k-wal')
-        pg.click('#k-wal>summary')
         with pg.expect_download() as dl: pg.click('#k-wreq')
         c2=x509.load_pem_x509_csr(open(dl.value.path(),'rb').read()); f2=os.path.join(d,'pass.cer'); w('pass.cer',DER(cert(subj,c2.public_key(),days=300))); pg.wait_for_selector('#k-wcer'); pg.set_input_files('#k-wcer',f2); pg.wait_for_selector('text=Apple Wallet açıldı'); pg.wait_for_timeout(400)
         ok('HQ: request down, certificate up, renewed', W('')[1]['until'][:10]==(now+300*day).date().isoformat() and not W('')[1]['asked'] and not err, (W('')[1],err)); pg.locator('#k-wal').screenshot(path='/tmp/wallet-hq.png'); ok('and the card is still made', len(pk(t1)[1])>100000)
