@@ -218,6 +218,10 @@ try:
     ok('a wrong page key opens nothing', g.req('/api/public/club/me?t=nope')[0]==404)
     m=g.req('/api/public/club/manifest?t='+t)[1]; ok('installed on a phone it opens as this member', m['start_url']=='/member?t='+t)
     ok('a lost link: same answer for everyone', g.req('/api/public/club/link','POST',{'email':'ada@x.com'})[:2]==g.req('/api/public/club/link','POST',{'email':'no@x.com'})[:2])
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        b=pw.chromium.launch(); pg=b.new_context(locale='tr-TR').new_page(); pg.goto(B+'/member'); pg.wait_for_selector('#lost'); ok('the member page without a key leads to the login', pg.url.endswith('/club#login'), pg.url)
+        pg.goto(B+'/member?t=nope'); pg.wait_for_selector('h1'); ok('a wrong key says so in the language of the visitor', pg.text_content('h1')=='Bu link geçerli değil.', pg.text_content('h1')); b.close()
     cid=who('ada@x.com')['contactId']; c=a.req('/api/hq/contacts/'+cid+'/export')
     import subprocess
     out=subprocess.run(['node','--input-type=module','-e',"process.env.HQ_LOCAL_STORE='.data';const {store}=await import('./netlify/functions/lib/store.mjs');const {personExport,personErase}=await import('./netlify/functions/lib/kvkk.mjs');const s=await store();const c=await s.get('contacts/%s');const x=await personExport(s,c);const r=await personErase(s,c,'test');console.log(x.club.length,r.done.club)"%cid],cwd=ROOT,capture_output=True,text=True)

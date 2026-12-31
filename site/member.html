@@ -37,7 +37,7 @@
   // installed on a phone, the page opens as this member's app
   if (t) { var mf = document.createElement('link'); mf.rel = 'manifest'; mf.href = '/api/public/club/manifest?t=' + encodeURIComponent(t); document.head.appendChild(mf); }
   function load() { return load0().then(function () { draw(); if (d && d.state === 'active') { plusNew().catch(function () {}); if (!PP) nearKeep(); } }); }
-  function load0() { return fetch('/api/public/club/me?t=' + encodeURIComponent(t) + (o ? '&o=' + encodeURIComponent(o) : ''), { cache: 'no-store' }).then(function (r) { if (r.status === 404) return null; if (!r.ok) throw new Error(); return r.json(); }).then(function (j) { d = j; if (d && !L) L = d.lang; if (L !== 'tr') L = 'en'; }); }
+  function load0() { return fetch('/api/public/club/me?t=' + encodeURIComponent(t) + (o ? '&o=' + encodeURIComponent(o) : ''), { cache: 'no-store' }).then(function (r) { if (r.status === 404) return null; if (!r.ok) throw new Error(); return r.json(); }).then(function (j) { d = j; if (!L) L = d ? d.lang : (navigator.language || '').toLowerCase().slice(0, 2); if (L !== 'tr') L = 'en'; }); }
   function act(x) { return fetch('/api/public/club/me', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ t: t, lang: L }, x)) }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || S('Something went wrong.', 'Bir sorun oluştu.')); return j; }); }); }
   var payGo = function (n) { return S('Pay ' + money(n), money(n) + ' öde'); };
   function pay() {
@@ -713,7 +713,8 @@
   // one tab after another slides in; a page redrawn after a change stands still
   function draw() {
     document.documentElement.lang = L || 'en';
-    if (!d) { bar.hidden = true; app.innerHTML = '<div class="room"><h1>' + S('This link is not valid.', 'Bu link geçerli değil.') + '</h1><p class="lead"><a href="/club">' + S('Send me my link again', 'Linkimi tekrar gönder') + '</a></p></div>'; return; }
+    if (!d && !t && !window.MLApp) return location.replace('/club#login'); // no key at all: a member looking for the way in
+    if (!d) { bar.hidden = true; app.innerHTML = '<div class="room"><h1>' + S('This link is not valid.', 'Bu link geçerli değil.') + '</h1><p class="lead"><a href="/club#login">' + S('Send me my link again', 'Linkimi tekrar gönder') + '</a></p></div>'; return; }
     var on = d.state === 'active', T = [['nights', S('Nights', 'Geceler')], ['card', S('Card', 'Kart')]].concat(d.desk ? [['desk', d.desk.name], ['map', S('Map', 'Harita')]] : [], [['me', S('Profile', 'Profil')]]), at = T.findIndex(function (x) { return x[0] === tab; }), key = L + T.length + (d.desk ? d.desk.name : '');
     if (at < 0) { at = 0; tab = 'nights'; }
     bar.hidden = !on; if (!on) { tab = 'nights'; [one, list, ask, wish].forEach(function (x) { if (x.open) x.close(); }); }
