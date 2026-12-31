@@ -1,0 +1,26 @@
+{
+  "tr": {
+    "info": {
+      "privacyPolicyUrl": "https://morelife.events/gizlilik",
+      "name": "More Life Club",
+      "subtitle": "Üyelere özel geceler"
+    },
+    "version": {
+      "supportUrl": "https://morelife.events/contact",
+      "description": "More Life Club üyeleri için.\n\nGecelerin, kartın ve concierge'in tek yerde. Yerini ayır, kapıda kartını göster, gerisini geceye bırak.\n\nGECELER\nSıradaki geceleri gör, yerini ayır, bir misafir davet et.\n\nKART\nKapıda tek kart. Bağlantı olmasa da açılır.\n\nTHE KEYS\nMasa, tekne, transfer ya da bütün bir gün. Yaz, concierge'in seçenekleriyle dönsün.\n\nHARİTA\nİstanbul, Bodrum, Mykonos ve Atina'da sevdiğimiz yerler.\n\nFİLM\nGece boyunca on iki poz. Kimse bakamaz, ertesi gün öğlen hep birlikte açılır.\n\nÜyelik başvuruyla ya da kişisel davetle başlar; her başvuruya biz bakarız. App'e üyeliğindeki e-postayla girersin. 18 yaş ve üzeri içindir.",
+      "keywords": "gece,etkinlik,üyelik,concierge,istanbul,bodrum,mykonos,atina,müzik,misafir listesi,parti"
+    }
+  },
+  "en-US": {
+    "info": {
+      "privacyPolicyUrl": "https://morelife.events/gizlilik",
+      "name": "More Life Club",
+      "subtitle": "Nights for members"
+    },
+    "version": {
+      "supportUrl": "https://morelife.events/contact",
+      "description": "For members of the More Life Club.\n\nYour nights, your card and your concierge in one place. Reserve your place, show your card at the door, and leave the rest to the night.\n\nNIGHTS\nSee what is next, reserve your place, bring one guest.\n\nCARD\nOne card at the door. It opens without a connection, too.\n\nTHE KEYS\nA table, a boat, a transfer or a whole day. Write to your concierge and choose from what comes back.\n\nMAP\nThe places we love in Istanbul, Bodrum, Mykonos and Athens.\n\nFILM\nTwelve shots a night. Nobody can look until noon the next day, when they open for everyone who was there.\n\nMembership starts with an application or a personal invitation, and we read every application ourselves. Sign in with the email of your membership. For people aged 18 and over.",
+      "keywords": "nightlife,events,membership,concierge,istanbul,bodrum,mykonos,athens,music,guest list,party"
+    }
+  }
+}
