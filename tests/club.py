@@ -39,9 +39,9 @@ try:
     ok('under 18 is refused', apply('ada@x.com',i1,'%d-01-01'%(td.year-16))[0]==400)
     ok('privacy notice is needed', apply('ada@x.com',i1,consent=False)[0]==400)
     ok('applied', apply('ada@x.com',i1)[0]==200 and who('ada@x.com')['state']=='applied')
-    q={'work':'Mimar','best':'late','role':'hacker','track':'A'*400,'guest':'','place':'Koy','ig':'https://instagram.com/ada.d/?x=1'}
+    q={'work':'Mimar','company':'Kendi işi','role':'hacker','heard':'A'*400,'city':'','hope':'Yeni insanlar','ig':'https://instagram.com/ada.d/?x=1'}
     apply('cevap@x.com',a.req('/api/hq/club/invites','POST',{'name':'Cevap Bir'})[1]['url'].split('i=')[1],answers=q); w=who('cevap@x.com'); z=w['answers']
-    ok('the answers reach HQ, only the known ones', z['work']=='Mimar' and z['best']=='late' and 'role' not in z and len(z['track'])==160 and z['ig']=='ada.d', z)
+    ok('the answers reach HQ, only the known ones', z['work']=='Mimar' and z['company']=='Kendi işi' and 'role' not in z and len(z['heard'])==160 and z['ig']=='ada.d', z)
     a.req('/api/hq/club/members/'+w['id']+'/decision','POST',{'decision':'rejected'})
     ok('an invitation works once', apply('b@x.com',i1)[0]==403)
     t=tok('ada@x.com'); ok('waiting: sees no price and cannot pay', me(t)['offer'] is None and act(t,action='pay',plan='m3',terms=True)[0]==404)

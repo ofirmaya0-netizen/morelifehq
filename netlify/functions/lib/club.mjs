@@ -294,9 +294,9 @@ async function memberView(s, m, set) {
 }
 // The letter of /club#apply (site/js/club-apply.js). Only HQ reads the answers; the same keys are named in src/hq/38b-kulup.js.
 function answersIn(x) {
-  const b = x && typeof x === 'object' ? x : {}, out = {}, pick = (v, list) => (list.includes(v) ? v : '');
-  for (const [k, n] of [['work', 200], ['track', 160], ['guest', 160], ['place', 240]]) out[k] = str(b[k], n);
-  out.best = pick(b.best, ['sunset', 'late', 'sunrise', 'next']); out.ig = igOf(b.ig);
+  const b = x && typeof x === 'object' ? x : {}, out = {};
+  for (const [k, n] of [['work', 160], ['company', 160], ['city', 100], ['heard', 160], ['hope', 300]]) out[k] = str(b[k], n);
+  out.ig = igOf(b.ig);
   return out;
 }
 const igOf = (v) => str(v, 80).replace(/^.*instagram\.com\//i, '').replace(/^@/, '').replace(/[/?].*$/, '').replace(/[^A-Za-z0-9._]/g, '').slice(0, 30);

@@ -96,7 +96,7 @@ export async function tableRevenue(s, e0, shop) {
 }
 // Who sits where is one record per event, changed from several places (the plan, approving a request, a cancellation).
 // Each change waits for the one before it, so two at the same moment both stay.
-async function seating(s, eventId, fn) {
+export async function seating(s, eventId, fn) {
   const k = 'splitLock/seat-' + eventId;
   for (let n = 0; n < 50; n++) {
     if (await s.create(k, { at: Date.now() })) { try { return await fn(); } finally { await s.del(k); } }

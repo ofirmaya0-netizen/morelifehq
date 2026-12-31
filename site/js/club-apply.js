@@ -3,20 +3,19 @@
    The letter survives a language change and a reload (sessionStorage); contact details are not kept. Answers: lib/club.mjs (answersIn). */
 window.MLApply = (function () {
   var P = window.MLPerson, KEY = 'ml-club-letter', c, app, step = 0, sent = false, busy = false;
-  var A = { name: '', work: '', best: 'sunset', track: '', guest: '', place: '' }, MAX = { name: 100, work: 160, track: 120, guest: 100, place: 160 };
+  var A = { name: '', work: '', company: '', city: '', heard: '', hope: '' }, MAX = { name: 100, work: 120, company: 120, city: 80, heard: 120, hope: 240 };
   try { var old = JSON.parse(sessionStorage.getItem(KEY) || '{}'); Object.keys(A).forEach(function (k) { if (typeof old[k] === 'string') A[k] = old[k]; }); if (!A.name) A.name = (sessionStorage.getItem('ml-club-name') || '').trim(); } catch (e) {} // the name written on the sample card of /members-club
   var keep = function () { try { sessionStorage.setItem(KEY, JSON.stringify(A)); } catch (e) {} };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (x) { return '&#' + x.charCodeAt(0) + ';'; }); }, S = function (en, tr) { return c.L === 'tr' ? tr : en; };
   var money = function (n) { return '₺' + new Intl.NumberFormat(S('en-GB', 'tr-TR')).format(n); }, first = function () { return A.name.trim().split(/\s+/)[0] || ''; };
   // a blank in a sentence: it wraps with the line, so a long answer reads on like the letter itself
   var gap = function (k, label, hint) { return '<span class="gap" contenteditable="true" role="textbox" tabindex="0" enterkeyhint="next" spellcheck="false" data-k="' + k + '" aria-label="' + esc(label) + '" data-hint="' + esc(hint) + '">' + esc(A[k]) + '</span>'; };
-  var best = function () { return '<select class="gap" id="l-best" aria-label="' + S('When you are at your best', 'En iyi hâlin ne zaman') + '">' + [['sunset', 'at sunset', 'gün batımında'], ['late', 'after midnight', 'gece yarısından sonra'], ['sunrise', 'at sunrise', 'gün doğarken'], ['next', 'at lunch the next day', 'ertesi gün öğle yemeğinde']].map(function (x) { return '<option value="' + x[0] + '"' + (A.best === x[0] ? ' selected' : '') + '>' + S(x[1], x[2]) + '</option>'; }).join('') + '</select>'; };
   function letter() {
-    var n = gap('name', S('Your first and last name', 'Adın ve soyadın'), S('first and last name', 'adın soyadın')), w = gap('work', S('What keeps you busy by day', 'Gündüzleri neyle meşgulsün'), S('what you do', 'ne yapıyorsun')), t = gap('track', S('The last track of the night', 'Gecenin son parçası'), S('a track', 'bir parça')), g = gap('guest', S('Who gets the empty chair', 'Boş sandalyeye kim otursun'), S('anyone, ever', 'kim olursa')), p = gap('place', S('A place few people know', 'Az kişinin bildiği bir yer'), S('a place', 'bir yer'));
+    var n = gap('name', S('Your first and last name', 'Adın ve soyadın'), S('first and last name', 'adın soyadın')), w = gap('work', S('Your profession', 'Mesleğin'), S('your profession', 'mesleğin')), co = gap('company', S('Your company, or your own business', 'Çalıştığın şirket ya da kendi işin'), S('company or own business', 'şirket ya da kendi işin')), ci = gap('city', S('The city you live in', 'Yaşadığın şehir'), S('city', 'şehir')), h = gap('heard', S('How you heard about the club', 'Kulübü kimden ya da nereden duydun'), S('a member, a friend', 'bir üye, bir arkadaş')), p = gap('hope', S('What you expect from the club', 'Kulüpten beklentin'), S('in a few words', 'birkaç kelimeyle'));
     return '<h1 class="sr" id="ap-q" tabindex="-1">' + S('Apply to the club', 'Kulübe başvur') + '</h1><div class="letter">' + (c.L === 'tr' ?
-      '<p>Merhaba, ben ' + n + '.</p><p>Gündüzleri ' + w + ' ile meşgulüm. En iyi hâlim ' + best() + ' ortaya çıkar.</p><p>Gecenin son parçası ' + t + ' olsun. Masamda bir sandalye boş kalsa, oraya ' + g + ' otursun isterdim.</p><p>Az kişinin bildiği bir yer de söyleyeyim: ' + p + '.</p>' :
-      '<p>Hello, I’m ' + n + '.</p><p>By day I’m busy with ' + w + '. You’ll find me at my best ' + best() + '.</p><p>The last track of the night should be ' + t + '. If one chair at my table were empty, I’d give it to ' + g + '.</p><p>And a place few people know: ' + p + '.</p>') +
-      '</div><div class="ap-go"><p class="msg" role="alert"></p><button class="act" type="button" id="ap-next">' + S('Continue', 'Devam') + '</button><p class="small mute">' + S('Your name and what you do are enough. Leave the rest empty if you like. Only our team reads it.', 'Adın ve ne yaptığın yeter, gerisini boş bırakabilirsin. Yalnızca ekibimiz okur.') + '</p></div>';
+      '<p>Merhaba, ben ' + n + '.</p><p>Mesleğim ' + w + ', çalıştığım yer ' + co + '. Yaşadığım şehir ' + ci + '.</p><p>Kulübü ' + h + ' aracılığıyla duydum.</p><p>Kulüpten beklentim: ' + p + '.</p>' :
+      '<p>Hello, I’m ' + n + '.</p><p>My profession is ' + w + ' and I work at ' + co + '. I live in ' + ci + '.</p><p>I heard about the club through ' + h + '.</p><p>What I expect from it: ' + p + '.</p>') +
+      '</div><div class="ap-go"><p class="msg" role="alert"></p><button class="act" type="button" id="ap-next">' + S('Continue', 'Devam') + '</button><p class="small mute">' + S('Your name and profession are required, the rest is up to you. Only our team reads it.', 'Adın ve mesleğin zorunlu, gerisi isteğe bağlı. Yalnızca ekibimiz okur.') + '</p></div>';
   }
   function reach() {
     var d = c.d, f = function (id, label, ctl) { return '<div class="field"><label for="' + id + '">' + label + '</label>' + ctl + '</div>'; }, nm = A.name.trim().split(/\s+/), l = nm.length > 1 ? nm.pop() : '', pr = function (t, p) { return '<div class="price"><span>' + t + '<span class="small mute">' + S('or ' + money(p.m3) + ' for 3 months', 'ya da 3 ay ' + money(p.m3)) + '</span></span><b>' + money(p.m12) + '<span class="small mute" style="font-family:var(--sans)"> / ' + S('year', 'yıl') + '</span></b></div>'; };
@@ -45,9 +44,7 @@ window.MLApply = (function () {
       x.onpaste = function (e) { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData.getData('text/plain') || '').replace(/\s+/g, ' ').slice(0, MAX[k])); };
       x.ondrop = function (e) { e.preventDefault(); };
     });
-    var b = document.getElementById('l-best'), fit = function () { var t = document.createElement('span'); t.className = 'gap probe'; t.textContent = b.options[b.selectedIndex].text; b.parentNode.appendChild(t); b.style.width = Math.ceil(t.getBoundingClientRect().width) + 4 + 'px'; t.remove(); };
-    b.onchange = function () { A.best = b.value; keep(); fit(); }; fit(); if (document.fonts) document.fonts.ready.then(function () { if (b.isConnected) fit(); });
-    function go() { var bad = A.name.trim().split(/\s+/).length < 2 ? ['name', S('Your first and last name, please.', 'Adını ve soyadını yaz.')] : !A.work ? ['work', S('Tell us what you do.', 'Ne yaptığını da yaz.')] : 0; if (!bad) return show(1); msg.textContent = bad[1]; var x = app.querySelector('[data-k=' + bad[0] + ']'); x.setAttribute('aria-invalid', 'true'); x.focus(); }
+    function go() { var bad = A.name.trim().split(/\s+/).length < 2 ? ['name', S('Your first and last name, please.', 'Adını ve soyadını yaz.')] : !A.work ? ['work', S('Your profession, please.', 'Mesleğini de yaz.')] : 0; if (!bad) return show(1); msg.textContent = bad[1]; var x = app.querySelector('[data-k=' + bad[0] + ']'); x.setAttribute('aria-invalid', 'true'); x.focus(); }
     document.getElementById('ap-next').onclick = go;
   }
   function wireReach() {
@@ -55,7 +52,7 @@ window.MLApply = (function () {
     f.onsubmit = function (e) {
       e.preventDefault(); if (busy) return; msg.textContent = ''; var r = P.read(f, { L: c.L, limit: 18 }); if (r.error) { msg.textContent = r.error; if (r.el && r.el.type !== 'hidden') r.el.focus(); return; }
       busy = true; b.disabled = true;
-      c.post('apply', Object.assign(r.data, { i: c.i, email: el.email.value, phone: el.phone.value, website: el.website.value, consent: el.consent.checked, news: el.news.checked, answers: { work: A.work, best: A.best, track: A.track, guest: A.guest, place: A.place, ig: el.ig.value } }))
+      c.post('apply', Object.assign(r.data, { i: c.i, email: el.email.value, phone: el.phone.value, website: el.website.value, consent: el.consent.checked, news: el.news.checked, answers: { work: A.work, company: A.company, city: A.city, heard: A.heard, hope: A.hope, ig: el.ig.value } }))
         .then(function () { sent = true; try { sessionStorage.removeItem(KEY); } catch (x) {} draw(); scrollTo(0, 0); app.querySelector('h1').focus({ preventScroll: true }); }).catch(function (err) { msg.textContent = err.message; b.disabled = false; }).then(function () { busy = false; });
     };
   }

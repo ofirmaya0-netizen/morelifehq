@@ -28,9 +28,9 @@
     }
     // the answers of /club#apply; the keys come from site/js/club-apply.js
     function answers(m) {
-      var a = m.answers; if (!a) return ''; var best = { sunset: 'Gün batımında', late: 'Gece yarısından sonra', sunrise: 'Gün doğarken', next: 'Ertesi gün öğle yemeğinde' };
-      var rows = [['En iyi hâli', best[a.best]], ['Gecenin son parçası', a.track], ['Boş sandalyeye', a.guest], ['Bildiği yer', a.place]].filter(function (x) { return x[1]; });
-      return (a.work || a.ig ? '<p class="small" style="margin-top:4px">' + e(a.work) + (a.ig ? (a.work ? ' · ' : '') + '<a href="https://www.instagram.com/' + e(a.ig) + '/" target="_blank" rel="noopener noreferrer">@' + e(a.ig) + '</a>' : '') + '</p>' : '') + (rows.length ? '<details class="small" style="margin-top:4px"' + (m.state === 'applied' ? ' open' : '') + '><summary>Cevapları</summary>' + rows.map(function (x) { return '<p style="margin-top:4px"><span class="mute">' + x[0] + ':</span> ' + e(x[1]) + '</p>'; }).join('') + '</details>' : '');
+      var a = m.answers; if (!a) return '';
+      var rows = [['Mesleği', a.work], ['Çalıştığı yer', a.company], ['Yaşadığı şehir', a.city], ['Kulübü duyduğu yer', a.heard], ['Beklentisi', a.hope]].filter(function (x) { return x[1]; });
+      return (a.ig ? '<p class="small" style="margin-top:4px"><a href="https://www.instagram.com/' + e(a.ig) + '/" target="_blank" rel="noopener noreferrer">@' + e(a.ig) + '</a></p>' : '') + (rows.length ? '<details class="small" style="margin-top:4px"' + (m.state === 'applied' ? ' open' : '') + '><summary>Cevapları</summary>' + rows.map(function (x) { return '<p style="margin-top:4px"><span class="mute">' + x[0] + ':</span> ' + e(x[1]) + '</p>'; }).join('') + '</details>' : '');
     }
     function item(m) {
       var s = ST[m.state], b = function (a, l, c) { return '<button class="btn sm ' + (c || '') + '" type="button" data-a="' + a + '" data-id="' + m.id + '">' + l + '</button>'; }, last = m.orders[m.orders.length - 1];
