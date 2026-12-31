@@ -21,11 +21,11 @@ export function providerStatus() {
     tami: { ready: true, active: false, note: 'Tami sanal POS başvurusu inceleniyor. Alıcı bilet seçip bilgilerini girer, sözleşmeleri onaylar ve ödeme adımına gelir; kart bilgisi istenmez, para çekilmez. Tami hesabı onaylanıp anahtarlar gelince kart ödemesi bu adıma bağlanacak.' } };
 }
 
-async function iyziCall(path, payload) {
-  const i = IYZI(), body = JSON.stringify(payload), rnd = Date.now() + crypto.randomBytes(8).toString('hex');
+export async function iyziCall(path, payload, method = 'POST') { // a GET is signed over its path alone
+  const i = IYZI(), body = method === 'GET' ? '' : JSON.stringify(payload || {}), rnd = Date.now() + crypto.randomBytes(8).toString('hex');
   const sig = crypto.createHmac('sha256', i.secret).update(rnd + path + body).digest('hex');
   const auth = 'IYZWSv2 ' + Buffer.from('apiKey:' + i.key + '&randomKey:' + rnd + '&signature:' + sig).toString('base64');
-  const r = await fetch(i.base + path, { method: 'POST', headers: { authorization: auth, 'x-iyzi-rnd': rnd, 'content-type': 'application/json', accept: 'application/json' }, body });
+  const r = await fetch(i.base + path, { method, headers: { authorization: auth, 'x-iyzi-rnd': rnd, 'content-type': 'application/json', accept: 'application/json' }, ...(method === 'GET' ? {} : { body }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || j.status !== 'success') throw Object.assign(new Error(String(j.errorMessage || 'iyzico isteği başarısız (HTTP ' + r.status + ').').slice(0, 200)), { code: Number(j.errorCode) || 0 });
   return j;
@@ -100,6 +100,10 @@ const PROVIDERS = {
     async check(order) { return this.confirm(order, { token: order.payment && order.payment.session }); },
     // iyzico refunds per basket line; the amount is taken from the lines of this order, largest remaining first
     async refund(order, amount, { ip }) {
+      if (order.payment.whole) { // a month of a subscription: iyzico names the payment, not its lines
+        try { const j = await iyziCall('/v2/payment/refund', { locale: 'en', conversationId: order.id, paymentId: order.payment.ref, price: money(amount), currency: order.currency, ip }); return { ok: true, ref: String(j.paymentId || order.payment.ref) }; }
+        catch (e) { return { ok: false, error: String(e.message || e) }; }
+      }
       let left = Math.round(amount * 100); const refs = [];
       for (const t of (order.payment.items || []).slice().sort((a, b) => (b.paid - (b.refunded || 0)) - (a.paid - (a.refunded || 0)))) {
         const can = Math.round((t.paid - (t.refunded || 0)) * 100); if (left <= 0 || can <= 0) continue;
