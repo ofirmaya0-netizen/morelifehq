@@ -4,7 +4,7 @@ window.MLInside = (function () {
   var $ = function (s) { return root.querySelector(s); }, all = function (s) { return [].slice.call(root.querySelectorAll(s)); };
   var part = function (p, a, b) { var x = Math.max(0, Math.min(1, (p - a) / (b - a))); return x * x * (3 - 2 * x); }; // eased share of the way from a to b
   var MOVES = {
-    open: function (el, p) { var g = part(p, 0, .75); el.style.setProperty('--g', g); el.style.setProperty('--t', part(p, .42, .72)); window.MLGlass.turn(p * 3.2); },
+    open: function (el, p) { var g = part(p, 0, .75); el.style.setProperty('--g', g); el.style.setProperty('--t', part(p, .42, .72)); window.MLLight.near(g); },
     why: function (el, p) { var w = all('.why span'); w.forEach(function (x, i) { x.style.opacity = .16 + .84 * part(p * (w.length + 5), i, i + 5); }); },
     next: function (el, p) { var t = $('.track'), box = $('.next .stage'), q = part(p, .06, .94); if (calm.matches) return; t.style.transform = 'translateX(' + -Math.max(0, t.scrollWidth - box.clientWidth) * q + 'px)'; el.style.setProperty('--q', q); all('.step').forEach(function (x, i, a) { x.classList.toggle('on', q >= (i - .35) / (a.length - 1)); }); },
     world: function (el, p) { window.MLWorld.at(p); },

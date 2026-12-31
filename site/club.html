@@ -6,7 +6,7 @@
 <title>More Life Club</title>
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#0e0b0a">
+<meta name="theme-color" content="#07090c">
 <meta property="og:title" content="More Life Club">
 <meta property="og:description" content="A small club for the people who are always there.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -17,7 +17,7 @@
 <body class="shut">
 <main id="app"></main>
 <script src="/js/person.js"></script>
-<script src="/js/glass.js"></script>
+<script src="/js/eclipse.js"></script>
 <script src="/js/club-inside.js"></script>
 <script src="/js/club-apply.js"></script>
 <script>
@@ -37,7 +37,7 @@
     var inside = !d ? '' : '<a class="way" href="/members-club">' + S('What’s inside', 'Kulüpte neler var') + '</a>';
     var way = !d || !d.on ? inside : !asked ? '<div class="ways">' + (d.can ? '<a class="ask" href="/club#apply">' + S('Apply', 'Başvur') + '</a>' : '') + inside + '<button class="way" type="button" id="way">' + S('Member login', 'Üye girişi') + '</button></div>' :
       '<form id="lost" novalidate><label for="le">' + S('Your email. We send your page there.', 'E-postan. Sayfanı oraya gönderelim.') + '</label><div class="line"><input id="le" name="email" type="email" autocomplete="email"><button type="submit">' + S('Send', 'Gönder') + '</button></div><p class="msg" role="status"></p></form>';
-    return '<div class="door' + (document.querySelector('.door') ? ' again' : '') + '">' + bar() + '<h1><span>' + w[0] + '</span> <i class="glass" aria-hidden="true"></i><span>' + w[1] + '</span></h1><div class="foot"><p id="lead">' + lead + '</p>' + way + '</div></div>';
+    return '<div class="door' + (document.querySelector('.door') ? ' again' : '') + '">' + bar() + '<h1><span>' + w[0] + '</span> <i class="sun" aria-hidden="true"></i><span>' + w[1] + '</span></h1><div class="foot"><p id="lead">' + lead + '</p>' + way + '</div></div>';
   }
   // TR / EN on every screen
   function wire() { [].forEach.call(document.querySelectorAll('[data-l]'), function (b) { b.onclick = function () { L = b.getAttribute('data-l'); try { localStorage.setItem('ml-lang', L); } catch (e) {} draw(); }; }); }
@@ -45,7 +45,7 @@
     document.documentElement.lang = L; if (d) document.title = d.name;
     // a stranger meets the door first and starts the questions from there; a personal invitation starts them at once
     if (d && d.on && (MLApply.sent() || (d.can && !d.usedInvite && (i || location.hash === '#apply')))) { document.body.className = ''; return MLApply.draw(app, { L: L, d: d, i: i, bar: bar, wire: wire, post: post }); }
-    document.body.className = 'shut'; app.innerHTML = door(); MLGlass.turn(0); MLGlass.even(); MLGlass.mount(app.querySelector('.glass')); wire();
+    document.body.className = 'shut'; app.innerHTML = door(); MLLight.even(); MLLight.mount(app.querySelector('.sun')); wire();
     var way = document.getElementById('way'); if (way) way.onclick = function () { asked = true; draw(); document.getElementById('le').focus(); };
     var g = document.getElementById('lost');
     if (g) g.onsubmit = function (e) { e.preventDefault(); var msg = g.querySelector('.msg'); post('link', { email: g.elements.email.value }).then(function () { msg.style.color = 'inherit'; msg.textContent = S('If this address belongs to a member, the link is on its way.', 'Bu adres bir üyeye aitse link yolda.'); }).catch(function (err) { msg.style.color = ''; msg.textContent = err.message; }); };

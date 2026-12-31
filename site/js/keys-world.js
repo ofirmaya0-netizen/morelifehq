@@ -101,13 +101,13 @@ window.MLWorld = (function () {
     var cloud = function (k, s, al) { var w0 = s * Math.max(W, H * .9), sp = T * (18 + k * 9) * (W / 1200 + .4), x = ((k * 397 - sp - sky.v * W * .55 * (1 + k % 3 * .3)) % (W + w0 * 1.2) + (W + w0 * 1.2)) % (W + w0 * 1.2) - w0, y = ((k * 233 + sp * .55) % (H + w0 * .5)) - w0 * .45; g.globalAlpha = al * (1 - sm((y + w0 * .3 - H * .52) / (H * .22))); g.drawImage(puff(), x, y, w0, w0 * .47); g.globalAlpha = 1; };
     for (i = 0; i < 5; i++) cloud(i * 2 + 1, .55, .75); g.textAlign = 'center'; g.textBaseline = 'middle';
     var fs = Math.min(W * (W < H ? .235 : .19), H * .34); g.font = '400 ' + fs + 'px "Instrument Serif", Georgia, serif'; try { g.letterSpacing = -fs * .035 + 'px'; } catch (e) {}
-    C.forEach(function (c, k) { var d = k - sky.v; if (Math.abs(d) > 1.2) return; g.globalAlpha = cl(1 - Math.abs(d) * 1.1, 0, 1); g.fillStyle = v > .62 ? '#fff6e8' : '#131210'; g.fillText(c.name, W * .5 + d * W * .86, H * (tall ? .27 : .30)); }); g.globalAlpha = 1; try { g.letterSpacing = '0px'; } catch (e) {}
+    C.forEach(function (c, k) { var d = k - sky.v; if (Math.abs(d) > 1.2) return; g.globalAlpha = cl(1 - Math.abs(d) * 1.1, 0, 1); g.fillStyle = '#fff'; g.fillText(c.name, W * .5 + d * W * .86, H * (tall ? .27 : .30)); }); g.globalAlpha = 1; try { g.letterSpacing = '0px'; } catch (e) {}
     var im = IM.plane; if (im) { var F = im.height, z = Math.min(W * (W < H ? 1.0 : .50), H * .66), x = W * .5 + sky.roll * W * .06, y = H * (tall ? .47 : .55) + Math.sin(T * .8) * H * .012, f = frame(im, -sky.roll); g.save(); g.globalAlpha = .13; g.translate(x + z * (tall ? -.30 : .12), y + z * (tall ? .40 : .46)); g.scale(-.62, .62); g.filter = 'brightness(0)'; g.drawImage(im, f, 0, F, F, -z / 2, -z / 2, z, z); g.restore(); g.save(); g.translate(x, y); g.rotate(sky.roll * .20); g.scale(-1, 1); g.drawImage(im, f, 0, F, F, -z / 2, -z / 2, z, z); g.restore(); }
     for (i = 0; i < 3; i++) cloud(i * 3 + 2, .95, .42); var near1 = cl(Math.round(sky.v), 0, n - 1); if (drag && near1 !== city) { sky.off -= near1 - city; choose(near1); }
   }
 
   var DRAW = [drawPort, drawSky, drawCar, drawRoom, drawSea], DAY = [[550, 590], [630, 710], [760, 800], [930, 990]], DARK = [1, 1, 0, 1];
-  function hour(m, ink) { m = Math.round(m); text('.wclock', ('0' + Math.floor(m / 60)).slice(-2) + S(':', '.') + ('0' + m % 60).slice(-2)); el.style.setProperty('--ink0', ink ? '#131210' : '#f6efe4'); }
+  function hour(m, ink) { m = Math.round(m); text('.wclock', ('0' + Math.floor(m / 60)).slice(-2) + S(':', '.') + ('0' + m % 60).slice(-2)); el.style.setProperty('--ink0', '#eef4f7'); }
   // the city chosen on the board or from the plane; its name goes over the flaps, its lines into every part of the day
   var flips = []; function flap(t) {
     var up = t.toLocaleUpperCase(L === 'tr' ? 'tr' : 'en'), AZ = 'ABCÇDEFGIİKLMNOÖPRSŞTUVYZ', cells = all('.wflap i'); flips.forEach(clearInterval); flips = [];
@@ -126,6 +126,8 @@ window.MLWorld = (function () {
     if (k < 4) hour(DAY[k][0] + (DAY[k][1] - DAY[k][0]) * local(k), k === 3 ? true : DARK[k]);
     DRAW[k](dt); var nx = !calm.matches && k < N - 1 ? sm((fr - .90) / .10) : 0; // the next place rises over this one
     if (nx > 0) { g.save(); g.beginPath(); var r = Math.hypot(W, H) * nx, ox = k === 3 && room.bx ? room.bx : W / 2, oy = k === 3 && room.bx ? room.by : k === 1 ? H * .5 : H; g.arc(ox, oy, r, 0, 7); g.clip(); DRAW[k + 1](dt); g.restore(); }
+    // everything is seen in the light of the icon: one cold colour, and darker the brighter it was
+    [['color', '#7d9bb0'], ['multiply', 'rgb(74,94,110)']].forEach(function (x) { g.globalCompositeOperation = x[0]; g.fillStyle = x[1]; g.fillRect(0, 0, W, H); }); g.globalCompositeOperation = 'source-over';
     el.style.setProperty('--hud', calm.matches ? 1 : sm((o - .8) / .2) * (k < N - 1 ? 1 - sm((fr - .84) / .08) : 1));
   }
   function loop(now) { run = 0; if (!near || !el.isConnected) return; var dt = Math.min(.05, (now - last) / 1000 || 0); last = now; T += dt; paint(dt); run = requestAnimationFrame(loop); }
