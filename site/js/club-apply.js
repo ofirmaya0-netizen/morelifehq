@@ -1,58 +1,58 @@
-/* The application to the members club: a short letter whose blanks the applicant fills in by hand, then how to reach them.
+/* The application to the members club: one plain form in four short parts, in the formal register (Turkish: siz).
    club.html opens it with MLApply.draw(app, ctx). ctx: { L, d (club info), i (invitation key), bar(), wire(), post(path, data) }.
-   The letter survives a language change and a reload (sessionStorage); contact details are not kept. Answers: lib/club.mjs (answersIn). */
+   What was typed survives a language change; a reload brings back only the answers, not the contact details. Answers: lib/club.mjs (answersIn). */
 window.MLApply = (function () {
-  var P = window.MLPerson, KEY = 'ml-club-letter', c, app, step = 0, sent = false, busy = false;
-  var A = { name: '', work: '', company: '', city: '', field: '', likes: '', use: '', member: '' }, MAX = { name: 100, work: 120, field: 100, company: 120, city: 80, likes: 240, use: 240, member: 120 };
-  try { var old = JSON.parse(sessionStorage.getItem(KEY) || '{}'); Object.keys(A).forEach(function (k) { if (typeof old[k] === 'string') A[k] = old[k]; }); if (!A.name) A.name = (sessionStorage.getItem('ml-club-name') || '').trim(); } catch (e) {} // the name written on the sample card of /members-club
-  var keep = function () { try { sessionStorage.setItem(KEY, JSON.stringify(A)); } catch (e) {} };
+  var P = window.MLPerson, KEY = 'ml-club-form', c, app, sent = false, busy = false;
+  var KEEP = ['work', 'field', 'company', 'city', 'likes', 'use', 'member'], V = {};
+  try { var old = JSON.parse(sessionStorage.getItem(KEY) || '{}'); KEEP.forEach(function (k) { if (typeof old[k] === 'string') V[k] = old[k]; }); var nm = (sessionStorage.getItem('ml-club-name') || '').trim().split(/\s+/); if (nm.length > 1) V.lastName = nm.pop(); V.firstName = nm.join(' '); } catch (e) {} // the name written on the sample card of /members-club
+  // the industry is kept in Turkish, as HQ reads it
+  var FIELDS = [['Finans', 'Finance'], ['Gayrimenkul ve inşaat', 'Real estate and construction'], ['Hukuk', 'Law'], ['Medya ve reklam', 'Media and advertising'], ['Mimarlık ve tasarım', 'Architecture and design'], ['Moda ve perakende', 'Fashion and retail'], ['Müzik, sanat ve eğlence', 'Music, arts and entertainment'], ['Sağlık', 'Health'], ['Teknoloji', 'Technology'], ['Turizm, otel ve restoran', 'Travel and hospitality'], ['Üretim ve ticaret', 'Manufacturing and trade'], ['Öğrenci', 'Student'], ['Diğer', 'Other']];
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (x) { return '&#' + x.charCodeAt(0) + ';'; }); }, S = function (en, tr) { return c.L === 'tr' ? tr : en; };
-  var money = function (n) { return '₺' + new Intl.NumberFormat(S('en-GB', 'tr-TR')).format(n); }, first = function () { return A.name.trim().split(/\s+/)[0] || ''; };
-  // a blank in a sentence: it wraps with the line, so a long answer reads on like the letter itself
-  var gap = function (k, label, hint) { return '<span class="gap" contenteditable="true" role="textbox" tabindex="0" enterkeyhint="next" spellcheck="false" data-k="' + k + '" aria-label="' + esc(label) + '" data-hint="' + esc(hint) + '">' + esc(A[k]) + '</span>'; };
-  function letter() {
-    var n = gap('name', S('Your first and last name', 'Adın ve soyadın'), S('first and last name', 'adın soyadın')), w = gap('work', S('Your profession', 'Mesleğin'), S('your profession', 'mesleğin')), co = gap('company', S('Your company, or your own business', 'Çalıştığın şirket ya da kendi işin'), S('company or own business', 'şirket ya da kendi işin')), ci = gap('city', S('The city you live in', 'Yaşadığın şehir'), S('city', 'şehir')), fi = gap('field', S('Your industry', 'Sektörün'), S('your industry', 'sektörün')), li = gap('likes', S('Your interests outside work', 'İş dışındaki ilgi alanların'), S('music, design, sailing', 'müzik, tasarım, yelken')), u = gap('use', S('How you would use the club', 'Kulübü nasıl kullanırsın'), S('good nights, meeting people', 'iyi geceler, yeni insanlar')), me = gap('member', S('A member who knows you (optional)', 'Seni tanıyan bir üye (isteğe bağlı)'), S('their name, if any', 'adı, varsa'));
-    return '<h1 class="sr" id="ap-q" tabindex="-1">' + S('Apply to the club', 'Kulübe başvur') + '</h1><div class="letter">' + (c.L === 'tr' ?
-      '<p>Merhaba, ben ' + n + '.</p><p>Mesleğim ' + w + ', sektörüm ' + fi + '. Çalıştığım yer ' + co + ', yaşadığım şehir ' + ci + '.</p><p>İş dışında ilgi alanlarım: ' + li + '. Kulübü en çok ' + u + ' için kullanırım.</p><p>Beni tanıyan bir üye: ' + me + '.</p>' :
-      '<p>Hello, I’m ' + n + '.</p><p>My profession is ' + w + ', my industry ' + fi + '. I work at ' + co + ' and live in ' + ci + '.</p><p>Outside work I care about ' + li + '. I would use the club mostly for ' + u + '.</p><p>A member who knows me: ' + me + '.</p>') +
-      '</div><div class="ap-go"><p class="msg" role="alert"></p><button class="act" type="button" id="ap-next">' + S('Continue', 'Devam') + '</button><p class="small mute">' + S('Your name and profession are required, the rest is up to you. Only our team reads it.', 'Adın ve mesleğin zorunlu, gerisi isteğe bağlı. Yalnızca ekibimiz okur.') + '</p></div>';
+  var money = function (n) { return '₺' + new Intl.NumberFormat(S('en-GB', 'tr-TR')).format(n); }, opt = function () { return ' <span class="opt">' + S('optional', 'isteğe bağlı') + '</span>'; };
+  var wrap = function (id, label, ctl) { return '<div class="field"><label for="' + id + '">' + label + '</label>' + ctl + '<p class="err" id="' + id + '-e"></p></div>'; };
+  var text = function (k, label, max, attr) { return wrap('a-' + k, label, '<input id="a-' + k + '" name="' + k + '" type="text" maxlength="' + max + '" value="' + esc(V[k]) + '" ' + (attr || '') + '>'); };
+  var area = function (k, label, max) { return wrap('a-' + k, label, '<textarea id="a-' + k + '" name="' + k + '" rows="3" maxlength="' + max + '">' + esc(V[k]) + '</textarea>'); };
+  var part = function (id, title, body) { return '<section class="part" aria-labelledby="' + id + '"><h2 id="' + id + '">' + title + '</h2><div class="part-in">' + body + '</div></section>'; };
+  function form() {
+    var d = c.d, plain = 'autocapitalize="none" autocomplete="off" spellcheck="false"', row = function (t, p) { return '<tr><th scope="row">' + t + '</th><td>' + money(p.m3) + '</td><td>' + money(p.m12) + '</td></tr>'; };
+    return '<header><h1 id="ap-q" tabindex="-1">' + S('Membership application', 'Üyelik başvurusu') + '</h1><p class="lead">' + S('Every application is reviewed by our team. The outcome is sent to you by email.', 'Başvurular ekibimiz tarafından değerlendirilir. Sonuç <span style="white-space:nowrap">e-posta</span> ile bildirilir.') + '</p></header><form id="f" novalidate>' +
+      part('p1', S('Personal details', 'Kişisel bilgiler'), '<div class="two">' + P.nameFields({ L: c.L, pre: 'a', wrap: wrap, v: V }) +
+        wrap('a-em', S('Email', 'E-posta'), '<input id="a-em" name="email" type="email" autocomplete="email" value="' + esc(V.email) + '">') + wrap('a-ph', S('Phone', 'Telefon'), '<input id="a-ph" name="phone" type="tel" autocomplete="tel" placeholder="+90 5__ ___ __ __" value="' + esc(V.phone) + '">') +
+        P.moreFields({ L: c.L, pre: 'a', wrap: wrap, v: V }) + '</div>') +
+      part('p2', S('Work', 'Mesleki bilgiler'), '<div class="two">' + text('work', S('Profession or title', 'Meslek veya unvan'), 120, 'autocomplete="organization-title"') +
+        wrap('a-field', S('Industry', 'Sektör'), '<select id="a-field" name="field"><option value="">' + S('Select', 'Seçin') + '</option>' + FIELDS.map(function (x) { return '<option value="' + x[0] + '"' + (V.field === x[0] ? ' selected' : '') + '>' + S(x[1], x[0]) + '</option>'; }).join('') + '</select>') +
+        text('company', S('Company or organisation', 'Şirket veya kurum') + opt(), 120, 'autocomplete="organization"') + text('city', S('City of residence', 'Yaşadığınız şehir'), 80, 'autocomplete="address-level2"') + '</div>') +
+      part('p3', S('About you', 'Hakkınızda'), area('likes', S('Your interests outside work', 'İş dışındaki ilgi alanlarınız') + opt(), 240) + area('use', S('How would you like to use the club?', 'Kulüpten nasıl yararlanmak istersiniz?') + opt(), 240)) +
+      part('p4', S('Reference and profile', 'Referans ve profil'), text('member', S('A member who knows you', 'Sizi tanıyan bir üye') + opt(), 120, 'autocomplete="off" placeholder="' + S('First and last name', 'Adı ve soyadı') + '"') + '<div class="two">' + text('ig', 'Instagram' + opt(), 80, plain) + text('link', S('LinkedIn or website', 'LinkedIn veya web sitesi') + opt(), 200, 'inputmode="url" ' + plain) + '</div>') +
+      (d.prices ? part('p5', S('Membership fees', 'Üyelik ücretleri'), '<table><thead><tr><td></td><th scope="col">' + S('3 months', '3 ay') + '</th><th scope="col">' + S('12 months', '12 ay') + '</th></tr></thead><tbody>' + row(S('Under ' + d.age, d.age + ' yaş altı'), d.prices.u25) + row(S(d.age + ' and over', d.age + ' yaş ve üzeri'), d.prices.std) + '</tbody></table><p class="small mute">' + S('Applying is free. The fee is due only once an application is approved.', 'Başvuru ücretsizdir. Ücret yalnızca başvurunuz onaylandıktan sonra ödenir.') + '</p>') : '') +
+      '<div class="part last"><div class="part-in"><input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"><label class="check"><input type="checkbox" name="consent"' + (V.consent ? ' checked' : '') + '><span>' + S('I have read the <a href="/kvkk" target="_blank" rel="noopener">privacy notice</a>.', '<a href="/kvkk" target="_blank" rel="noopener">Aydınlatma metnini</a> okudum.') + '</span></label><label class="check"><input type="checkbox" name="news"' + (V.news ? ' checked' : '') + '><span>' + S('I would like to receive the monthly newsletter, event announcements and invitations by email. I can unsubscribe at any time.', 'Aylık bülten, etkinlik duyuruları ve davetleri e-posta ile almak istiyorum. Dilediğim zaman vazgeçebilirim.') + opt() + '</span></label><p class="msg" role="alert"></p><button class="act" type="submit" id="ap-next">' + S('Submit application', 'Başvuruyu gönder') + '</button></div></div></form>';
   }
-  function reach() {
-    var d = c.d, f = function (id, label, ctl) { return '<div class="field"><label for="' + id + '">' + label + '</label>' + ctl + '</div>'; }, nm = A.name.trim().split(/\s+/), l = nm.length > 1 ? nm.pop() : '', pr = function (t, p) { return '<div class="price"><span>' + t + '<span class="small mute">' + S('or ' + money(p.m3) + ' for 3 months', 'ya da 3 ay ' + money(p.m3)) + '</span></span><b>' + money(p.m12) + '<span class="small mute" style="font-family:var(--sans)"> / ' + S('year', 'yıl') + '</span></b></div>'; };
-    return '<h1 id="ap-q" tabindex="-1">' + S('Where do we reply?', 'Sana nereden yazalım?') + '</h1><form id="f" novalidate><input type="hidden" name="firstName" value="' + esc(nm.join(' ')) + '"><input type="hidden" name="lastName" value="' + esc(l) + '"><div class="two">' +
-      f('a-em', S('Email', 'E-posta'), '<input id="a-em" name="email" type="email" autocomplete="email">') + f('a-ph', S('Phone / WhatsApp', 'Telefon / WhatsApp'), '<input id="a-ph" name="phone" type="tel" autocomplete="tel" placeholder="+90 532 123 45 67">') + P.moreFields({ L: c.L, pre: 'a', wrap: f }) + '</div>' +
-      '<div class="two">' + f('a-ig', S('Instagram (optional)', 'Instagram (isteğe bağlı)'), '<input id="a-ig" name="ig" type="text" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="80">') + f('a-li', S('LinkedIn or website (optional)', 'LinkedIn ya da web sitesi (isteğe bağlı)'), '<input id="a-li" name="link" type="text" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="200">') + '</div>' + '<input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">' +
-      (d.prices ? '<div><p class="small mute" style="margin-bottom:10px">' + S('Applying is free. You pay only if you are approved.', 'Başvuru ücretsiz. Yalnızca onaylanırsan ödersin.') + '</p>' + pr(S('Under ' + d.age, d.age + ' yaş altı'), d.prices.u25) + pr(S(d.age + ' and over', d.age + ' yaş ve üzeri'), d.prices.std) + '</div>' : '') +
-      '<label class="check"><input type="checkbox" name="consent"><span>' + S('I have read the <a href="/kvkk" target="_blank" rel="noopener">privacy notice</a>.', '<a href="/kvkk" target="_blank" rel="noopener">Aydınlatma metnini</a> okudum.') + '</span></label><label class="check"><input type="checkbox" name="news"><span>' + S('Send me the monthly letter, event announcements and invitations by email. I can leave at any time. (optional)', 'Aylık bülten, etkinlik duyuruları ve davetler e-postama gelsin. İstediğim an çıkabilirim. (isteğe bağlı)') + '</span></label>' +
-      '<p class="msg" role="alert"></p><button class="act" type="submit" id="ap-next">' + S('Send', 'Gönder') + '</button><button class="link" type="button" id="ap-back">' + S('Back to my letter', 'Mektubuma dön') + '</button></form>';
-  }
-  function done() { return '<h1 id="sent" tabindex="-1">' + S('Thank you, ', 'Teşekkürler ') + esc(first()) + '.</h1><p class="lead">' + S('We read every letter ourselves. If there is a place for you, your page arrives by email.', 'Her mektubu kendimiz okuyoruz. Yerin hazır olduğunda sayfan e-postana gelecek.') + '</p><a class="link" href="/events">' + S('See the next nights', 'Sıradaki geceler') + '</a>'; }
+  function done() { return '<header><h1 id="sent" tabindex="-1">' + S('Your application has been received', 'Başvurunuz alındı') + '</h1><p class="lead">' + S('Thank you. Our team will review it and reply by email.', 'Teşekkür ederiz. Ekibimiz başvurunuzu değerlendirip size e-posta ile dönüş yapacak.') + '</p><a class="link" href="/events">' + S('Upcoming events', 'Yaklaşan etkinlikler') + '</a></header>'; }
   function draw(a, ctx) {
     if (a) { app = a; c = ctx; }
-    app.innerHTML = '<div class="ap"><div class="ap-pic">' + c.bar() + '<div class="name hand" id="ap-name" aria-hidden="true"></div></div><div class="ap-page' + (sent ? ' is-sent' : step ? '' : ' is-letter') + '"><div class="ap-in">' + (sent ? done() : step ? reach() : letter()) + '</div></div></div>';
-    sign(); P.css(); c.wire(); if (!sent) (step ? wireReach : wireLetter)();
+    app.innerHTML = '<div class="ap">' + c.bar() + '<div class="ap-in">' + (sent ? done() : form()) + '</div></div>'; P.css(); c.wire(); if (!sent) wire();
   }
-  function sign() { var x = document.getElementById('ap-name'), n = first(); x.textContent = n; x.classList.toggle('long', n.length > 9); }
-  function show(n) { step = n; draw(); scrollTo(0, 0); app.querySelector('h1').focus({ preventScroll: true }); }
-  function wireLetter() {
-    var gs = [].slice.call(app.querySelectorAll('.gap[data-k]')), msg = app.querySelector('.msg');
-    var read = function (x) { return x.textContent.replace(/\s+/g, ' '); };
-    gs.forEach(function (x, n) {
-      var k = x.getAttribute('data-k');
-      x.oninput = function (e) { var v = read(x); if (!v.trim()) x.textContent = ''; if (v.length > MAX[k] && !(e && e.isComposing)) { v = v.slice(0, MAX[k]); x.textContent = v; getSelection().selectAllChildren(x); getSelection().collapseToEnd(); } A[k] = v.trim(); keep(); x.removeAttribute('aria-invalid'); msg.textContent = ''; if (k === 'name') sign(); };
-      x.onkeydown = function (e) { if (e.key !== 'Enter' || e.isComposing) return; e.preventDefault(); if (gs[n + 1]) gs[n + 1].focus(); else go(); };
-      x.onpaste = function (e) { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData.getData('text/plain') || '').replace(/\s+/g, ' ').slice(0, MAX[k])); };
-      x.ondrop = function (e) { e.preventDefault(); };
-    });
-    function go() { var bad = A.name.trim().split(/\s+/).length < 2 ? ['name', S('Your first and last name, please.', 'Adını ve soyadını yaz.')] : !A.work ? ['work', S('Your profession, please.', 'Mesleğini de yaz.')] : 0; if (!bad) return show(1); msg.textContent = bad[1]; var x = app.querySelector('[data-k=' + bad[0] + ']'); x.setAttribute('aria-invalid', 'true'); x.focus(); }
-    document.getElementById('ap-next').onclick = go;
-  }
-  function wireReach() {
-    var f = document.getElementById('f'), msg = f.querySelector('.msg'), b = document.getElementById('ap-next'), el = f.elements; document.getElementById('ap-back').onclick = function () { show(0); };
+  function wire() {
+    var f = document.getElementById('f'), el = f.elements, msg = f.querySelector('.msg'), b = document.getElementById('ap-next');
+    var val = function (k) { return el[k].value.trim(); }, box = function (x) { return x.closest('.field'); };
+    var clear = function (x) { var w = box(x); if (!w) return; w.querySelector('.err').textContent = ''; [].forEach.call(w.querySelectorAll('[aria-invalid]'), function (y) { y.removeAttribute('aria-invalid'); y.removeAttribute('aria-describedby'); }); };
+    f.oninput = function (e) {
+      var x = e.target; clear(x); msg.textContent = ''; if (x.name === 'website') return;
+      if (/^dob/.test(x.name)) V.birthDate = P.readDob(f); else V[x.name] = x.type === 'checkbox' ? x.checked : x.value;
+      try { var o = {}; KEEP.forEach(function (k) { if (V[k]) o[k] = V[k]; }); sessionStorage.setItem(KEY, JSON.stringify(o)); } catch (err) {}
+    };
     f.onsubmit = function (e) {
-      e.preventDefault(); if (busy) return; msg.textContent = ''; var r = P.read(f, { L: c.L, limit: 18 }); if (r.error) { msg.textContent = r.error; if (r.el && r.el.type !== 'hidden') r.el.focus(); return; }
+      e.preventDefault(); if (busy) return; msg.textContent = ''; var bad = [], need = function (x, ok, en, tr) { clear(x); if (!ok) bad.push([x, S(en, tr)]); }, bd = P.readDob(f), years = bd ? P.age(bd) : 0;
+      need(el.firstName, val('firstName'), 'Please enter your first name.', 'Lütfen adınızı girin.'); need(el.lastName, val('lastName'), 'Please enter your last name.', 'Lütfen soyadınızı girin.');
+      need(el.email, /^\S+@\S+\.\S+$/.test(val('email')), 'Please enter a valid email address.', 'Lütfen geçerli bir e-posta adresi girin.'); need(el.phone, val('phone').replace(/\D/g, '').length >= 8, 'Please enter your phone number.', 'Lütfen telefon numaranızı girin.');
+      need(el.dobDay, bd && years >= 18, bd ? 'Membership is for people aged 18 and over.' : 'Please enter your date of birth.', bd ? 'Üyelik 18 yaş ve üzeri içindir.' : 'Lütfen doğum tarihinizi girin.'); need(el.gender, el.gender.value, 'Please select.', 'Lütfen seçin.');
+      need(el.work, val('work'), 'Please enter your profession.', 'Lütfen mesleğinizi girin.'); need(el.field, el.field.value, 'Please select your industry.', 'Lütfen sektörünüzü seçin.'); need(el.city, val('city'), 'Please enter your city.', 'Lütfen yaşadığınız şehri girin.');
+      bad.forEach(function (x) { var t = box(x[0]).querySelector('.err'); t.textContent = x[1]; x[0].setAttribute('aria-invalid', 'true'); x[0].setAttribute('aria-describedby', t.id); });
+      if (bad.length) { msg.textContent = S('Please check the marked fields.', 'Lütfen işaretli alanları kontrol edin.'); return bad[0][0].focus(); }
+      if (!el.consent.checked) { msg.textContent = S('Please confirm that you have read the privacy notice.', 'Lütfen aydınlatma metnini okuduğunuzu onaylayın.'); return el.consent.focus(); }
       busy = true; b.disabled = true;
-      c.post('apply', Object.assign(r.data, { i: c.i, email: el.email.value, phone: el.phone.value, website: el.website.value, consent: el.consent.checked, news: el.news.checked, answers: { work: A.work, company: A.company, city: A.city, field: A.field, likes: A.likes, use: A.use, member: A.member, ig: el.ig.value, link: el.link.value } }))
+      var ans = { field: el.field.value }; ['work', 'company', 'city', 'likes', 'use', 'member', 'ig', 'link'].forEach(function (k) { ans[k] = val(k); });
+      c.post('apply', { firstName: val('firstName'), lastName: val('lastName'), birthDate: bd, gender: el.gender.value, i: c.i, email: val('email'), phone: val('phone'), website: el.website.value, consent: true, news: el.news.checked, answers: ans })
         .then(function () { sent = true; try { sessionStorage.removeItem(KEY); } catch (x) {} draw(); scrollTo(0, 0); app.querySelector('h1').focus({ preventScroll: true }); }).catch(function (err) { msg.textContent = err.message; b.disabled = false; }).then(function () { busy = false; });
     };
   }

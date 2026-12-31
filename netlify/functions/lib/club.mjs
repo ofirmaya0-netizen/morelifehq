@@ -298,7 +298,7 @@ async function memberView(s, m, set) {
     offer: canPay ? { ready: !blk.why, test: !blk.why && blk.p.name === 'test', idNo: !blk.why && blk.p.name === 'iyzico', plans: Object.keys(PLANS).map((k) => ({ id: k, months: PLANS[k], price: priceOf(set, m, k), entries: set.entries[k] })), terms: set.terms, seller: blk.t ? blk.t.seller : '' } : null,
     friend: m.founding && st === 'active' ? { url: m.friend ? '/club?i=' + m.friend : '', used: !!(inv && inv.memberId) } : null };
 }
-// The letter of /club#apply (site/js/club-apply.js). Only HQ reads the answers; the same keys are named in src/hq/38b-kulup.js.
+// The form of /club#apply (site/js/club-apply.js). Only HQ reads the answers; the same keys are named in src/hq/38b-kulup.js.
 function answersIn(x) {
   const b = x && typeof x === 'object' ? x : {}, out = {};
   for (const [k, n] of [['work', 160], ['company', 160], ['city', 100], ['field', 120], ['likes', 300], ['use', 300], ['member', 160]]) out[k] = str(b[k], n);
