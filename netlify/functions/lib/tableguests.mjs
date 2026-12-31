@@ -45,7 +45,16 @@ async function find(s, t) {
 /* ---------- putting people at a table ---------- */
 // p: { name, email?, phone, gender, birthDate? }. Answers { r } or { error, code }. Somebody who is on the event's list
 // already keeps their record and pass and is only tied to the table; somebody new becomes an approved guest and gets a pass.
+// One person at a time per table, so the last place is given once; a lock left behind lapses in 20 seconds.
 async function seat(s, e0, tbl, p, o, origin) {
+  const k = 'splitLock/tg-' + e0.id + '-' + tbl.key;
+  for (let n = 0; n < 60; n++) {
+    if (await s.create(k, { at: Date.now() })) { try { return await seat1(s, e0, tbl, p, o, origin); } finally { await s.del(k); } }
+    const was = await s.get(k); if (was && Date.now() - was.at > 20000) await s.del(k); else await new Promise((r) => setTimeout(r, 60 + Math.random() * 120));
+  }
+  return { error: 'busy' };
+}
+async function seat1(s, e0, tbl, p, o, origin) {
   const rs = await rsvps(e0.id), e = live(e0) || e0, mine = at(rs, tbl.key), tel = normPhone(p.phone);
   const same = (r) => r.phone && normPhone(r.phone) === tel;
   let r = p.email ? rs.find((x) => x.email === p.email) : null;
@@ -80,6 +89,10 @@ async function seat(s, e0, tbl, p, o, origin) {
   if (was !== 'approved') await approve(s, e0, r, origin); else await s.set('rsvps/' + e0.id + '/' + r.id, r);
   return { r, fresh };
 }
+// For members who open places at their own table (clubplus.mjs): what the table still takes, one more person, one person less.
+export async function tableRoom(s, e0, key) { if (!(await limitsOf(s, e0)).on) return null; const { tables } = await hqTables(e0), tbl = tables.find((x) => x.key === key), people = tbl ? at(await rsvps(e0.id), key) : []; return tbl ? { tbl, keys: tables.map((x) => x.key), label: tbl.label || '', max: tbl.limit, count: heads(people), people } : null; }
+export const seatMember = (s, e0, room, p, by, origin) => seat(s, e0, room.tbl, p, { keys: room.keys, by }, origin);
+export const unseatMember = (s, ev, r) => unseat(s, ev, r);
 async function unseat(s, ev, r) {
   if (r.tbl.made) { await s.del('rsvps/' + ev + '/' + r.id); if (r.passToken) await s.del('passes/' + r.passToken); if (r.refCode) await s.del('refs/' + r.refCode); if (r.email) await s.del('rsvpEmail/' + ev + '/' + hash(r.email)); } else { delete r.tbl; await s.set('rsvps/' + ev + '/' + r.id, r); }
 }

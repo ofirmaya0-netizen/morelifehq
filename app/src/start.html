@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>More Life</title>
+<link rel="stylesheet" href="/css/fonts.css">
+<link rel="stylesheet" href="/css/club.css">
+</head>
+<body>
+<main id="app"></main>
+<script>
+(function () {
+  // The first page of the app: e-mail, the code we send, then notifications. A phone that is already signed in passes through.
+  var A = window.MLApp, L = A.tr() ? 'tr' : 'en', step = 'mail', mail = '', busy = false, app = document.getElementById('app'), S = function (en, tr) { return L === 'tr' ? tr : en; };
+  function post(p, x) { return fetch('/api/public/club/' + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ lang: L }, x)) }).catch(function () { throw new Error(S('No connection. Please try again.', 'Bağlantı yok. Lütfen tekrar dene.')); }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || S('Something went wrong.', 'Bir sorun oluştu.')); return j; }); }); }
+  function draw() {
+    document.documentElement.lang = L;
+    var H = { mail: [S('Come in.', 'İçeri gel.'), S('Sign in with the email of your membership. We send you a code.', 'Üyeliğindeki e-postayı yaz, sana bir kod gönderelim.')], code: [S('Check your email.', 'E-postana bak.'), S('If this address belongs to a member, a six-digit code is on its way.', 'Bu adres bir üyeye aitse altı haneli kod yolda.')], push: [S('Shall we tell you?', 'Haber verelim mi?'), S('When the concierge answers you, and when the photographs of a night open.', 'Concierge sana yanıt verdiğinde ve bir gecenin fotoğrafları açıldığında.')] }[step];
+    var F = step === 'mail' ? '<div class="field"><label for="f1">' + S('Email', 'E-posta') + '</label><input id="f1" type="email" autocomplete="email" autocapitalize="none" autocorrect="off"></div>' : step === 'code' ? '<div class="field"><label for="f1">' + S('Code', 'Kod') + '</label><input id="f1" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></div>' : '';
+    app.innerHTML = '<div class="split"><div class="hero" style="background-image:url(/img/photos/community-07.jpg)"><div class="bar"><span class="home">more life</span><div class="lang" role="group" aria-label="Language"><button type="button" data-l="tr" aria-pressed="' + (L === 'tr') + '">TR</button><button type="button" data-l="en" aria-pressed="' + (L === 'en') + '">EN</button></div></div></div><div class="sheet"><div class="medal"><img src="/img/logo.svg" alt=""></div><div class="stack"><h1 style="padding-right:76px">' + H[0] + '</h1><p class="lead">' + H[1] + '</p></div><form class="stack" novalidate>' + F + '<p class="msg" role="alert"></p><button class="act" type="submit">' + (step === 'mail' ? S('Send the code', 'Kodu gönder') : step === 'code' ? S('Sign in', 'Giriş yap') : S('Yes, tell me', 'Evet, haber ver')) + '</button>' + (step === 'mail' ? '' : '<button class="act pale" type="button" data-other>' + (step === 'code' ? S('Use another email', 'Başka e-posta yaz') : S('Not now', 'Şimdi değil')) + '</button>') + '</form>' + (step === 'mail' ? '<p class="small mute">' + S('Members join by personal invitation. The app is for people who are already members.', 'Üyeler kişisel davetle katılır. App, üye olanlar içindir.') + ' <a href="/kvkk">' + S('Privacy notice', 'Aydınlatma metni') + '</a></p>' : '') + '</div></div>';
+    [].forEach.call(document.querySelectorAll('[data-l]'), function (b) { b.onclick = function () { L = b.getAttribute('data-l'); try { localStorage.setItem('ml-lang', L); } catch (e) {} draw(); }; });
+    var f = app.querySelector('form'), i = document.getElementById('f1'), o = f.querySelector('[data-other]'), msg = f.querySelector('.msg'), b = f.querySelector('.act'); if (i && step === 'mail') i.value = mail; if (i && step === 'code') i.focus();
+    if (o) o.onclick = function () { if (step === 'push') return A.open(); step = 'mail'; draw(); };
+    f.onsubmit = function (e) {
+      e.preventDefault(); if (busy) return; busy = true; b.disabled = true; msg.textContent = '';
+      var job = step === 'mail' ? post('code', { email: (mail = i.value.trim()) }).then(function () { step = 'code'; draw(); }) : step === 'code' ? post('login', { email: mail, code: i.value }).then(function (j) { return A.signIn(j.t); }).then(function () { step = 'push'; draw(); }) : A.askPush().catch(function () {}).then(A.open);
+      job.catch(function (x) { msg.textContent = x.message; b.disabled = false; }).then(function () { busy = false; });
+    };
+  }
+  A.start().then(function (to) { if (to) return location.replace(to); draw(); A.ready(); });
+})();
+</script>
+</body>
+</html>

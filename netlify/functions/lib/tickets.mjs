@@ -61,6 +61,7 @@ export const formOf = (shop) => { const f = shop.form || {}; return { phone: ['r
 // An event can set its own service fee; otherwise the general setting applies. 'included' charges like 'absorb' (the price is the price) and says so on the page.
 const feeOf = (set, shop) => (shop.fee ? { ...set, feeMode: shop.fee.mode, feePct: shop.fee.pct, feeFixed: shop.fee.fixed } : set);
 // Name changes can close a set number of hours before the event starts (Istanbul time).
+export const transfersOpen = async (s, e0, le) => transferOpen(await shopOf(s, e0.id), le);
 const transferOpen = (shop, le) => shop.transfers !== false && (!shop.transferUntil || !le.date || Date.parse(le.date + 'T' + (/^\d\d:\d\d$/.test(le.time || '') ? le.time : '23:59') + ':00+03:00') - Date.now() > shop.transferUntil * 36e5);
 const holdOf = (shop) => (shop.holdMin >= 5 && shop.holdMin <= 30 ? shop.holdMin : HOLD_MIN);
 // Buyer-facing texts come in the language the buyer used on the shop page.

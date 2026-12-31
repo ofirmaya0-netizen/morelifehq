@@ -83,6 +83,8 @@ async function ensure(s, eventId, key) {
   if (!o) { o = { key, token: token(18), createdAt: now() }; if (await s.create(recKey(eventId, key), o)) await s.set('btok/' + o.token, { eventId, key }); else o = await s.get(recKey(eventId, key)); }
   return o;
 }
+// The link of one table's choice for its holder, '' while bottles are not open for the night.
+export async function bottleLink(s, e0, key) { return (await bottleSet(s, e0.id)).on ? (await ensure(s, e0.id, key)).token : ''; }
 // Reads a choice against the menu. `prev` is what the table chose before: a bottle taken off the menu since stays in it.
 function readItems(set, prev, raw) {
   const menu = new Map(set.items.filter((i) => !i.off).map((i) => [i.id, i])), old = new Map(((prev && prev.items) || []).map((i) => [i.id, i])), got = new Map();

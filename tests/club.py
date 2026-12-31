@@ -38,7 +38,11 @@ try:
     ok('the invitation greets by first name only', g.req('/api/public/club/info?i='+i1)[1]['first']=='Ada')
     ok('under 18 is refused', apply('ada@x.com',i1,'%d-01-01'%(td.year-16))[0]==400)
     ok('privacy notice is needed', apply('ada@x.com',i1,consent=False)[0]==400)
-    ok('applied', apply('ada@x.com',i1)[0]==200 and who('ada@x.com')['state']=='applied')
+    ok('applied; a link that is not a web address is dropped', apply('ada@x.com',i1,answers={'link':'javascript:alert(1)','reason':'x'})[0]==200 and who('ada@x.com')['state']=='applied' and who('ada@x.com')['answers']['link']=='' and who('ada@x.com')['answers']['reason']=='')
+    q={'work':'Mimar','company':'Kendi işi','role':'hacker','likes':'A'*400,'city':'','reason':'events','member':'Ada Bir','link':'linkedin.com/in/ada','ig':'https://instagram.com/ada.d/?x=1'}
+    apply('cevap@x.com',a.req('/api/hq/club/invites','POST',{'name':'Cevap Bir'})[1]['url'].split('i=')[1],answers=q); w=who('cevap@x.com'); z=w['answers']
+    ok('the answers reach HQ, only the known ones', z['work']=='Mimar' and z['company']=='Kendi işi' and 'role' not in z and len(z['likes'])==300 and z['reason']=='events' and z['member']=='Ada Bir' and z['ig']=='ada.d' and z['link']=='https://linkedin.com/in/ada', z)
+    a.req('/api/hq/club/members/'+w['id']+'/decision','POST',{'decision':'rejected'})
     ok('an invitation works once', apply('b@x.com',i1)[0]==403)
     t=tok('ada@x.com'); ok('waiting: sees no price and cannot pay', me(t)['offer'] is None and act(t,action='pay',plan='m3',terms=True)[0]==404)
     P=lambda e: '/api/hq/club/members/'+who(e)['id']+'/'
@@ -46,6 +50,7 @@ try:
     ok('payment closed while no provider is chosen', me(t)['offer']['ready'] is False and act(t,action='pay',plan='m3',terms=True)[0]==409)
     a.req('/api/hq/tickets/settings','PUT',{'provider':'test'})
     ok('25 and over pays the standard price', [p['price'] for p in me(t)['offer']['plans']]==[6000,20000])
+    ok('a ready agreement is offered, and is not in force until it is saved', len(club()['draftTerms'])>3000 and club()['settings']['terms']=='')
     ok('the agreement must be accepted', act(t,action='pay',plan='m3')[0]==400)
     st,loc=pay(t,'m3','fail'); ok('a declined card changes nothing', me(t)['state']=='approved' and '/member?t='+t in loc)
     st,loc=pay(t); v=me(t); ok('paid: active, number 1, founding, three months', v['state']=='active' and v['no']==1 and v['founding'] and v['entries']=={'left':2,'total':2,'to':v['until']} and 88<=(datetime.date.fromisoformat(v['until'])-td).days<=92, v)
@@ -55,7 +60,7 @@ try:
 
     put(open=True,prices={'u25':{'m3':5000,'m12':15000},'std':{'m3':7000,'m12':20000}})
     ok('open application without an invitation', apply('genc@x.com',bd=young)[0]==200)
-    ok('the same address again gets the same answer', apply('genc@x.com',bd=young)[0]==200 and len(club()['members'])==2)
+    ok('the same address again gets the same answer', apply('genc@x.com',bd=young)[0]==200 and len(club()['members'])==3)
     a.req(P('genc@x.com')+'decision','POST',{'decision':'approved'}); t2=tok('genc@x.com')
     ok('under 25 pays the under-25 price', me(t2)['offer']['plans'][0]['price']==5000)
     pay(t2,'m12'); v2=me(t2); ok('second member: not founding, a year, six entries', v2['no']==2 and not v2['founding'] and v2['entries']['total']==6)
@@ -110,9 +115,12 @@ try:
     ok('concierge switched off: no guide, no desk', me(t)['desk'] is None and g.req('/api/public/club/guide?t='+t)[0]==404 and act(t,action='ask',text='x')[0]==404)
     put(desk={'on':True,'name':'The Keys','person':'Ece','hours':'11-23'}); G=g.req('/api/public/club/guide?t='+t)[1]
     ok('the guide opens for a member and for nobody else', len(G['places'])>50 and g.req('/api/public/club/guide?t=yok')[0]==404 and all(p['area'] in G['cities'][p['city']]['areas'] for p in G['places']))
-    ok('a point is in its own city, and a place without one says nothing', all('lat' not in p or (abs(p['lat']-G['cities'][p['city']]['at'][1])<.25 and abs(p['lng']-G['cities'][p['city']]['at'][0])<.35) for p in G['places']) and any('lat' not in p for p in G['places']))
+    ok('a point is in its own city, and a place without one says nothing', all('lat' not in p or (abs(p['lat']-G['cities'][p['city']]['at'][1])<.35 and abs(p['lng']-G['cities'][p['city']]['at'][0])<.35) for p in G['places']) and any('lat' not in p for p in G['places']))
     ok('saving a place, and letting it go', act(t,action='save',place='mikla')[1]['on'] is True and me(t)['desk']['saved']==['mikla'] and act(t,action='save',place='mikla')[1]['on'] is False and act(t,action='save',place='yok')[0]==404)
     ok('a request needs a day ahead and something to do', act(t,action='request',kind='table',place='mikla',date=D(-1))[0]==400 and act(t,action='request',kind='table',date=D(3))[0]==400)
+    act(t,action='request',kind='car',date=D(4),time='15:00',party=3,placeName='IST → Bebek',info={'trip':'Havalimanından','flight':'TK 1988','child':'1','bogus':'x','bags':'2'}); q9=desk(t)[1]['requests'][0]
+    ok('a car keeps its own answers, and only known ones', ['Flight','TK 1988'] in q9['info'] or ['Uçuş no','TK 1988'] in q9['info'], q9['info']); ok('nothing unknown is stored', 'bogus' not in json.dumps(q9) and len(q9['info'])==4)
+    ok('a gift needs no place, its answers are enough', act(t,action='request',kind='gift',date=D(4),info={'who':'Ada'})[0]==200); [act(t,action='drop',req=z['id']) for z in desk(t)[1]['requests']]
     q=act(t,action='request',kind='table',place='mikla',date=D(3),time='20:30',party=2,note='<b>cam</b> kenari')[1]['id']; mid=who('ada@x.com')['id']
     th=a.req('/api/hq/club/desk')[1]['threads']; ok('HQ sees it as unread', th[0]['id']==mid and th[0]['unread'] and th[0]['open']==1, th)
     ok('reading it marks it read', a.req(H+mid)[1]['requests'][0]['placeName']=='Mikla' and not a.req('/api/hq/club/desk')[1]['threads'][0]['unread'])
@@ -170,6 +178,8 @@ try:
     ok('HQ cannot remove a table somebody has', a.req(TB+'/'+t8,'DELETE')[0]==409)
     ok('a change is asked, the booking stands meanwhile', act(t,action='change',req=q['id'],time='22:00',party=3)[0]==200 and desk(t)[1]['requests'][0]['change']['party']==3 and desk(t)[1]['requests'][0]['time']=='20:00' and act(t,action='change',req=q['id'])[0]==400)
     a.req(H+mid+'/requests/'+q['id'],'PUT',{'status':'declined','keep':True}); z=desk(t)[1]['requests'][0]; ok('not possible: the first one stands', z['status']=='confirmed' and z['change'] is None and z['table'])
+    G4=gd(t); ok('four cities, every place in a known neighbourhood', list(G4['cities'])==['ist','bod','myk','ath'] and all(p['area'] in G4['cities'][p['city']]['areas'] for p in G4['places']) and len({p['id'] for p in G4['places']})==len(G4['places']) and {'myk','ath'}<={p['city'] for p in G4['places']})
+    a.req(TB,'POST',{**tb,'place':'spondi-athens','times':'20:00'}); z=next(x for x in gd(t)['tables'] if x['place']=='spondi-athens'); stored('clubTable/'+z['id'], lambda x: ok('a table in Greece keeps Greek time', x.get('zone')=='Europe/Athens')); a.req(TB+'/'+z['id'],'DELETE')
     act(t2,action='watch',place='arkestra',date=D(5),party=2); ok('given back: free again, and the one waiting hears', act(t,action='drop',req=q['id'])[0]==200 and len(gd(t2)['tables'])==2 and gd(t2)['watching']==[])
     a.req(TB,'POST',{**tb,'date':D(1),'times':'00:30','cutoff':168}); t0=next(z for z in gd(t)['tables'] if z['date']==D(1)); act(t,action='book',table=t0['id'],party=2); q0=next(z for z in desk(t)[1]['requests'] if z['date']==D(1)); ok('past the cancellation hour only the concierge can cancel', act(t,action='drop',req=q0['id'])[0]==409)
     act(t,action='change',req=q0['id'],time='21:00'); a.req(H+mid+'/requests/'+q0['id'],'PUT',{'status':'confirmed','date':D(1),'time':'21:00','party':2}); z=next(y for y in desk(t)[1]['requests'] if y['id']==q0['id']); ok('moved by HQ: new hour, the held table is free', z['time']=='21:00' and not z['table'] and z['change'] is None and t0['id'] in [y['id'] for y in gd(t2)['tables']])

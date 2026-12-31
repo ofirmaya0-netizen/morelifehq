@@ -1,0 +1,64 @@
+# Sends a build to App Store Connect (TestFlight). Runs only when app/RELEASE changes on the branch ios-app, or when started by hand; it never submits for review.
+# Repository secrets: APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY (the text of the .p8 file; an App Store Connect key with the Admin role).
+name: iPhone app to TestFlight
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios-app]
+    paths: ['app/RELEASE']
+permissions:
+  contents: read
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - name: Is the key right?
+        env: { ASC_KEY: "${{ secrets.ASC_KEY }}", KID: "${{ secrets.ASC_KEY_ID }}", ISS: "${{ secrets.ASC_ISSUER_ID }}" }
+        run: node app/asc-key.mjs
+  upload:
+    needs: key
+    runs-on: macos-26
+    timeout-minutes: 60
+    env: { TEAM: "${{ secrets.APPLE_TEAM_ID }}", KID: "${{ secrets.ASC_KEY_ID }}", ISS: "${{ secrets.ASC_ISSUER_ID }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - name: The key
+        env: { ASC_KEY: "${{ secrets.ASC_KEY }}" }
+        run: |
+          for v in TEAM KID ISS; do test -n "${!v}" || { echo "::error::Eksik secret: $v"; exit 1; }; done
+          node app/asc-key.mjs "$RUNNER_TEMP/asc.p8"
+      - working-directory: app
+        run: npm ci && npm run sync
+      # The archive itself is not signed: signing it would need a registered test phone. The store signature is made when it is exported,
+      # which takes the app's rights (notifications, links) from the archive, so they are put there first.
+      - name: Archive
+        working-directory: app/ios/App
+        run: |
+          set -o pipefail
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" archive \
+            DEVELOPMENT_TEAM="$TEAM" CURRENT_PROJECT_VERSION="${{ github.run_number }}" CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/archive.log" | grep -E 'error:|ARCHIVE' || { tail -60 "$RUNNER_TEMP/archive.log"; exit 1; }
+          cp App/App.entitlements "$RUNNER_TEMP/rights.plist"
+          /usr/libexec/PlistBuddy -c "Add :application-identifier string $TEAM.events.morelife.club" -c "Add :com.apple.developer.team-identifier string $TEAM" "$RUNNER_TEMP/rights.plist"
+          A="$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app"
+          for x in "$A"/Frameworks/*; do [ -e "$x" ] && codesign -f -s - "$x"; done
+          codesign -f -s - --entitlements "$RUNNER_TEMP/rights.plist" --generate-entitlement-der "$A"
+      - name: Sign for the store and check
+        run: |
+          plist() { printf '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>destination</key><string>%s</string><key>teamID</key><string>%s</string><key>signingStyle</key><string>automatic</string></dict></plist>' "$1" "$TEAM" > "$RUNNER_TEMP/$1.plist"; }
+          plist export; plist upload
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/out" -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc.p8" -authenticationKeyID "$KID" -authenticationKeyIssuerID "$ISS"
+          cd "$RUNNER_TEMP/out" && unzip -q ./*.ipa && codesign -d --entitlements - --xml Payload/App.app > r.plist && plutil -p r.plist
+          for k in aps-environment com.apple.developer.associated-domains; do grep -q "$k" r.plist || { echo "::error::İmzalı app'te $k yok"; exit 1; }; done
+      - name: Upload
+        run: |
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/upload.plist" -exportPath "$RUNNER_TEMP/up" -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc.p8" -authenticationKeyID "$KID" -authenticationKeyIssuerID "$ISS"
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/asc.p8"

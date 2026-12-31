@@ -7,6 +7,7 @@
 // clubInv/<token>  a personal invitation link · clubNo/<n> member numbers, each given once
 // clubEvent/<event id> { on, quota, note, area, guests, perk, program } · clubGuest/<token> one member's invitation for one person to one night · clubSlot/<event id>/<n> places of the event's member quota, taken atomically
 // orders/club/<id> payments, shaped like ticket orders so the providers and invoicing work on them unchanged.
+import { venueArea } from './club-guide.mjs';
 import { all, pool, deployCtx } from './store.mjs';
 import { id, token, hash } from './auth.mjs';
 import { json, fail, now, str, int, body, emailOk, normEmail, istToday, esc, csv, noVenue } from './util.mjs';
@@ -18,12 +19,17 @@ import { emailStatus, sendClub } from './email.mjs';
 import { NOTICE_VERSION, formConsent } from './kvkk.mjs';
 import { guideView, deskView, deskAct, deskUnread, planOf, deskAdmin, deskExport, deskErase, places } from './clubdesk.mjs';
 import { nightView, nightAct, nightAdmin, nightRun, nightExport, nightErase, yearView, endsAt, opensAt, hiTag, NIGHT_ACTS } from './clubnight.mjs';
+import { clubSignIn, clubDevice, clubAppErase, apart } from './clubapp.mjs';
 import { newsBrief, newsRead, newsSwitch, newsRun, newsAdmin, newsErase } from './clubnews.mjs';
+import { plusView, plusAct, plusAdmin, plusExport, plusErase, canMove, PLUS_ACTS } from './clubplus.mjs';
+import { peopleView, nearAct, nearSweep, nearExport, nearErase, NEAR_ACTS } from './clubnear.mjs';
+import { CLUB_TERMS } from './club-terms.mjs';
+import { orderVat } from './vat.mjs';
 import crypto from 'node:crypto';
 
 export const CLUB = 'club'; // stands where an event id stands on an order
 const PLANS = { m3: 3, m12: 12 }, AGE = 25, ADULT = 18, PAY_MIN = 20, GRACE_MIN = 10, RENEW_DAYS = 30, REMIND_DAYS = 14;
-const DEFAULTS = { enabled: false, open: true, name: 'More Life Club', prices: { u25: { m3: 4500, m12: 15000 }, std: { m3: 6000, m12: 20000 } }, entries: { m3: 2, m12: 6 }, founding: 100, auto: true, terms: '', desk: { on: true, name: 'The Keys', person: '', hours: '' } };
+const DEFAULTS = { enabled: false, open: true, name: 'More Life Club', prices: { u25: { m3: 5500, m12: 15000 }, std: { m3: 7500, m12: 20000 } }, entries: { m3: 2, m12: 6 }, founding: 100, auto: true, terms: '', desk: { on: true, name: 'The Keys', person: '', hours: '' } };
 const r2 = (n) => Math.round(n * 100) / 100;
 export async function clubSettings(s) {
   const x = (await s.get('settings/club')) || {}, p = x.prices || {};
@@ -93,6 +99,7 @@ async function startPay(s, m, plan, set, blk, { origin, ip, identity, lang }) {
   const unit = priceOf(set, m, plan), o = { id: id(), no: 'ML-' + crypto.randomBytes(4).toString('hex').toUpperCase(), token: token(24), eventId: CLUB, memberId: m.id, contactId: m.contactId || '', plan, entries: set.entries[plan], band: bandOf(m), status: 'pending', channel: 'online', provider: blk.p.name, currency: 'TRY',
     category: 'Üyelik', items: [{ typeId: 'club-' + plan, name: set.name + ' · ' + PLANS[plan] + ' ay üyelik', qty: 1, unit, unitNet: unit, unitPay: unit, unitDue: 0, unitFee: 0, admits: 1 }], subtotal: unit, discount: 0, fee: 0, due: 0, total: unit,
     buyer: { name: m.name, email: m.email, phone: m.phone, city: '', country: '' }, answers: [], lang, tickets: [], refunds: [], terms: { at: now(), hash: hash(set.terms) }, createdAt: now(), expiresAt: new Date(Date.now() + PAY_MIN * 60000).toISOString() };
+  if (set.terms) await s.set('clubTerms/' + o.terms.hash, { text: set.terms }); // the words this member accepted, for their copy
   await s.set(oKey(o), o); await s.set('orderTok/' + o.token, { eventId: CLUB, id: o.id }); await s.set('clubPending/' + o.id, { exp: o.expiresAt });
   try {
     const st = await blk.p.start(o, { origin, ip, installments: !!blk.t.installments, identity });
@@ -123,7 +130,9 @@ export async function clubSettle(s, o0, res, origin) {
   const { o, m, set, first } = r;
   await invoiceQueue(s, await clubEvent(s), o);
   const { pushClub } = await import('./push.mjs'); pushClub((first ? 'Yeni üye' : 'Üyelik uzatıldı') + ' · ' + set.name, m.name + ' · № ' + m.no + ' · ' + o.total.toLocaleString('tr-TR') + ' ₺');
-  await sendClub('welcome', m, { origin, name: set.name, until: lastDay(m), first });
+  // the member's own copy of what was accepted and paid (Subscription Contracts Regulation, art. 5)
+  const { tixSettings } = await import('./tickets.mjs'), { invSettings } = await import('./invoices.mjs'), tx = await s.get('clubTerms/' + o.terms.hash), per = m.periods.find((p) => p.orderId === o.id);
+  await sendClub('welcome', m, { origin, name: set.name, until: lastDay(m), first, paper: { o, terms: tx ? tx.text : '', seller: (await tixSettings(s)).seller, vat: orderVat(o, await invSettings(s)), acceptedAt: o.terms.at, from: per.from, to: per.to } });
 }
 export const clubOrder = async (s, ref) => (ref && ref.eventId === CLUB ? s.get('orders/' + CLUB + '/' + ref.id) : null);
 export const clubBack = async (s, o) => { const m = await s.get(mKey(o.memberId)); return '/member?t=' + (m ? m.token : '') + '&o=' + o.id; };
@@ -137,7 +146,7 @@ export async function clubRun(s, origin) {
     if ((res && res.review) || (o.payment && o.payment.review) || Date.parse(o.expiresAt) + GRACE_MIN * 60000 > Date.now()) continue;
     const cur = await s.get(oKey(o)); if (cur && cur.status === 'pending') { cur.status = 'expired'; await s.set(oKey(cur), cur); out.closed += 1; } await s.del(k);
   }
-  const set = await clubSettings(s); if (!set.enabled) return out;
+  await nearSweep(s); const set = await clubSettings(s); if (!set.enabled) return out;
   out.nights = await nightRun(s, set, origin); out.news = await newsRun(s, set, origin);
   for (const m of await all('clubMember/')) {
     if (stateOf(m) !== 'active' || m.reminded === lastDay(m) || dayDiff(istToday(), lastDay(m)) > REMIND_DAYS) continue;
@@ -158,10 +167,12 @@ export const usedOf = async (s, m) => (await pool(m.entries || [], 8, async (x) 
 // kept on the member (tix), so a night long past is found without reading every ticket there is.
 const tixIn = async (m, eid) => (m.email ? (await all('tickets/' + eid + '/')).filter((t) => t.status === 'valid' && !t.addon && normEmail(t.email || '') === m.email) : []);
 const asPlace = (ts) => { const t = ts.find((x) => x.checkedInAt) || ts[0]; return t ? { status: 'approved', checkedInAt: t.checkedInAt || '', passToken: t.token, ticket: true } : null; };
-export async function placeOf(s, m, eid) { const y = ownOf(await usedOf(s, m), eid); return (y && y.r.checkedInAt && y.r) || asPlace(await tixIn(m, eid)) || (y ? y.r : null); }
+export async function placeOf(s, m, eid) { const y = ownOf(await usedOf(s, m), eid), t = (y && y.r.checkedInAt && y.r) || asPlace(await tixIn(m, eid)) || (y ? y.r : null); if (t && t.checkedInAt) return t; const l = await listedAt(s, m, eid); return l && (!t || l.checkedInAt) ? l : t; }
+// Or as somebody at a table (their own, or one they joined): the guest list holds them by their e-mail.
+export async function listedAt(s, m, eid) { const k = m.email && await s.get('rsvpEmail/' + eid + '/' + hash(m.email)), r = k && await s.get('rsvps/' + eid + '/' + k.id); return r && r.tbl && r.status === 'approved' && r.passToken ? { ...r, ticket: true } : null; }
 export async function noteTix(s, m, eids) { const add = eids.filter((x) => !(m.tix || []).includes(x)); if (!add.length) return; m.tix = (m.tix || []).concat(add).slice(-200); await locked(s, m.id, async () => { const c = await s.get(mKey(m.id)); if (c) { c.tix = [...new Set((c.tix || []).concat(add))].slice(-200); await save(s, c); } }); }
 // Every night the member was let in to, by either way: [{ eventId, day, r }]
-export async function nightsOf(s, m) { const out = (await usedOf(s, m)).filter((x) => !x.guest && x.r.checkedInAt), has = new Set(out.map((x) => x.eventId)); for (const k of m.tix || []) if (!has.has(k)) { const r = asPlace(await tixIn(m, k)); if (r && r.checkedInAt) out.push({ eventId: k, day: '', r }); } return out; }
+export async function nightsOf(s, m) { const out = (await usedOf(s, m)).filter((x) => !x.guest && x.r.checkedInAt), has = new Set(out.map((x) => x.eventId)); for (const k of m.tix || []) if (!has.has(k)) { const a0 = asPlace(await tixIn(m, k)), r = a0 && a0.checkedInAt ? a0 : await listedAt(s, m, k); if (r && r.checkedInAt) out.push({ eventId: k, day: '', r }); } return out; }
 export const ownOf = (used, eid) => used.find((x) => x.eventId === eid && !x.guest);
 const guestOf = (used, eid) => used.find((x) => x.eventId === eid && x.guest); // a member's own place, and the one their guest took
 const leftIn = (m, p, used) => Math.max(0, p.entries - used.filter((x) => x.orderId === p.orderId).length);
@@ -231,7 +242,7 @@ async function comingTo(s, me, eids, tix = {}) { // tix: the night's ticket hold
     for (const eventId of held) {
       const y = { eventId }, o = out[eventId]; o.n += 1;
       if (x.id === me.id) o.people.unshift({ me: true, name: x.firstName || x.name, photo: x.photo ? '/api/public/image/' + x.photo : '' });
-      else if (x.seen && me.seen) o.people.push({ k: hiTag(y.eventId, x.id), name: (x.firstName || x.name.split(' ')[0]) + (x.lastName ? ' ' + x.lastName[0].toLocaleUpperCase('tr') + '.' : ''), photo: x.photo ? '/api/public/image/' + x.photo : '', line: (x.about || {}).line || '' }); else o.hidden += 1;
+      else if (x.seen && me.seen && !apart(me, x)) o.people.push({ k: hiTag(y.eventId, x.id), name: (x.firstName || x.name.split(' ')[0]) + (x.lastName ? ' ' + x.lastName[0].toLocaleUpperCase('tr') + '.' : ''), photo: x.photo ? '/api/public/image/' + x.photo : '', line: (x.about || {}).line || '' }); else o.hidden += 1;
     }
   });
   for (const k of eids) out[k].people = out[k].people.sort((a, b) => !!b.me - !!a.me || !!b.photo - !!a.photo || a.name.localeCompare(b.name, 'tr')).slice(0, 60); // oneself, then the faces
@@ -254,7 +265,7 @@ const https = (v) => { try { return new URL(String(v || '')).protocol === 'https
 // "23:00 Name" on each line → the evening in steps
 const programOf = (x) => String(x || '').split('\n').map((l) => /^\s*(\d{1,2}[:.]\d{2})\s*[-–]?\s*(.+)$/.exec(l)).filter(Boolean).map((g) => ({ at: g[1].replace('.', ':').padStart(5, '0'), what: g[2].trim() })).slice(0, 12);
 async function memberView(s, m, set) {
-  const st = stateOf(m), td = istToday(), [used, blk, allEvs] = await Promise.all([usedOf(s, m), payBlock(s, set), st === 'active' ? all('events/') : []]), cur = periodOn(m, td), end = lastDay(m);
+  const st = stateOf(m), td = istToday(), [used, blk, allEvs] = await Promise.all([usedOf(s, m), payBlock(s, set), st === 'active' ? all('events/').then((l) => (m.preview ? l.filter((e) => e.mirror) : l)) : []]), cur = periodOn(m, td), end = lastDay(m);
   const canPay = ['approved', 'ended'].includes(st) || (st === 'active' && dayDiff(td, end) <= RENEW_DAYS);
   const events = [], tixAt = {}, noted = [];
   if (st === 'active') {
@@ -262,19 +273,19 @@ async function memberView(s, m, set) {
     const evs = allEvs.map((e0) => ({ e0, e: live(e0) })).filter((x) => x.e && x.e.date && endsAt(x.e) > Date.now() && x.e.eventStatus !== 'cancelled').sort((a, b) => a.e.date.localeCompare(b.e.date));
     // the nights are looked up side by side: one after another, a full season takes seconds
     events.push(...(await pool(evs, 12, async ({ e0, e }) => {
-      const [cfg, tks] = await Promise.all([evCfg(s, e0.id, e0), all('tickets/' + e0.id + '/')]), sold = tks.filter((x) => x.status === 'valid' && x.email), tk = sold.filter((x) => normEmail(x.email) === m.email).sort((p, q) => p.createdAt.localeCompare(q.createdAt) || (p.seq || 0) - (q.seq || 0)); if (!cfg.on && !tk.length) return null; if (tk.length) noted.push(e0.id); tixAt[e0.id] = new Set(sold.filter((x) => !x.addon).map((x) => normEmail(x.email)));
-      const at = asPlace(tk.filter((x) => !x.addon)), mine = ownOf(used, e0.id), gst = guestOf(used, e0.id), pub = isListed(e0), [free, sale] = await Promise.all([cfg.quota > 0 ? quotaLeft(s, e0.id, cfg.quota) : 0, pub && !started(e) ? saleBrief(s, e0) : null]), p = periodOn(m, e.date), shown = mine || at ? e : noVenue(e);
+      const [cfg, tks, seated] = await Promise.all([evCfg(s, e0.id, e0), all('tickets/' + e0.id + '/'), all('rsvps/' + e0.id + '/').then((l) => l.filter((x) => x.tbl && x.status === 'approved' && x.email && x.passToken))]), own0 = seated.find((x) => normEmail(x.email) === m.email), lst = own0 ? { ...own0, ticket: true } : null, sold = tks.filter((x) => x.status === 'valid' && x.email), tk = sold.filter((x) => normEmail(x.email) === m.email).sort((p, q) => p.createdAt.localeCompare(q.createdAt) || (p.seq || 0) - (q.seq || 0)); if (!cfg.on && !tk.length && !lst) return null; if (tk.length || lst) noted.push(e0.id); tixAt[e0.id] = new Set(sold.filter((x) => !x.addon).concat(seated).map((x) => normEmail(x.email)));
+      const at0 = asPlace(tk.filter((x) => !x.addon)), at = (at0 && at0.checkedInAt) || !lst ? at0 : lst.checkedInAt || !at0 ? lst : at0, mine = ownOf(used, e0.id), gst = guestOf(used, e0.id), pub = isListed(e0), [free, sale] = await Promise.all([cfg.quota > 0 ? quotaLeft(s, e0.id, cfg.quota) : 0, pub && !started(e) ? (e0.mirror ? e0.mirror.sale : saleBrief(s, e0)) : null]), p = periodOn(m, e.date), shown = mine || at ? e : noVenue(e);
       const why = mine || !(cfg.quota > 0) ? '' : started(e) ? 'started' : !p ? 'ends' : !leftIn(m, p, used) ? 'used' : !free ? 'full' : '';
       return { id: e0.id, title: e.title, date: e.date, time: e.time || '', venue: shown.venue || '', city: shown.city || '', image: e.imageId ? '/api/public/image/' + e.imageId : '', note: cfg.note, about: str(e.description, 2500), support: e.support || '', end: e.endTime || '', age: ageLimitOf(e, true) || 0, listen: https(e.listenUrl), free, perk: cfg.perk, guests: cfg.guests, program: programOf(cfg.program),
-        guest: mine && cfg.guests && cfg.quota > 0 && !started(e) ? { name: gst ? gst.r.name : '', in: !!(gst && gst.r.checkedInAt), url: !gst && (m.guestLinks || {})[e0.id] ? '/guest?g=' + m.guestLinks[e0.id] : '', can: !!gst || (!!p && leftIn(m, p, used) > 0 && free > 0) } : null, doors: e.doors || '', dress: e.dressCode || '', artist: e.artist || '', now: Date.now() >= opensAt(e) - 36e5, members: !pub, entry: cfg.quota > 0, why, url: pub ? '/events/' + e.slug : '',
-        sale, tix: await pool(tk, 4, async (x) => { const o = await s.get('orders/' + e0.id + '/' + x.orderId); return { type: x.typeName, name: x.name, table: x.table || '', addon: !!x.addon, in: !!x.checkedInAt, url: '/pass?t=' + x.token, order: o && o.buyer && normEmail(o.buyer.email || '') === m.email ? '/order?t=' + o.token : '' }; }),
-        pass: mine ? '/pass?t=' + mine.r.passToken : at ? '/pass?t=' + at.passToken : '', in: !!((mine && mine.r.checkedInAt) || (at && at.checkedInAt)), canCancel: !!mine && !mine.r.checkedInAt && !started(e), area: cfg.area || '' };
+        guest: mine && cfg.guests && cfg.quota > 0 && !started(e) ? { name: gst ? gst.r.name : '', in: !!(gst && gst.r.checkedInAt), url: !gst && (m.guestLinks || {})[e0.id] ? '/guest?g=' + m.guestLinks[e0.id] : '', can: !!gst || (!!p && leftIn(m, p, used) > 0 && free > 0) } : null, doors: e.doors || '', dress: e.dressCode || '', artist: e.artist || '', now: Date.now() >= opensAt(e) - 36e5, members: !pub, entry: cfg.quota > 0, why, url: e0.mirror ? e0.mirror.url : pub ? '/events/' + e.slug : '',
+        sale, tix: await pool(tk, 4, async (x) => { const o = await s.get('orders/' + e0.id + '/' + x.orderId); const bought = !!(o && o.buyer && normEmail(o.buyer.email || '') === m.email); return { id: x.id, move: await canMove(s, e0, e, x, bought), type: x.typeName, name: x.name, table: x.table || '', addon: !!x.addon, in: !!x.checkedInAt, url: '/pass?t=' + x.token, order: bought ? '/order?t=' + o.token : '' }; }),
+        pass: mine ? '/pass?t=' + mine.r.passToken : at ? '/pass?t=' + at.passToken : '', in: !!((mine && mine.r.checkedInAt) || (at && at.checkedInAt)), canCancel: !!mine && !mine.r.checkedInAt && !started(e), area: cfg.area || venueArea(shown.venue) };
     })).filter(Boolean));
   }
   const [who, letter, unread, plan] = await Promise.all([events.length ? comingTo(s, m, events.map((x) => x.id), tixAt) : {}, st === 'active' ? newsBrief(s, m) : null, st === 'active' && set.desk.on ? deskUnread(s, m.id) : false, st === 'active' && set.desk.on ? planOf(m.id) : [], noteTix(s, m, noted)]); for (const x of events) x.coming = who[x.id];
   const archive = st === 'active' ? allEvs.filter((e0) => isListed(e0) && live(e0).date && endsAt(live(e0)) <= Date.now() && live(e0).eventStatus !== 'cancelled').map((e0) => live(e0)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 12).map((e) => ({ title: e.title, date: e.date, image: e.imageId ? '/api/public/image/' + e.imageId : '' })) : [];
   // the nights they came to, for their profile
-  const past = []; for (const x of await nightsOf(s, m)) { const e0 = allEvs.find((y) => y.id === x.eventId) || await s.get('events/' + x.eventId), e = e0 && (live(e0) || e0); if (e) past.push({ id: x.eventId, over: !!e.date && endsAt(e) <= Date.now(), title: e.title, date: e.date || x.day, image: e.imageId ? '/api/public/image/' + e.imageId : '' }); }
+  const past = []; for (const x of await nightsOf(s, m)) { const e0 = allEvs.find((y) => y.id === x.eventId) || await s.get('events/' + x.eventId), e = e0 && (live(e0) || e0); if (e) past.push({ id: x.eventId, over: !!e.date && endsAt(e) <= Date.now(), title: e.title, venue: e.venue || '', date: e.date || x.day, image: e.imageId ? '/api/public/image/' + e.imageId : '' }); }
   past.sort((a, b) => b.date.localeCompare(a.date));
   // tickets of nights that are over: the order page still has the invoice
   const oldTix = (await pool(m.tix || [], 8, async (k) => { const e0 = allEvs.find((y) => y.id === k), e = e0 && (live(e0) || e0); if (!e || !e.date || endsAt(e) > Date.now()) return null; const ts = await tixIn(m, k); if (!ts.length) return null; const o = await s.get('orders/' + k + '/' + ts[0].orderId); return { title: e.title, date: e.date, n: ts.length, order: o && o.buyer && normEmail(o.buyer.email || '') === m.email ? '/order?t=' + o.token : '' }; })).filter(Boolean).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30);
@@ -282,11 +293,21 @@ async function memberView(s, m, set) {
   for (const p of (m.periods || []).slice().reverse()) { const o = await s.get('orders/' + CLUB + '/' + p.orderId); if (o) paid.push({ from: p.from, to: p.to, plan: p.plan, total: o.total, refunded: !!p.refunded, no: o.no, invoices: await invoiceLinks(s, o) }); }
   const inv = m.friend && await s.get('clubInv/' + m.friend);
   return { club: set.name, state: st, name: m.name, first: m.firstName || m.name.split(' ')[0], no: m.no || 0, founding: !!m.founding, band: bandOf(m), since: valid(m).length ? valid(m)[0].from : '', until: end, card: st === 'active' ? m.card : '', lang: m.lang || 'en',
-    entries: cur ? { left: leftIn(m, cur, used), total: cur.entries, to: cur.to } : null, events, archive, past, oldTix, paid, photo: m.photo ? '/api/public/image/' + m.photo : '', me: { firstName: m.firstName || '', lastName: m.lastName || '', email: m.email || '' }, about: m.about || {}, seen: !!m.seen, news: letter,
+    entries: cur ? { left: leftIn(m, cur, used), total: cur.entries, to: cur.to } : null, events, archive, past, oldTix, paid, photo: m.photo ? '/api/public/image/' + m.photo : '', me: { firstName: m.firstName || '', lastName: m.lastName || '', email: m.email || '' }, about: m.about || {}, seen: !!m.seen, blocked: (m.blocked || []).length, news: letter,
     desk: st === 'active' && set.desk.on ? { name: set.desk.name, unread, saved: m.saved || [], plan } : null,
     offer: canPay ? { ready: !blk.why, test: !blk.why && blk.p.name === 'test', idNo: !blk.why && blk.p.name === 'iyzico', plans: Object.keys(PLANS).map((k) => ({ id: k, months: PLANS[k], price: priceOf(set, m, k), entries: set.entries[k] })), terms: set.terms, seller: blk.t ? blk.t.seller : '' } : null,
     friend: m.founding && st === 'active' ? { url: m.friend ? '/club?i=' + m.friend : '', used: !!(inv && inv.memberId) } : null };
 }
+// The form of /club#apply (site/js/club-apply.js). Only HQ reads the answers; the same keys are named in src/hq/38b-kulup.js.
+function answersIn(x) {
+  const b = x && typeof x === 'object' ? x : {}, out = {};
+  for (const [k, n] of [['work', 160], ['company', 160], ['city', 100], ['field', 120], ['likes', 300], ['member', 160]]) out[k] = str(b[k], n);
+  out.reason = ['concierge', 'events', 'both'].includes(b.reason) ? b.reason : ''; out.ig = igOf(b.ig); out.link = linkOf(b.link);
+  return out;
+}
+// a web address the team may open from HQ: http(s) with a real host, or nothing
+function linkOf(v) { const t = str(v, 200); if (!t || /\s/.test(t)) return ''; try { const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(t) ? t : 'https://' + t); return /^https?:$/.test(u.protocol) && u.hostname.includes('.') && !u.username ? u.href : ''; } catch { return ''; } }
+const igOf = (v) => str(v, 80).replace(/^.*instagram\.com\//i, '').replace(/^@/, '').replace(/[/?].*$/, '').replace(/[^A-Za-z0-9._]/g, '').slice(0, 30);
 export async function clubPublic(req, s, parts, url, h) { // h: { limited, ip }
   const m = req.method, set = await clubSettings(s), what = parts[1] || '';
   if (what === 'demo' && m === 'GET') { // a sample member, on a pull request's preview and nowhere else
@@ -316,14 +337,17 @@ export async function clubPublic(req, s, parts, url, h) { // h: { limited, ip }
     return json({ ...(await memberView(s, (await s.get(mKey(x.id))) || x, set)), last });
   }
   // the guide and the member's own desk; both are for active members
-  if ((what === 'guide' || what === 'desk') && m === 'GET') {
+  if ((what === 'guide' || what === 'desk' || what === 'place') && m === 'GET') {
     const x = await memberByToken(s, url.searchParams.get('t')); if (!x || !set.enabled || !set.desk.on || stateOf(x) !== 'active') return fail(404, 'Not found');
+    if (what === 'place') { const { placeInfo } = await import('./clubgoogle.mjs'); return placeInfo(s, x, (await places(s)).find((p) => p.id === url.searchParams.get('id')), url.searchParams.get('lang'), h); }
     return json(what === 'guide' ? await guideView(s, x) : await deskView(s, x, set, url.searchParams.get('read') === '1'));
   }
   if (what === 'guest' && m === 'GET') { // what the guest sees before registering; the venue as the public page would show it
     const x = set.enabled ? await guestAt(s, url.searchParams.get('g')) : null; if (!x) return fail(404, 'This link is not valid.'); const v = isListed(x.e0) ? x.e : noVenue(x.e);
     return json({ by: x.m.firstName || x.m.name.split(' ')[0], open: x.open, taken: x.taken, title: x.e.title, date: x.e.date, time: x.e.time || '', doors: x.e.doors || '', venue: v.venue || '', city: v.city || '', image: x.e.imageId ? '/api/public/image/' + x.e.imageId : '', age: ageLimitOf(x.e, true) || 0, dress: x.e.dressCode || '' });
   }
+  if (what === 'people' && m === 'GET') { const x = await memberByToken(s, url.searchParams.get('t')); return !x || !set.enabled || stateOf(x) !== 'active' ? fail(404, 'Not found') : peopleView(s, x); }
+  if (what === 'plus' && m === 'GET') { const x = await memberByToken(s, url.searchParams.get('t')); return !x || !set.enabled || stateOf(x) !== 'active' ? fail(404, 'Not found') : plusView(s, x); }
   if (what === 'news' && m === 'GET') { const x = await memberByToken(s, url.searchParams.get('t')); return !x || !set.enabled || stateOf(x) !== 'active' ? fail(404, 'Not found') : newsRead(s, x, url.searchParams.get('m'), url.searchParams.get('lang') === 'tr' ? 'tr' : 'en', locked, save); }
   if ((what === 'night' || what === 'year') && m === 'GET') { const x = await memberByToken(s, url.searchParams.get('t')); if (!x || !set.enabled || stateOf(x) !== 'active') return fail(404, 'Not found'); return what === 'year' ? yearView(s, x) : nightView(s, x, url.searchParams.get('e')); }
   if (m !== 'POST') return fail(404, 'Not found');
@@ -337,7 +361,7 @@ export async function clubPublic(req, s, parts, url, h) { // h: { limited, ip }
     const me = personIn(b, { L }); if (me.error) return fail(400, me.error);
     if (ageOn(me.p.birthDate, istToday()) < ADULT) return fail(400, say('Membership is for people aged 18 and over.', 'Üyelik 18 yaş ve üzeri içindir.'));
     if (b.consent !== true) return fail(400, say('Please confirm that you have read the privacy notice.', 'Lütfen aydınlatma metnini okuduğunu onayla.'));
-    const x = { id: id(), ...me.p, status: 'applied', why: str(b.why, 600), lang: L, token: token(24), card: '', no: 0, periods: [], entries: [], notice: NOTICE_VERSION, inv: inv ? i : '', invitedBy: inv ? inv.byName || 'HQ' : '', at: now(), updatedAt: now() };
+    const x = { id: id(), ...me.p, status: 'applied', why: str(b.why, 600), answers: answersIn(b.answers), lang: L, token: token(24), card: '', no: 0, periods: [], entries: [], notice: NOTICE_VERSION, inv: inv ? i : '', invitedBy: inv ? inv.byName || 'HQ' : '', at: now(), updatedAt: now() };
     // the answer is the same for an address that is already here, so the form never tells who is a member
     if (!(await s.create('clubEmail/' + hash(x.email), { id: x.id }))) return json({ ok: true });
     x.contactId = await upsertContactFromRsvp(s, x);
@@ -354,12 +378,13 @@ export async function clubPublic(req, s, parts, url, h) { // h: { limited, ip }
     const x = await memberByEmail(s, email); if (x && x.status === 'approved') await sendClub('link', x, { origin: url.origin, name: set.name });
     return json({ ok: true });
   }
+  if (what === 'code' || what === 'login') return clubSignIn(what, b, s, set, h, say, memberByEmail, url.origin); // the app
   if (what !== 'me') return fail(404, 'Not found');
   const x = await memberByToken(s, b.t); if (!x || x.status !== 'approved') return fail(404, say('This link is not valid.', 'Bu link geçerli değil.'));
   if (await h.limited('clubme/' + hash(h.ip), 240, 3600)) return many();
   if (['ask', 'request', 'book', 'watch', 'change', 'choose', 'drop', 'save', 'about', 'photo'].includes(b.action)) {
     if (stateOf(x) !== 'active') return fail(403, say('Your membership is not active.', 'Üyeliğin şu an aktif değil.'));
-    if (b.action === 'about') { const a = {}; for (const k of ['line', 'city', 'music', 'drink', 'table']) a[k] = str(b[k], k === 'line' ? 120 : 160); a.ig = str(b.ig, 80).replace(/^.*instagram\.com\//i, '').replace(/^@/, '').replace(/[/?].*$/, '').replace(/[^A-Za-z0-9._]/g, '').slice(0, 30); await locked(s, x.id, async () => { const c = await s.get(mKey(x.id)); c.about = a; await save(s, c); }); return json({ ok: true }); }
+    if (b.action === 'about') { const a = {}; for (const k of ['line', 'city', 'music', 'drink', 'table']) a[k] = str(b[k], k === 'line' ? 120 : 160); a.ig = igOf(b.ig); await locked(s, x.id, async () => { const c = await s.get(mKey(x.id)); c.about = a; await save(s, c); }); return json({ ok: true }); }
     if (b.action === 'photo') { // their own picture: a small JPEG made on the phone, or none
       let key = ''; if (b.dataUrl) { const g = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(b.dataUrl).slice(0, 1500000)), buf = g && Buffer.from(g[1], 'base64'); if (!buf || buf.length < 100 || buf[0] !== 0xff || buf[1] !== 0xd8 || buf.length > 1000000) return fail(400, say('This picture could not be used.', 'Bu fotoğraf kullanılamadı.')); key = 'm' + token(18); await s.setBin('images/' + key, buf, 'image/jpeg'); }
       const old = await locked(s, x.id, async () => { const c = await s.get(mKey(x.id)), o = c.photo; c.photo = key; await save(s, c); return o; }); if (old) await s.delBin('images/' + old); return json({ ok: true });
@@ -369,6 +394,8 @@ export async function clubPublic(req, s, parts, url, h) { // h: { limited, ip }
     return deskAct(s, x, b, set, L === 'tr', url.origin);
   }
   if (b.action === 'news') return newsSwitch(s, x, b.on === true, url.origin, locked, save);
+  if (NEAR_ACTS.includes(b.action)) return stateOf(x) !== 'active' ? fail(403, say('Your membership is not active.', 'Üyeliğin şu an aktif değil.')) : nearAct(s, x, b, L === 'tr');
+  if (PLUS_ACTS.includes(b.action)) return stateOf(x) !== 'active' ? fail(403, say('Your membership is not active.', 'Üyeliğin şu an aktif değil.')) : plusAct(s, x, b, L === 'tr', h.again, url.origin, set);
   if (NIGHT_ACTS.includes(b.action)) return stateOf(x) !== 'active' ? fail(403, say('Your membership is not active.', 'Üyeliğin şu an aktif değil.')) : nightAct(s, x, b, set, L === 'tr');
   if (b.action === 'reserve') { const r = await reserve(s, x.id, str(b.event, 40).replace(/[^A-Za-z0-9_-]/g, '') || '-', url.origin, say); return r.error || json(r); }
   if (b.action === 'cancel') {
@@ -376,6 +403,23 @@ export async function clubPublic(req, s, parts, url, h) { // h: { limited, ip }
     if (y.r.checkedInAt || started(live(e0) || e0)) return fail(409, say('This night has already started.', 'Bu gece başladı.'));
     const { cancelByGuest } = await import('./guestflow.mjs'); if (plus && plus.r.checkedInAt) return fail(409, say('Your guest is already inside.', 'Misafirin içeride.'));
     if (plus) await cancelByGuest(s, e0, plus.r, url.origin); await cancelByGuest(s, e0, y.r, url.origin); return json({ ok: true }); // the guest comes with the member
+  }
+  if (b.action === 'device') return clubDevice(s, x, b);
+  if (b.action === 'unblock') { await locked(s, x.id, async () => { const c = await s.get(mKey(x.id)); c.blocked = []; await save(s, c); }); return json({ ok: true }); }
+  if (b.action === 'block') { // from the guest list (who: their key on that night) or from a photograph (shot)
+    const eid = str(b.event, 40).replace(/[^A-Za-z0-9_-]/g, '') || '-', q = b.shot ? await s.get('clubShot/' + eid + '/' + (str(b.shot, 40).replace(/[^A-Za-z0-9_-]/g, '') || '-')) : null;
+    const who = q ? q.memberId : b.who ? ((await all('clubMember/')).find((y) => !y.erasedAt && hiTag(eid, y.id) === b.who) || {}).id : ''; if (!who || who === x.id) return fail(404, 'Not found');
+    await locked(s, x.id, async () => { const c = await s.get(mKey(x.id)); if (!(c.blocked || []).includes(who)) c.blocked = (c.blocked || []).concat(who).slice(-500); await save(s, c); });
+    for (const [f, t] of [[x.id, who], [who, x.id]]) await s.del('clubHi/' + eid + '/' + f + '~' + t);
+    const { pushClub } = await import('./push.mjs'); pushClub('Bir üye engellendi', x.name + ' bir üyeyi engelledi' + (q ? ' (fotoğraftan)' : '') + '.'); return json({ ok: true });
+  }
+  if (b.action === 'leave') { // the account goes at once, whatever is left of the membership with it; payments stay as the law asks
+    if (b.sure !== true) return fail(400, 'Bad request');
+    if ((await all('orders/' + CLUB + '/')).some((o) => o.memberId === x.id && o.status === 'pending' && o.payment && (o.payment.review || Date.parse(o.expiresAt) > Date.now()))) return fail(409, say('A payment is still being checked. Please try again in half an hour.', 'Bir ödeme hâlâ kontrol ediliyor. Yarım saat sonra tekrar dene.'));
+    const { cancelByGuest } = await import('./guestflow.mjs'); // places ahead go back to the others
+    for (const y of await usedOf(s, x)) { const e0 = await s.get('events/' + y.eventId); if (e0 && !y.r.checkedInAt && !started(live(e0) || e0)) await cancelByGuest(s, e0, y.r, url.origin); }
+    await clubErase(s, { id: '', email: x.email }, 'Silinen üye');
+    const { pushClub } = await import('./push.mjs'); pushClub('Bir üye hesabını sildi', '№ ' + (x.no || '-') + (stateOf(x) === 'active' ? ' · üyeliği ' + lastDay(x) + ' gününe kadar sürüyordu' : '')); return json({ ok: true });
   }
   if (b.action === 'seen') { await locked(s, x.id, async () => { const c = await s.get(mKey(x.id)); c.seen = b.on === true; await save(s, c); }); return json({ ok: true }); }
   if (b.action === 'guest') { // a link for one person to one night
@@ -409,7 +453,7 @@ export const clubTestPage = async (s, o) => '<!DOCTYPE html><html lang="en"><hea
 const refundedOf = (o) => r2((o.refunds || []).reduce((n, x) => n + (x.amount || 0), 0));
 async function adminView(s, m, orders) {
   const used = await usedOf(s, m), cur = periodOn(m, istToday());
-  return { id: m.id, name: m.name, email: m.email, phone: m.phone, birthDate: m.birthDate, age: ageOn(m.birthDate, istToday()), gender: m.gender, band: bandOf(m), state: stateOf(m), no: m.no, founding: !!m.founding, why: m.why || '', invitedBy: m.invitedBy || '', at: m.at, until: lastDay(m), url: '/member?t=' + m.token, mail: m.mail || null, contactId: m.contactId || '',
+  return { id: m.id, name: m.name, email: m.email, phone: m.phone, birthDate: m.birthDate, age: ageOn(m.birthDate, istToday()), gender: m.gender, band: bandOf(m), state: stateOf(m), no: m.no, founding: !!m.founding, why: m.why || '', answers: m.answers || null, invitedBy: m.invitedBy || '', at: m.at, until: lastDay(m), url: '/member?t=' + m.token, mail: m.mail || null, contactId: m.contactId || '',
     entries: cur ? { left: leftIn(m, cur, used), total: cur.entries } : null, nights: used.filter((x) => !x.guest).map((x) => ({ eventId: x.eventId, day: x.day, in: !!x.r.checkedInAt })), orders: orders.filter((o) => o.memberId === m.id && ['paid', 'refunded'].includes(o.status)).map((o) => ({ id: o.id, no: o.no, total: o.total, paidAt: o.paidAt, plan: o.plan, refunded: refundedOf(o), ended: !!((m.periods || []).find((p) => p.orderId === o.id) || {}).refunded })) };
 }
 export async function clubAdmin(req, parts, url, s, me) {
@@ -419,10 +463,11 @@ export async function clubAdmin(req, parts, url, s, me) {
     const members = await pool(ms.filter((x) => !x.erasedAt), 8, (x) => adminView(s, x, os)), up = evs.filter((e) => e.status === 'published' && e.live && e.date && (e.endDate || e.date) >= td).sort((x, y) => x.date.localeCompare(y.date));
     const { audiencesBrief } = await import('./admin2.mjs');
     const viaApp = (await all('orders/')).filter((o) => o.utm && o.utm.source === 'club' && ['paid', 'partial'].includes(o.status)), sales = {}; for (const o of viaApp) { const x = (sales[o.currency] = sales[o.currency] || { currency: o.currency, orders: 0, tickets: 0, total: 0 }); x.orders += 1; x.tickets += o.items.reduce((n, i) => n + i.qty * (i.admits || 1), 0); x.total = r2(x.total + o.total - refundedOf(o)); }
-    return json({ settings: set, appSales: Object.values(sales), pay: { ready: !blk.why, why: blk.why || '', test: !blk.why && blk.p.name === 'test' }, members: members.sort((x, y) => y.at.localeCompare(x.at)), invites: invs.sort((x, y) => y.at.localeCompare(x.at)).map((i) => ({ token: i.token, name: i.name, email: i.email, by: i.byName || '', at: i.at, opened: !!i.openedAt, used: !!i.memberId, url: '/club?i=' + i.token })),
+    return json({ settings: set, draftTerms: CLUB_TERMS, appSales: Object.values(sales), pay: { ready: !blk.why, why: blk.why || '', test: !blk.why && blk.p.name === 'test' }, members: members.sort((x, y) => y.at.localeCompare(x.at)), invites: invs.sort((x, y) => y.at.localeCompare(x.at)).map((i) => ({ token: i.token, name: i.name, email: i.email, by: i.byName || '', at: i.at, opened: !!i.openedAt, used: !!i.memberId, url: '/club?i=' + i.token })),
       events: await pool(up, 6, async (e) => { const c = await evCfg(s, e.id, e); return { id: e.id, title: e.title, date: e.date, visibility: e.visibility, ...c, left: c.on && c.quota ? await quotaLeft(s, e.id, c.quota) : 0 }; }),
       collected: r2(os.filter((o) => ['paid', 'refunded'].includes(o.status)).reduce((n, o) => n + o.total - refundedOf(o), 0)), audiences: await audiencesBrief(), mail: emailStatus().connected });
   }
+  if (a === 'polls' || a === 'sets') return plusAdmin(req, parts, s);
   if (a === 'news') return newsAdmin(req, parts, url, s, set, me);
   if (a === 'nights') return nightAdmin(req, parts, url, s, set, me, async (x) => { const u = await s.get(mKey(str(x, 40))); return u && !u.erasedAt ? u : null; });
   if (a === 'desk' || a === 'places' || a === 'tables') return deskAdmin(req, parts, url, s, set, me, async (x) => { const u = await s.get(mKey(str(x, 40))); return u && !u.erasedAt ? u : null; });
@@ -502,12 +547,12 @@ export async function clubAdmin(req, parts, url, s, me) {
 
 /* ---------- KVKK ---------- */
 const mineOf = async (s, c) => (await all('clubMember/')).filter((m) => !m.erasedAt && ((m.contactId && m.contactId === c.id) || (c.email && m.email === normEmail(c.email))));
-export const clubExport = async (s, c) => Promise.all((await mineOf(s, c)).map(async (m) => ({ about: m.about || {}, visibleToMembers: !!m.seen, monthlyLetter: m.news !== false, savedPlaces: m.saved || [], ...(await deskExport(s, m.id)), ...(await nightExport(s, m.id)), state: stateOf(m), memberNo: m.no, name: m.name, email: m.email, phone: m.phone, birthDate: m.birthDate, gender: m.gender, application: m.why, appliedAt: m.at, periods: (m.periods || []).map((p) => ({ from: p.from, to: p.to, paid: p.paid, refunded: !!p.refunded })) })));
+export const clubExport = async (s, c) => Promise.all((await mineOf(s, c)).map(async (m) => ({ about: m.about || {}, visibleToMembers: !!m.seen, monthlyLetter: m.news !== false, savedPlaces: m.saved || [], ...(await deskExport(s, m.id)), ...(await nightExport(s, m.id)), ...(await plusExport(s, m.id)), ...(await nearExport(s, m.id)), state: stateOf(m), memberNo: m.no, name: m.name, email: m.email, phone: m.phone, birthDate: m.birthDate, gender: m.gender, application: m.why, applicationAnswers: m.answers || {}, appliedAt: m.at, periods: (m.periods || []).map((p) => ({ from: p.from, to: p.to, paid: p.paid, refunded: !!p.refunded })) })));
 // The person goes; the payments stay as the law asks, the way ticket orders do.
 export async function clubErase(s, c, gone) {
   let n = 0; const mail = normEmail(c.email || '');
   for (const m of await mineOf(s, c)) {
-    for (const k of Object.values(m.guestLinks || {})) await s.del(gKey(k)); await deskErase(s, m.id); await nightErase(s, m.id); await newsErase(s, m.id); if (m.photo) await s.delBin('images/' + m.photo);
+    for (const k of Object.values(m.guestLinks || {})) await s.del(gKey(k)); await deskErase(s, m.id); await nightErase(s, m.id); await plusErase(s, m.id); await nearErase(s, m.id); await newsErase(s, m.id); await clubAppErase(s, m); if (m.photo) await s.delBin('images/' + m.photo);
     await s.del('clubEmail/' + hash(m.email)); await s.del('clubTok/' + m.token); if (m.card) await s.del('passes/' + m.card); if (m.friend) { const f = await s.get('clubInv/' + m.friend); if (f && !f.memberId) await s.del('clubInv/' + m.friend); }
     await s.set(mKey(m.id), { id: m.id, name: gone, email: '', phone: '', birthDate: '', gender: '', status: 'rejected', no: m.no, periods: m.periods, entries: [], token: '', card: '', at: m.at, erasedAt: now() }); n += 1;
   }
