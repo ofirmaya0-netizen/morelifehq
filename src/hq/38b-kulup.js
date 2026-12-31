@@ -29,8 +29,8 @@
     // the answers of /club#apply; the keys come from site/js/club-apply.js
     function answers(m) {
       var a = m.answers; if (!a) return '';
-      var rows = [['Mesleği', a.work], ['Çalıştığı yer', a.company], ['Yaşadığı şehir', a.city], ['Kulübü duyduğu yer', a.heard], ['Beklentisi', a.hope]].filter(function (x) { return x[1]; });
-      return (a.ig ? '<p class="small" style="margin-top:4px"><a href="https://www.instagram.com/' + e(a.ig) + '/" target="_blank" rel="noopener noreferrer">@' + e(a.ig) + '</a></p>' : '') + (rows.length ? '<details class="small" style="margin-top:4px"' + (m.state === 'applied' ? ' open' : '') + '><summary>Cevapları</summary>' + rows.map(function (x) { return '<p style="margin-top:4px"><span class="mute">' + x[0] + ':</span> ' + e(x[1]) + '</p>'; }).join('') + '</details>' : '');
+      var rows = [['Mesleği', a.work], ['Sektörü', a.field], ['Çalıştığı yer', a.company], ['Yaşadığı şehir', a.city], ['İlgi alanları', a.likes], ['Kulübü nasıl kullanır', a.use], ['Tanıdığı üye', a.member]].filter(function (x) { return x[1]; });
+      return (a.ig || a.link ? '<p class="small" style="margin-top:4px">' + (a.ig ? '<a href="https://www.instagram.com/' + e(a.ig) + '/" target="_blank" rel="noopener noreferrer">@' + e(a.ig) + '</a>' : '') + (a.link ? (a.ig ? ' · ' : '') + '<a href="' + e(a.link) + '" target="_blank" rel="noopener noreferrer">' + e(a.link.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')) + '</a>' : '') + '</p>' : '') + (rows.length ? '<details class="small" style="margin-top:4px"' + (m.state === 'applied' ? ' open' : '') + '><summary>Cevapları</summary>' + rows.map(function (x) { return '<p style="margin-top:4px"><span class="mute">' + x[0] + ':</span> ' + e(x[1]) + '</p>'; }).join('') + '</details>' : '');
     }
     function item(m) {
       var s = ST[m.state], b = function (a, l, c) { return '<button class="btn sm ' + (c || '') + '" type="button" data-a="' + a + '" data-id="' + m.id + '">' + l + '</button>'; }, last = m.orders[m.orders.length - 1];

@@ -38,10 +38,10 @@ try:
     ok('the invitation greets by first name only', g.req('/api/public/club/info?i='+i1)[1]['first']=='Ada')
     ok('under 18 is refused', apply('ada@x.com',i1,'%d-01-01'%(td.year-16))[0]==400)
     ok('privacy notice is needed', apply('ada@x.com',i1,consent=False)[0]==400)
-    ok('applied', apply('ada@x.com',i1)[0]==200 and who('ada@x.com')['state']=='applied')
-    q={'work':'Mimar','company':'Kendi işi','role':'hacker','heard':'A'*400,'city':'','hope':'Yeni insanlar','ig':'https://instagram.com/ada.d/?x=1'}
+    ok('applied; a link that is not a web address is dropped', apply('ada@x.com',i1,answers={'link':'javascript:alert(1)'})[0]==200 and who('ada@x.com')['state']=='applied' and who('ada@x.com')['answers']['link']=='')
+    q={'work':'Mimar','company':'Kendi işi','role':'hacker','likes':'A'*400,'city':'','member':'Ada Bir','link':'linkedin.com/in/ada','ig':'https://instagram.com/ada.d/?x=1'}
     apply('cevap@x.com',a.req('/api/hq/club/invites','POST',{'name':'Cevap Bir'})[1]['url'].split('i=')[1],answers=q); w=who('cevap@x.com'); z=w['answers']
-    ok('the answers reach HQ, only the known ones', z['work']=='Mimar' and z['company']=='Kendi işi' and 'role' not in z and len(z['heard'])==160 and z['ig']=='ada.d', z)
+    ok('the answers reach HQ, only the known ones', z['work']=='Mimar' and z['company']=='Kendi işi' and 'role' not in z and len(z['likes'])==300 and z['member']=='Ada Bir' and z['ig']=='ada.d' and z['link']=='https://linkedin.com/in/ada', z)
     a.req('/api/hq/club/members/'+w['id']+'/decision','POST',{'decision':'rejected'})
     ok('an invitation works once', apply('b@x.com',i1)[0]==403)
     t=tok('ada@x.com'); ok('waiting: sees no price and cannot pay', me(t)['offer'] is None and act(t,action='pay',plan='m3',terms=True)[0]==404)
