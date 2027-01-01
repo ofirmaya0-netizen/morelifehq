@@ -1,0 +1,17 @@
+# Reads where the app stands with Apple's review. Runs when the branch ios-durum is pushed or a run is started again; it changes nothing.
+name: App Store state
+on:
+  push:
+    branches: [ios-durum]
+permissions:
+  contents: read
+jobs:
+  state:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - env: { ASC_KEY: "${{ secrets.ASC_KEY }}", KID: "${{ secrets.ASC_KEY_ID }}", ISS: "${{ secrets.ASC_ISSUER_ID }}", ASC_KEY_FILE: "${{ runner.temp }}/asc.p8" }
+        run: node app/asc-key.mjs "$ASC_KEY_FILE" && node app/store-state.mjs; rm -f "$ASC_KEY_FILE"
